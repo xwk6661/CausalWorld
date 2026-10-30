@@ -97,6 +97,8 @@ void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AAIWorldCharacter::OnInteract).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AAIWorldCharacter::OnDropItem);
+	PlayerInputComponent->BindKey(EKeys::I, IE_Pressed, this, &AAIWorldCharacter::OnToggleInventory).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AAIWorldCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 
 	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AAIWorldCharacter::OnKeyOne).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AAIWorldCharacter::OnKeyTwo).bExecuteWhenPaused = true;
@@ -194,10 +196,49 @@ void AAIWorldCharacter::OnKeyEscape()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
-	if (AIHUD && AIHUD->IsDialogueOpen())
+	if (AIHUD)
 	{
-		AIHUD->CloseDialogue();
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed dialogue modal."));
+		if (AIHUD->IsDialogueOpen())
+		{
+			AIHUD->CloseDialogue();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed dialogue modal."));
+		}
+		else if (AIHUD->IsInventoryOpen())
+		{
+			AIHUD->CloseInventory();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed inventory modal."));
+		}
+	}
+}
+
+void AAIWorldCharacter::OnToggleInventory()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD)
+	{
+		AIHUD->ToggleInventory();
+	}
+}
+
+void AAIWorldCharacter::UpdateMovementConstraints()
+{
+	if (!SpecialStats || !GetCharacterMovement())
+	{
+		return;
+	}
+
+	if (SpecialStats->IsOverencumbered())
+	{
+		GetCharacterMovement()->MaxWalkSpeed = 160.0f;
+		GetCharacterMovement()->JumpZVelocity = 0.0f;
+		UE_LOG(LogAIWorld, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed limited to 160, Jump disabled)"),
+			SpecialStats->CurrentCarryWeight, SpecialStats->GetMaxCarryWeight());
+	}
+	else
+	{
+		GetCharacterMovement()->MaxWalkSpeed = 500.0f;
+		GetCharacterMovement()->JumpZVelocity = 500.0f;
 	}
 }
 

@@ -167,8 +167,21 @@ void AAIWorldHUD::DrawHUD()
 			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
 		}
 
-		// Draw Dialogue Modal ONLY (suppress compass and HUD overlay to eliminate visual clash)
+		// Draw Dialogue Modal ONLY
 		DrawDialogueNegotiationModal(ScreenWidth, ScreenHeight);
+	}
+	else if (bIsInventoryActive)
+	{
+		// Update close button hover
+		float MouseX = 0.f, MouseY = 0.f;
+		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		{
+			const FVector2D MousePos(MouseX, MouseY);
+			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
+		}
+
+		// Draw Character & Inventory Sheet
+		DrawCharacterInventoryModal(ScreenWidth, ScreenHeight);
 	}
 	else
 	{
@@ -936,5 +949,254 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 
 	// 5. Footer Navigation Hint
 	DrawText(TEXT("• 点击策略卡片即可直接执行 | 按 [Esc] 或点击右上角 [✕ 关闭] 恢复自由移动"),
+		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
+}
+
+void AAIWorldHUD::ToggleInventory()
+{
+	if (bIsInventoryActive)
+	{
+		CloseInventory();
+	}
+	else
+	{
+		OpenInventory();
+	}
+}
+
+void AAIWorldHUD::OpenInventory()
+{
+	if (bIsDialogueActive)
+	{
+		return;
+	}
+
+	bIsInventoryActive = true;
+	bCloseButtonHovered = false;
+
+	if (UWorld* World = GetWorld())
+	{
+		UGameplayStatics::SetGamePaused(World, true);
+	}
+
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->bShowMouseCursor = true;
+		PC->bEnableClickEvents = true;
+		PC->bEnableMouseOverEvents = true;
+
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		PC->SetInputMode(InputMode);
+	}
+}
+
+void AAIWorldHUD::CloseInventory()
+{
+	bIsInventoryActive = false;
+	bCloseButtonHovered = false;
+
+	if (UWorld* World = GetWorld())
+	{
+		UGameplayStatics::SetGamePaused(World, false);
+	}
+
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->bShowMouseCursor = false;
+		FInputModeGameOnly InputMode;
+		PC->SetInputMode(InputMode);
+	}
+}
+
+void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
+{
+	const float ModalW = 940.0f;
+	const float ModalH = 520.0f;
+	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
+	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
+
+	// Backdrop shadow & body
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.70f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.03f, 0.05f, 0.085f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+
+	// Outer borders
+	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
+	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
+	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
+	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
+
+	// 1. Header Banner
+	const float HeaderH = 40.0f;
+	DrawRect(FLinearColor(0.06f, 0.10f, 0.18f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, FLinearColor(0.25f, 0.6f, 0.9f, 0.8f), 1.5f);
+
+	DrawText(TEXT("【角色属性档案与行囊清单】 (SPECIAL System & Carry Weight)"),
+		FLinearColor(1.0f, 0.88f, 0.35f), ModalX + 18.0f, ModalY + 10.0f, nullptr, 1.05f);
+
+	// Close Button [✕ 关闭]
+	const float CloseW = 84.0f;
+	const float CloseH = 26.0f;
+	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
+	const float CloseY = ModalY + 7.0f;
+	CloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
+
+	const FLinearColor CloseBgCol = bCloseButtonHovered ? FLinearColor(0.85f, 0.2f, 0.2f, 0.9f) : FLinearColor(0.15f, 0.22f, 0.32f, 0.8f);
+	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
+	DrawText(TEXT("✕ 关闭 [I/Esc]"), FLinearColor::White, CloseX + 8.0f, CloseY + 5.0f, nullptr, 0.75f);
+
+	// Fetch Player Stats & Inventory
+	APlayerController* PC = GetOwningPlayerController();
+	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	USpecialStatsComponent* Stats = Pawn ? Pawn->FindComponentByClass<USpecialStatsComponent>() : nullptr;
+
+	UWorld* World = GetWorld();
+	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
+	FItemStackContainer* Inv = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
+
+	if (Stats && Inv)
+	{
+		Stats->RecalculateCarryWeight(Inv->Stacks);
+	}
+
+	// 2. Left Column: SPECIAL Attributes & Survival Derived Stats (Width: 420px)
+	const float LeftX = ModalX + 18.0f;
+	const float LeftW = 420.0f;
+	const float BodyY = ModalY + 52.0f;
+
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.92f), LeftX, BodyY, LeftW, 420.0f);
+	DrawLine(LeftX, BodyY, LeftX + LeftW, BodyY, FLinearColor(0.2f, 0.45f, 0.7f, 0.5f), 1.0f);
+
+	float CurY = BodyY + 10.0f;
+	DrawText(TEXT("◆ SPECIAL 核心属性与生存衍生"), FLinearColor(0.35f, 0.85f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.95f);
+	CurY += 24.0f;
+
+	if (Stats)
+	{
+		DrawText(FString::Printf(TEXT("• 角色等级: Lv.%d   |   经验值: %d / %d   |   未分配点数: %d"),
+			Stats->CharacterLevel, Stats->CurrentXP, Stats->CharacterLevel * 100, Stats->UnassignedSkillPoints),
+			FLinearColor(1.0f, 0.9f, 0.45f), LeftX + 12.0f, CurY, nullptr, 0.82f);
+		CurY += 22.0f;
+
+		// Attribute rows
+		const FString AttrStr1 = FString::Printf(TEXT("[S] 力量: %2d  ->  近战伤害 +%.0f  |  负重上限 +%.0f kg"), Stats->Strength, Stats->GetMeleeDamage(), Stats->GetMaxCarryWeight());
+		const FString AttrStr2 = FString::Printf(TEXT("[P] 感知: %2d  ->  高敏侦测精度 & 察觉力"), Stats->Perception);
+		const FString AttrStr3 = FString::Printf(TEXT("[E] 耐力: %2d  ->  生命上限: %.0f HP"), Stats->Endurance, Stats->GetMaxHealth());
+		const FString AttrStr4 = FString::Printf(TEXT("[C] 魅力: %2d  ->  基础口才: %d  |  议价: %d"), Stats->Charisma, Stats->GetSpeech(), Stats->GetBarter());
+		const FString AttrStr5 = FString::Printf(TEXT("[I] 智力: %2d  ->  升级技能点倍率 & 战术推演"), Stats->Intelligence);
+		const FString AttrStr6 = FString::Printf(TEXT("[A] 敏捷: %2d  ->  行动力 AP: %.0f  |  潜行: %d"), Stats->Agility, Stats->GetMaxActionPoints(), Stats->GetSneak());
+		const FString AttrStr7 = FString::Printf(TEXT("[L] 幸运: %2d  ->  暴击率: %.1f%%  |  防S/L投骰加成"), Stats->Luck, Stats->GetCriticalChance());
+
+		const TCHAR* Attrs[] = { *AttrStr1, *AttrStr2, *AttrStr3, *AttrStr4, *AttrStr5, *AttrStr6, *AttrStr7 };
+		for (int32 i = 0; i < 7; ++i)
+		{
+			DrawText(Attrs[i], FLinearColor(0.85f, 0.9f, 0.95f), LeftX + 12.0f, CurY, nullptr, 0.78f);
+			CurY += 19.0f;
+		}
+
+		CurY += 8.0f;
+		DrawLine(LeftX + 12.0f, CurY, LeftX + LeftW - 12.0f, CurY, FLinearColor(0.2f, 0.4f, 0.6f, 0.4f), 1.0f);
+		CurY += 10.0f;
+
+		// Carry Weight Meter
+		const float MaxW = Stats->GetMaxCarryWeight();
+		const float CurW = Stats->CurrentCarryWeight;
+		const bool bOver = Stats->IsOverencumbered();
+
+		DrawText(TEXT("◆ 角色负重状态 (Carry Weight)"), FLinearColor(0.35f, 0.85f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.88f);
+		CurY += 20.0f;
+
+		const float BarX = LeftX + 12.0f;
+		const float BarW = 280.0f;
+		const float BarH = 14.0f;
+		const float Ratio = FMath::Clamp(CurW / FMath::Max(1.0f, MaxW), 0.0f, 1.0f);
+
+		DrawRect(FLinearColor(0.08f, 0.1f, 0.15f), BarX, CurY, BarW, BarH);
+		DrawRect(bOver ? FLinearColor(1.0f, 0.25f, 0.25f) : FLinearColor(0.3f, 0.85f, 0.45f), BarX, CurY, BarW * Ratio, BarH);
+		DrawLine(BarX, CurY, BarX + BarW, CurY, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
+		DrawLine(BarX, CurY + BarH, BarX + BarW, CurY + BarH, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
+
+		const FString WeightStr = FString::Printf(TEXT("%.1f / %.1f kg"), CurW, MaxW);
+		DrawText(WeightStr, FLinearColor::White, BarX + BarW + 10.0f, CurY - 1.0f, nullptr, 0.82f);
+		CurY += 22.0f;
+
+		if (bOver)
+		{
+			DrawText(TEXT("【已超重！移动降为步行 · 禁止起跳 (按[R]可丢弃)】"), FLinearColor(1.0f, 0.35f, 0.35f), LeftX + 12.0f, CurY, nullptr, 0.78f);
+		}
+		else
+		{
+			DrawText(TEXT("【负重健康 · 动作自如 · 全速奔跑】"), FLinearColor(0.4f, 1.0f, 0.55f), LeftX + 12.0f, CurY, nullptr, 0.78f);
+		}
+		CurY += 24.0f;
+
+		// Bounty Status
+		int32 GuardBounty = 0;
+		if (GM && GM->WorldState)
+		{
+			if (int32* BVal = GM->WorldState->BountyLedger.Find(FName(TEXT("Player"))))
+			{
+				GuardBounty = *BVal;
+			}
+		}
+
+		if (GuardBounty > 0)
+		{
+			DrawText(FString::Printf(TEXT("【通缉状态 · 守卫悬赏: %d 金币 (遇哨卫盘查)】"), GuardBounty),
+				FLinearColor(1.0f, 0.3f, 0.3f), LeftX + 12.0f, CurY, nullptr, 0.85f);
+		}
+		else
+		{
+			DrawText(TEXT("【全城清白之身 · 无犯罪悬赏登记】"), FLinearColor(0.45f, 0.9f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.82f);
+		}
+	}
+
+	// 3. Right Column: Inventory Items List (Width: 460px)
+	const float RightX = LeftX + LeftW + 18.0f;
+	const float RightW = ModalW - LeftW - 54.0f;
+
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.92f), RightX, BodyY, RightW, 420.0f);
+	DrawLine(RightX, BodyY, RightX + RightW, BodyY, FLinearColor(0.2f, 0.45f, 0.7f, 0.5f), 1.0f);
+
+	float ItemY = BodyY + 10.0f;
+	DrawText(TEXT("◆ 随身物品清单 (Player_Inventory)"), FLinearColor(0.35f, 0.85f, 1.0f), RightX + 12.0f, ItemY, nullptr, 0.95f);
+	ItemY += 24.0f;
+
+	if (Inv && Inv->Stacks.Num() > 0)
+	{
+		for (const FItemStack& Stack : Inv->Stacks)
+		{
+			const float RowH = 34.0f;
+			DrawRect(FLinearColor(0.04f, 0.07f, 0.12f, 0.85f), RightX + 8.0f, ItemY, RightW - 16.0f, RowH);
+
+			FString ItemNameStr = Stack.ItemID.ToString();
+			if (Stack.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { ItemNameStr = TEXT("古铜短剑"); }
+			else if (Stack.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { ItemNameStr = TEXT("领主银质烛台"); }
+			else if (Stack.ItemID == FName(TEXT("Item_Woodcutter_Axe"))) { ItemNameStr = TEXT("木工伐木斧"); }
+
+			const FString NameLabel = FString::Printf(TEXT("• %s  x%d"), *ItemNameStr, Stack.Count);
+			DrawText(NameLabel, FLinearColor::White, RightX + 16.0f, ItemY + 8.0f, nullptr, 0.85f);
+
+			const FString DetailLabel = FString::Printf(TEXT("%.1f kg  |  %d 金币"), Stack.UnitWeight * Stack.Count, Stack.UnitValue * Stack.Count);
+			DrawText(DetailLabel, FLinearColor(0.7f, 0.8f, 0.9f), RightX + 220.0f, ItemY + 9.0f, nullptr, 0.78f);
+
+			if (Stack.bIsStolen)
+			{
+				DrawRect(FLinearColor(0.7f, 0.15f, 0.15f, 0.9f), RightX + RightW - 120.0f, ItemY + 6.0f, 96.0f, 22.0f);
+				DrawText(TEXT("[红标赃物]"), FLinearColor::White, RightX + RightW - 112.0f, ItemY + 9.0f, nullptr, 0.75f);
+			}
+
+			ItemY += RowH + 6.0f;
+		}
+	}
+	else
+	{
+		DrawText(TEXT("(行囊中空空如也，可在场景中准心对准物品按 [E] 拾取)"),
+			FLinearColor(0.6f, 0.65f, 0.7f), RightX + 16.0f, ItemY + 20.0f, nullptr, 0.8f);
+	}
+
+	// 4. Footer Hint
+	DrawText(TEXT("• 提示: 准心对准场景物品按 [E] 拾取 | 移动时按 [R] 可抛出斧头 | 按 [I] 或 [Esc] 关闭本面板"),
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
 }

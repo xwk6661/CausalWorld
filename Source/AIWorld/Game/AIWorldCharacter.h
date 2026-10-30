@@ -47,6 +47,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Gameplay")
 	void DropTestItem();
 
+	/** Update jump and walk speed based on overencumbrance */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Gameplay")
+	void UpdateMovementConstraints();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -57,6 +61,7 @@ protected:
 
 	void OnInteract();
 	void OnDropItem();
+	void OnToggleInventory();
 
 	void OnKeyOne();
 	void OnKeyTwo();

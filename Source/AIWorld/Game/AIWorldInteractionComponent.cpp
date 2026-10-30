@@ -3,6 +3,8 @@
 #include "AIWorldInteractionComponent.h"
 #include "AIWorldItemActor.h"
 #include "AIWorldNPCCharacter.h"
+#include "AIWorldCharacter.h"
+#include "SpecialStatsComponent.h"
 #include "AIWorldHUD.h"
 #include "AIWorldGameModeBase.h"
 #include "AIWorldLog.h"
@@ -305,15 +307,47 @@ bool UAIWorldInteractionComponent::InteractWithItem(AAIWorldItemActor* ItemActor
 	UWorldSimulation* Sim = ResolveWorldSimulation();
 	if (Sim)
 	{
+		// Detect if any NPC is within 800cm witnessing the pickup
+		bool bWitness = false;
+		if (UWorld* World = GetWorld())
+		{
+			for (TActorIterator<AAIWorldNPCCharacter> It(World); It; ++It)
+			{
+				if (GetOwner() && FVector::Dist(GetOwner()->GetActorLocation(), (*It)->GetActorLocation()) < 800.0f)
+				{
+					bWitness = true;
+					break;
+				}
+			}
+		}
+
 		bool bTransferred = Sim->MoveItem(
 			GroundContainerID,
 			PlayerContainerID,
 			ItemActor->ItemUniqueId,
-			ItemActor->Count);
+			ItemActor->Count,
+			bWitness,
+			FName(TEXT("Player")));
 
 		if (!bTransferred)
 		{
 			UE_LOG(LogAIWorld, Warning, TEXT("[Interaction] Failed to transfer item %s via WorldSimulation."), *ItemActor->ItemUniqueId.ToString());
+		}
+
+		// Update Player SPECIAL carry weight and movement constraints
+		if (AAIWorldCharacter* Char = Cast<AAIWorldCharacter>(GetOwner()))
+		{
+			if (Sim->AuthoritativeState)
+			{
+				if (FItemStackContainer* Inv = Sim->AuthoritativeState->Containers.Find(PlayerContainerID))
+				{
+					if (Char->SpecialStats)
+					{
+						Char->SpecialStats->RecalculateCarryWeight(Inv->Stacks);
+					}
+					Char->UpdateMovementConstraints();
+				}
+			}
 		}
 	}
 

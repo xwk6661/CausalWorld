@@ -68,6 +68,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
 	bool bHasNegotiationResult = false;
 
+	// Inventory & Character Sheet State
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Inventory")
+	bool bIsInventoryActive = false;
+
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Compass")
 	void RegisterPOI(FName Name, const FVector& Location, FLinearColor Color = FLinearColor(1.f, 0.8f, 0.2f));
 
@@ -99,6 +103,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "AIWorld|Dialogue")
 	bool IsDialogueOpen() const { return bIsDialogueActive; }
 
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Inventory")
+	void ToggleInventory();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Inventory")
+	void OpenInventory();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Inventory")
+	void CloseInventory();
+
+	UFUNCTION(BlueprintPure, Category = "AIWorld|Inventory")
+	bool IsInventoryOpen() const { return bIsInventoryActive; }
+
 	/** Multi-line auto-wrapping text drawing helper */
 	int32 DrawWrappedText(
 		const FString& InText,
@@ -117,6 +133,7 @@ private:
 	void DrawControlsHelp(float ScreenWidth, float ScreenHeight);
 	void DrawSituationWidget(float ScreenWidth, float ScreenHeight);
 	void DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight);
+	void DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight);
 
 	// Mouse hit test bounding boxes
 	FBox2D OptionRects[3];
