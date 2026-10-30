@@ -48,6 +48,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	void AddBounty(FName EntityID, int32 BountyDelta);
 
+	/** Clear bounty on an entity (e.g. after paying fine to guard) */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
+	void ClearBounty(FName EntityID);
+
+	/** Export incremental world delta state to JSON string (Spec 2.5) */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Persistence")
+	bool ExportDeltaSave(FString& OutJsonString) const;
+
+	/** Restore world state from incremental delta JSON string (Spec 2.5) */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Persistence")
+	bool ImportDeltaSave(const FString& InJsonString);
+
 	/** Emit immutable world event */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Events")
 	FWorldEvent EmitEvent(FGameplayTag EventTag, FName InstigatorID, FName TargetID, const FString& PayloadJSON = TEXT("{}"));

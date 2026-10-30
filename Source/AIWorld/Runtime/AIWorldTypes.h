@@ -316,10 +316,44 @@ struct FItemStack
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	FName OriginalOwnerID = NAME_None;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
+	float UnitWeight = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
+	int32 UnitValue = 10;
+
+	FItemStack() = default;
+
+	FItemStack(FName InID, int32 InCount, bool bInStolen = false, FName InOwner = NAME_None, float InWeight = 1.0f, int32 InValue = 10)
+		: ItemID(InID), Count(InCount), bIsStolen(bInStolen), OriginalOwnerID(InOwner), UnitWeight(InWeight), UnitValue(InValue)
+	{}
+
 	bool operator==(const FItemStack& Other) const
 	{
 		return ItemID == Other.ItemID && Count == Other.Count && bIsStolen == Other.bIsStolen && OriginalOwnerID == Other.OriginalOwnerID;
 	}
+};
+
+/** Incremental actor delta record for non-destructive open world persistence (Spec 2.5) */
+USTRUCT(BlueprintType)
+struct FActorDeltaRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	FName ActorPersistentID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	bool bPickedUp = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	bool bPositionModified = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	FVector ModifiedLocation = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	FRotator ModifiedRotation = FRotator::ZeroRotator;
 };
 
 /** Wrapper for TArray<FItemStack> to allow reflection in TMaps */
@@ -330,6 +364,28 @@ struct FItemStackContainer
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStackContainer")
 	TArray<FItemStack> Stacks;
+};
+
+/** Incremental world delta save file payload */
+USTRUCT(BlueprintType)
+struct FWorldDeltaSave
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	int64 SaveTimestamp = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	FString SaveSlotName = TEXT("DeltaSave_Slot0");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	TMap<FName, FItemStackContainer> Containers;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	TMap<FName, int32> BountyLedger;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
+	TArray<FActorDeltaRecord> ActorDeltas;
 };
 
 /** Result of a single negotiation or interaction turn */

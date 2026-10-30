@@ -56,6 +56,51 @@ public:
 	TMap<FName, int32> SkillModifiers;
 
 	// ---------------------------------------------------------------------------
+	// Survival, Progression & Inventory Mechanics
+	// ---------------------------------------------------------------------------
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
+	int32 CharacterLevel = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
+	int32 CurrentXP = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
+	int32 UnassignedSkillPoints = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Survival")
+	float CurrentHealth = 180.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Survival")
+	float CurrentActionPoints = 80.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Survival")
+	float CurrentCarryWeight = 0.0f;
+
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMaxHealth() const { return 80.0f + (Endurance * 20.0f); }
+
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMaxActionPoints() const { return 65.0f + (Agility * 3.0f); }
+
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMaxCarryWeight() const { return 120.0f + (Strength * 15.0f); }
+
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMeleeDamage() const { return 10.0f + (FMath::Max(0, Strength - 5) * 3.0f); }
+
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetCriticalChance() const { return Luck * 1.5f; }
+
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	bool IsOverencumbered() const { return CurrentCarryWeight > GetMaxCarryWeight(); }
+
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void RecalculateCarryWeight(const TArray<FItemStack>& Stacks);
+
+	UFUNCTION(BlueprintCallable, Category = "Progression")
+	bool AddXP(int32 Amount);
+
+	// ---------------------------------------------------------------------------
 	// Personality and Dialogue
 	// ---------------------------------------------------------------------------
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")

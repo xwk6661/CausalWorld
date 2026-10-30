@@ -3,6 +3,9 @@
 #include "WorldSimulation.h"
 #include "WorldState.h"
 #include "ActionValidator.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "Dom/JsonObject.h"
 #include "AIWorldLog.h"
 
 UWorldSimulation::UWorldSimulation()
@@ -59,17 +62,16 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 		}
 	}
 
-	// Check Theft
+	// Check Theft: taking items owned by someone else
 	bool bNowStolen = bWasStolenInSource;
-	if (ActorID != NAME_None && ActorID != OriginalOwner && SourceContainerID != FName(TEXT("Ground")))
+	if (ActorID != NAME_None && OriginalOwner != NAME_None && ActorID != OriginalOwner)
 	{
 		bNowStolen = true;
-		FString CrimeReason;
-		if (UActionValidator::CheckTheft(AuthoritativeState, ActorID, SourceContainerID, ItemID, bWitnessPresent, CrimeReason))
+		if (bWitnessPresent)
 		{
 			// Add Crime Event & Bounty
 			AddBounty(ActorID, 50);
-			EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Theft")), ActorID, SourceContainerID, CrimeReason);
+			EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Theft")), ActorID, SourceContainerID, TEXT("{\"Reason\":\"TheftWitnessed\"}"));
 		}
 	}
 
@@ -166,4 +168,128 @@ FWorldEvent UWorldSimulation::EmitEvent(FGameplayTag EventTag, FName InstigatorI
 	}
 
 	return Event;
+}
+
+void UWorldSimulation::ClearBounty(FName EntityID)
+{
+	if (!AuthoritativeState)
+	{
+		return;
+	}
+
+	if (AuthoritativeState->BountyLedger.Contains(EntityID))
+	{
+		AuthoritativeState->BountyLedger.Remove(EntityID);
+		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Pardoned")), EntityID, NAME_None, TEXT("{\"Reason\":\"PaidFine\"}"));
+		UE_LOG(LogAIWorld, Log, TEXT("Bounty cleared for %s (Pardoned)."), *EntityID.ToString());
+	}
+}
+
+bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
+{
+	if (!AuthoritativeState)
+	{
+		return false;
+	}
+
+	TSharedRef<FJsonObject> RootObject = MakeShared<FJsonObject>();
+	RootObject->SetNumberField(TEXT("SaveTimestamp"), static_cast<double>(FPlatformTime::Seconds()));
+	RootObject->SetNumberField(TEXT("SaveGameSeed"), static_cast<double>(AuthoritativeState->SaveGameSeed));
+
+	// Containers
+	TSharedRef<FJsonObject> ContainersObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : AuthoritativeState->Containers)
+	{
+		TArray<TSharedPtr<FJsonValue>> StacksArray;
+		for (const FItemStack& Stack : Pair.Value.Stacks)
+		{
+			TSharedRef<FJsonObject> StackObj = MakeShared<FJsonObject>();
+			StackObj->SetStringField(TEXT("ItemID"), Stack.ItemID.ToString());
+			StackObj->SetNumberField(TEXT("Count"), Stack.Count);
+			StackObj->SetBoolField(TEXT("bIsStolen"), Stack.bIsStolen);
+			StackObj->SetStringField(TEXT("OriginalOwnerID"), Stack.OriginalOwnerID.ToString());
+			StackObj->SetNumberField(TEXT("UnitWeight"), Stack.UnitWeight);
+			StackObj->SetNumberField(TEXT("UnitValue"), Stack.UnitValue);
+			StacksArray.Add(MakeShared<FJsonValueObject>(StackObj));
+		}
+		ContainersObj->SetArrayField(Pair.Key.ToString(), StacksArray);
+	}
+	RootObject->SetObjectField(TEXT("Containers"), ContainersObj);
+
+	// BountyLedger
+	TSharedRef<FJsonObject> BountyObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : AuthoritativeState->BountyLedger)
+	{
+		BountyObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("BountyLedger"), BountyObj);
+
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJsonString);
+	return FJsonSerializer::Serialize(RootObject, Writer);
+}
+
+bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
+{
+	if (!AuthoritativeState || InJsonString.IsEmpty())
+	{
+		return false;
+	}
+
+	TSharedPtr<FJsonObject> RootObject;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(InJsonString);
+	if (!FJsonSerializer::Deserialize(Reader, RootObject) || !RootObject.IsValid())
+	{
+		return false;
+	}
+
+	// Restore Containers
+	const TSharedPtr<FJsonObject>* ContainersObj;
+	if (RootObject->TryGetObjectField(TEXT("Containers"), ContainersObj))
+	{
+		AuthoritativeState->Containers.Empty();
+		for (const auto& Pair : (*ContainersObj)->Values)
+		{
+			FName ContainerName(*Pair.Key);
+			FItemStackContainer& NewContainer = AuthoritativeState->Containers.FindOrAdd(ContainerName);
+			const TArray<TSharedPtr<FJsonValue>>* StacksArray;
+			if (Pair.Value->TryGetArray(StacksArray))
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *StacksArray)
+				{
+					const TSharedPtr<FJsonObject> StackObj = Val->AsObject();
+					if (StackObj.IsValid())
+					{
+						FItemStack Stack;
+						Stack.ItemID = FName(*StackObj->GetStringField(TEXT("ItemID")));
+						Stack.Count = StackObj->GetIntegerField(TEXT("Count"));
+						Stack.bIsStolen = StackObj->GetBoolField(TEXT("bIsStolen"));
+						Stack.OriginalOwnerID = FName(*StackObj->GetStringField(TEXT("OriginalOwnerID")));
+						if (StackObj->HasField(TEXT("UnitWeight")))
+						{
+							Stack.UnitWeight = StackObj->GetNumberField(TEXT("UnitWeight"));
+						}
+						if (StackObj->HasField(TEXT("UnitValue")))
+						{
+							Stack.UnitValue = StackObj->GetIntegerField(TEXT("UnitValue"));
+						}
+						NewContainer.Stacks.Add(Stack);
+					}
+				}
+			}
+		}
+	}
+
+	// Restore BountyLedger
+	const TSharedPtr<FJsonObject>* BountyObj;
+	if (RootObject->TryGetObjectField(TEXT("BountyLedger"), BountyObj))
+	{
+		AuthoritativeState->BountyLedger.Empty();
+		for (const auto& Pair : (*BountyObj)->Values)
+		{
+			AuthoritativeState->BountyLedger.Add(FName(*Pair.Key), static_cast<int32>(Pair.Value->AsNumber()));
+		}
+	}
+
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Save.Restored")), FName(TEXT("System")), NAME_None, TEXT("{\"Status\":\"Success\"}"));
+	return true;
 }

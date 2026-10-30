@@ -211,3 +211,32 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 		return false;
 	}
 }
+
+void USpecialStatsComponent::RecalculateCarryWeight(const TArray<FItemStack>& Stacks)
+{
+	float Total = 0.0f;
+	for (const FItemStack& Stack : Stacks)
+	{
+		Total += (Stack.UnitWeight * static_cast<float>(Stack.Count));
+	}
+	CurrentCarryWeight = Total;
+}
+
+bool USpecialStatsComponent::AddXP(int32 Amount)
+{
+	if (Amount <= 0)
+	{
+		return false;
+	}
+
+	CurrentXP += Amount;
+	const int32 RequiredXP = CharacterLevel * 100;
+	if (CurrentXP >= RequiredXP)
+	{
+		CurrentXP -= RequiredXP;
+		CharacterLevel++;
+		UnassignedSkillPoints += 5;
+		return true;
+	}
+	return false;
+}
