@@ -180,12 +180,12 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 
 	AAIWorldItemActor* Item = InteractComp->FocusedItem;
 	FString NameStr = Item->DisplayName.IsEmpty() ? Item->ItemUniqueId.ToString() : Item->DisplayName.ToString();
-	FString Prompt = FString::Printf(TEXT("[E] 拾取 / Pick up: %s"), *NameStr);
+	FString Prompt = FString::Printf(TEXT("[E] 拾取 %s"), *NameStr);
 	FLinearColor TextCol(0.3f, 1.0f, 0.4f, 1.0f);
 
 	if (Item->bIsStolen)
 	{
-		Prompt += TEXT("  [!] 盗窃 / STOLEN");
+		Prompt += TEXT("  [!] 盗窃 (私有财产)");
 		TextCol = FLinearColor(1.0f, 0.25f, 0.25f, 1.0f);
 	}
 

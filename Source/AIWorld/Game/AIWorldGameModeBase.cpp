@@ -503,10 +503,10 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	{
 		if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
 		{
-			AIHUD->RegisterPOI(FName(TEXT("北门哨卡 (North Gate)")), FVector(0.f, 2500.f, 50.f), FLinearColor(1.0f, 0.35f, 0.35f));
-			AIHUD->RegisterPOI(FName(TEXT("东部黑市 (East Market)")), FVector(2500.f, 0.f, 50.f), FLinearColor(1.0f, 0.85f, 0.2f));
-			AIHUD->RegisterPOI(FName(TEXT("南侧旅馆 (South Inn)")), FVector(0.f, -2500.f, 50.f), FLinearColor(0.3f, 0.85f, 1.0f));
-			AIHUD->RegisterPOI(FName(TEXT("西边伐木营地 (West Camp)")), FVector(-2500.f, 0.f, 50.f), FLinearColor(0.4f, 1.0f, 0.4f));
+			AIHUD->RegisterPOI(FName(TEXT("北门哨卡")), FVector(0.f, 2500.f, 50.f), FLinearColor(1.0f, 0.35f, 0.35f));
+			AIHUD->RegisterPOI(FName(TEXT("东部黑市")), FVector(2500.f, 0.f, 50.f), FLinearColor(1.0f, 0.85f, 0.2f));
+			AIHUD->RegisterPOI(FName(TEXT("南侧旅馆")), FVector(0.f, -2500.f, 50.f), FLinearColor(0.3f, 0.85f, 1.0f));
+			AIHUD->RegisterPOI(FName(TEXT("西边伐木营地")), FVector(-2500.f, 0.f, 50.f), FLinearColor(0.4f, 1.0f, 0.4f));
 		}
 	}
 
@@ -565,7 +565,7 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	if (Item1)
 	{
 		Item1->ItemUniqueId = FName(TEXT("Item_Bronze_Dagger"));
-		Item1->DisplayName = FText::FromString(TEXT("古铜短剑 (Bronze Dagger)"));
+		Item1->DisplayName = FText::FromString(TEXT("古铜短剑"));
 		Item1->OriginalOwnerID = FName(TEXT("Player"));
 		Item1->bIsStolen = false;
 		Item1->PutPhysicalItemToSleep();
@@ -587,7 +587,7 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	if (Item2)
 	{
 		Item2->ItemUniqueId = FName(TEXT("Item_Silver_Candlestick"));
-		Item2->DisplayName = FText::FromString(TEXT("领主银质烛台 (Silver Candlestick)"));
+		Item2->DisplayName = FText::FromString(TEXT("领主银质烛台"));
 		Item2->OriginalOwnerID = FName(TEXT("Lord_Manor"));
 		Item2->bIsStolen = true;
 		Item2->PutPhysicalItemToSleep();
@@ -609,7 +609,7 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	if (Item3)
 	{
 		Item3->ItemUniqueId = FName(TEXT("Item_Woodcutter_Axe"));
-		Item3->DisplayName = FText::FromString(TEXT("木工伐木斧 (Woodcutter's Axe)"));
+		Item3->DisplayName = FText::FromString(TEXT("木工伐木斧"));
 		Item3->OriginalOwnerID = FName(TEXT("Town"));
 		Item3->bIsStolen = false;
 		Item3->DropFrom(Pos3, FVector(50.f, -20.f, 0.f));

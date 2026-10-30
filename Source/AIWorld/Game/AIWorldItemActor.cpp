@@ -33,7 +33,7 @@ AAIWorldItemActor::AAIWorldItemActor()
 
 	bIsAsleep = true;
 	bSimulatingPhysics = false;
-	DisplayName = FText::FromString(TEXT("伐木斧 (Woodcutter's Axe)"));
+	DisplayName = FText::FromString(TEXT("木工伐木斧"));
 }
 
 void AAIWorldItemActor::BeginPlay()
