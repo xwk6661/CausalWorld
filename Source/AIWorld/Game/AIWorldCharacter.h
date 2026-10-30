@@ -62,4 +62,5 @@ protected:
 	void OnKeyTwo();
 	void OnKeyThree();
 	void OnKeyEscape();
+	void OnLeftClick();
 };

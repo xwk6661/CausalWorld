@@ -12,9 +12,13 @@
 #include "Engine/Canvas.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 
 AAIWorldHUD::AAIWorldHUD()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+
 	CompassWidth = 420.0f;
 	CompassHeight = 32.0f;
 	CompassTopOffset = 22.0f;
@@ -22,6 +26,8 @@ AAIWorldHUD::AAIWorldHUD()
 	bIsDialogueActive = false;
 	CurrentDialogueNPC = nullptr;
 	bHasNegotiationResult = false;
+	HoveredOptionIndex = -1;
+	bCloseButtonHovered = false;
 }
 
 void AAIWorldHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color)
@@ -62,6 +68,67 @@ bool AAIWorldHUD::CalculateCompassPosition(
 	return true;
 }
 
+int32 AAIWorldHUD::DrawWrappedText(
+	const FString& InText,
+	const FLinearColor& Color,
+	float StartX,
+	float StartY,
+	float MaxWidth,
+	float LineSpacing,
+	float Scale,
+	UFont* InFont)
+{
+	if (InText.IsEmpty() || MaxWidth <= 0.0f)
+	{
+		return 0;
+	}
+
+	TArray<FString> SourceParagraphs;
+	InText.ParseIntoArrayLines(SourceParagraphs, false);
+
+	float CurrentY = StartY;
+	int32 LineCount = 0;
+
+	for (const FString& Paragraph : SourceParagraphs)
+	{
+		if (Paragraph.IsEmpty())
+		{
+			CurrentY += LineSpacing;
+			LineCount++;
+			continue;
+		}
+
+		FString CurrentLine = TEXT("");
+		for (int32 CharIdx = 0; CharIdx < Paragraph.Len(); ++CharIdx)
+		{
+			FString TestLine = CurrentLine + Paragraph.Mid(CharIdx, 1);
+			float TestW = 0.f, TestH = 0.f;
+			GetTextSize(TestLine, TestW, TestH, InFont, Scale);
+
+			if (TestW > MaxWidth && !CurrentLine.IsEmpty())
+			{
+				DrawText(CurrentLine, Color, StartX, CurrentY, InFont, Scale);
+				CurrentY += LineSpacing;
+				LineCount++;
+				CurrentLine = Paragraph.Mid(CharIdx, 1);
+			}
+			else
+			{
+				CurrentLine = TestLine;
+			}
+		}
+
+		if (!CurrentLine.IsEmpty())
+		{
+			DrawText(CurrentLine, Color, StartX, CurrentY, InFont, Scale);
+			CurrentY += LineSpacing;
+			LineCount++;
+		}
+	}
+
+	return LineCount;
+}
+
 void AAIWorldHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -78,26 +145,47 @@ void AAIWorldHUD::DrawHUD()
 
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	const float CameraYaw = PC ? PC->PlayerCameraManager->GetCameraRotation().Yaw : 0.0f;
+	const float CameraYaw = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraRotation().Yaw : 0.0f;
 	const FVector PawnLoc = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;
 
-	// Draw Compass Bar
+	// 1. Compass Bar
 	DrawCompassBar(CenterX, CompassTopOffset, CameraYaw, PawnLoc);
 
 	if (bIsDialogueActive)
 	{
+		// Update mouse hover states
+		float MouseX = 0.f, MouseY = 0.f;
+		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		{
+			const FVector2D MousePos(MouseX, MouseY);
+			HoveredOptionIndex = -1;
+			for (int32 i = 0; i < 3; ++i)
+			{
+				if (OptionRects[i].bIsValid && OptionRects[i].IsInside(MousePos))
+				{
+					HoveredOptionIndex = i + 1;
+					break;
+				}
+			}
+			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
+		}
+
+		// Draw Dialogue Modal
 		DrawDialogueNegotiationModal(ScreenWidth, ScreenHeight);
 	}
 	else
 	{
-		// Draw Reticle
+		// Draw Crosshair
 		DrawCrosshair(CenterX, CenterY);
 
 		// Draw Interaction Prompts
 		DrawInteractionPrompt(CenterX, CenterY);
 
-		// Draw Controls Guide
-		DrawControlsHelp();
+		// Draw Controls Guide (Bottom-Left)
+		DrawControlsHelp(ScreenWidth, ScreenHeight);
+
+		// Draw Top-Right Situation Briefing Widget
+		DrawSituationWidget(ScreenWidth, ScreenHeight);
 	}
 }
 
@@ -106,15 +194,15 @@ void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, con
 	const float BarLeft = CenterX - (CompassWidth * 0.5f);
 	const float BarRight = CenterX + (CompassWidth * 0.5f);
 
-	// 1. Semi-transparent backdrop
-	DrawRect(FLinearColor(0.02f, 0.03f, 0.05f, 0.75f), BarLeft, TopY, CompassWidth, CompassHeight);
+	// 1. Semi-transparent backdrop with soft glow
+	DrawRect(FLinearColor(0.015f, 0.025f, 0.045f, 0.88f), BarLeft, TopY, CompassWidth, CompassHeight);
 
-	// 2. Compass frame
-	DrawLine(BarLeft, TopY, BarRight, TopY, FLinearColor(0.2f, 0.7f, 1.0f, 0.8f), 1.5f);
-	DrawLine(BarLeft, TopY + CompassHeight, BarRight, TopY + CompassHeight, FLinearColor(0.2f, 0.7f, 1.0f, 0.8f), 1.5f);
+	// 2. Compass frames
+	DrawLine(BarLeft, TopY, BarRight, TopY, FLinearColor(0.2f, 0.65f, 0.95f, 0.85f), 1.5f);
+	DrawLine(BarLeft, TopY + CompassHeight, BarRight, TopY + CompassHeight, FLinearColor(0.2f, 0.65f, 0.95f, 0.85f), 1.5f);
 
 	// 3. Central indicator pip
-	DrawLine(CenterX, TopY + CompassHeight, CenterX, TopY + CompassHeight + 6.0f, FLinearColor(1.0f, 0.85f, 0.2f, 1.0f), 2.0f);
+	DrawLine(CenterX, TopY + CompassHeight, CenterX, TopY + CompassHeight + 7.0f, FLinearColor(1.0f, 0.85f, 0.25f, 1.0f), 2.0f);
 
 	// 4. Eight cardinal & intercardinal ticks
 	struct FHeadingDef
@@ -125,14 +213,14 @@ void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, con
 	};
 
 	static const FHeadingDef Headings[] = {
-		{ TEXT("N"),   0.0f,   true },
-		{ TEXT("NE"),  45.0f,  false },
-		{ TEXT("E"),   90.0f,  true },
-		{ TEXT("SE"),  135.0f, false },
-		{ TEXT("S"),   180.0f, true },
-		{ TEXT("SW"),  -135.0f,false },
-		{ TEXT("W"),   -90.0f, true },
-		{ TEXT("NW"),  -45.0f, false },
+		{ TEXT("北"),   0.0f,   true },
+		{ TEXT("东北"),  45.0f,  false },
+		{ TEXT("东"),   90.0f,  true },
+		{ TEXT("东南"),  135.0f, false },
+		{ TEXT("南"),   180.0f, true },
+		{ TEXT("西南"),  -135.0f,false },
+		{ TEXT("西"),   -90.0f, true },
+		{ TEXT("西北"),  -45.0f, false },
 	};
 
 	for (const FHeadingDef& H : Headings)
@@ -141,11 +229,11 @@ void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, con
 		if (CalculateCompassPosition(CenterX, CompassWidth, CompassHalfFOV, CameraYaw, H.Angle, ScreenX))
 		{
 			const float TickHeight = H.bMajor ? 8.0f : 4.0f;
-			const bool bIsNorth = (FCString::Strcmp(H.Label, TEXT("N")) == 0);
-			const FLinearColor TickCol = bIsNorth ? FLinearColor(1.0f, 0.25f, 0.25f, 1.0f) : FLinearColor(0.7f, 0.7f, 0.7f, 0.8f);
+			const bool bIsNorth = (FCString::Strcmp(H.Label, TEXT("北")) == 0);
+			const FLinearColor TickCol = bIsNorth ? FLinearColor(1.0f, 0.3f, 0.3f, 1.0f) : FLinearColor(0.7f, 0.8f, 0.9f, 0.8f);
 
 			DrawLine(ScreenX, TopY, ScreenX, TopY + TickHeight, TickCol, 1.0f);
-			DrawText(H.Label, TickCol, ScreenX - 4.0f, TopY + TickHeight + 2.0f, nullptr, 0.8f);
+			DrawText(H.Label, TickCol, ScreenX - 6.0f, TopY + TickHeight + 2.0f, nullptr, 0.75f);
 		}
 	}
 
@@ -161,7 +249,7 @@ void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, con
 		{
 			DrawText(TEXT("◆"), POI.MarkerColor, ScreenX - 4.0f, TopY + (CompassHeight * 0.5f) - 6.0f, nullptr, 0.9f);
 			const FString Label = FString::Printf(TEXT("▼ %s (%.0fm)"), *POI.Name.ToString(), DistMeters);
-			DrawText(Label, POI.MarkerColor, ScreenX - 20.0f, TopY + CompassHeight + 8.0f, nullptr, 0.7f);
+			DrawText(Label, POI.MarkerColor, ScreenX - 24.0f, TopY + CompassHeight + 8.0f, nullptr, 0.7f);
 		}
 	}
 }
@@ -203,8 +291,12 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 		}
 
 		const FString Prompt = FString::Printf(TEXT("[E] 对话 【%s】"), *NPC->DisplayName.ToString());
-		const FLinearColor TextCol(0.3f, 0.9f, 1.0f, 1.0f);
-		DrawText(Prompt, TextCol, CenterX - 80.0f, CenterY + 28.0f, nullptr, 1.1f);
+		const FLinearColor TextCol(0.35f, 0.95f, 1.0f, 1.0f);
+
+		// Badge background for clean readability
+		DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.85f), CenterX - 110.0f, CenterY + 24.0f, 220.0f, 26.0f);
+		DrawLine(CenterX - 110.0f, CenterY + 50.0f, CenterX + 110.0f, CenterY + 50.0f, FLinearColor(0.2f, 0.8f, 1.0f, 0.8f), 1.0f);
+		DrawText(Prompt, TextCol, CenterX - 90.0f, CenterY + 28.0f, nullptr, 1.05f);
 		return;
 	}
 
@@ -233,28 +325,94 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 			TextCol = FLinearColor(1.0f, 0.25f, 0.25f, 1.0f);
 		}
 
-		DrawText(Prompt, TextCol, CenterX - 80.0f, CenterY + 28.0f, nullptr, 1.0f);
+		DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.85f), CenterX - 120.0f, CenterY + 24.0f, 240.0f, 26.0f);
+		DrawLine(CenterX - 120.0f, CenterY + 50.0f, CenterX + 120.0f, CenterY + 50.0f, TextCol, 1.0f);
+		DrawText(Prompt, TextCol, CenterX - 100.0f, CenterY + 28.0f, nullptr, 1.0f);
 	}
 }
 
-void AAIWorldHUD::DrawControlsHelp()
+void AAIWorldHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 {
-	const float LeftX = 30.0f;
-	float CurrentY = 70.0f;
-	const float LineSpacing = 18.0f;
+	const float LeftX = 24.0f;
+	const float BottomY = ScreenHeight - 120.0f;
+	const float CardW = 320.0f;
+	const float CardH = 96.0f;
 
-	DrawRect(FLinearColor(0.01f, 0.02f, 0.03f, 0.75f), LeftX - 10.0f, CurrentY - 6.0f, 400.0f, 135.0f);
-	DrawLine(LeftX - 10.0f, CurrentY - 6.0f, LeftX + 390.0f, CurrentY - 6.0f, FLinearColor(0.3f, 0.6f, 1.0f, 0.8f), 1.0f);
+	// Dark semi-transparent card with subtle border
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.82f), LeftX, BottomY, CardW, CardH);
+	DrawLine(LeftX, BottomY, LeftX + CardW, BottomY, FLinearColor(0.2f, 0.5f, 0.8f, 0.7f), 1.0f);
 
-	DrawText(TEXT("AI-WORLD 交互与博弈切片 MVP 体验版"), FLinearColor(1.0f, 0.85f, 0.3f, 1.0f), LeftX, CurrentY, nullptr, 0.9f);
-	CurrentY += LineSpacing;
-	DrawText(TEXT("• [W/A/S/D] 移动 | [鼠标] 环顾视口"), FLinearColor(0.85f, 0.85f, 0.85f, 1.0f), LeftX, CurrentY, nullptr, 0.8f);
-	CurrentY += LineSpacing;
-	DrawText(TEXT("• [E] 准星拾取道具 / 对准守卫开启对话博弈"), FLinearColor(0.3f, 1.0f, 0.4f, 1.0f), LeftX, CurrentY, nullptr, 0.8f);
-	CurrentY += LineSpacing;
-	DrawText(TEXT("• [R] 丢弃抛掷物品 (Chaos 0.6s 自适应休眠)"), FLinearColor(0.85f, 0.85f, 0.85f, 1.0f), LeftX, CurrentY, nullptr, 0.8f);
-	CurrentY += LineSpacing;
-	DrawText(TEXT("• 顶部 420px 8 航向罗盘实时导航"), FLinearColor(0.7f, 0.9f, 1.0f, 1.0f), LeftX, CurrentY, nullptr, 0.8f);
+	float CurrentY = BottomY + 8.0f;
+	DrawText(TEXT("操作指南"), FLinearColor(1.0f, 0.85f, 0.35f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.85f);
+	CurrentY += 18.0f;
+	DrawText(TEXT("• [W/A/S/D] 角色移动 | [鼠标] 环顾视口"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	CurrentY += 17.0f;
+	DrawText(TEXT("• [E] 拾取道具 / 对准守卫开启交涉博弈"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	CurrentY += 17.0f;
+	DrawText(TEXT("• [R] 抛掷测试道具 (Chaos 物理与 0.6s 休眠)"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+}
+
+void AAIWorldHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
+{
+	const float CardW = 330.0f;
+	const float CardH = 135.0f;
+	const float CardX = ScreenWidth - CardW - 24.0f;
+	const float CardY = 65.0f;
+
+	// Backdrop
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.85f), CardX, CardY, CardW, CardH);
+	DrawLine(CardX, CardY, CardX + CardW, CardY, FLinearColor(0.25f, 0.7f, 1.0f, 0.85f), 1.5f);
+	DrawLine(CardX, CardY, CardX, CardY + CardH, FLinearColor(0.25f, 0.7f, 1.0f, 0.85f), 1.5f);
+
+	float CurrentY = CardY + 10.0f;
+	DrawText(TEXT("◆ 局势简报 · 北门哨卡"), FLinearColor(1.0f, 0.85f, 0.3f, 1.0f), CardX + 12.0f, CurrentY, nullptr, 0.95f);
+	CurrentY += 24.0f;
+	DrawLine(CardX + 12.0f, CurrentY, CardX + CardW - 12.0f, CurrentY, FLinearColor(0.3f, 0.5f, 0.7f, 0.4f), 1.0f);
+	CurrentY += 8.0f;
+
+	DrawText(TEXT("• 哨卡状态: 全城戒严中 (严禁无手谕出关)"), FLinearColor(0.85f, 0.88f, 0.92f, 1.0f), CardX + 12.0f, CurrentY, nullptr, 0.8f);
+	CurrentY += 18.0f;
+
+	DrawText(TEXT("• 当前目标: 与守卫交涉，出示通关凭据"), FLinearColor(0.85f, 0.88f, 0.92f, 1.0f), CardX + 12.0f, CurrentY, nullptr, 0.8f);
+	CurrentY += 18.0f;
+
+	// Check player inventory for key item
+	FString HeldStr = TEXT("• 关键行囊: 空 (可拾取地面短剑或烛台)");
+	FLinearColor HeldColor(0.7f, 0.75f, 0.8f);
+
+	UWorld* World = GetWorld();
+	if (AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr)
+	{
+		if (GM->WorldState)
+		{
+			if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+			{
+				bool bHasCandle = false;
+				bool bHasDagger = false;
+				for (const FItemStack& S : Inv->Stacks)
+				{
+					if (S.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { bHasCandle = true; }
+					if (S.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { bHasDagger = true; }
+				}
+
+				if (bHasCandle)
+				{
+					HeldStr = TEXT("• 关键行囊: 【领主银质烛台】 (绝密把柄)");
+					HeldColor = FLinearColor(1.0f, 0.85f, 0.25f);
+				}
+				else if (bHasDagger)
+				{
+					HeldStr = TEXT("• 关键行囊: 【古铜短剑】 (自卫武器)");
+					HeldColor = FLinearColor(0.35f, 0.9f, 1.0f);
+				}
+			}
+		}
+	}
+
+	DrawText(HeldStr, HeldColor, CardX + 12.0f, CurrentY, nullptr, 0.8f);
+	CurrentY += 18.0f;
+
+	DrawText(TEXT("• 操作提示: 准星对准守卫按 [E] 开启交涉"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), CardX + 12.0f, CurrentY, nullptr, 0.8f);
 }
 
 void AAIWorldHUD::OpenDialogue(AAIWorldNPCCharacter* InNPC)
@@ -262,6 +420,27 @@ void AAIWorldHUD::OpenDialogue(AAIWorldNPCCharacter* InNPC)
 	bIsDialogueActive = true;
 	CurrentDialogueNPC = InNPC;
 	bHasNegotiationResult = false;
+	HoveredOptionIndex = -1;
+	bCloseButtonHovered = false;
+
+	// Pause game execution
+	if (UWorld* World = GetWorld())
+	{
+		UGameplayStatics::SetGamePaused(World, true);
+	}
+
+	// Show mouse cursor and enable UI inputs
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->bShowMouseCursor = true;
+		PC->bEnableClickEvents = true;
+		PC->bEnableMouseOverEvents = true;
+
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		PC->SetInputMode(InputMode);
+	}
 }
 
 void AAIWorldHUD::CloseDialogue()
@@ -269,6 +448,59 @@ void AAIWorldHUD::CloseDialogue()
 	bIsDialogueActive = false;
 	CurrentDialogueNPC = nullptr;
 	bHasNegotiationResult = false;
+	HoveredOptionIndex = -1;
+	bCloseButtonHovered = false;
+
+	// Unpause game execution
+	if (UWorld* World = GetWorld())
+	{
+		UGameplayStatics::SetGamePaused(World, false);
+	}
+
+	// Restore mouse lock for over-the-shoulder gameplay
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->bShowMouseCursor = false;
+		FInputModeGameOnly InputMode;
+		PC->SetInputMode(InputMode);
+	}
+}
+
+void AAIWorldHUD::HandleMouseClick()
+{
+	if (!bIsDialogueActive)
+	{
+		return;
+	}
+
+	APlayerController* PC = GetOwningPlayerController();
+	if (!PC)
+	{
+		return;
+	}
+
+	float MouseX = 0.f, MouseY = 0.f;
+	if (PC->GetMousePosition(MouseX, MouseY))
+	{
+		const FVector2D MousePos(MouseX, MouseY);
+
+		// 1. Close button check
+		if (bCloseButtonHovered || (CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos)))
+		{
+			CloseDialogue();
+			return;
+		}
+
+		// 2. Options 1 ~ 3 check
+		for (int32 i = 0; i < 3; ++i)
+		{
+			if (OptionRects[i].bIsValid && OptionRects[i].IsInside(MousePos))
+			{
+				ExecuteChannelOption(i + 1);
+				return;
+			}
+		}
+	}
 }
 
 void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
@@ -297,7 +529,6 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 	{
 		TargetChannel = EInteractionChannel::Channel3_EvidenceLeverage;
 
-		// Inspect player inventory for leverage items
 		UWorld* World = GetWorld();
 		if (AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr)
 		{
@@ -306,7 +537,6 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 				const FName PlayerInvID(TEXT("Player_Inventory"));
 				if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(PlayerInvID))
 				{
-					// Prefer stolen lord candlestick if player picked it up!
 					for (const FItemStack& Stack : Inv->Stacks)
 					{
 						if (Stack.ItemID == FName(TEXT("Item_Silver_Candlestick")))
@@ -315,7 +545,6 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 							break;
 						}
 					}
-					// Otherwise try dagger or axe
 					if (OfferedPayload.IsNone())
 					{
 						for (const FItemStack& Stack : Inv->Stacks)
@@ -348,127 +577,280 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 
 void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 {
-	if (!CurrentDialogueNPC) { return; }
+	if (!CurrentDialogueNPC)
+	{
+		return;
+	}
 
-	const float ModalW = 760.0f;
-	const float ModalH = 380.0f;
+	const float ModalW = 860.0f;
+	const float ModalH = 540.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
-	const float ModalY = (ScreenHeight - ModalH) * 0.5f + 40.0f;
+	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// 1. Dark semi-transparent background
-	DrawRect(FLinearColor(0.03f, 0.05f, 0.09f, 0.94f), ModalX, ModalY, ModalW, ModalH);
+	// 1. Layered Frosted Glass / Shadow
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.035f, 0.055f, 0.095f, 0.96f), ModalX, ModalY, ModalW, ModalH);
 
-	// 2. Gold/Cyan Border
-	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, FLinearColor(0.2f, 0.75f, 1.0f, 0.9f), 2.0f);
-	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.2f, 0.75f, 1.0f, 0.9f), 2.0f);
-	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, FLinearColor(0.2f, 0.75f, 1.0f, 0.9f), 2.0f);
-	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.2f, 0.75f, 1.0f, 0.9f), 2.0f);
+	// Outer Glowing Border
+	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
+	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
+	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
+	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
 
-	float CurrentY = ModalY + 16.0f;
-	const float LeftPad = ModalX + 24.0f;
+	// 2. Header Banner
+	const float HeaderH = 54.0f;
+	DrawRect(FLinearColor(0.06f, 0.10f, 0.18f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, FLinearColor(0.25f, 0.6f, 0.9f, 0.8f), 1.5f);
 
-	// 3. Header
-	const FString HeaderStr = FString::Printf(TEXT("【%s】 (阵营: 守卫军 / 特质: 胆小防卫)"), *CurrentDialogueNPC->DisplayName.ToString());
-	DrawText(HeaderStr, FLinearColor(1.0f, 0.85f, 0.3f, 1.0f), LeftPad, CurrentY, nullptr, 1.15f);
-	CurrentY += 28.0f;
-	DrawLine(LeftPad, CurrentY, ModalX + ModalW - 24.0f, CurrentY, FLinearColor(0.3f, 0.5f, 0.7f, 0.6f), 1.0f);
-	CurrentY += 12.0f;
+	// Avatar Badge
+	DrawRect(FLinearColor(0.12f, 0.35f, 0.75f, 0.9f), ModalX + 18.0f, ModalY + 12.0f, 30.0f, 30.0f);
+	DrawText(TEXT("卫"), FLinearColor::White, ModalX + 26.0f, ModalY + 18.0f, nullptr, 0.95f);
 
-	// 4. Dialogue Text
+	// Title & Traits
+	const FString TitleStr = FString::Printf(TEXT("【%s】"), *CurrentDialogueNPC->DisplayName.ToString());
+	DrawText(TitleStr, FLinearColor(1.0f, 0.88f, 0.35f, 1.0f), ModalX + 58.0f, ModalY + 12.0f, nullptr, 1.15f);
+
+	const FString SubtitleStr = TEXT("阵营: 守卫军团  |  特质: 胆小防卫 (受迫抗性 -10)");
+	DrawText(SubtitleStr, FLinearColor(0.6f, 0.85f, 1.0f, 0.9f), ModalX + 58.0f, ModalY + 34.0f, nullptr, 0.75f);
+
+	// Interactive Close Button [✕ 关闭]
+	const float CloseW = 84.0f;
+	const float CloseH = 30.0f;
+	const float CloseX = ModalX + ModalW - CloseW - 16.0f;
+	const float CloseY = ModalY + 12.0f;
+	CloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
+
+	const FLinearColor CloseBgCol = bCloseButtonHovered ? FLinearColor(0.85f, 0.2f, 0.2f, 0.9f) : FLinearColor(0.15f, 0.22f, 0.32f, 0.8f);
+	const FLinearColor CloseBorderCol = bCloseButtonHovered ? FLinearColor(1.0f, 0.4f, 0.4f, 1.0f) : FLinearColor(0.35f, 0.5f, 0.7f, 0.8f);
+
+	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
+	DrawLine(CloseX, CloseY, CloseX + CloseW, CloseY, CloseBorderCol, 1.0f);
+	DrawLine(CloseX, CloseY + CloseH, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
+	DrawLine(CloseX, CloseY, CloseX, CloseY + CloseH, CloseBorderCol, 1.0f);
+	DrawLine(CloseX + CloseW, CloseY, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
+	DrawText(TEXT("✕ 关闭"), FLinearColor::White, CloseX + 18.0f, CloseY + 7.0f, nullptr, 0.85f);
+
+	// 3. Dialogue Speech Bubble with Auto-Wrapping
+	const float SpeechBoxX = ModalX + 20.0f;
+	const float SpeechBoxY = ModalY + 70.0f;
+	const float SpeechBoxW = ModalW - 40.0f;
+	const float SpeechBoxH = 92.0f;
+
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.95f), SpeechBoxX, SpeechBoxY, SpeechBoxW, SpeechBoxH);
+	DrawLine(SpeechBoxX, SpeechBoxY, SpeechBoxX + SpeechBoxW, SpeechBoxY, FLinearColor(0.2f, 0.4f, 0.65f, 0.6f), 1.0f);
+
+	// Left accent indicator bar
+	FLinearColor AccentBarCol = FLinearColor(0.25f, 0.7f, 1.0f);
+	FLinearColor TextCol = FLinearColor(0.9f, 0.95f, 1.0f);
 	FString BodyText;
-	FLinearColor DialogueColor(0.9f, 0.95f, 1.0f, 1.0f);
 
 	if (bHasNegotiationResult)
 	{
 		BodyText = LatestNegotiationResult.ControlledDialogue;
 		if (LatestNegotiationResult.bPassed)
 		{
-			DialogueColor = FLinearColor(0.4f, 1.0f, 0.5f, 1.0f);
+			AccentBarCol = FLinearColor(0.3f, 1.0f, 0.45f);
+			TextCol = FLinearColor(0.45f, 1.0f, 0.55f);
 		}
 		else if (LatestNegotiationResult.bTriggeredFloorProtection)
 		{
-			DialogueColor = FLinearColor(1.0f, 0.85f, 0.3f, 1.0f);
+			AccentBarCol = FLinearColor(0.3f, 0.85f, 1.0f);
+			TextCol = FLinearColor(1.0f, 0.88f, 0.4f);
 		}
 		else
 		{
-			DialogueColor = FLinearColor(1.0f, 0.35f, 0.35f, 1.0f);
+			AccentBarCol = FLinearColor(1.0f, 0.3f, 0.3f);
+			TextCol = FLinearColor(1.0f, 0.45f, 0.45f);
 		}
 	}
 	else
 	{
-		BodyText = TEXT("北门哨卡守卫：“此地通往北境荒原，目前全城处于戒严状态。请出示合规通行凭证或领主特别手谕，否则一律禁止擅自放行。”");
+		BodyText = TEXT("北门哨卡守卫：“此地通往北境荒原，目前全城处于戒严状态。请出示合规通行凭据或领主府特别手谕，否则一律禁止擅自放行。”");
 	}
 
-	DrawText(BodyText, DialogueColor, LeftPad, CurrentY, nullptr, 1.0f);
-	CurrentY += 46.0f;
+	DrawRect(AccentBarCol, SpeechBoxX, SpeechBoxY, 4.0f, SpeechBoxH);
+	DrawText(TEXT("格雷格 (当值哨卫):"), FLinearColor(0.4f, 0.8f, 1.0f, 0.9f), SpeechBoxX + 16.0f, SpeechBoxY + 8.0f, nullptr, 0.8f);
 
-	// 5. Options
-	DrawLine(LeftPad, CurrentY, ModalX + ModalW - 24.0f, CurrentY, FLinearColor(0.3f, 0.5f, 0.7f, 0.4f), 1.0f);
-	CurrentY += 10.0f;
+	// Auto-wrapped multi-line text to strictly prevent overflowing
+	DrawWrappedText(BodyText, TextCol, SpeechBoxX + 16.0f, SpeechBoxY + 28.0f, SpeechBoxW - 32.0f, 20.0f, 0.92f);
 
-	DrawText(TEXT("请选择交涉方式 (按数字键 1 / 2 / 3 直接触发)："), FLinearColor(0.7f, 0.85f, 1.0f, 0.9f), LeftPad, CurrentY, nullptr, 0.85f);
-	CurrentY += 22.0f;
+	// 4. Three Interactive Channel Option Cards
+	const float OptionsStartY = ModalY + 175.0f;
+	DrawText(TEXT("请选择交涉方案 (支持鼠标点击或按键盘 [1 / 2 / 3])："), FLinearColor(1.0f, 0.85f, 0.4f, 0.95f), ModalX + 20.0f, OptionsStartY, nullptr, 0.85f);
 
-	DrawText(TEXT("[1] 通道一 (日常交涉)：询问关卡戒严与通关规矩 (0 模型开销，即时放行常规信息)"),
-		FLinearColor(0.85f, 0.9f, 0.95f, 1.0f), LeftPad + 10.0f, CurrentY, nullptr, 0.95f);
-	CurrentY += 22.0f;
+	struct FOptionCardDef
+	{
+		int32 Index;
+		const TCHAR* TagStr;
+		FLinearColor TagCol;
+		const TCHAR* Title;
+		const TCHAR* Subtitle;
+	};
 
-	DrawText(TEXT("[2] 通道二 (威慑施压)：[力量 / 魅力检定] 凭借气场与武器震慑强令放行"),
-		FLinearColor(0.85f, 0.9f, 0.95f, 1.0f), LeftPad + 10.0f, CurrentY, nullptr, 0.95f);
-	CurrentY += 22.0f;
+	static const FOptionCardDef OptionDefs[] = {
+		{
+			1,
+			TEXT("0 模型开销"),
+			FLinearColor(0.2f, 0.8f, 1.0f),
+			TEXT("通道一 · 日常交涉"),
+			TEXT("询问哨卡戒严指令与通行规矩 (秒级放行常规信息，0 AI 算力开销)")
+		},
+		{
+			2,
+			TEXT("属性数值检定"),
+			FLinearColor(1.0f, 0.7f, 0.25f),
+			TEXT("通道二 · 威慑施压"),
+			TEXT("凭借气场与兵刃强令守卫放行 (SPECIAL [魅力/力量] 与守卫门槛直接比对)")
+		},
+		{
+			3,
+			TEXT("三区段临界博弈"),
+			FLinearColor(1.0f, 0.85f, 0.25f),
+			TEXT("通道三 · 凭证出示"),
+			TEXT("出示行囊中的绝密信物或犯罪把柄 (动态门槛 T 运算 · 防 S/L 确定性掷骰)")
+		}
+	};
 
-	DrawText(TEXT("[3] 通道三 (凭证出示)：从行囊出示有效信物/把柄进行三区段临界博弈"),
-		FLinearColor(1.0f, 0.85f, 0.35f, 1.0f), LeftPad + 10.0f, CurrentY, nullptr, 0.95f);
-	CurrentY += 32.0f;
+	const float CardW = ModalW - 40.0f;
+	const float CardH = 46.0f;
+	const float CardGap = 8.0f;
 
-	// 6. Transparent Dashboard
-	DrawRect(FLinearColor(0.015f, 0.025f, 0.045f, 0.9f), LeftPad, CurrentY, ModalW - 48.0f, 62.0f);
-	DrawLine(LeftPad, CurrentY, LeftPad + ModalW - 48.0f, CurrentY, FLinearColor(0.3f, 0.6f, 0.9f, 0.5f), 1.0f);
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const FOptionCardDef& Def = OptionDefs[i];
+		const float CardX = ModalX + 20.0f;
+		const float CardY = OptionsStartY + 24.0f + (i * (CardH + CardGap));
+
+		// Store bounding box for mouse hit testing
+		OptionRects[i] = FBox2D(FVector2D(CardX, CardY), FVector2D(CardX + CardW, CardY + CardH));
+
+		const bool bHovered = (HoveredOptionIndex == Def.Index);
+		const FLinearColor CardBg = bHovered ? FLinearColor(0.09f, 0.20f, 0.36f, 0.95f) : FLinearColor(0.045f, 0.075f, 0.125f, 0.85f);
+		const FLinearColor CardBorder = bHovered ? FLinearColor(0.35f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.2f, 0.35f, 0.55f, 0.6f);
+
+		// Background & borders
+		DrawRect(CardBg, CardX, CardY, CardW, CardH);
+		DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 2.0f : 1.0f);
+		DrawLine(CardX, CardY + CardH, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 2.0f : 1.0f);
+		DrawLine(CardX, CardY, CardX, CardY + CardH, CardBorder, bHovered ? 2.0f : 1.0f);
+		DrawLine(CardX + CardW, CardY, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 2.0f : 1.0f);
+
+		// Left accent indicator
+		if (bHovered)
+		{
+			DrawRect(FLinearColor(0.3f, 0.85f, 1.0f), CardX, CardY, 5.0f, CardH);
+		}
+
+		// Hotkey badge [ 1 ]
+		const float BadgeW = 32.0f;
+		const float BadgeH = 26.0f;
+		const float BadgeX = CardX + 12.0f;
+		const float BadgeY = CardY + 10.0f;
+		DrawRect(bHovered ? FLinearColor(0.2f, 0.6f, 0.95f) : FLinearColor(0.12f, 0.18f, 0.28f), BadgeX, BadgeY, BadgeW, BadgeH);
+		DrawText(FString::Printf(TEXT("[ %d ]"), Def.Index), bHovered ? FLinearColor::White : FLinearColor(0.85f, 0.9f, 1.0f), BadgeX + 4.0f, BadgeY + 5.0f, nullptr, 0.8f);
+
+		// Title & Subtitle
+		DrawText(Def.Title, bHovered ? FLinearColor(1.0f, 0.9f, 0.4f) : FLinearColor::White, CardX + 56.0f, CardY + 7.0f, nullptr, 0.95f);
+		DrawText(Def.Subtitle, FLinearColor(0.7f, 0.78f, 0.88f), CardX + 56.0f, CardY + 26.0f, nullptr, 0.75f);
+
+		// Category Pill on Right
+		const float PillW = 90.0f;
+		const float PillH = 22.0f;
+		const float PillX = CardX + CardW - PillW - 12.0f;
+		const float PillY = CardY + 12.0f;
+		DrawRect(FLinearColor(0.08f, 0.12f, 0.2f, 0.9f), PillX, PillY, PillW, PillH);
+		DrawLine(PillX, PillY, PillX + PillW, PillY, Def.TagCol, 1.0f);
+		DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, Def.TagCol, 1.0f);
+		DrawText(Def.TagStr, Def.TagCol, PillX + 8.0f, PillY + 4.0f, nullptr, 0.75f);
+	}
+
+	// 5. Transparent Negotiation Dashboard
+	const float DashX = ModalX + 20.0f;
+	const float DashY = OptionsStartY + 170.0f;
+	const float DashW = ModalW - 40.0f;
+	const float DashH = 110.0f;
+
+	DrawRect(FLinearColor(0.015f, 0.025f, 0.045f, 0.95f), DashX, DashY, DashW, DashH);
+	DrawLine(DashX, DashY, DashX + DashW, DashY, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
+	DrawLine(DashX, DashY + DashH, DashX + DashW, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
+	DrawLine(DashX, DashY, DashX, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
+	DrawLine(DashX + DashW, DashY, DashX + DashW, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
+
+	DrawText(TEXT("【三区段透明博弈仪表盘】 (0 AI 纯逻辑底座 · 防 S/L 确定性掷骰)"), FLinearColor(0.4f, 0.8f, 1.0f, 0.95f), DashX + 14.0f, DashY + 8.0f, nullptr, 0.85f);
 
 	if (bHasNegotiationResult && LatestNegotiationResult.Channel == EInteractionChannel::Channel3_EvidenceLeverage)
 	{
+		// Visual Probability Progress Bar
+		const float BarX = DashX + 14.0f;
+		const float BarY = DashY + 34.0f;
+		const float BarW = 320.0f;
+		const float BarH = 16.0f;
+		const float FilledW = BarW * FMath::Clamp(LatestNegotiationResult.SuccessProbability, 0.0f, 1.0f);
+
+		DrawRect(FLinearColor(0.08f, 0.10f, 0.15f), BarX, BarY, BarW, BarH);
+
+		FLinearColor FillCol = FLinearColor(0.3f, 1.0f, 0.45f);
+		if (LatestNegotiationResult.SuccessProbability < 0.4f)
+		{
+			FillCol = FLinearColor(1.0f, 0.3f, 0.3f);
+		}
+		else if (LatestNegotiationResult.SuccessProbability < 0.75f)
+		{
+			FillCol = FLinearColor(1.0f, 0.8f, 0.25f);
+		}
+
+		if (FilledW > 0.f)
+		{
+			DrawRect(FillCol, BarX, BarY, FilledW, BarH);
+		}
+		DrawLine(BarX, BarY, BarX + BarW, BarY, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
+		DrawLine(BarX, BarY + BarH, BarX + BarW, BarY + BarH, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
+
+		const FString ProbStr = FString::Printf(TEXT("胜率: %.0f%%"), LatestNegotiationResult.SuccessProbability * 100.0f);
+		DrawText(ProbStr, FillCol, BarX + BarW + 12.0f, BarY + 1.0f, nullptr, 0.95f);
+
+		// Formula Breakdown Table
+		const FString MathStr = FString::Printf(TEXT("门槛公式: T = 基础(60) + 特质(-10) - 把柄减免 = %d   |   差值判定: Δ = 口才技能 - 门槛 = %+d"),
+			LatestNegotiationResult.FinalThreshold,
+			LatestNegotiationResult.DeltaNorm);
+		DrawText(MathStr, FLinearColor(0.82f, 0.88f, 0.96f), DashX + 14.0f, DashY + 58.0f, nullptr, 0.82f);
+
+		// Section Result Badge
 		FString BandStr;
 		FLinearColor BandCol;
-
 		switch (LatestNegotiationResult.Band)
 		{
 		case ENegotiationBand::GreenSuccess:
-			BandStr = TEXT("【绝对稳过区 (100% 成功)】");
-			BandCol = FLinearColor(0.3f, 1.0f, 0.4f);
+			BandStr = TEXT("【绝对稳过区 · 100% 成功达成】");
+			BandCol = FLinearColor(0.35f, 1.0f, 0.5f);
 			break;
 		case ENegotiationBand::StalemateBand:
-			BandStr = TEXT("【临界博弈带 (防 S/L 确定性掷骰)】");
-			BandCol = FLinearColor(1.0f, 0.85f, 0.2f);
+			BandStr = FString::Printf(TEXT("【临界博弈带 · 防 S/L 掷骰判定: %s】"), LatestNegotiationResult.bPassed ? TEXT("通过") : TEXT("未通过"));
+			BandCol = FLinearColor(1.0f, 0.85f, 0.25f);
 			break;
 		case ENegotiationBand::FloorProtectionFallback:
-			BandStr = TEXT("【把柄保底保护激活 (软性引导降级)】");
-			BandCol = FLinearColor(0.3f, 0.85f, 1.0f);
+			BandStr = TEXT("【把柄保底保护激活 · 软性引导降级 (无不可逆惩罚)】");
+			BandCol = FLinearColor(0.35f, 0.85f, 1.0f);
 			break;
 		default:
-			BandStr = TEXT("【绝对稳败区】");
-			BandCol = FLinearColor(1.0f, 0.3f, 0.3f);
+			BandStr = TEXT("【绝对稳败区 · 凭证效力不足】");
+			BandCol = FLinearColor(1.0f, 0.35f, 0.35f);
 			break;
 		}
 
-		const FString DashStr = FString::Printf(TEXT("门槛难度 T: %d | 归一化差值 Δ: %d | 成功概率: %.0f%% | 最终判定: %s"),
-			LatestNegotiationResult.FinalThreshold,
-			LatestNegotiationResult.DeltaNorm,
-			LatestNegotiationResult.SuccessProbability * 100.0f,
-			LatestNegotiationResult.bPassed ? TEXT("通过") : TEXT("未通过"));
-
-		DrawText(DashStr, FLinearColor(0.85f, 0.9f, 1.0f), LeftPad + 12.0f, CurrentY + 8.0f, nullptr, 0.85f);
-		DrawText(FString::Printf(TEXT("博弈区段: %s"), *BandStr), BandCol, LeftPad + 12.0f, CurrentY + 30.0f, nullptr, 0.95f);
+		DrawText(BandStr, BandCol, DashX + 14.0f, DashY + 82.0f, nullptr, 0.95f);
 	}
 	else
 	{
-		DrawText(TEXT("博弈仪表盘：实时计算基础门槛 T、特质修正、把柄削减与防 S/L 确定性胜率"),
-			FLinearColor(0.6f, 0.7f, 0.8f), LeftPad + 12.0f, CurrentY + 10.0f, nullptr, 0.85f);
-		DrawText(TEXT("提示：拾取地上的【领主银质烛台】作为致命把柄递交，可直接触发绝对稳过区！"),
-			FLinearColor(1.0f, 0.85f, 0.3f), LeftPad + 12.0f, CurrentY + 32.0f, nullptr, 0.85f);
+		DrawText(TEXT("• 动态博弈机制：实时计算基础门槛 T、NPC 特质补正、递交信物把柄加权与防 S/L 确定性胜率。"),
+			FLinearColor(0.7f, 0.8f, 0.9f), DashX + 14.0f, DashY + 32.0f, nullptr, 0.8f);
+		DrawText(TEXT("• 探索提示：拾取地面上的【领主银质烛台】作为致命把柄递交，可直接触发绝对稳过区 (100% 成功)！"),
+			FLinearColor(1.0f, 0.85f, 0.35f), DashX + 14.0f, DashY + 54.0f, nullptr, 0.85f);
+		DrawText(TEXT("• 增量原则：主线常规归还与基础询问 BaseDifficulty=0 直接放行；只有非标平替或跨阶施压才激活临界博弈。"),
+			FLinearColor(0.6f, 0.72f, 0.85f), DashX + 14.0f, DashY + 76.0f, nullptr, 0.78f);
 	}
 
-	CurrentY += 72.0f;
-
-	// 7. Footer
-	DrawText(TEXT("[1 / 2 / 3] 选择方案 | [E / Esc] 离开对话"), FLinearColor(0.5f, 0.8f, 1.0f, 0.85f), LeftPad, CurrentY, nullptr, 0.85f);
+	// 6. Footer Navigation Hint
+	DrawText(TEXT("• 点击策略卡片即可直接执行 | 按 [Esc] 或点击右上角 [✕ 关闭] 恢复自由移动"),
+		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 24.0f, ModalY + ModalH - 22.0f, nullptr, 0.8f);
 }

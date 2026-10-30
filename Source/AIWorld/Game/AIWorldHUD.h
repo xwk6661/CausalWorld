@@ -27,7 +27,7 @@ struct FCompassPOI
 /**
  * AAIWorldHUD
  * Canvas HUD implementing 420px top 8-heading compass, reticle, dynamic interaction prompts,
- * and three-channel negotiation & dialogue modal.
+ * top-right situation briefings, and three-channel negotiation & dialogue modal with mouse & auto-wrap.
  * Pure Chinese user interface without bilingual text.
  */
 UCLASS()
@@ -80,11 +80,11 @@ public:
 		float TargetYaw,
 		float& OutScreenX);
 
-	/** Open dialogue with the given NPC */
+	/** Open dialogue with the given NPC (pauses game, shows mouse) */
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
 	void OpenDialogue(AAIWorldNPCCharacter* InNPC);
 
-	/** Close dialogue modal */
+	/** Close dialogue modal (unpauses game, hides mouse) */
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
 	void CloseDialogue();
 
@@ -92,13 +92,35 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
 	void ExecuteChannelOption(int32 OptionIndex);
 
+	/** Handle mouse click while in dialogue mode */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
+	void HandleMouseClick();
+
 	UFUNCTION(BlueprintPure, Category = "AIWorld|Dialogue")
 	bool IsDialogueOpen() const { return bIsDialogueActive; }
+
+	/** Multi-line auto-wrapping text drawing helper */
+	int32 DrawWrappedText(
+		const FString& InText,
+		const FLinearColor& Color,
+		float StartX,
+		float StartY,
+		float MaxWidth,
+		float LineSpacing = 22.0f,
+		float Scale = 1.0f,
+		UFont* InFont = nullptr);
 
 private:
 	void DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc);
 	void DrawCrosshair(float CenterX, float CenterY);
 	void DrawInteractionPrompt(float CenterX, float CenterY);
-	void DrawControlsHelp();
+	void DrawControlsHelp(float ScreenWidth, float ScreenHeight);
+	void DrawSituationWidget(float ScreenWidth, float ScreenHeight);
 	void DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight);
+
+	// Mouse hit test bounding boxes
+	FBox2D OptionRects[3];
+	FBox2D CloseButtonRect;
+	int32 HoveredOptionIndex = -1;
+	bool bCloseButtonHovered = false;
 };
