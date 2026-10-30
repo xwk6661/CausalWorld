@@ -20,6 +20,7 @@ public class AIWorld : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"InputCore",
+			"EnhancedInput",
 			"GameplayTags",
 			"AIModule",
 			"NavigationSystem",
