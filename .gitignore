@@ -1,0 +1,14 @@
+# Unreal Engine gitignore
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vscode/
+.vs/
+*.VC.db
+*.opendb
+*.sln
+*.DotSettings.user
+
+# Local config & credentials
+Config/aiworld_llm.json

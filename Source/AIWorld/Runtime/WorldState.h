@@ -1,0 +1,56 @@
+// Copyright AIWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/NoExportTypes.h"
+#include "AIWorldTypes.h"
+#include "WorldState.generated.h"
+
+/**
+ * UWorldState
+ * Single source of truth for the world simulation.
+ * Pure C++ runtime logic, decoupled from Actor/UMG presentation.
+ */
+UCLASS(BlueprintType)
+class AIWORLD_API UWorldState : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	UWorldState();
+
+	/** Global savegame / world random seed for deterministic checks */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldState")
+	int64 SaveGameSeed = 0x123456789ABCDEF0LL;
+
+	/** Containers in the world: ContainerID -> ItemStacks */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TMap<FName, FItemStackContainer> Containers;
+
+	/** Global facts recorded in the world (e.g. "Fact_Camp_Cleared") */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TMap<FName, FSemanticEntry> GlobalFacts;
+
+	/** Active entity locations: EntityID -> LocationID */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TMap<FName, FName> EntityLocations;
+
+	/** Crime bounty ledger: EntityID -> BountyAmount */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TMap<FName, int32> BountyLedger;
+
+	/** Immutable history of all emitted world events */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TArray<FWorldEvent> EventLog;
+
+	/** Monotonically increasing sequence ID */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	int64 NextEventSeqID = 1;
+
+	// Helper query methods
+	bool HasItem(FName ContainerID, FName ItemID, int32 RequiredCount = 1) const;
+	int32 GetItemCount(FName ContainerID, FName ItemID) const;
+	bool HasGlobalFact(FName FactID) const;
+	void ResetState();
+};

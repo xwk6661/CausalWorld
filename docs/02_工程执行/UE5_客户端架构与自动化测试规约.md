@@ -1,0 +1,316 @@
+# UE5 客户端架构与自动化测试规约
+
+> **文档定位**：AI-WORLD 客户端 C++ 核心底座架构、沉浸式开放世界机制与自动化测试执行手册  
+> **基准来源**：全面整合并升级 `old/` 体系中关于 Unreal Engine 5.6 C++ 骨架、单写者世界模拟、GAS 与 GameplayTags 架构选型结论、上古卷轴沉浸特性（刚体休眠、射线拾取、罗盘 HUD、增量存档 Delta Save），并与 `new/` 体系的声明式任务与 0.5B 语义路由完全对接。  
+> **面向对象**：UE C++ 引擎与玩法开发工程师、自动化 CI 运维、客户端架构师。
+
+---
+
+## 目录
+
+- [第一章：UE5.6 工程架构与分层设计原则](#第一章ue56-工程架构与分层设计原则)
+  - [1.0 立项三大基石与原则声明](#10-立项三大基石与原则声明)
+  - [1.1 模块目录结构与 Runtime / Game 彻底解耦](#11-模块目录结构与-runtime--game-彻底解耦)
+  - [1.2 单写者 WorldSimulation 权威架构与事件溯源](#12-单写者-worldsimulation-权威架构与事件溯源)
+  - [1.3 GAS 评估结论与 GameplayTags 轻量化选型定案](#13-gas-评估结论与-gameplaytags-轻量化选型定案)
+  - [1.4 Windows DirectML GPU 推理与 TaskGraph 异步延迟隐藏](#14-windows-directml-gpu-推理与-taskgraph-异步延迟隐藏)
+- [第二章：上古卷轴沉浸式开放世界核心子系统实装](#第二章上古卷轴沉浸式开放世界核心子系统实装)
+  - [2.1 Chaos 刚体物理掉落与 0.6s 落地休眠机制](#21-chaos-刚体物理掉落与-06s-落地休眠机制)
+  - [2.2 第三人称过肩视口射线拾取与 50cm 磁性吸附](#22-第三人称过肩视口射线拾取与-50cm-磁性吸附)
+  - [2.3 屏幕正上方全向 8 航向罗盘 HUD 投影](#23-屏幕正上方全向-8-航向罗盘-hud-投影)
+  - [2.4 容器双列搜刮、赃物标记与所有权流转 (MoveItem)](#24-容器双列搜刮赃物标记与所有权流转-moveitem)
+  - [2.5 增量持久化存档架构 (Delta Save System)](#25-增量持久化存档架构-delta-save-system)
+  - [2.6 多因子空间感知与视锥潜行模型](#26-多因子空间感知与视锥潜行模型)
+- [第三章：自动化回归测试管线与无头执行规范](#第三章自动化回归测试管线与无头执行规范)
+  - [3.1 无头测试命令行与场景套件 (-nullrhi -aiwbench)](#31-无头测试命令行与场景套件--nullrhi--aiwbench)
+  - [3.2 UBT 编译脚本与 MSVC 工具链规范](#32-ubt-编译脚本与-msvc-工具链规范)
+  - [3.3 自动化测试验收结果判定与证据存档](#33-自动化测试验收结果判定与证据存档)
+
+---
+
+# 第一章：UE5.6 工程架构与分层设计原则
+
+## 1.0 立项三大基石与原则声明
+
+在阅读与执行本工程规范前，开发团队与架构评审必须在思想与工程边界层面对齐三大立项基石：
+
+1. **游戏性与沉浸体验第一（Game-First Principle）**：
+   本项目本质是一个追求沉浸感、叙事张力与涌现乐趣的开放世界 RPG 游戏，而非学术研究或大厂企业级重型软件基建。切忌脱离游戏语境过度站在纯软件工程形式主义或微服务拆分的角度对其苛责。一切架构分层与算法约束，核心目的均是服务于玩家在开放世界中的探索自由度与心流体验。
+2. **独立开发者验证原型定位（Solo Dev & Exploratory Testbed）**：
+   本项目由独立开发者全栈实现，首要使命是验证“0.5B 本地小模型驱动开放世界通用语义交互与任务流”这一核心创新玩法的落地可行性、表现力与商业游戏性价值。架构的严谨性与确定性，是为了**为单人全栈开发提供清晰的施工护栏，扫清逻辑死锁与状态遗漏，避免未来迭代时架构推倒重来**，而非追求 3A 大厂层级官僚化流程。
+3. **专注 Windows PC 单机环境（Windows Standalone Platform Only）**：
+   运行与开发环境 100% 聚焦于现代主流 Windows PC 单机平台，依托本地现代 GPU 算力（DirectML / CUDA）。多人网络同步、移动端与主机平台（PS5/Xbox）移植等复杂跨平台约束完全不在本阶段考虑范围内。
+
+## 1.1 模块目录结构与 Runtime / Game 彻底解耦
+
+AI-WORLD 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔离”** 的工业级规范：
+
+```text
+Source/AIWorld/
+├── Runtime/                         ← 【纯 C++ 权威逻辑模拟层】(可在无头环境下 100% 独立运行)
+│   ├── AIWorldTypes.h               ← 核心数据结构、三元组事实、FCharacterSheet、FItemStack
+│   ├── WorldState.h / .cpp          ← 权威世界状态单例，记录实体、所有权、容器、全局事实
+│   ├── WorldSimulation.h / .cpp     ← 唯一单写者权威模拟器，执行状态迁移与广播 WorldEvent
+│   ├── ActionValidator.h / .cpp     ← 行动合法性强校验（因果律、目击判定、盗窃判定）
+│   ├── SpecialStatsComponent.h/.cpp ← SPECIAL 属性派生、双层记忆与三区段博弈组件
+│   ├── DeclarativeQuestSubsystem.h  ← 声明式任务图谱与结构化契约求值器
+│   ├── TagMatcher.h / .cpp          ← 确定性 GameplayTag 匹配与等价类闭包查表
+│   └── AgentMind.h / .cpp           ← NPC 认知模型与规则/模型双轨决策驱动
+├── Game/                            ← 【UE 表现与交互接入层】(仅作被动渲染与物理呈现)
+│   ├── AIWorldGameModeBase.h/.cpp   ← 游戏模式、无头 Benchmark 调度
+│   ├── AIWorldCharacter.h/.cpp      ← 玩家与 NPC Actor，挂载胶囊体与骨骼网格
+│   ├── AIWorldItemActor.h/.cpp      ← 场景物理拾取物，挂载 Chaos 碰撞与休眠保护
+│   ├── AIWorldCompassHUD.h/.cpp     ← 顶部水平全向 8 航向罗盘 Slate/UMG 表现
+│   └── UI/                          ← CommonUI 凭证投递台、三区段检定转盘
+└── AIWorld.Build.cs                 ← 模块编译规则 (Core, Engine, GameplayTags, InputCore, HTTP, Json)
+```
+
+### 架构铁律
+1. `Runtime/` 目录下的任何头文件与源文件，**绝对禁止引用 `Game/` 下的任何 Actor 或 Slate/UMG UI 头文件**；
+2. 表现层 Actor 仅通过监听 `WorldSimulation` 发射的 `WorldEvent` 追加事件流或读取只读快照来播放动画、音频与特效，**严禁反向向 `WorldState` 写入任何属性与状态**。
+
+---
+
+## 1.2 单写者 WorldSimulation 权威架构与事件溯源
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Player as 玩家 / AI Policy
+    participant Val as ActionValidator (因果校验)
+    participant Sim as WorldSimulation (唯一单写者)
+    participant State as WorldState (权威真相)
+    participant Log as EventLog (只读追加流)
+    participant View as Game 表现层 (Actor/UI)
+
+    Player->>Val: 提交 ActionProposal (如 MoveItem / 提交把柄)
+    Val->>State: 读取当前状态，校验因果律与在场事实
+    alt 校验合法
+        Val->>Sim: 批准执行
+        Sim->>State: 权威修改数据 (原子迁移)
+        Sim->>Log: 追加写入不可变 WorldEvent
+        Sim->>View: 广播 Event，触发蒙太奇/音效/UI动效
+    else 校验不合法
+        Val-->>Player: 驳回请求 (给出非法原因码)
+    end
+```
+
+- **单写者保证**：系统所有实体生命周期、背包流转、任务阶段跃迁，唯一合法的写入点只有 `UWorldSimulation` 的成员函数；
+- **确定性回放**：每个事件包含单调递增的全局序列号 `EventSeqID` 与微秒时间戳，支持无头模式秒级重放 1,000+ 条历史事件，完全复现世界演化路径。
+
+---
+
+## 1.3 GAS 评估结论与 GameplayTags 轻量化选型定案
+
+在项目初期（`old/05` 会话），针对**“是否引入 Gameplay Ability System (GAS)”**进行了系统性技术评估，正式确立以下选型定案：
+
+| 评估维度 | 完整引入 GAS 方案 | 本工程轻量化 GameplayTags 方案（定案） | 决策理由与工程收益 |
+| :--- | :--- | :--- | :--- |
+| **架构契合度** | 差。GAS 强依赖 Actor 与 UObject，破坏纯 C++ Runtime 无头独立性 | **优**。仅依赖 UE 原生 `GameplayTags` 基础模块，解耦 UObject | 保证纯逻辑底座脱离图形渲染以 `-nullrhi` 极速运行 |
+| **抽象粒度** | 错配。GAS 针对毫秒级技能冷却、连招、蒙太奇打断 | **契合**。本项目动词是宏观意图（`PROPOSE_DEAL`、`SUBSTITUTE`） | 避免为宏观任务交互编写沉重的 ASC 与 GameplayEffect 模板代码 |
+| **属性模型** | 连续浮点战斗数值（HP/MP 衰减与 Buff 堆叠） | **SPECIAL 七维主属性 + 心理特质 + 三区段离散门槛** | 心理特质与技能检定使用标准整型公式比浮点 Aggregator 更自洽 |
+| **结论** | ❌ **核心模拟层坚决不引入 GAS** | ✅ **全面吸纳 GameplayTags 层次化标签思想** | 既享有分层点分标签的强大表达力，又保持系统极度轻量与高内聚 |
+
+---
+
+## 1.4 Windows DirectML GPU 推理与 TaskGraph 异步延迟隐藏
+
+针对 Windows PC 单机平台与 60fps 帧率红线要求，客户端建立专用异步交互管线：
+
+1. **DirectML GPU 极速通道**：
+   - 依赖 ONNX Runtime DirectML Execution Provider，在本地独显（GTX 1650 / RTX 3060+）常驻小模型权重（显存占用 ~300MB）；
+   - 前向推理耗时稳定在 **15～30ms**，彻底绕过 CPU 线程挤占问题；
+2. **TaskGraph 异步分发与动画延迟隐藏**：
+   - 通道三投递触发时，GameThread 不挂起，通过 `FFunctionGraphTask::CreateAndDispatchWhenReady` 将推理投递至后台工作线程；
+   - NPC 立即播放 0.6s～1.0s 战术微动作动画包（扶眼镜、凝视信物、皱眉思索），利用拟真反应时间完美覆盖推理延迟；
+3. **双阶段超时降级网**：
+   - 软超时（600ms）：过渡至二级微表情动画（冷哼、揉太阳穴）；
+   - 硬超时（1500ms）：触发熔断降级，主线程自动注入安全兜底符号 `[T:PARTIAL][M:STAY][E:CALM][F:FB_04][G:MISS_IDENTITY_LINK]`，NPC 播报通用疑惑短句，游戏永不卡顿崩溃。
+
+---
+
+# 第二章：上古卷轴沉浸式开放世界核心子系统实装
+
+## 2.1 Chaos 刚体物理掉落与 0.6s 落地休眠机制
+
+传统物理掉落常因海量杂物持续物理碰撞消耗高达 40% 的 CPU 帧时间。本工程实装带有自适应休眠保护的物品实体：
+
+```cpp
+void AAIWorldItemActor::OnComponentHit(
+    UPrimitiveComponent* HitComp, AActor* OtherActor,
+    UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit) 
+{
+    // 监听物体与地面/静态物体的剧烈碰撞
+    if (GetWorldTimerManager().IsTimerActive(SleepTimerHandle)) {
+        GetWorldTimerManager().ClearTimer(SleepTimerHandle);
+    }
+
+    // 设置 0.6 秒静止检测窗口
+    GetWorldTimerManager().SetTimer(SleepTimerHandle, this, &AAIWorldItemActor::PutPhysicalItemToSleep, 0.6f, false);
+}
+
+void AAIWorldItemActor::PutPhysicalItemToSleep() {
+    if (UPrimitiveComponent* RootPrim = Cast<UPrimitiveComponent>(GetRootComponent())) {
+        // 关闭物理模拟并强制进入休眠
+        RootPrim->PutRigidBodyToSleep();
+        RootPrim->SetSimulatePhysics(false);
+        RootPrim->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+        UE_LOG(LogAIWorld, Verbose, TEXT("Item %s safely put to sleep."), *GetName());
+    }
+}
+```
+
+---
+
+## 2.2 第三人称过肩视口射线拾取与 50cm 磁性吸附
+
+为了解决角色移动与准星瞄准脱节、微小掉落物拾取困难的问题，将交互判定分为**过肩主视口射线**与**球体空间吸附**两级：
+
+1. **主视口射线扫描**：从摄像机视口正中向前发射 $400\text{ cm}$ 射线，捕获准星直接对准的目标；
+2. **50cm 磁性柔性吸附**：若射线未命中，但在准星锥体 $15^\circ$ 内且距玩家 $380\text{ cm}$ 半径内存在可拾取物品，自动激活最近物品的 HUD 轮廓高亮并映射为默认交互目标；
+3. **空间一致性校验**：玩家与物品之间若存在阻挡墙体，强制丢弃吸附，杜绝隔墙拾取 Bug。
+
+---
+
+## 2.3 屏幕正上方全向 8 航向罗盘 HUD 投影
+
+```cpp
+void UAIWorldCompassHUD::UpdateCompass(float PlayerYaw, const FVector& PlayerLocation, const FVector& TargetLocation) {
+    // 1. 计算玩家面向与目标方向的相对偏角
+    FVector ToTarget = (TargetLocation - PlayerLocation).GetSafeNormal2D();
+    FRotator TargetRot = ToTarget.Rotation();
+    float RelativeAngle = FMath::FindDeltaAngleDegrees(PlayerYaw, TargetRot.Yaw);
+
+    // 2. 映射至水平罗盘条像素偏量 (假设可视视场角 FOV 为 90 度，罗盘宽度 600px)
+    if (FMath::Abs(RelativeAngle) <= 45.0f) {
+        float NormalizedOffset = RelativeAngle / 45.0f; // [-1.0, 1.0]
+        float ScreenX = CompassCenterPx + (NormalizedOffset * (CompassWidthPx * 0.5f));
+        SetMarkerVisibility(true);
+        SetMarkerPosition(ScreenX);
+    } else {
+        SetMarkerVisibility(false); // 超出正面视野，不显示或贴边指示
+    }
+}
+```
+
+---
+
+## 2.4 容器双列搜刮、赃物标记与所有权流转 (MoveItem)
+
+1. **双列 UI 数据源解耦**：左侧为玩家背包容器，右侧为外部容器（箱子/尸体/货架）；
+2. **红标赃物标记（Stolen Flag）**：
+   - 物品结构体 `FItemStack` 显式记录 `OriginalOwnerID` 与 `bIsStolen`；
+   - 若物品 `OriginalOwnerID != Player` 且未经合法购买或赠予从所属私有容器被取走，自动标记为 `bIsStolen = true`；
+   - 守卫盘查或搜身检定时，若暗袋未藏匿成功，全部红标赃物直接收缴没收并追加赏金。
+3. **`MoveItem` 事务原子性**：
+   ```cpp
+   bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, FName ItemID, int32 Quantity) {
+       // 1. 扣减源容器库存并检查充足性
+       // 2. 增加宿主容器库存
+       // 3. 校验是否触发偷窃目击 (若在非所有者领地且有目击者，发射 Event.Crime.Theft)
+       // 4. 原子发射 Event.Item.Transferred
+       return true;
+   }
+   ```
+
+---
+
+## 2.5 增量持久化存档架构 (Delta Save System)
+
+大世界场景绝对禁止整图全量序列化。系统采用**差异化记录（Delta Saving）**：
+
+```cpp
+USTRUCT(BlueprintType)
+struct FActorDeltaRecord {
+    GENERATED_BODY()
+
+    UPROPERTY()
+    FGuid PersistentGUID;           // 实体全局唯一持久标识
+
+    UPROPERTY()
+    bool bPickedUp = false;         // 是否已被拾取并移出世界场景
+
+    UPROPERTY()
+    bool bPositionModified = false; // 是否发生过物理位移
+
+    UPROPERTY()
+    FTransform ModifiedTransform;   // 若发生位移，记录当前物理位姿
+
+    UPROPERTY()
+    TArray<FItemStack> ContainerModifications; // 容器内增减差量
+};
+```
+
+- **读档恢复流**：加载关卡原生静态地图 $\to$ 读取 Delta 存档数据库 $\to$ 销毁 `bPickedUp == true` 的 Actor $\to$ 覆写位移 Actor 的坐标 $\to$ 还原容器道具。读盘耗时由数秒压缩至 100ms 以内。
+
+---
+
+## 2.6 多因子空间感知与视锥潜行模型
+
+由 `UAIPerceptionComponent` 与定制感知状态机联合驱动：
+
+$$\text{DetectionScore} = \text{BaseVisibility} \times \text{DistanceFalloff} \times \text{LightLevel} \times \cos(\theta) - \text{SneakSkillMod}$$
+
+- **视锥范围**：水平视角 $110^\circ$，垂直视角 $60^\circ$；
+- **三态潜行准星 HUD**：
+  - `[ — 隐蔽 ]`：$\text{DetectionScore} \le 0$，目标未察觉；
+  - `[ ◑ 警戒 ]`：$0 < \text{DetectionScore} < 100$，NPC 头顶黄色问号并向声源/最后目击点寻路移动；
+  - `[ ● 暴露 ]`：$\text{DetectionScore} \ge 100$，NPC 拔枪/警报，进入战斗或盘查状态。
+
+---
+
+# 第三章：自动化回归测试管线与无头执行规范
+
+## 3.1 无头测试命令行与场景套件 (-nullrhi -aiwbench)
+
+本工程支持在无显示器、无 GPU 渲染的 CI/CD 服务器上秒级运行完整世界模拟回归套件：
+
+```bat
+:: 自动化全量回归测试命令（<ProjectRoot> 替换为新工程的本地绝对路径）
+"D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" ^
+  "<ProjectRoot>/AIWorld.uproject" ^
+  -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
+```
+
+### 核心测试场景套件矩阵
+
+| 场景标识 `-aiwscenario=` | 重点回归测试点 | 预期通过断言 |
+| :--- | :--- | :--- |
+| `tes_features` | 物理休眠、射线拾取吸附、容器搜刮与赃物标记全流程 | 全部实体状态迁移正确，落地 0.6s 进入休眠 |
+| `witness` | 有目击者状态下的白天盗窃行为捕获 | 成功触发 `Event.Crime.Theft`，赏金账本记账正确 |
+| `nonwitness` | 无目击者状态下的深夜潜入盗窃 | 零警报逃离，仅店主次日晨起盘点触发延时报案 |
+| `sellpath` | 脏物销赃与商人议价检定三区段博弈 | 赃物被正规商人拒绝，黑市商人折价接收 |
+| `attackpath` | 物理攻击伤害计算、死亡状态跃迁与先置事实广播 | 目标阵亡并自动向任务系统发射 `Act.Combat.Eliminated` 事实 |
+
+---
+
+## 3.2 UBT 编译脚本与 MSVC 工具链规范
+
+### 1. 编译命令
+```bat
+"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" AIWorldEditor Win64 Development ^
+  -project="<ProjectRoot>/AIWorld.uproject" -WaitMutex -NoHotReload
+```
+
+### 2. 编译环境锁
+- **MSVC 编译器**：Visual Studio 2022 (v14.36 / v14.44)，必须包含 C++ 核心桌面开发组件；
+- **Windows SDK**：`10.0.26100.0` 或 `10.0.19041.0`；
+- **禁止项**：严禁在运行中触发 HotReload（热重载），所有代码修改一律关闭编辑器后通过 UBT 干净编译。
+
+---
+
+## 3.3 自动化测试验收结果判定与证据存档
+
+测试执行完毕后，引擎自动在 `Saved/AIWorld/` 下生成机器可读与人工可读的双格式单证：
+
+```text
+Saved/AIWorld/
+├── Benchmark_Run_Latest.log       ← 完整执行控制台日志流
+├── Regression_Summary.json        ← 机器可读 JSON，包含通过用例数、耗时、状态
+└── SEAL_BENCHMARK_CERT.txt        ← 带有 SHA256 签名的验收单证
+```
+
+- **CI 合入红线**：若测试用例失败数 $> 0$ 或存在任何未捕获的 C++ 断言崩溃，CI 流程强制中断，严禁合入主干分支。
+
+---
+*(规约完结 · 本文为 AI-WORLD 客户端底层实现与工程质量保证的最高准则)*
