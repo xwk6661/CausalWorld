@@ -104,6 +104,44 @@ enum class EQuestNodeState : uint8
 	Active_PendingNarrativeCatchup      UMETA(DisplayName = "待叙事补接")
 };
 
+/** Chip categories for three-tier negotiation game */
+UENUM(BlueprintType)
+enum class EChipType : uint8
+{
+	Situational     UMETA(DisplayName = "情境筹码: 时机与环境事实"),
+	TraitMatched    UMETA(DisplayName = "特质筹码: 针对NPC特质弱点"),
+	LeveragePayload UMETA(DisplayName = "凭证筹码: 通道三递交之有效旁证/把柄")
+};
+
+/** Three-channel interaction routing classification */
+UENUM(BlueprintType)
+enum class EInteractionChannel : uint8
+{
+	Channel1_NativeDirect     UMETA(DisplayName = "通道一: 原生确定性/常规交互 (0模型开销)"),
+	Channel2_AttributeCheck   UMETA(DisplayName = "通道二: SPECIAL属性检定 (0模型开销)"),
+	Channel3_EvidenceLeverage UMETA(DisplayName = "通道三: 复合凭证/把柄博弈 (三区段临界博弈)")
+};
+
+/** Four-stage native alert levels (Module 3) */
+UENUM(BlueprintType)
+enum class EAlertState : uint8
+{
+	Hidden      UMETA(DisplayName = "隐蔽 (0)"),
+	Caution     UMETA(DisplayName = "警觉 (1-99)"),
+	Detected    UMETA(DisplayName = "察觉 (100)"),
+	Danger      UMETA(DisplayName = "交战危险")
+};
+
+/** Three-section negotiation evaluation band */
+UENUM(BlueprintType)
+enum class ENegotiationBand : uint8
+{
+	GreenSuccess            UMETA(DisplayName = "绝对稳过区 (100%成功)"),
+	StalemateBand           UMETA(DisplayName = "临界博弈带 (防S/L掷骰)"),
+	RedFailure              UMETA(DisplayName = "绝对稳败区"),
+	FloorProtectionFallback UMETA(DisplayName = "把柄保底保护 (软性引导)")
+};
+
 // ---------------------------------------------------------------------------
 // Structures
 // ---------------------------------------------------------------------------
@@ -292,4 +330,38 @@ struct FItemStackContainer
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStackContainer")
 	TArray<FItemStack> Stacks;
+};
+
+/** Result of a single negotiation or interaction turn */
+USTRUCT(BlueprintType)
+struct FNegotiationTurnResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	EInteractionChannel Channel = EInteractionChannel::Channel1_NativeDirect;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	ENegotiationBand Band = ENegotiationBand::GreenSuccess;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	bool bPassed = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	float SuccessProbability = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	int32 FinalThreshold = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	int32 DeltaNorm = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	bool bTriggeredFloorProtection = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	FString ControlledDialogue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
+	FRouterOutput RouterOutput;
 };

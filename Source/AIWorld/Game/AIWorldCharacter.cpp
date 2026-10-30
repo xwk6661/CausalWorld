@@ -1,21 +1,25 @@
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldCharacter.h"
-#include "GameFramework/SpringArmComponent.h"
-#include "Camera/CameraComponent.h"
-#include "GameFramework/CharacterMovementComponent.h"
-#include "Components/CapsuleComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "UObject/ConstructorHelpers.h"
 #include "AIWorldInteractionComponent.h"
 #include "AIWorldItemActor.h"
+#include "AIWorldHUD.h"
 #include "AIWorldLog.h"
+#include "SpecialStatsComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 AAIWorldCharacter::AAIWorldCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
+	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
+	GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
 
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
@@ -23,31 +27,45 @@ AAIWorldCharacter::AAIWorldCharacter()
 
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
-	GetCharacterMovement()->JumpZVelocity = 500.f;
+	GetCharacterMovement()->JumpZVelocity = 500.0f;
 	GetCharacterMovement()->AirControl = 0.2f;
 
-	// Over-the-shoulder third-person camera boom
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
 	CameraBoom->TargetArmLength = 350.0f;
-	CameraBoom->SocketOffset = FVector(0.0f, 45.0f, 65.0f);
+	CameraBoom->SocketOffset = FVector(0.f, 45.f, 55.f);
 	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bEnableCameraLag = false;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
-	// Interaction Component
 	InteractionComponent = CreateDefaultSubobject<UAIWorldInteractionComponent>(TEXT("InteractionComponent"));
+	InteractionComponent->TraceDistance = 400.0f;
+	InteractionComponent->MagneticSnapRadius = 50.0f;
+	InteractionComponent->MagneticSnapMaxAngle = 15.0f;
 
-	// Visible Avatar Mesh
+	SpecialStats = CreateDefaultSubobject<USpecialStatsComponent>(TEXT("SpecialStats"));
+	SpecialStats->NPCGuid = FGuid::NewGuid();
+	SpecialStats->RoleName = FName(TEXT("Player"));
+	SpecialStats->Strength = 6;
+	SpecialStats->Perception = 6;
+	SpecialStats->Endurance = 6;
+	SpecialStats->Charisma = 6;
+	SpecialStats->Intelligence = 6;
+	SpecialStats->Agility = 6;
+	SpecialStats->Luck = 6;
+	SpecialStats->SkillLevelUpPoints.Add(FName(TEXT("Speech")), 15); // Derived speech = 2 + 12 + 3 + 15 = 32 -> ~50
+
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
 	AvatarMesh->SetupAttachment(RootComponent);
 	AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
-	AvatarMesh->SetWorldScale3D(FVector(0.6f, 0.6f, 1.8f));
+	AvatarMesh->SetRelativeScale3D(FVector(0.8f, 0.8f, 1.8f));
 	AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(
+		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	if (CylinderFinder.Succeeded())
 	{
 		AvatarMesh->SetStaticMesh(CylinderFinder.Object);
@@ -57,29 +75,33 @@ AAIWorldCharacter::AAIWorldCharacter()
 void AAIWorldCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (AvatarMesh)
+	{
+		UMaterialInstanceDynamic* DynMat = AvatarMesh->CreateAndSetMaterialInstanceDynamic(0);
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));
+		}
+	}
 }
 
 void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	if (!PlayerInputComponent)
-	{
-		return;
-	}
-
 	PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &AAIWorldCharacter::MoveForward);
 	PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &AAIWorldCharacter::MoveRight);
 	PlayerInputComponent->BindAxis(TEXT("Turn"), this, &AAIWorldCharacter::Turn);
 	PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &AAIWorldCharacter::LookUp);
 
-	// Action Mappings
-	PlayerInputComponent->BindAction(TEXT("Interact"), IE_Pressed, this, &AAIWorldCharacter::OnInteract);
-	PlayerInputComponent->BindAction(TEXT("DropItem"), IE_Pressed, this, &AAIWorldCharacter::OnDropItem);
-
-	// Direct Key fallback bindings to guarantee 100% responsiveness
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AAIWorldCharacter::OnInteract);
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AAIWorldCharacter::OnDropItem);
+
+	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AAIWorldCharacter::OnKeyOne);
+	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AAIWorldCharacter::OnKeyTwo);
+	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AAIWorldCharacter::OnKeyThree);
+	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAIWorldCharacter::OnKeyEscape);
 }
 
 void AAIWorldCharacter::MoveForward(float Value)
@@ -116,10 +138,64 @@ void AAIWorldCharacter::LookUp(float Value)
 
 void AAIWorldCharacter::OnInteract()
 {
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->CloseDialogue();
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed dialogue modal."));
+		return;
+	}
+
 	if (InteractionComponent)
 	{
 		bool bSuccess = InteractionComponent->TryInteract();
 		UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] pressed -> Interaction result: %s"), bSuccess ? TEXT("SUCCESS") : TEXT("NONE"));
+	}
+}
+
+void AAIWorldCharacter::OnKeyOne()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->ExecuteChannelOption(1);
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Channel 1 in dialogue."));
+	}
+}
+
+void AAIWorldCharacter::OnKeyTwo()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->ExecuteChannelOption(2);
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Channel 2 in dialogue."));
+	}
+}
+
+void AAIWorldCharacter::OnKeyThree()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->ExecuteChannelOption(3);
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Channel 3 in dialogue."));
+	}
+}
+
+void AAIWorldCharacter::OnKeyEscape()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->CloseDialogue();
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed dialogue modal."));
 	}
 }
 
@@ -142,12 +218,16 @@ void AAIWorldCharacter::DropTestItem()
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	AAIWorldItemActor* Item = World->SpawnActor<AAIWorldItemActor>(AAIWorldItemActor::StaticClass(), SpawnLoc, GetActorRotation(), SpawnParams);
-	if (Item)
+	AAIWorldItemActor* DroppedItem = World->SpawnActor<AAIWorldItemActor>(AAIWorldItemActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SpawnParams);
+	if (DroppedItem)
 	{
-		Item->ItemUniqueId = FName(TEXT("Item_Woodcutter_Axe"));
-		Item->DisplayName = FText::FromString(TEXT("木工伐木斧 (Woodcutter's Axe)"));
-		Item->DropFrom(SpawnLoc, LaunchVel);
-		UE_LOG(LogAIWorld, Log, TEXT("[Gameplay] Player dropped test item %s with launch velocity."), *Item->ItemUniqueId.ToString());
+		DroppedItem->ItemUniqueId = FName(TEXT("Item_Woodcutter_Axe"));
+		DroppedItem->DisplayName = FText::FromString(TEXT("木工伐木斧"));
+		DroppedItem->OriginalOwnerID = FName(TEXT("Town"));
+		DroppedItem->bIsStolen = false;
+		DroppedItem->DropFrom(SpawnLoc, LaunchVel);
+
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Dropped physics item %s with velocity %s"),
+			*DroppedItem->ItemUniqueId.ToString(), *LaunchVel.ToString());
 	}
 }

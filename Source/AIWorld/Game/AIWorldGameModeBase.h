@@ -57,4 +57,5 @@ private:
 	bool RunSuite_DeclarativeQuestJump();
 	bool RunSuite_CanonicalIntegrationCases();
 	bool RunSuite_ImmersionMechanics();
+	bool RunSuite_ThreeChannelNegotiation();
 };

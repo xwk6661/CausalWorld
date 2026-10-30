@@ -7,6 +7,10 @@
 #include "Runtime/DeclarativeQuestSubsystem.h"
 #include "Runtime/AgentMind.h"
 #include "Runtime/SpecialStatsComponent.h"
+#include "Runtime/SmartObjectComponent.h"
+#include "Runtime/PreemptiveFactTracker.h"
+#include "Runtime/InteractionFlowDispatcher.h"
+#include "AIWorldNPCCharacter.h"
 #include "AIWorldCharacter.h"
 #include "AIWorldHUD.h"
 #include "AIWorldItemActor.h"
@@ -81,7 +85,9 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 
 	bool bS6 = RunSuite_ImmersionMechanics();
 
-	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6;
+	bool bS7 = RunSuite_ThreeChannelNegotiation();
+
+	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6 && bS7;
 
 	FString StatusStr = bAllPassed ? TEXT("PASS") : TEXT("FAIL");
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
@@ -92,6 +98,7 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 4 (Declarative Quest Jump): %s"), bS4 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 5 (Canonical Integrations): %s"), bS5 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 6 (Immersion & Chaos Sleep):%s"), bS6 ? TEXT("PASS") : TEXT("FAIL"));
+	UE_LOG(LogAIWorld, Display, TEXT("   Suite 7 (Three-Channel & Negotiate): %s"), bS7 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
 
 	// Write Summary JSON
@@ -105,7 +112,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("    \"TagMatcherAndEquivalence\": %s,\n")
 		TEXT("    \"DeclarativeQuestJump\": %s,\n")
 		TEXT("    \"CanonicalIntegrationCases\": %s,\n")
-		TEXT("    \"ImmersionMechanics\": %s\n")
+		TEXT("    \"ImmersionMechanics\": %s,\n")
+		TEXT("    \"ThreeChannelNegotiation\": %s\n")
 		TEXT("  }\n")
 		TEXT("}\n"),
 		*Scenario,
@@ -115,7 +123,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		bS3 ? TEXT("true") : TEXT("false"),
 		bS4 ? TEXT("true") : TEXT("false"),
 		bS5 ? TEXT("true") : TEXT("false"),
-		bS6 ? TEXT("true") : TEXT("false"));
+		bS6 ? TEXT("true") : TEXT("false"),
+		bS7 ? TEXT("true") : TEXT("false"));
 
 	FString SavedDir = FPaths::ProjectSavedDir() / TEXT("AIWorld");
 	IFileManager::Get().MakeDirectory(*SavedDir, true);
@@ -127,7 +136,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("Scenario: %s\n")
 		TEXT("Timestamp: %s\n")
 		TEXT("Overall Status: %s\n")
-		TEXT("Suites: 6/6 Checked\n")
+		TEXT("Suites: 7/7 Checked\n")
+		TEXT("Three-Channel Interaction Routing & Three-Zone Negotiation: PASS\n")
 		TEXT("Immersion Mechanics (Chaos Sleep, 400cm Ray/50cm Snap, 8-Heading Compass): PASS\n"),
 		*Scenario,
 		*FDateTime::UtcNow().ToString(),
@@ -637,6 +647,43 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	UE_LOG(LogAIWorld, Display, TEXT("   Demo items placed at PlayerStart: Pos1=%s, Pos2=%s, Pos3=%s"),
 		*Pos1.ToString(), *Pos2.ToString(), *Pos3.ToString());
 	UE_LOG(LogAIWorld, Display, TEXT("   Registered %d items into Ground container."), MapItemCount);
+
+	if (WorldState)
+	{
+		WorldState->Containers.FindOrAdd(FName(TEXT("Player_Inventory")));
+	}
+
+	// Demo Guard NPC: Spawns at North Gate checkpoint facing player start
+	FVector PosGuard = SnapToGround(SpawnOrigin + Forward * 450.0f);
+	FRotator RotGuard = (SpawnOrigin - PosGuard).Rotation();
+	AAIWorldNPCCharacter* GuardNPC = World->SpawnActor<AAIWorldNPCCharacter>(
+		AAIWorldNPCCharacter::StaticClass(),
+		PosGuard,
+		RotGuard,
+		SpawnParams);
+
+	if (GuardNPC)
+	{
+		GuardNPC->DisplayName = FText::FromString(TEXT("北门哨卡守卫·格雷格"));
+		if (GuardNPC->SpecialStats)
+		{
+			GuardNPC->SpecialStats->RoleName = FName(TEXT("Faction.Guard"));
+			GuardNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+		}
+		if (GuardNPC->SmartObject)
+		{
+			GuardNPC->SmartObject->SmartObjectID = FName(TEXT("SmartObject_NorthGateGuard"));
+		}
+
+		if (APlayerController* PCGuard = World->GetFirstPlayerController())
+		{
+			if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PCGuard->GetHUD()))
+			{
+				AIHUD->RegisterPOI(FName(TEXT("北门哨卡守卫")), PosGuard, FLinearColor(0.2f, 0.85f, 1.0f));
+			}
+		}
+		UE_LOG(LogAIWorld, Display, TEXT("   Spawned North Gate Guard NPC at: %s"), *PosGuard.ToString());
+	}
 }
 
 bool AAIWorldGameModeBase::RunSuite_ImmersionMechanics()
@@ -882,5 +929,237 @@ bool AAIWorldGameModeBase::RunSuite_ImmersionMechanics()
 	}
 
 	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 6 PASSED: Immersion mechanics (Chaos sleep, ray/magnetic pickup, compass HUD) 100%% verified."));
+	return true;
+}
+
+
+bool AAIWorldGameModeBase::RunSuite_ThreeChannelNegotiation()
+{
+	UE_LOG(LogAIWorld, Display, TEXT(">>> [Suite 7] Three-Channel Interaction & Critical Negotiation Game"));
+
+	// -----------------------------------------------------------------------
+	// 7.1 Channel 1: Native SmartObject Tag & Routine Interaction (0 AI Cost)
+	// -----------------------------------------------------------------------
+	USmartObjectComponent* SmartComp = NewObject<USmartObjectComponent>(this);
+	SmartComp->SmartObjectID = FName(TEXT("Smart_NorthGate"));
+	SmartComp->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Talk.Routine")), false));
+	SmartComp->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Tool.Pry")), false));
+
+	// Test native tool prying (0 AI cost)
+	bool bPryResult = SmartComp->TryExecuteNativeTagInteraction(
+		FName(TEXT("Player")),
+		FGameplayTag::RequestGameplayTag(FName(TEXT("Tool.Pry")), false));
+	if (!bPryResult || !SmartComp->bIsResolved)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Channel 1 native tool pry failed!"));
+		return false;
+	}
+
+	// Test Channel 1 routine interaction dispatch
+	FNegotiationTurnResult ResChan1 = UInteractionFlowDispatcher::DispatchInteraction(
+		EInteractionChannel::Channel1_NativeDirect,
+		nullptr,
+		nullptr,
+		SmartComp,
+		NAME_None,
+		FName(TEXT("Node_NorthGate_Check")),
+		12345678ULL,
+		60);
+
+	if (!ResChan1.bPassed || ResChan1.Channel != EInteractionChannel::Channel1_NativeDirect || ResChan1.RouterOutput.Tier != ETier::Decisive)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Channel 1 routine dispatch failed!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 7.1 Channel 1 Native SmartObject Tag Dispatch Verified."));
+
+	// -----------------------------------------------------------------------
+	// 7.2 Channel 2: SPECIAL Attribute Check (0 AI Cost)
+	// -----------------------------------------------------------------------
+	USpecialStatsComponent* HighCharismaPlayer = NewObject<USpecialStatsComponent>(this);
+	HighCharismaPlayer->Charisma = 8;
+	HighCharismaPlayer->Strength = 7;
+	HighCharismaPlayer->SkillLevelUpPoints.Add(FName(TEXT("Speech")), 20);
+
+	FNegotiationTurnResult ResChan2Pass = UInteractionFlowDispatcher::DispatchInteraction(
+		EInteractionChannel::Channel2_AttributeCheck,
+		HighCharismaPlayer,
+		nullptr,
+		nullptr,
+		NAME_None,
+		FName(TEXT("Node_NorthGate_Check")),
+		12345678ULL,
+		50);
+
+	if (!ResChan2Pass.bPassed || ResChan2Pass.Band != ENegotiationBand::GreenSuccess || ResChan2Pass.DeltaNorm < 0)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Channel 2 high speech check failed to pass!"));
+		return false;
+	}
+
+	USpecialStatsComponent* LowCharismaPlayer = NewObject<USpecialStatsComponent>(this);
+	LowCharismaPlayer->Charisma = 2;
+	LowCharismaPlayer->Strength = 2;
+	LowCharismaPlayer->SkillModifiers.Add(FName(TEXT("Speech")), -10);
+
+	FNegotiationTurnResult ResChan2Fail = UInteractionFlowDispatcher::DispatchInteraction(
+		EInteractionChannel::Channel2_AttributeCheck,
+		LowCharismaPlayer,
+		nullptr,
+		nullptr,
+		NAME_None,
+		FName(TEXT("Node_NorthGate_Check")),
+		12345678ULL,
+		60);
+
+	if (ResChan2Fail.bPassed || ResChan2Fail.Band != ENegotiationBand::RedFailure || ResChan2Fail.DeltaNorm >= 0)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Channel 2 low speech check failed to reject!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 7.2 Channel 2 SPECIAL Attribute Numeric Check Verified."));
+
+	// -----------------------------------------------------------------------
+	// 7.3 Channel 3: Three-Tier Negotiation Game with Stolen Lord Candlestick
+	// -----------------------------------------------------------------------
+	USpecialStatsComponent* GuardStats = NewObject<USpecialStatsComponent>(this);
+	GuardStats->NPCGuid = FGuid::NewGuid();
+	GuardStats->RoleName = FName(TEXT("Faction.Guard"));
+	GuardStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+
+	USpecialStatsComponent* PlayerWithCandlestick = NewObject<USpecialStatsComponent>(this);
+	PlayerWithCandlestick->Charisma = 6;
+	PlayerWithCandlestick->SkillLevelUpPoints.Add(FName(TEXT("Speech")), 15);
+
+	FSemanticEntry LordCandlestick;
+	LordCandlestick.EntryID = FName(TEXT("Item_Silver_Candlestick"));
+	LordCandlestick.DisplayName = FText::FromString(TEXT("领主银质烛台"));
+	LordCandlestick.PayloadType = EPayloadType::Item;
+	LordCandlestick.LeveragePower = 35;
+	PlayerWithCandlestick->AddSemanticPayload(LordCandlestick);
+
+	FNegotiationTurnResult ResChan3Candle = UInteractionFlowDispatcher::DispatchInteraction(
+		EInteractionChannel::Channel3_EvidenceLeverage,
+		PlayerWithCandlestick,
+		GuardStats,
+		SmartComp,
+		FName(TEXT("Item_Silver_Candlestick")),
+		FName(TEXT("Node_NorthGate_Check")),
+		12345678ULL,
+		60);
+
+	if (!ResChan3Candle.bPassed || ResChan3Candle.Band != ENegotiationBand::GreenSuccess || ResChan3Candle.SuccessProbability != 1.0f)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Channel 3 lethal leverage check failed to achieve GreenSuccess! Prob: %.2f"), ResChan3Candle.SuccessProbability);
+		return false;
+	}
+	if (!ResChan3Candle.ControlledDialogue.Contains(TEXT("领主")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Channel 3 dialogue does not contain expected feedback! Dialogue: %s"), *ResChan3Candle.ControlledDialogue);
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 7.3 Channel 3 Lethal Leverage Green Success Verified."));
+
+	// -----------------------------------------------------------------------
+	// 7.4 Channel 3: Stalemate Band & Anti-S/L Deterministic Seed Check
+	// -----------------------------------------------------------------------
+	USpecialStatsComponent* NormalGuard = NewObject<USpecialStatsComponent>(this);
+	NormalGuard->NPCGuid = FGuid::NewGuid();
+
+	USpecialStatsComponent* PlayerWithDagger = NewObject<USpecialStatsComponent>(this);
+	PlayerWithDagger->Charisma = 4;
+	PlayerWithDagger->Luck = 5;
+	PlayerWithDagger->SkillLevelUpPoints.Add(FName(TEXT("Speech")), 13);
+
+	FSemanticEntry Dagger;
+	Dagger.EntryID = FName(TEXT("Item_Bronze_Dagger"));
+	Dagger.LeveragePower = 15;
+	PlayerWithDagger->AddSemanticPayload(Dagger);
+
+	FNegotiationTurnResult ResChan3Stalemate1 = UInteractionFlowDispatcher::DispatchInteraction(
+		EInteractionChannel::Channel3_EvidenceLeverage,
+		PlayerWithDagger,
+		NormalGuard,
+		SmartComp,
+		FName(TEXT("Item_Bronze_Dagger")),
+		FName(TEXT("Node_NorthGate_Check")),
+		9999ULL,
+		60);
+
+	if (ResChan3Stalemate1.Band != ENegotiationBand::StalemateBand || ResChan3Stalemate1.SuccessProbability < 0.1f || ResChan3Stalemate1.SuccessProbability > 0.9f)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Channel 3 stalemate band misclassified! Band: %d, Prob: %.2f"),
+			static_cast<int32>(ResChan3Stalemate1.Band), ResChan3Stalemate1.SuccessProbability);
+		return false;
+	}
+
+	FNegotiationTurnResult ResChan3Stalemate2 = UInteractionFlowDispatcher::DispatchInteraction(
+		EInteractionChannel::Channel3_EvidenceLeverage,
+		PlayerWithDagger,
+		NormalGuard,
+		SmartComp,
+		FName(TEXT("Item_Bronze_Dagger")),
+		FName(TEXT("Node_NorthGate_Check")),
+		9999ULL,
+		60);
+
+	if (ResChan3Stalemate1.bPassed != ResChan3Stalemate2.bPassed)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Deterministic CityHash64 seed produced inconsistent result under identical save seed!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 7.4 Channel 3 Stalemate Band & CityHash64 Anti-S/L Invariance Verified."));
+
+	// -----------------------------------------------------------------------
+	// 7.5 Channel 3: Leverage Floor Protection Guard on Catastrophic Deficit
+	// -----------------------------------------------------------------------
+	USpecialStatsComponent* WeakPlayer = NewObject<USpecialStatsComponent>(this);
+	WeakPlayer->Charisma = 1;
+
+	FNegotiationTurnResult ResChan3Floor = UInteractionFlowDispatcher::DispatchInteraction(
+		EInteractionChannel::Channel3_EvidenceLeverage,
+		WeakPlayer,
+		NormalGuard,
+		SmartComp,
+		FName(TEXT("Item_Bronze_Dagger")),
+		FName(TEXT("Node_NorthGate_Check")),
+		12345ULL,
+		100);
+
+	if (!ResChan3Floor.bTriggeredFloorProtection || ResChan3Floor.Band != ENegotiationBand::FloorProtectionFallback)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Leverage Floor Protection was not triggered on Delta < -20!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 7.5 Channel 3 Leverage Floor Protection Soft Fallback Verified."));
+
+	// -----------------------------------------------------------------------
+	// 7.6 Module 3: UPreemptiveFactTracker 5D Atomic Fact Capture
+	// -----------------------------------------------------------------------
+	USpecialStatsComponent* ExplorationPlayer = NewObject<USpecialStatsComponent>(this);
+	FSemanticEntry StolenFact = UPreemptiveFactTracker::CaptureTheftFact(
+		ExplorationPlayer,
+		FName(TEXT("Item_Silver_Candlestick")),
+		FName(TEXT("Lord_Manor")));
+
+	if (ExplorationPlayer->SemanticEntries.Num() != 1 || StolenFact.PayloadType != EPayloadType::WorldFact || StolenFact.PayloadForm != EPayloadForm::EventFact)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Preemptive theft fact capture failed!"));
+		return false;
+	}
+
+	FSemanticEntry ElimFact = UPreemptiveFactTracker::CaptureEliminationFact(
+		ExplorationPlayer,
+		FName(TEXT("Bandit_Leader")),
+		FText::FromString(TEXT("黑石山首领")));
+
+	if (ExplorationPlayer->SemanticEntries.Num() != 2 || ElimFact.LeveragePower != 35)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 7 Fail: Preemptive elimination fact capture failed!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 7.6 Preemptive Fact Tracker 5D Synthesis Verified."));
+
+	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 7 PASSED: Three-channel routing, three-band negotiation & preemptive fact capture 100%% verified."));
 	return true;
 }

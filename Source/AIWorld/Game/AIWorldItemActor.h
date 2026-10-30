@@ -61,6 +61,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Item")
 	void WakePhysicalItem();
 
+	/** Get 3D diamond box overhead location */
+	FVector GetOverheadPromptLocation() const { return GetActorLocation() + FVector(0.f, 0.f, 25.0f); }
+
 	virtual void Tick(float DeltaSeconds) override;
 
 	UFUNCTION()

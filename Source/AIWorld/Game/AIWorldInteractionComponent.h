@@ -7,12 +7,13 @@
 #include "AIWorldInteractionComponent.generated.h"
 
 class AAIWorldItemActor;
+class AAIWorldNPCCharacter;
 class UWorldSimulation;
 
 /**
  * UAIWorldInteractionComponent
  * Implements 400cm viewpoint ray trace + 50cm magnetic soft snap + line-of-sight obstruction check.
- * Complies with UE5_客户端架构与自动化测试规约 §2.2.
+ * Supports dual interaction targets: physical items (pickup) and NPCs (dialogue/negotiation).
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class AIWORLD_API UAIWorldInteractionComponent : public UActorComponent
@@ -40,12 +41,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Interaction")
 	TObjectPtr<AAIWorldItemActor> FocusedItem;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Interaction")
+	TObjectPtr<AAIWorldNPCCharacter> FocusedNPC;
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	/**
-	 * Scans for interactable item using 400cm forward trace + 50cm magnetic cone.
-	 * Can be called standalone for headless benchmark verification.
-	 */
+	/** Scans for interactable item using 400cm forward trace + 50cm magnetic cone */
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Interaction")
 	AAIWorldItemActor* FindBestInteractable(
 		const FVector& ViewLocation,
@@ -53,7 +54,15 @@ public:
 		const FVector& PawnLocation,
 		bool bCheckOcclusion = true);
 
-	/** Attempt to pick up the currently focused item */
+	/** Scans for interactable NPC */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Interaction")
+	AAIWorldNPCCharacter* FindBestNPC(
+		const FVector& ViewLocation,
+		const FVector& ViewDirection,
+		const FVector& PawnLocation,
+		bool bCheckOcclusion = true);
+
+	/** Attempt interaction with currently focused item or NPC */
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Interaction")
 	bool TryInteract();
 
@@ -61,10 +70,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Interaction")
 	bool InteractWithItem(AAIWorldItemActor* ItemActor);
 
-protected:
-	virtual void BeginPlay() override;
+	/** Interacts with an NPC directly (opens dialogue) */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Interaction")
+	bool InteractWithNPC(AAIWorldNPCCharacter* NPCActor);
+
+	UWorldSimulation* ResolveWorldSimulation() const;
 
 private:
-	void UpdateFocusedItem();
-	UWorldSimulation* ResolveWorldSimulation() const;
+	void UpdateFocusedTargets();
 };

@@ -2,43 +2,45 @@
 
 #include "AIWorldInteractionComponent.h"
 #include "AIWorldItemActor.h"
+#include "AIWorldNPCCharacter.h"
+#include "AIWorldHUD.h"
 #include "AIWorldGameModeBase.h"
-#include "Runtime/WorldSimulation.h"
-#include "EngineUtils.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "CollisionQueryParams.h"
 #include "AIWorldLog.h"
+#include "WorldSimulation.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "CollisionQueryParams.h"
 
 UAIWorldInteractionComponent::UAIWorldInteractionComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
-	PrimaryComponentTick.TickGroup = TG_PostPhysics;
+	PrimaryComponentTick.bStartWithTickEnabled = true;
 
 	TraceDistance = 400.0f;
 	MagneticSnapRadius = 50.0f;
 	MagneticSnapMaxAngle = 15.0f;
-	FocusedItem = nullptr;
-}
+	PlayerContainerID = FName(TEXT("Player_Inventory"));
+	GroundContainerID = FName(TEXT("Ground"));
 
-void UAIWorldInteractionComponent::BeginPlay()
-{
-	Super::BeginPlay();
+	FocusedItem = nullptr;
+	FocusedNPC = nullptr;
 }
 
 void UAIWorldInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	UpdateFocusedItem();
+	UpdateFocusedTargets();
 }
 
-void UAIWorldInteractionComponent::UpdateFocusedItem()
+void UAIWorldInteractionComponent::UpdateFocusedTargets()
 {
 	APawn* OwnerPawn = Cast<APawn>(GetOwner());
 	if (!OwnerPawn)
 	{
 		FocusedItem = nullptr;
+		FocusedNPC = nullptr;
 		return;
 	}
 
@@ -50,8 +52,43 @@ void UAIWorldInteractionComponent::UpdateFocusedItem()
 		PC->GetPlayerViewPoint(ViewLoc, ViewRot);
 	}
 
-	FVector ViewDir = ViewRot.Vector();
-	FocusedItem = FindBestInteractable(ViewLoc, ViewDir, OwnerPawn->GetActorLocation(), true);
+	const FVector ViewDir = ViewRot.Vector();
+	const FVector PawnLoc = OwnerPawn->GetActorLocation();
+
+	AAIWorldItemActor* BestItem = FindBestInteractable(ViewLoc, ViewDir, PawnLoc, true);
+	AAIWorldNPCCharacter* BestNPC = FindBestNPC(ViewLoc, ViewDir, PawnLoc, true);
+
+	if (BestItem && BestNPC)
+	{
+		const float ItemDist = FVector::Dist(PawnLoc, BestItem->GetActorLocation());
+		const float NPCDist = FVector::Dist(PawnLoc, BestNPC->GetActorLocation());
+
+		if (ItemDist <= NPCDist)
+		{
+			FocusedItem = BestItem;
+			FocusedNPC = nullptr;
+		}
+		else
+		{
+			FocusedNPC = BestNPC;
+			FocusedItem = nullptr;
+		}
+	}
+	else if (BestItem)
+	{
+		FocusedItem = BestItem;
+		FocusedNPC = nullptr;
+	}
+	else if (BestNPC)
+	{
+		FocusedNPC = BestNPC;
+		FocusedItem = nullptr;
+	}
+	else
+	{
+		FocusedItem = nullptr;
+		FocusedNPC = nullptr;
+	}
 }
 
 AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
@@ -61,23 +98,11 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 	bool bCheckOcclusion)
 {
 	UWorld* World = GetWorld();
-	if (!World && GetOwner())
-	{
-		World = GetOwner()->GetWorld();
-	}
-	if (!World && GetOuter())
-	{
-		World = GetOuter()->GetWorld();
-	}
-	if (!World)
-	{
-		return nullptr;
-	}
+	if (!World && GetOwner()) { World = GetOwner()->GetWorld(); }
+	if (!World && GetOuter()) { World = GetOuter()->GetWorld(); }
+	if (!World) { return nullptr; }
 
 	const FVector NormDir = ViewDirection.GetSafeNormal();
-
-	// In third-person, the camera is behind the pawn.
-	// The ray must cover the distance from camera to pawn PLUS the player's 400cm reach.
 	const float CamToPawnDist = FVector::Dist(ViewLocation, PawnLocation);
 	const float TotalRayLength = CamToPawnDist + TraceDistance;
 	const FVector TraceEnd = ViewLocation + (NormDir * TotalRayLength);
@@ -102,7 +127,6 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 	{
 		if (AAIWorldItemActor* DirectItem = Cast<AAIWorldItemActor>(DirectHit.GetActor()))
 		{
-			// Verify distance from the player is within reach (400cm)
 			const float DistFromPawn = FVector::Dist(PawnLocation, DirectItem->GetActorLocation());
 			if (DistFromPawn <= TraceDistance)
 			{
@@ -111,7 +135,7 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 		}
 	}
 
-	// 2. Magnetic soft snap (50cm perpendicular distance & 15 deg cone)
+	// 2. Magnetic soft snap
 	AAIWorldItemActor* BestCandidate = nullptr;
 	float BestScore = MAX_FLT;
 	const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(MagneticSnapMaxAngle));
@@ -125,15 +149,12 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 		}
 
 		const FVector ItemLoc = Candidate->GetActorLocation();
-
-		// Check distance from PLAYER character (must be within player's reach)
 		const float DistFromPawn = FVector::Dist(PawnLocation, ItemLoc);
 		if (DistFromPawn > TraceDistance || DistFromPawn <= KINDA_SMALL_NUMBER)
 		{
 			continue;
 		}
 
-		// Check angle from camera crosshair
 		const FVector DirFromCamera = (ItemLoc - ViewLocation).GetSafeNormal();
 		const float Dot = FVector::DotProduct(NormDir, DirFromCamera);
 		if (Dot < CosHalfAngle)
@@ -141,39 +162,34 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 			continue;
 		}
 
-		// Check perpendicular distance from crosshair line of sight
-		const float PerpendicularDist = FMath::PointDistToLine(ItemLoc, NormDir, ViewLocation);
+		const FVector CrossVec = FVector::CrossProduct(NormDir, ItemLoc - ViewLocation);
+		const float PerpendicularDist = CrossVec.Size();
 		if (PerpendicularDist > MagneticSnapRadius)
 		{
 			continue;
 		}
 
-		// 3. Line-of-sight obstruction check (from player chest to item)
 		if (bCheckOcclusion)
 		{
 			FHitResult WallHit;
-			FCollisionQueryParams OcclusionParams(SCENE_QUERY_STAT(InteractionOcclusionTrace), true);
-			if (GetOwner())
-			{
-				OcclusionParams.AddIgnoredActor(GetOwner());
-			}
-			OcclusionParams.AddIgnoredActor(Candidate);
+			FCollisionQueryParams OccParams(SCENE_QUERY_STAT(InteractionOcclusionTrace), true);
+			if (GetOwner()) { OccParams.AddIgnoredActor(GetOwner()); }
+			OccParams.AddIgnoredActor(Candidate);
 
-			const FVector ChestLoc = PawnLocation + FVector(0.f, 0.f, 60.f);
+			const FVector PawnChestLoc = PawnLocation + FVector(0.f, 0.f, 40.0f);
 			bool bOccluded = World->LineTraceSingleByChannel(
 				WallHit,
-				ChestLoc,
+				PawnChestLoc,
 				ItemLoc,
 				ECC_Visibility,
-				OcclusionParams);
+				OccParams);
 
 			if (bOccluded && WallHit.bBlockingHit && WallHit.GetActor() != Candidate)
 			{
-				continue; // Obstructed by wall
+				continue;
 			}
 		}
 
-		// Candidate qualifies; score by perpendicular distance with forward distance weight
 		float Score = PerpendicularDist + (DistFromPawn * 0.05f);
 		if (Score < BestScore)
 		{
@@ -185,11 +201,96 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 	return BestCandidate;
 }
 
+AAIWorldNPCCharacter* UAIWorldInteractionComponent::FindBestNPC(
+	const FVector& ViewLocation,
+	const FVector& ViewDirection,
+	const FVector& PawnLocation,
+	bool bCheckOcclusion)
+{
+	UWorld* World = GetWorld();
+	if (!World && GetOwner()) { World = GetOwner()->GetWorld(); }
+	if (!World && GetOuter()) { World = GetOuter()->GetWorld(); }
+	if (!World) { return nullptr; }
+
+	const FVector NormDir = ViewDirection.GetSafeNormal();
+	const float CamToPawnDist = FVector::Dist(ViewLocation, PawnLocation);
+	const float TotalRayLength = CamToPawnDist + TraceDistance;
+	const FVector TraceEnd = ViewLocation + (NormDir * TotalRayLength);
+
+	// Direct trace
+	FHitResult DirectHit;
+	FCollisionQueryParams DirectParams(SCENE_QUERY_STAT(NPCInteractionDirectTrace), true);
+	DirectParams.bTraceComplex = true;
+	if (GetOwner())
+	{
+		DirectParams.AddIgnoredActor(GetOwner());
+	}
+
+	bool bHit = World->LineTraceSingleByChannel(
+		DirectHit,
+		ViewLocation,
+		TraceEnd,
+		ECC_Visibility,
+		DirectParams);
+
+	if (bHit && DirectHit.GetActor())
+	{
+		if (AAIWorldNPCCharacter* DirectNPC = Cast<AAIWorldNPCCharacter>(DirectHit.GetActor()))
+		{
+			const float DistFromPawn = FVector::Dist(PawnLocation, DirectNPC->GetActorLocation());
+			if (DistFromPawn <= TraceDistance)
+			{
+				return DirectNPC;
+			}
+		}
+	}
+
+	// Soft cone check for NPC
+	AAIWorldNPCCharacter* BestNPC = nullptr;
+	float BestDist = MAX_FLT;
+	const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(FMath::Max(MagneticSnapMaxAngle, 20.0f)));
+
+	for (TActorIterator<AAIWorldNPCCharacter> It(World); It; ++It)
+	{
+		AAIWorldNPCCharacter* Candidate = *It;
+		if (!Candidate || Candidate == GetOwner())
+		{
+			continue;
+		}
+
+		const FVector NPCLoc = Candidate->GetActorLocation();
+		const float DistFromPawn = FVector::Dist(PawnLocation, NPCLoc);
+		if (DistFromPawn > TraceDistance)
+		{
+			continue;
+		}
+
+		const FVector DirFromCamera = (NPCLoc - ViewLocation).GetSafeNormal();
+		const float Dot = FVector::DotProduct(NormDir, DirFromCamera);
+		if (Dot < CosHalfAngle)
+		{
+			continue;
+		}
+
+		if (DistFromPawn < BestDist)
+		{
+			BestDist = DistFromPawn;
+			BestNPC = Candidate;
+		}
+	}
+
+	return BestNPC;
+}
+
 bool UAIWorldInteractionComponent::TryInteract()
 {
 	if (FocusedItem)
 	{
 		return InteractWithItem(FocusedItem);
+	}
+	if (FocusedNPC)
+	{
+		return InteractWithNPC(FocusedNPC);
 	}
 	return false;
 }
@@ -229,6 +330,32 @@ bool UAIWorldInteractionComponent::InteractWithItem(AAIWorldItemActor* ItemActor
 	ItemActor->Destroy();
 
 	return true;
+}
+
+bool UAIWorldInteractionComponent::InteractWithNPC(AAIWorldNPCCharacter* NPCActor)
+{
+	if (!NPCActor)
+	{
+		return false;
+	}
+
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	if (!OwnerPawn)
+	{
+		return false;
+	}
+
+	if (APlayerController* PC = Cast<APlayerController>(OwnerPawn->GetController()))
+	{
+		if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+		{
+			AIHUD->OpenDialogue(NPCActor);
+			UE_LOG(LogAIWorld, Log, TEXT("[Interaction] Opened dialogue with NPC: %s"), *NPCActor->DisplayName.ToString());
+			return true;
+		}
+	}
+
+	return false;
 }
 
 UWorldSimulation* UAIWorldInteractionComponent::ResolveWorldSimulation() const

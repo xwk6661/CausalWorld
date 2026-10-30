@@ -130,5 +130,7 @@ public:
 		FName QuestNodeID,
 		float& OutSuccessProbability,
 		int32& OutDeltaNorm,
-		bool& bOutTriggeredFloorProtection) const;
+		bool& bOutTriggeredFloorProtection,
+		int32 OverridePlayerSkill = -1,
+		const FGuid& OverrideNPCGuid = FGuid()) const;
 };

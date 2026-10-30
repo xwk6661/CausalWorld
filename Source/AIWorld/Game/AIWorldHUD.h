@@ -4,7 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "AIWorldTypes.h"
 #include "AIWorldHUD.generated.h"
+
+class AAIWorldNPCCharacter;
 
 USTRUCT(BlueprintType)
 struct FCompassPOI
@@ -23,8 +26,9 @@ struct FCompassPOI
 
 /**
  * AAIWorldHUD
- * Canvas HUD implementing 420px top 8-heading compass, reticle, and dynamic interaction prompts.
- * Complies with UE5_客户端架构与自动化测试规约 §2.3.
+ * Canvas HUD implementing 420px top 8-heading compass, reticle, dynamic interaction prompts,
+ * and three-channel negotiation & dialogue modal.
+ * Pure Chinese user interface without bilingual text.
  */
 UCLASS()
 class AIWORLD_API AAIWorldHUD : public AHUD
@@ -51,10 +55,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Compass")
 	TArray<FCompassPOI> TrackedPOIs;
 
+	// Dialogue & Negotiation State
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
+	bool bIsDialogueActive = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
+	TObjectPtr<AAIWorldNPCCharacter> CurrentDialogueNPC = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
+	FNegotiationTurnResult LatestNegotiationResult;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
+	bool bHasNegotiationResult = false;
+
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Compass")
 	void RegisterPOI(FName Name, const FVector& Location, FLinearColor Color = FLinearColor(1.f, 0.8f, 0.2f));
 
-	/** Computes horizontal screen X on compass bar for given relative delta angle. Returns false if outside FOV. */
 	UFUNCTION(BlueprintPure, Category = "AIWorld|Compass")
 	static bool CalculateCompassPosition(
 		float CenterX,
@@ -64,9 +80,25 @@ public:
 		float TargetYaw,
 		float& OutScreenX);
 
+	/** Open dialogue with the given NPC */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
+	void OpenDialogue(AAIWorldNPCCharacter* InNPC);
+
+	/** Close dialogue modal */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
+	void CloseDialogue();
+
+	/** Execute option [1], [2], or [3] */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
+	void ExecuteChannelOption(int32 OptionIndex);
+
+	UFUNCTION(BlueprintPure, Category = "AIWorld|Dialogue")
+	bool IsDialogueOpen() const { return bIsDialogueActive; }
+
 private:
 	void DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc);
 	void DrawCrosshair(float CenterX, float CenterY);
 	void DrawInteractionPrompt(float CenterX, float CenterY);
 	void DrawControlsHelp();
+	void DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight);
 };

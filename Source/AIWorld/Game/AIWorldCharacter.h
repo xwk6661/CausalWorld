@@ -9,11 +9,13 @@
 class USpringArmComponent;
 class UCameraComponent;
 class UAIWorldInteractionComponent;
+class USpecialStatsComponent;
 class UStaticMeshComponent;
 
 /**
  * AAIWorldCharacter
- * Third-person player character with over-the-shoulder camera and interaction component.
+ * Third-person player character with over-the-shoulder camera, interaction component,
+ * and SPECIAL stats attributes for dialogue and negotiation.
  * Complies with UE5_客户端架构与自动化测试规约 §2.2.
  */
 UCLASS()
@@ -32,6 +34,9 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Interaction")
 	TObjectPtr<UAIWorldInteractionComponent> InteractionComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|SPECIAL")
+	TObjectPtr<USpecialStatsComponent> SpecialStats;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> AvatarMesh;
@@ -52,4 +57,9 @@ protected:
 
 	void OnInteract();
 	void OnDropItem();
+
+	void OnKeyOne();
+	void OnKeyTwo();
+	void OnKeyThree();
+	void OnKeyEscape();
 };

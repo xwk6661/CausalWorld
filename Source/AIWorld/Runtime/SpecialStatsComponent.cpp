@@ -155,7 +155,9 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 	FName QuestNodeID,
 	float& OutSuccessProbability,
 	int32& OutDeltaNorm,
-	bool& bOutTriggeredFloorProtection) const
+	bool& bOutTriggeredFloorProtection,
+	int32 OverridePlayerSkill,
+	const FGuid& OverrideNPCGuid) const
 {
 	bOutTriggeredFloorProtection = false;
 
@@ -170,7 +172,7 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 	}
 
 	int32 FinalThreshold = BaseDifficulty + PersonalityMod - AnchorDeterrenceMod - LeveragePower;
-	int32 PlayerSkill = GetSpeech();
+	int32 PlayerSkill = (OverridePlayerSkill >= 0) ? OverridePlayerSkill : GetSpeech();
 	int32 RawDelta = PlayerSkill - FinalThreshold;
 	OutDeltaNorm = RawDelta + BreakthroughMod;
 
@@ -195,7 +197,8 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 		OutSuccessProbability = FMath::Clamp(BaseP, 0.10f, 0.90f);
 
 		// Roll using anti-S/L seed
-		uint64 Seed = ComputeCheckSeed(SaveGameSeed, NPCGuid, QuestNodeID);
+		const FGuid& EffectiveGuid = OverrideNPCGuid.IsValid() ? OverrideNPCGuid : NPCGuid;
+		uint64 Seed = ComputeCheckSeed(SaveGameSeed, EffectiveGuid, QuestNodeID);
 		FRandomStream Rng(static_cast<int32>(Seed & 0x7FFFFFFF));
 		float Roll = Rng.FRand();
 
