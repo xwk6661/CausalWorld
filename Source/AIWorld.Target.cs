@@ -10,6 +10,8 @@ public class AIWorldTarget : TargetRules
 		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.V5;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
+		bUseAdaptiveUnityBuild = false;
+		bUseUnityBuild = true;
 		ExtraModuleNames.AddRange(new string[] { "AIWorld" });
 	}
 }
