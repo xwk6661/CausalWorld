@@ -15,6 +15,7 @@
 #include "AIWorldHUD.h"
 #include "AIWorldItemActor.h"
 #include "AIWorldInteractionComponent.h"
+#include "Engine/StaticMeshActor.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerStart.h"
 #include "EngineUtils.h"
@@ -57,6 +58,12 @@ void AAIWorldGameModeBase::InitGame(const FString& MapName, const FString& Optio
 void AAIWorldGameModeBase::StartPlay()
 {
 	Super::StartPlay();
+
+	// Suppress on-screen debug warnings like 'NAVMESH NEEDS TO BE REBUILT'
+	if (GEngine && GetWorld())
+	{
+		GEngine->Exec(GetWorld(), TEXT("DisableAllScreenMessages"));
+	}
 
 	if (FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
 	{
@@ -553,11 +560,11 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	// Ground snap helper lambda
-	auto SnapToGround = [&](FVector Pos) -> FVector
+	// Ground snap helper for small pickup items
+	auto SnapItemToGround = [&](FVector Pos) -> FVector
 	{
 		FHitResult GroundHit;
-		FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(DemoSnapGround), true);
+		FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(DemoSnapItemGround), true);
 		if (World->LineTraceSingleByChannel(GroundHit, Pos + FVector(0.f, 0.f, 150.f), Pos - FVector(0.f, 0.f, 500.f), ECC_WorldStatic, GroundParams))
 		{
 			Pos.Z = GroundHit.ImpactPoint.Z + 15.0f;
@@ -565,8 +572,75 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		return Pos;
 	};
 
+	// Ground snap helper for humanoid characters (CapsuleHalfHeight = 96.0f)
+	auto SnapCharacterToGround = [&](FVector Pos) -> FVector
+	{
+		FHitResult GroundHit;
+		FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(DemoSnapCharGround), true);
+		if (World->LineTraceSingleByChannel(GroundHit, Pos + FVector(0.f, 0.f, 300.f), Pos - FVector(0.f, 0.f, 800.f), ECC_WorldStatic, GroundParams))
+		{
+			Pos.Z = GroundHit.ImpactPoint.Z + 98.0f; // 96.0f capsule half height + 2.0f safety margin
+		}
+		return Pos;
+	};
+
+	// Ensure player pawn itself is strictly grounded on the terrain
+	if (PC && PC->GetPawn())
+	{
+		FVector GroundedPlayerPos = SnapCharacterToGround(SpawnOrigin);
+		PC->GetPawn()->SetActorLocation(GroundedPlayerPos);
+		SpawnOrigin = GroundedPlayerPos;
+	}
+
+	// Clean up legacy floating static meshes or out-of-place placeholder actors in town map
+	for (TActorIterator<AActor> ActIt(World); ActIt; ++ActIt)
+	{
+		AActor* Act = *ActIt;
+		if (!Act || Act->IsA<ACharacter>() || Act->IsA<AAIWorldItemActor>() || Act->IsA<APlayerStart>())
+		{
+			continue;
+		}
+
+		const FString ActName = Act->GetName();
+
+		// Hide legacy deprecated NPC actors that failed to load components
+		if (ActName.Contains(TEXT("AIWorldNPCActor")))
+		{
+			Act->SetActorHiddenInGame(true);
+			Act->SetActorEnableCollision(false);
+			continue;
+		}
+
+		// Check static mesh actors around town exploration area
+		if (Act->IsA<AStaticMeshActor>())
+		{
+			FVector Origin, Extent;
+			Act->GetActorBounds(false, Origin, Extent);
+
+			// Check if actor is within player vicinity
+			if (FVector::Dist2D(Origin, SpawnOrigin) < 3500.0f)
+			{
+				FHitResult Hit;
+				FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(CleanFloatingMesh), true, Act);
+				if (World->LineTraceSingleByChannel(Hit, Origin, Origin - FVector(0.f, 0.f, 2500.f), ECC_WorldStatic, TraceParams))
+				{
+					float BottomZ = Origin.Z - Extent.Z;
+					float GapToGround = BottomZ - Hit.ImpactPoint.Z;
+
+					// If hovering between 30cm and 700cm above ground without foundation (floating pillar/cross/cube)
+					if (GapToGround > 30.0f && GapToGround < 700.0f)
+					{
+						Act->SetActorHiddenInGame(true);
+						Act->SetActorEnableCollision(false);
+						UE_LOG(LogAIWorld, Log, TEXT("[DemoScene] Hid out-of-place floating mesh: %s (Gap=%.1f)"), *ActName, GapToGround);
+					}
+				}
+			}
+		}
+	}
+
 	// Demo Item 1: Direct Ray Pickup (ahead at 200cm right in front of player start!)
-	FVector Pos1 = SnapToGround(SpawnOrigin + Forward * 200.0f);
+	FVector Pos1 = SnapItemToGround(SpawnOrigin + Forward * 200.0f);
 	AAIWorldItemActor* Item1 = World->SpawnActor<AAIWorldItemActor>(
 		AAIWorldItemActor::StaticClass(),
 		Pos1,
@@ -588,7 +662,7 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	}
 
 	// Demo Item 2: Magnetic Soft Snap Item (offset 38cm to right, testing 50cm cone)
-	FVector Pos2 = SnapToGround(SpawnOrigin + Forward * 240.0f + Right * 38.0f);
+	FVector Pos2 = SnapItemToGround(SpawnOrigin + Forward * 240.0f + Right * 38.0f);
 	AAIWorldItemActor* Item2 = World->SpawnActor<AAIWorldItemActor>(
 		AAIWorldItemActor::StaticClass(),
 		Pos2,
@@ -653,10 +727,12 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		WorldState->Containers.FindOrAdd(FName(TEXT("Player_Inventory")));
 	}
 
-	// Demo Guard NPC: Spawns at North Gate checkpoint facing player start
-	FVector PosGuard = SnapToGround(SpawnOrigin + Forward * 450.0f);
+	// Demo Guard NPC: Spawns at North Gate checkpoint facing player start (at 350cm, clear visual sightline)
+	FVector PosGuard = SnapCharacterToGround(SpawnOrigin + Forward * 350.0f);
 	FRotator RotGuard = (SpawnOrigin - PosGuard).Rotation();
-	AAIWorldNPCCharacter* GuardNPC = World->SpawnActor<AAIWorldNPCCharacter>(
+	RotGuard.Pitch = 0.f;
+	RotGuard.Roll = 0.f;
+		AAIWorldNPCCharacter* GuardNPC = World->SpawnActor<AAIWorldNPCCharacter>(
 		AAIWorldNPCCharacter::StaticClass(),
 		PosGuard,
 		RotGuard,

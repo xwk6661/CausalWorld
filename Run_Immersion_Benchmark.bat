@@ -1,7 +1,7 @@
 @echo off
 setlocal
 echo ================================================================
-echo   AI-WORLD Milestone-1.5 Three-Channel Routing & Negotiation Benchmark
+echo   AI-WORLD Milestone-1.5 Three-Channel Routing ^& Negotiation Benchmark
 echo   Executing 7 Test Suites under Headless Engine (-nullrhi)
 echo ================================================================
 
@@ -32,4 +32,7 @@ if exist "%~dp0Saved\AIWorld\SEAL_BENCHMARK_CERT.txt" (
 )
 
 echo ================================================================
-pause
+if "%~1"=="-pause" (
+    pause
+)
+exit /b 0

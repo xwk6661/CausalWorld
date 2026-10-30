@@ -148,9 +148,6 @@ void AAIWorldHUD::DrawHUD()
 	const float CameraYaw = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraRotation().Yaw : 0.0f;
 	const FVector PawnLoc = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;
 
-	// 1. Compass Bar
-	DrawCompassBar(CenterX, CompassTopOffset, CameraYaw, PawnLoc);
-
 	if (bIsDialogueActive)
 	{
 		// Update mouse hover states
@@ -170,11 +167,14 @@ void AAIWorldHUD::DrawHUD()
 			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
 		}
 
-		// Draw Dialogue Modal
+		// Draw Dialogue Modal ONLY (suppress compass and HUD overlay to eliminate visual clash)
 		DrawDialogueNegotiationModal(ScreenWidth, ScreenHeight);
 	}
 	else
 	{
+		// 1. Compass Bar
+		DrawCompassBar(CenterX, CompassTopOffset, CameraYaw, PawnLoc);
+
 		// Draw Crosshair
 		DrawCrosshair(CenterX, CenterY);
 
@@ -237,7 +237,16 @@ void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, con
 		}
 	}
 
-	// 5. POI Markers on Compass Tape
+	// 5. POI Markers on Compass Tape (with intelligent collision avoidance & tiering)
+	struct FPOIProjection
+	{
+		FName Name;
+		FString Label;
+		FLinearColor Color;
+		float ScreenX;
+	};
+
+	TArray<FPOIProjection> VisiblePOIs;
 	for (const FCompassPOI& POI : TrackedPOIs)
 	{
 		const FVector ToPOI = POI.WorldLocation - PawnLoc;
@@ -247,9 +256,53 @@ void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, con
 		float ScreenX = 0.0f;
 		if (CalculateCompassPosition(CenterX, CompassWidth, CompassHalfFOV, CameraYaw, POIYaw, ScreenX))
 		{
-			DrawText(TEXT("◆"), POI.MarkerColor, ScreenX - 4.0f, TopY + (CompassHeight * 0.5f) - 6.0f, nullptr, 0.9f);
-			const FString Label = FString::Printf(TEXT("▼ %s (%.0fm)"), *POI.Name.ToString(), DistMeters);
-			DrawText(Label, POI.MarkerColor, ScreenX - 24.0f, TopY + CompassHeight + 8.0f, nullptr, 0.7f);
+			FPOIProjection Proj;
+			Proj.Name = POI.Name;
+			Proj.Label = FString::Printf(TEXT("▼ %s (%.0fm)"), *POI.Name.ToString(), DistMeters);
+			Proj.Color = POI.MarkerColor;
+			Proj.ScreenX = ScreenX;
+			VisiblePOIs.Add(Proj);
+		}
+	}
+
+	// Sort visible POIs from left to right on screen
+	VisiblePOIs.Sort([](const FPOIProjection& A, const FPOIProjection& B) {
+		return A.ScreenX < B.ScreenX;
+	});
+
+	float LastRow0Right = -9999.0f;
+	float LastRow1Right = -9999.0f;
+
+	for (const FPOIProjection& Item : VisiblePOIs)
+	{
+		// Draw indicator diamond on compass track
+		DrawText(TEXT("◆"), Item.Color, Item.ScreenX - 4.0f, TopY + (CompassHeight * 0.5f) - 6.0f, nullptr, 0.9f);
+
+		// Measure text width
+		float TextW = 0.f, TextH = 0.f;
+		GetTextSize(Item.Label, TextW, TextH, nullptr, 0.7f);
+		float LabelLeft = Item.ScreenX - (TextW * 0.5f);
+
+		// Anti-overlap two-row tiering: if overlapping with Row 0, move to Row 1
+		int32 TargetRow = 0;
+		if (LabelLeft < LastRow0Right + 8.0f)
+		{
+			TargetRow = 1;
+		}
+
+		const float LabelY = (TargetRow == 0) ? (TopY + CompassHeight + 5.0f) : (TopY + CompassHeight + 20.0f);
+
+		// Subdued dark pill backdrop behind POI label for high contrast & zero overlap visual clutter
+		DrawRect(FLinearColor(0.01f, 0.02f, 0.04f, 0.85f), LabelLeft - 3.0f, LabelY - 1.0f, TextW + 6.0f, TextH + 2.0f);
+		DrawText(Item.Label, Item.Color, LabelLeft, LabelY, nullptr, 0.7f);
+
+		if (TargetRow == 0)
+		{
+			LastRow0Right = LabelLeft + TextW;
+		}
+		else
+		{
+			LastRow1Right = LabelLeft + TextW;
 		}
 	}
 }

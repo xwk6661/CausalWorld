@@ -17,8 +17,8 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
 	AvatarMesh->SetupAttachment(RootComponent);
-	AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
-	AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.8f));
+	AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
+	AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
 	AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(
@@ -65,5 +65,5 @@ void AAIWorldNPCCharacter::BeginPlay()
 
 FVector AAIWorldNPCCharacter::GetOverheadPromptLocation() const
 {
-	return GetActorLocation() + FVector(0.f, 0.f, 110.f);
+	return GetActorLocation() + FVector(0.f, 0.f, 115.f);
 }
