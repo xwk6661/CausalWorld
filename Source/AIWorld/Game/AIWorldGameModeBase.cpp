@@ -11,6 +11,9 @@
 #include "AIWorldHUD.h"
 #include "AIWorldItemActor.h"
 #include "AIWorldInteractionComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/PlayerStart.h"
+#include "EngineUtils.h"
 #include "AIWorldLog.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -507,14 +510,56 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	// 2. Spawn Interactive Demo Items
+	// 2. Resolve Player Start Origin
+	FVector SpawnOrigin(0.f, 0.f, 100.f);
+	FRotator SpawnRot(0.f, 0.f, 0.f);
+
+	APlayerController* PC = World->GetFirstPlayerController();
+	if (PC && PC->GetPawn())
+	{
+		SpawnOrigin = PC->GetPawn()->GetActorLocation();
+		SpawnRot = PC->GetPawn()->GetActorRotation();
+	}
+	else
+	{
+		TArray<AActor*> PlayerStarts;
+		UGameplayStatics::GetAllActorsOfClass(World, APlayerStart::StaticClass(), PlayerStarts);
+		if (PlayerStarts.Num() > 0 && PlayerStarts[0])
+		{
+			SpawnOrigin = PlayerStarts[0]->GetActorLocation();
+			SpawnRot = PlayerStarts[0]->GetActorRotation();
+		}
+	}
+
+	UE_LOG(LogAIWorld, Display, TEXT("   Player Spawn Origin: %s (Rot: %s)"), *SpawnOrigin.ToString(), *SpawnRot.ToString());
+
+	FVector Forward = SpawnRot.Vector();
+	if (Forward.IsNearlyZero())
+	{
+		Forward = FVector(1.f, 0.f, 0.f);
+	}
+	FVector Right = FRotationMatrix(SpawnRot).GetUnitAxis(EAxis::Y);
+
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	// Demo Item 1: Direct Ray Pickup (ahead at 220cm)
+	// Ground snap helper lambda
+	auto SnapToGround = [&](FVector Pos) -> FVector
+	{
+		FHitResult GroundHit;
+		FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(DemoSnapGround), true);
+		if (World->LineTraceSingleByChannel(GroundHit, Pos + FVector(0.f, 0.f, 150.f), Pos - FVector(0.f, 0.f, 500.f), ECC_WorldStatic, GroundParams))
+		{
+			Pos.Z = GroundHit.ImpactPoint.Z + 15.0f;
+		}
+		return Pos;
+	};
+
+	// Demo Item 1: Direct Ray Pickup (ahead at 200cm right in front of player start!)
+	FVector Pos1 = SnapToGround(SpawnOrigin + Forward * 200.0f);
 	AAIWorldItemActor* Item1 = World->SpawnActor<AAIWorldItemActor>(
 		AAIWorldItemActor::StaticClass(),
-		FVector(220.f, 0.f, 30.f),
+		Pos1,
 		FRotator::ZeroRotator,
 		SpawnParams);
 	if (Item1)
@@ -532,10 +577,11 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	// Demo Item 2: Magnetic Soft Snap Item (offset 38cm, testing 50cm cone)
+	// Demo Item 2: Magnetic Soft Snap Item (offset 38cm to right, testing 50cm cone)
+	FVector Pos2 = SnapToGround(SpawnOrigin + Forward * 240.0f + Right * 38.0f);
 	AAIWorldItemActor* Item2 = World->SpawnActor<AAIWorldItemActor>(
 		AAIWorldItemActor::StaticClass(),
-		FVector(250.f, 38.f, 30.f),
+		Pos2,
 		FRotator::ZeroRotator,
 		SpawnParams);
 	if (Item2)
@@ -554,9 +600,10 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 	}
 
 	// Demo Item 3: Falling Physical Drop (spawns up high, falls & sleeps in 0.6s)
+	FVector Pos3 = SpawnOrigin + Forward * 180.0f - Right * 45.0f + FVector(0.f, 0.f, 150.0f);
 	AAIWorldItemActor* Item3 = World->SpawnActor<AAIWorldItemActor>(
 		AAIWorldItemActor::StaticClass(),
-		FVector(180.f, -80.f, 220.f),
+		Pos3,
 		FRotator::ZeroRotator,
 		SpawnParams);
 	if (Item3)
@@ -565,7 +612,7 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		Item3->DisplayName = FText::FromString(TEXT("木工伐木斧 (Woodcutter's Axe)"));
 		Item3->OriginalOwnerID = FName(TEXT("Town"));
 		Item3->bIsStolen = false;
-		Item3->DropFrom(FVector(180.f, -80.f, 220.f), FVector(60.f, -30.f, 0.f));
+		Item3->DropFrom(Pos3, FVector(50.f, -20.f, 0.f));
 
 		if (WorldState)
 		{
@@ -574,7 +621,22 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	UE_LOG(LogAIWorld, Display, TEXT("   Demo items spawned: Dagger (Direct), Candlestick (Magnetic), Axe (Physics Fall)."));
+	// Also register all pre-existing map items into WorldState Ground container
+	int32 MapItemCount = 0;
+	for (TActorIterator<AAIWorldItemActor> It(World); It; ++It)
+	{
+		AAIWorldItemActor* Item = *It;
+		if (Item && WorldState)
+		{
+			WorldState->Containers.FindOrAdd(FName(TEXT("Ground"))).Stacks.AddUnique(
+				FItemStack(Item->ItemUniqueId, Item->Count, Item->bIsStolen, Item->OriginalOwnerID));
+			MapItemCount++;
+		}
+	}
+
+	UE_LOG(LogAIWorld, Display, TEXT("   Demo items placed at PlayerStart: Pos1=%s, Pos2=%s, Pos3=%s"),
+		*Pos1.ToString(), *Pos2.ToString(), *Pos3.ToString());
+	UE_LOG(LogAIWorld, Display, TEXT("   Registered %d items into Ground container."), MapItemCount);
 }
 
 bool AAIWorldGameModeBase::RunSuite_ImmersionMechanics()

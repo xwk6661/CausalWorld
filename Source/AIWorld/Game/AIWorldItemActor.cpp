@@ -26,6 +26,8 @@ AAIWorldItemActor::AAIWorldItemActor()
 	MeshComponent->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	MeshComponent->SetCollisionResponseToAllChannels(ECR_Block);
 	MeshComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	MeshComponent->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	MeshComponent->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 	MeshComponent->SetNotifyRigidBodyCollision(true);
 	MeshComponent->SetSimulatePhysics(false);
 
@@ -38,7 +40,37 @@ void AAIWorldItemActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	MeshComponent->OnComponentHit.AddDynamic(this, &AAIWorldItemActor::OnComponentHit);
+	// Ensure fallback static mesh if missing
+	if (MeshComponent && !MeshComponent->GetStaticMesh())
+	{
+		UStaticMesh* FallbackMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+		if (FallbackMesh)
+		{
+			MeshComponent->SetStaticMesh(FallbackMesh);
+		}
+	}
+
+	// Ensure collision query channel is active
+	if (MeshComponent)
+	{
+		MeshComponent->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		MeshComponent->SetCollisionObjectType(ECC_WorldDynamic);
+		MeshComponent->SetCollisionResponseToAllChannels(ECR_Block);
+		MeshComponent->SetCollisionResponseToChannel(ECC_Pawn, bIsAsleep ? ECR_Overlap : ECR_Block);
+		MeshComponent->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		MeshComponent->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+		MeshComponent->OnComponentHit.AddDynamic(this, &AAIWorldItemActor::OnComponentHit);
+	}
+
+	// Ensure DisplayName fallback
+	if (DisplayName.IsEmpty())
+	{
+		FString CleanName = ItemUniqueId.ToString();
+		CleanName.RemoveFromStart(TEXT("Item_"));
+		CleanName.RemoveFromStart(TEXT("item_"));
+		DisplayName = FText::FromString(CleanName);
+	}
+
 	ApplyStyle();
 
 	if (bSimulatingPhysics)
@@ -60,12 +92,17 @@ void AAIWorldItemActor::ApplyStyle()
 	bHasAppliedStyle = true;
 
 	UMaterialInterface* BaseMat = MeshComponent->GetMaterial(0);
+	if (!BaseMat)
+	{
+		BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	}
+
 	if (BaseMat)
 	{
 		UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseMat, this);
 		if (DynMat)
 		{
-			FLinearColor Color = bIsStolen ? FLinearColor(0.85f, 0.15f, 0.15f) : FLinearColor(0.2f, 0.7f, 0.9f);
+			FLinearColor Color = bIsStolen ? FLinearColor(0.95f, 0.15f, 0.15f) : FLinearColor(0.2f, 0.75f, 1.0f);
 			DynMat->SetVectorParameterValue(FName(TEXT("BaseColor")), Color);
 			DynMat->SetVectorParameterValue(FName(TEXT("Color")), Color);
 			MeshComponent->SetMaterial(0, DynMat);

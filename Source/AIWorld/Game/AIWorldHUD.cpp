@@ -75,7 +75,7 @@ void AAIWorldHUD::DrawHUD()
 	// 2. Crosshair reticle
 	DrawCrosshair(CenterX, CenterY);
 
-	// 3. Interaction prompt
+	// 3. Interaction prompt & World Indicator
 	DrawInteractionPrompt(CenterX, CenterY);
 
 	// 4. Instructions overlay
@@ -179,25 +179,40 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 	}
 
 	AAIWorldItemActor* Item = InteractComp->FocusedItem;
-	FString Prompt = FString::Printf(TEXT("[E] 拾取 %s"), *Item->DisplayName.ToString());
+	FString NameStr = Item->DisplayName.IsEmpty() ? Item->ItemUniqueId.ToString() : Item->DisplayName.ToString();
+	FString Prompt = FString::Printf(TEXT("[E] 拾取 / Pick up: %s"), *NameStr);
 	FLinearColor TextCol(0.3f, 1.0f, 0.4f, 1.0f);
 
 	if (Item->bIsStolen)
 	{
-		Prompt += TEXT("  [!] 盗窃 (私有财产)");
+		Prompt += TEXT("  [!] 盗窃 / STOLEN");
 		TextCol = FLinearColor(1.0f, 0.25f, 0.25f, 1.0f);
 	}
 
+	// 1. Draw glowing 3D world bracket on the item itself
+	FVector2D ItemScreenPos;
+	if (PC->ProjectWorldLocationToScreen(Item->GetActorLocation() + FVector(0.f, 0.f, 20.f), ItemScreenPos))
+	{
+		const float D = 12.0f;
+		DrawLine(ItemScreenPos.X - D, ItemScreenPos.Y, ItemScreenPos.X, ItemScreenPos.Y - D, TextCol, 2.0f);
+		DrawLine(ItemScreenPos.X, ItemScreenPos.Y - D, ItemScreenPos.X + D, ItemScreenPos.Y, TextCol, 2.0f);
+		DrawLine(ItemScreenPos.X + D, ItemScreenPos.Y, ItemScreenPos.X, ItemScreenPos.Y + D, TextCol, 2.0f);
+		DrawLine(ItemScreenPos.X, ItemScreenPos.Y + D, ItemScreenPos.X - D, ItemScreenPos.Y, TextCol, 2.0f);
+	}
+
+	// 2. Draw prompt box below reticle
 	const float PromptY = CenterY + 36.0f;
-	const float BoxWidth = FMath::Max(220.0f, Prompt.Len() * 8.5f);
-	const float BoxHeight = 26.0f;
+	const float BoxWidth = FMath::Max(260.0f, Prompt.Len() * 8.5f);
+	const float BoxHeight = 28.0f;
 	const float BoxLeft = CenterX - (BoxWidth * 0.5f);
 
-	DrawRect(FLinearColor(0.05f, 0.05f, 0.08f, 0.85f), BoxLeft, PromptY, BoxWidth, BoxHeight);
-	DrawLine(BoxLeft, PromptY, BoxLeft + BoxWidth, PromptY, TextCol, 1.0f);
-	DrawLine(BoxLeft, PromptY + BoxHeight, BoxLeft + BoxWidth, PromptY + BoxHeight, TextCol, 1.0f);
+	DrawRect(FLinearColor(0.04f, 0.04f, 0.07f, 0.88f), BoxLeft, PromptY, BoxWidth, BoxHeight);
+	DrawLine(BoxLeft, PromptY, BoxLeft + BoxWidth, PromptY, TextCol, 1.5f);
+	DrawLine(BoxLeft, PromptY + BoxHeight, BoxLeft + BoxWidth, PromptY + BoxHeight, TextCol, 1.5f);
+	DrawLine(BoxLeft, PromptY, BoxLeft, PromptY + BoxHeight, TextCol, 1.5f);
+	DrawLine(BoxLeft + BoxWidth, PromptY, BoxLeft + BoxWidth, PromptY + BoxHeight, TextCol, 1.5f);
 
-	DrawText(Prompt, TextCol, BoxLeft + 10.0f, PromptY + 6.0f, nullptr, 0.95f);
+	DrawText(Prompt, TextCol, BoxLeft + 10.0f, PromptY + 7.0f, nullptr, 0.95f);
 }
 
 void AAIWorldHUD::DrawControlsHelp()
@@ -206,7 +221,7 @@ void AAIWorldHUD::DrawControlsHelp()
 	float CurrentY = 24.0f;
 	const float LineHeight = 18.0f;
 
-	DrawRect(FLinearColor(0.04f, 0.04f, 0.07f, 0.70f), LeftX - 8.0f, CurrentY - 6.0f, 310.0f, 110.0f);
+	DrawRect(FLinearColor(0.04f, 0.04f, 0.07f, 0.70f), LeftX - 8.0f, CurrentY - 6.0f, 320.0f, 110.0f);
 
 	DrawText(TEXT("AI-WORLD 沉浸探索切片 MVP 体验版"), FLinearColor(1.0f, 0.85f, 0.3f, 1.0f), LeftX, CurrentY, nullptr, 0.9f);
 	CurrentY += LineHeight + 2.0f;

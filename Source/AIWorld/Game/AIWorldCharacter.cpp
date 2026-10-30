@@ -73,8 +73,13 @@ void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	PlayerInputComponent->BindAxis(TEXT("Turn"), this, &AAIWorldCharacter::Turn);
 	PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &AAIWorldCharacter::LookUp);
 
+	// Action Mappings
 	PlayerInputComponent->BindAction(TEXT("Interact"), IE_Pressed, this, &AAIWorldCharacter::OnInteract);
 	PlayerInputComponent->BindAction(TEXT("DropItem"), IE_Pressed, this, &AAIWorldCharacter::OnDropItem);
+
+	// Direct Key fallback bindings to guarantee 100% responsiveness
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AAIWorldCharacter::OnInteract);
+	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AAIWorldCharacter::OnDropItem);
 }
 
 void AAIWorldCharacter::MoveForward(float Value)
@@ -113,7 +118,8 @@ void AAIWorldCharacter::OnInteract()
 {
 	if (InteractionComponent)
 	{
-		InteractionComponent->TryInteract();
+		bool bSuccess = InteractionComponent->TryInteract();
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] pressed -> Interaction result: %s"), bSuccess ? TEXT("SUCCESS") : TEXT("NONE"));
 	}
 }
 
@@ -140,7 +146,7 @@ void AAIWorldCharacter::DropTestItem()
 	if (Item)
 	{
 		Item->ItemUniqueId = FName(TEXT("Item_Woodcutter_Axe"));
-		Item->DisplayName = FText::FromString(TEXT("伐木斧 (Woodcutter's Axe)"));
+		Item->DisplayName = FText::FromString(TEXT("木工伐木斧 (Woodcutter's Axe)"));
 		Item->DropFrom(SpawnLoc, LaunchVel);
 		UE_LOG(LogAIWorld, Log, TEXT("[Gameplay] Player dropped test item %s with launch velocity."), *Item->ItemUniqueId.ToString());
 	}

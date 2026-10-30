@@ -75,11 +75,16 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 	}
 
 	const FVector NormDir = ViewDirection.GetSafeNormal();
-	const FVector TraceEnd = ViewLocation + (NormDir * TraceDistance);
+
+	// In third-person, the camera is behind the pawn.
+	// The ray must cover the distance from camera to pawn PLUS the player's 400cm reach.
+	const float CamToPawnDist = FVector::Dist(ViewLocation, PawnLocation);
+	const float TotalRayLength = CamToPawnDist + TraceDistance;
+	const FVector TraceEnd = ViewLocation + (NormDir * TotalRayLength);
 
 	// 1. Direct viewport ray trace
 	FHitResult DirectHit;
-	FCollisionQueryParams DirectParams;
+	FCollisionQueryParams DirectParams(SCENE_QUERY_STAT(InteractionDirectTrace), true);
 	DirectParams.bTraceComplex = true;
 	if (GetOwner())
 	{
@@ -97,7 +102,12 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 	{
 		if (AAIWorldItemActor* DirectItem = Cast<AAIWorldItemActor>(DirectHit.GetActor()))
 		{
-			return DirectItem;
+			// Verify distance from the player is within reach (400cm)
+			const float DistFromPawn = FVector::Dist(PawnLocation, DirectItem->GetActorLocation());
+			if (DistFromPawn <= TraceDistance)
+			{
+				return DirectItem;
+			}
 		}
 	}
 
@@ -115,40 +125,44 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 		}
 
 		const FVector ItemLoc = Candidate->GetActorLocation();
-		const float DistToView = FVector::Dist(ViewLocation, ItemLoc);
-		if (DistToView > TraceDistance || DistToView <= KINDA_SMALL_NUMBER)
+
+		// Check distance from PLAYER character (must be within player's reach)
+		const float DistFromPawn = FVector::Dist(PawnLocation, ItemLoc);
+		if (DistFromPawn > TraceDistance || DistFromPawn <= KINDA_SMALL_NUMBER)
 		{
 			continue;
 		}
 
-		const FVector DirToItem = (ItemLoc - ViewLocation).GetSafeNormal();
-		const float Dot = FVector::DotProduct(NormDir, DirToItem);
+		// Check angle from camera crosshair
+		const FVector DirFromCamera = (ItemLoc - ViewLocation).GetSafeNormal();
+		const float Dot = FVector::DotProduct(NormDir, DirFromCamera);
 		if (Dot < CosHalfAngle)
 		{
 			continue;
 		}
 
+		// Check perpendicular distance from crosshair line of sight
 		const float PerpendicularDist = FMath::PointDistToLine(ItemLoc, NormDir, ViewLocation);
 		if (PerpendicularDist > MagneticSnapRadius)
 		{
 			continue;
 		}
 
-		// 3. Line-of-sight obstruction check (prevent picking through walls)
+		// 3. Line-of-sight obstruction check (from player chest to item)
 		if (bCheckOcclusion)
 		{
 			FHitResult WallHit;
-			FCollisionQueryParams OcclusionParams;
-			OcclusionParams.bTraceComplex = true;
+			FCollisionQueryParams OcclusionParams(SCENE_QUERY_STAT(InteractionOcclusionTrace), true);
 			if (GetOwner())
 			{
 				OcclusionParams.AddIgnoredActor(GetOwner());
 			}
 			OcclusionParams.AddIgnoredActor(Candidate);
 
+			const FVector ChestLoc = PawnLocation + FVector(0.f, 0.f, 60.f);
 			bool bOccluded = World->LineTraceSingleByChannel(
 				WallHit,
-				ViewLocation,
+				ChestLoc,
 				ItemLoc,
 				ECC_Visibility,
 				OcclusionParams);
@@ -160,7 +174,7 @@ AAIWorldItemActor* UAIWorldInteractionComponent::FindBestInteractable(
 		}
 
 		// Candidate qualifies; score by perpendicular distance with forward distance weight
-		float Score = PerpendicularDist + (DistToView * 0.05f);
+		float Score = PerpendicularDist + (DistFromPawn * 0.05f);
 		if (Score < BestScore)
 		{
 			BestScore = Score;
