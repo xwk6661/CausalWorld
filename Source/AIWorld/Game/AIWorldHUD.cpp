@@ -172,12 +172,24 @@ void AAIWorldHUD::DrawHUD()
 	}
 	else if (bIsInventoryActive)
 	{
-		// Update close button hover
+		// Update close button hover and item drop buttons hover
 		float MouseX = 0.f, MouseY = 0.f;
+		bCloseButtonHovered = false;
+		HoveredDropItemIndex = -1;
+
 		if (PC && PC->GetMousePosition(MouseX, MouseY))
 		{
 			const FVector2D MousePos(MouseX, MouseY);
 			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
+
+			for (int32 i = 0; i < InventoryDropButtonRects.Num(); ++i)
+			{
+				if (InventoryDropButtonRects[i].bIsValid && InventoryDropButtonRects[i].IsInside(MousePos))
+				{
+					HoveredDropItemIndex = i;
+					break;
+				}
+			}
 		}
 
 		// Draw Character & Inventory Sheet
@@ -534,11 +546,6 @@ void AAIWorldHUD::CloseDialogue()
 
 void AAIWorldHUD::HandleMouseClick()
 {
-	if (!bIsDialogueActive)
-	{
-		return;
-	}
-
 	APlayerController* PC = GetOwningPlayerController();
 	if (!PC)
 	{
@@ -546,10 +553,43 @@ void AAIWorldHUD::HandleMouseClick()
 	}
 
 	float MouseX = 0.f, MouseY = 0.f;
-	if (PC->GetMousePosition(MouseX, MouseY))
+	if (!PC->GetMousePosition(MouseX, MouseY))
 	{
-		const FVector2D MousePos(MouseX, MouseY);
+		return;
+	}
+	const FVector2D MousePos(MouseX, MouseY);
 
+	// Case 1: Inventory is open
+	if (bIsInventoryActive)
+	{
+		// 1. Check Close button
+		if (bCloseButtonHovered || (CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos)))
+		{
+			CloseInventory();
+			return;
+		}
+
+		// 2. Check Item Drop buttons
+		if (HoveredDropItemIndex >= 0)
+		{
+			DropInventoryItem(HoveredDropItemIndex);
+			return;
+		}
+
+		for (int32 i = 0; i < InventoryDropButtonRects.Num(); ++i)
+		{
+			if (InventoryDropButtonRects[i].bIsValid && InventoryDropButtonRects[i].IsInside(MousePos))
+			{
+				DropInventoryItem(i);
+				return;
+			}
+		}
+		return;
+	}
+
+	// Case 2: Dialogue is open
+	if (bIsDialogueActive)
+	{
 		// 1. Close button check
 		if (bCloseButtonHovered || (CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos)))
 		{
@@ -566,6 +606,7 @@ void AAIWorldHUD::HandleMouseClick()
 				return;
 			}
 		}
+		return;
 	}
 }
 
@@ -992,6 +1033,101 @@ void AAIWorldHUD::OpenInventory()
 	}
 }
 
+void AAIWorldHUD::DropInventoryItem(int32 ItemIndex)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	if (!GM || !GM->WorldState || !GM->WorldSimulation)
+	{
+		return;
+	}
+
+	const FName PlayerInvID(TEXT("Player_Inventory"));
+	FItemStackContainer* Inv = GM->WorldState->Containers.Find(PlayerInvID);
+	if (!Inv || !Inv->Stacks.IsValidIndex(ItemIndex))
+	{
+		return;
+	}
+
+	const FItemStack DroppedStack = Inv->Stacks[ItemIndex];
+	const FName ItemID = DroppedStack.ItemID;
+	const bool bStolen = DroppedStack.bIsStolen;
+	const FName OriginalOwner = DroppedStack.OriginalOwnerID;
+
+	APlayerController* PC = GetOwningPlayerController();
+	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!Pawn)
+	{
+		return;
+	}
+
+	// 1. Perform transaction via single-writer WorldSimulation
+	const FName GroundContainerID(TEXT("Ground"));
+	const bool bTransferred = GM->WorldSimulation->MoveItem(PlayerInvID, GroundContainerID, ItemID, 1, false, FName(TEXT("Player")));
+	if (!bTransferred)
+	{
+		UE_LOG(LogAIWorld, Warning, TEXT("[Inventory] MoveItem rejected dropping %s"), *ItemID.ToString());
+		return;
+	}
+
+	// 2. Spawn physical item actor into world with physics launch
+	const FVector Forward = Pawn->GetActorForwardVector();
+	const FVector SpawnLoc = Pawn->GetActorLocation() + (Forward * 85.0f) + FVector(0.f, 0.f, 25.0f);
+	const FVector LaunchVel = (Forward * 260.0f) + FVector(0.f, 0.f, 160.0f);
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	AAIWorldItemActor* DroppedActor = World->SpawnActor<AAIWorldItemActor>(AAIWorldItemActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SpawnParams);
+	if (DroppedActor)
+	{
+		DroppedActor->ItemUniqueId = ItemID;
+		DroppedActor->Count = 1;
+		DroppedActor->bIsStolen = bStolen;
+		DroppedActor->OriginalOwnerID = OriginalOwner;
+
+		if (ItemID == FName(TEXT("Item_Bronze_Dagger")))
+		{
+			DroppedActor->DisplayName = FText::FromString(TEXT("古铜短剑"));
+		}
+		else if (ItemID == FName(TEXT("Item_Silver_Candlestick")))
+		{
+			DroppedActor->DisplayName = FText::FromString(TEXT("领主银质烛台"));
+		}
+		else if (ItemID == FName(TEXT("Item_Woodcutter_Axe")))
+		{
+			DroppedActor->DisplayName = FText::FromString(TEXT("木工伐木斧"));
+		}
+		else
+		{
+			DroppedActor->DisplayName = FText::FromName(ItemID);
+		}
+
+		DroppedActor->DropFrom(SpawnLoc, LaunchVel);
+	}
+
+	// 3. Recalculate carry weight & update movement constraints
+	USpecialStatsComponent* Stats = Pawn->FindComponentByClass<USpecialStatsComponent>();
+	if (Stats && Inv)
+	{
+		Stats->RecalculateCarryWeight(Inv->Stacks);
+	}
+
+	AAIWorldCharacter* AIChar = Cast<AAIWorldCharacter>(Pawn);
+	if (AIChar)
+	{
+		AIChar->UpdateMovementConstraints();
+	}
+
+	UE_LOG(LogAIWorld, Log, TEXT("[Inventory] Player dropped 1x %s into world at %s. New carry weight: %.1f kg"),
+		*ItemID.ToString(), *SpawnLoc.ToString(), Stats ? Stats->CurrentCarryWeight : 0.f);
+}
+
 void AAIWorldHUD::CloseInventory()
 {
 	bIsInventoryActive = false;
@@ -1163,12 +1299,26 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 	DrawText(TEXT("◆ 随身物品清单 (Player_Inventory)"), FLinearColor(0.35f, 0.85f, 1.0f), RightX + 12.0f, ItemY, nullptr, 0.95f);
 	ItemY += 24.0f;
 
+	InventoryDropButtonRects.Empty();
+
 	if (Inv && Inv->Stacks.Num() > 0)
 	{
-		for (const FItemStack& Stack : Inv->Stacks)
+		for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
 		{
-			const float RowH = 34.0f;
-			DrawRect(FLinearColor(0.04f, 0.07f, 0.12f, 0.85f), RightX + 8.0f, ItemY, RightW - 16.0f, RowH);
+			const FItemStack& Stack = Inv->Stacks[i];
+			const float RowH = 36.0f;
+			const float RowX = RightX + 8.0f;
+			const float RowW = RightW - 16.0f;
+
+			const bool bItemHovered = (HoveredDropItemIndex == i);
+			const FLinearColor RowBgCol = bItemHovered ? FLinearColor(0.06f, 0.11f, 0.18f, 0.95f) : FLinearColor(0.04f, 0.07f, 0.12f, 0.85f);
+			DrawRect(RowBgCol, RowX, ItemY, RowW, RowH);
+
+			if (bItemHovered)
+			{
+				DrawLine(RowX, ItemY, RowX + RowW, ItemY, FLinearColor(0.35f, 0.7f, 1.0f, 0.5f), 1.0f);
+				DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, FLinearColor(0.35f, 0.7f, 1.0f, 0.5f), 1.0f);
+			}
 
 			FString ItemNameStr = Stack.ItemID.ToString();
 			if (Stack.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { ItemNameStr = TEXT("古铜短剑"); }
@@ -1176,15 +1326,35 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 			else if (Stack.ItemID == FName(TEXT("Item_Woodcutter_Axe"))) { ItemNameStr = TEXT("木工伐木斧"); }
 
 			const FString NameLabel = FString::Printf(TEXT("• %s  x%d"), *ItemNameStr, Stack.Count);
-			DrawText(NameLabel, FLinearColor::White, RightX + 16.0f, ItemY + 8.0f, nullptr, 0.85f);
+			DrawText(NameLabel, FLinearColor::White, RowX + 8.0f, ItemY + 9.0f, nullptr, 0.85f);
 
-			const FString DetailLabel = FString::Printf(TEXT("%.1f kg  |  %d 金币"), Stack.UnitWeight * Stack.Count, Stack.UnitValue * Stack.Count);
-			DrawText(DetailLabel, FLinearColor(0.7f, 0.8f, 0.9f), RightX + 220.0f, ItemY + 9.0f, nullptr, 0.78f);
+			const FString DetailLabel = FString::Printf(TEXT("%.1f kg | %d 金币"), Stack.UnitWeight * Stack.Count, Stack.UnitValue * Stack.Count);
+			DrawText(DetailLabel, FLinearColor(0.7f, 0.8f, 0.9f), RowX + 175.0f, ItemY + 10.0f, nullptr, 0.78f);
 
+			// Interactive Drop Button [丢弃] on the far right
+			const float DropBtnW = 56.0f;
+			const float DropBtnH = 24.0f;
+			const float DropBtnX = RowX + RowW - DropBtnW - 8.0f;
+			const float DropBtnY = ItemY + 6.0f;
+
+			InventoryDropButtonRects.Add(FBox2D(FVector2D(DropBtnX, DropBtnY), FVector2D(DropBtnX + DropBtnW, DropBtnY + DropBtnH)));
+
+			const FLinearColor DropBtnBgCol = bItemHovered ? FLinearColor(0.85f, 0.32f, 0.18f, 0.95f) : FLinearColor(0.18f, 0.28f, 0.42f, 0.85f);
+			DrawRect(DropBtnBgCol, DropBtnX, DropBtnY, DropBtnW, DropBtnH);
+			DrawLine(DropBtnX, DropBtnY, DropBtnX + DropBtnW, DropBtnY, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
+			DrawLine(DropBtnX, DropBtnY + DropBtnH, DropBtnX + DropBtnW, DropBtnY + DropBtnH, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
+			DrawText(TEXT("丢弃"), FLinearColor::White, DropBtnX + 14.0f, DropBtnY + 5.0f, nullptr, 0.78f);
+
+			// Stolen Badge (to the left of the drop button)
 			if (Stack.bIsStolen)
 			{
-				DrawRect(FLinearColor(0.7f, 0.15f, 0.15f, 0.9f), RightX + RightW - 120.0f, ItemY + 6.0f, 96.0f, 22.0f);
-				DrawText(TEXT("[红标赃物]"), FLinearColor::White, RightX + RightW - 112.0f, ItemY + 9.0f, nullptr, 0.75f);
+				const float BadgeW = 76.0f;
+				const float BadgeH = 22.0f;
+				const float BadgeX = DropBtnX - BadgeW - 10.0f;
+				const float BadgeY = ItemY + 7.0f;
+
+				DrawRect(FLinearColor(0.7f, 0.15f, 0.15f, 0.9f), BadgeX, BadgeY, BadgeW, BadgeH);
+				DrawText(TEXT("[红标赃物]"), FLinearColor::White, BadgeX + 6.0f, BadgeY + 4.0f, nullptr, 0.72f);
 			}
 
 			ItemY += RowH + 6.0f;
@@ -1197,6 +1367,6 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 	}
 
 	// 4. Footer Hint
-	DrawText(TEXT("• 提示: 准心对准场景物品按 [E] 拾取 | 移动时按 [R] 可抛出斧头 | 按 [I] 或 [Esc] 关闭本面板"),
+	DrawText(TEXT("• 提示: 点击物品右侧 [丢弃] 可将其掷回现实场景 | 移动时按 [R] 快捷抛掷 | 点击右上角 [✕ 关闭] 或按 [I/Esc] 恢复自由移动"),
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
 }

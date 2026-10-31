@@ -4,6 +4,8 @@
 #include "AIWorldInteractionComponent.h"
 #include "AIWorldItemActor.h"
 #include "AIWorldHUD.h"
+#include "AIWorldGameModeBase.h"
+#include "WorldState.h"
 #include "AIWorldLog.h"
 #include "SpecialStatsComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -246,7 +248,7 @@ void AAIWorldCharacter::OnLeftClick()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
-	if (AIHUD && AIHUD->IsDialogueOpen())
+	if (AIHUD && (AIHUD->IsDialogueOpen() || AIHUD->IsInventoryOpen()))
 	{
 		AIHUD->HandleMouseClick();
 	}
@@ -254,6 +256,25 @@ void AAIWorldCharacter::OnLeftClick()
 
 void AAIWorldCharacter::OnDropItem()
 {
+	UWorld* World = GetWorld();
+	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
+	if (GM && GM->WorldState)
+	{
+		if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+		{
+			if (Inv->Stacks.Num() > 0)
+			{
+				APlayerController* PC = Cast<APlayerController>(GetController());
+				AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+				if (AIHUD)
+				{
+					AIHUD->DropInventoryItem(0);
+					return;
+				}
+			}
+		}
+	}
+
 	DropTestItem();
 }
 

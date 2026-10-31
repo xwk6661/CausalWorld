@@ -112,6 +112,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Inventory")
 	void CloseInventory();
 
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Inventory")
+	void DropInventoryItem(int32 ItemIndex);
+
 	UFUNCTION(BlueprintPure, Category = "AIWorld|Inventory")
 	bool IsInventoryOpen() const { return bIsInventoryActive; }
 
@@ -140,4 +143,8 @@ private:
 	FBox2D CloseButtonRect;
 	int32 HoveredOptionIndex = -1;
 	bool bCloseButtonHovered = false;
+
+	// Inventory interactive hit boxes
+	TArray<FBox2D> InventoryDropButtonRects;
+	int32 HoveredDropItemIndex = -1;
 };
