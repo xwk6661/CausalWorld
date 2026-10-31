@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "AIWorldTypes.h"
+#include "Runtime/AIWorldDialogueTypes.h"
 #include "AIWorldHUD.generated.h"
 
 class AAIWorldNPCCharacter;
@@ -140,6 +141,9 @@ private:
 
 	// Mouse hit test bounding boxes
 	FBox2D OptionRects[3];
+	TArray<FBox2D> DynamicOptionRects;
+	TArray<bool> DynamicOptionEnabled;
+	TArray<FString> DynamicOptionDisabledReasons;
 	FBox2D CloseButtonRect;
 	int32 HoveredOptionIndex = -1;
 	bool bCloseButtonHovered = false;

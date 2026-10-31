@@ -10,11 +10,13 @@
 class USpecialStatsComponent;
 class USmartObjectComponent;
 class UStaticMeshComponent;
+class UDialogueScriptAsset;
+class UDialogueSession;
 
 /**
  * AAIWorldNPCCharacter
  * Interactive NPC actor for dialogue and three-channel negotiation slices.
- * Equipped with USpecialStatsComponent and USmartObjectComponent.
+ * Equipped with USpecialStatsComponent, USmartObjectComponent, and UDialogueSession.
  */
 UCLASS()
 class AIWORLD_API AAIWorldNPCCharacter : public ACharacter
@@ -33,6 +35,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|SmartObject")
 	TObjectPtr<USmartObjectComponent> SmartObject;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
+	TObjectPtr<UDialogueScriptAsset> DialogueScript;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
+	TObjectPtr<UDialogueSession> DialogueSession;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Dialogue")
+	FString DialogueScriptRelativePath = TEXT("Dialogue/NorthGateGuard.dialogue");
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
+	FName CurrentDialogueNode = FName(TEXT("Greeting"));
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|NPC")
 	FName NPCID = FName(TEXT("Guard_Greg"));
 
@@ -43,6 +57,14 @@ public:
 	int32 BaseNegotiationDifficulty = 60;
 
 	virtual void BeginPlay() override;
+
+	/** Set NPC's active dialogue node (state memory) */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
+	void SetCurrentDialogueNode(FName NewNode) { CurrentDialogueNode = NewNode; }
+
+	/** Initialize script asset and dialogue session */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Dialogue")
+	void InitializeDialogue();
 
 	/** Get 3D diamond box / nameplate overhead location */
 	FVector GetOverheadPromptLocation() const;

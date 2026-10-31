@@ -1,6 +1,8 @@
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldHUD.h"
+#include "AIWorldCharacter.h"
+#include "AIWorldLog.h"
 #include "AIWorldItemActor.h"
 #include "AIWorldNPCCharacter.h"
 #include "AIWorldInteractionComponent.h"
@@ -156,12 +158,23 @@ void AAIWorldHUD::DrawHUD()
 		{
 			const FVector2D MousePos(MouseX, MouseY);
 			HoveredOptionIndex = -1;
-			for (int32 i = 0; i < 3; ++i)
+			for (int32 i = 0; i < DynamicOptionRects.Num(); ++i)
 			{
-				if (OptionRects[i].bIsValid && OptionRects[i].IsInside(MousePos))
+				if (DynamicOptionRects[i].bIsValid && DynamicOptionRects[i].IsInside(MousePos))
 				{
 					HoveredOptionIndex = i + 1;
 					break;
+				}
+			}
+			if (HoveredOptionIndex == -1)
+			{
+				for (int32 i = 0; i < 3; ++i)
+				{
+					if (OptionRects[i].bIsValid && OptionRects[i].IsInside(MousePos))
+					{
+						HoveredOptionIndex = i + 1;
+						break;
+					}
 				}
 			}
 			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
@@ -501,6 +514,27 @@ void AAIWorldHUD::OpenDialogue(AAIWorldNPCCharacter* InNPC)
 	HoveredOptionIndex = -1;
 	bCloseButtonHovered = false;
 
+	APlayerController* PC = GetOwningPlayerController();
+	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
+
+	if (CurrentDialogueNPC)
+	{
+		if (!CurrentDialogueNPC->DialogueSession)
+		{
+			CurrentDialogueNPC->InitializeDialogue();
+		}
+
+		if (CurrentDialogueNPC->DialogueSession && CurrentDialogueNPC->DialogueScript)
+		{
+			CurrentDialogueNPC->DialogueSession->StartSession(
+				CurrentDialogueNPC->DialogueScript,
+				CurrentDialogueNPC->CurrentDialogueNode,
+				CurrentDialogueNPC,
+				PlayerPawn
+			);
+		}
+	}
+
 	// Pause game execution
 	if (UWorld* World = GetWorld())
 	{
@@ -508,7 +542,7 @@ void AAIWorldHUD::OpenDialogue(AAIWorldNPCCharacter* InNPC)
 	}
 
 	// Show mouse cursor and enable UI inputs
-	if (APlayerController* PC = GetOwningPlayerController())
+	if (PC)
 	{
 		PC->bShowMouseCursor = true;
 		PC->bEnableClickEvents = true;
@@ -528,6 +562,9 @@ void AAIWorldHUD::CloseDialogue()
 	bHasNegotiationResult = false;
 	HoveredOptionIndex = -1;
 	bCloseButtonHovered = false;
+	DynamicOptionRects.Empty();
+	DynamicOptionEnabled.Empty();
+	DynamicOptionDisabledReasons.Empty();
 
 	// Unpause game execution
 	if (UWorld* World = GetWorld())
@@ -597,7 +634,17 @@ void AAIWorldHUD::HandleMouseClick()
 			return;
 		}
 
-		// 2. Options 1 ~ 3 check
+		// 2. Dynamic options check (1-based index)
+		for (int32 i = 0; i < DynamicOptionRects.Num(); ++i)
+		{
+			if (DynamicOptionRects[i].bIsValid && DynamicOptionRects[i].IsInside(MousePos))
+			{
+				ExecuteChannelOption(i + 1);
+				return;
+			}
+		}
+
+		// 3. Fallback fixed 3 options
 		for (int32 i = 0; i < 3; ++i)
 		{
 			if (OptionRects[i].bIsValid && OptionRects[i].IsInside(MousePos))
@@ -617,6 +664,25 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 		return;
 	}
 
+	// 1. Check if NPC has an active DialogueSession
+	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
+	{
+		int32 ChoiceIdx = OptionIndex - 1;
+		bool bOk = CurrentDialogueNPC->DialogueSession->ChooseOption(ChoiceIdx);
+		if (bOk)
+		{
+			if (CurrentDialogueNPC->DialogueSession->bIsEnded)
+			{
+				CloseDialogue();
+				return;
+			}
+			// Automatically refreshed in next DrawHUD!
+			HoveredOptionIndex = -1;
+			return;
+		}
+	}
+
+	// 2. Legacy fallback if session is not active
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	USpecialStatsComponent* PlayerStats = Pawn ? Pawn->FindComponentByClass<USpecialStatsComponent>() : nullptr;
@@ -689,6 +755,8 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		return;
 	}
 
+	const FDialogueNode* ActiveNode = CurrentDialogueNPC->DialogueSession ? CurrentDialogueNPC->DialogueSession->GetCurrentNode() : nullptr;
+
 	// Bottom-anchored dual-column console layout: leaves top 410px completely open for 3D characters & scene!
 	const float ModalW = FMath::Min(1120.0f, ScreenWidth - 60.0f);
 	const float ModalH = 296.0f;
@@ -714,10 +782,25 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 	DrawRect(FLinearColor(0.12f, 0.35f, 0.75f, 0.9f), ModalX + 14.0f, ModalY + 6.0f, 22.0f, 22.0f);
 	DrawText(TEXT("卫"), FLinearColor::White, ModalX + 19.0f, ModalY + 9.0f, nullptr, 0.85f);
 
-	const FString TitleStr = FString::Printf(TEXT("【%s】"), *CurrentDialogueNPC->DisplayName.ToString());
+	FString DisplayTitle = ActiveNode && !ActiveNode->SpeakerName.IsEmpty() ? ActiveNode->SpeakerName.ToString() : CurrentDialogueNPC->DisplayName.ToString();
+	const FString TitleStr = FString::Printf(TEXT("【%s】"), *DisplayTitle);
 	DrawText(TitleStr, FLinearColor(1.0f, 0.88f, 0.35f, 1.0f), ModalX + 44.0f, ModalY + 8.0f, nullptr, 1.05f);
 
-	const FString SubtitleStr = TEXT("阵营: 守卫军团  |  特质: 胆小防卫 (受迫抗性 -10)");
+	// Dynamic Posture & Attitude Subtitle
+	FString EmotionStr = TEXT("从容平静");
+	if (ActiveNode)
+	{
+		switch (ActiveNode->Emotion)
+		{
+		case EEmotion::Rage: EmotionStr = TEXT("暴怒戒备 (RAGE)"); break;
+		case EEmotion::Alert: EmotionStr = TEXT("严加防卫 (ALERT)"); break;
+		case EEmotion::Suspicious: EmotionStr = TEXT("起疑审视 (SUSPICIOUS)"); break;
+		case EEmotion::Panic: EmotionStr = TEXT("惊恐动摇 (PANIC)"); break;
+		case EEmotion::Greed: EmotionStr = TEXT("贪婪试探 (GREED)"); break;
+		default: EmotionStr = TEXT("从容从理 (CALM)"); break;
+		}
+	}
+	const FString SubtitleStr = FString::Printf(TEXT("阵营: 守卫军团  |  当值姿态: %s"), *EmotionStr);
 	DrawText(SubtitleStr, FLinearColor(0.6f, 0.85f, 1.0f, 0.9f), ModalX + 260.0f, ModalY + 11.0f, nullptr, 0.75f);
 
 	// Interactive Close Button [✕ 关闭]
@@ -738,12 +821,12 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 	DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 10.0f, CloseY + 5.0f, nullptr, 0.75f);
 
 	// ==============================================================
-	// 3. Left Column: Speech Bubble & Interaction Strategy Cards (Width: 630px)
+	// 3. Left Column: Speech Bubble & Dynamic Strategy Cards (Width: 640px)
 	// ==============================================================
 	const float LeftColX = ModalX + 14.0f;
 	const float LeftColW = 640.0f;
 
-	// 3.1 Speech Bubble
+	// 3.1 Speech Bubble (Integrated A+B+C)
 	const float SpeechBoxY = ModalY + 40.0f;
 	const float SpeechBoxH = 62.0f;
 
@@ -754,23 +837,35 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 	FLinearColor TextCol = FLinearColor(0.9f, 0.95f, 1.0f);
 	FString BodyText;
 
-	if (bHasNegotiationResult)
+	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
+	{
+		BodyText = CurrentDialogueNPC->DialogueSession->GetCurrentDialogueFullText();
+		if (ActiveNode)
+		{
+			if (ActiveNode->Emotion == EEmotion::Panic)
+			{
+				AccentBarCol = FLinearColor(1.0f, 0.85f, 0.25f);
+				TextCol = FLinearColor(1.0f, 0.92f, 0.6f);
+			}
+			else if (ActiveNode->Emotion == EEmotion::Rage)
+			{
+				AccentBarCol = FLinearColor(1.0f, 0.35f, 0.35f);
+				TextCol = FLinearColor(1.0f, 0.6f, 0.6f);
+			}
+			else if (ActiveNode->NodeID == FName(TEXT("GateAlreadyOpen")) || ActiveNode->NodeID == FName(TEXT("PresentCandlestick")))
+			{
+				AccentBarCol = FLinearColor(0.3f, 1.0f, 0.45f);
+				TextCol = FLinearColor(0.6f, 1.0f, 0.7f);
+			}
+		}
+	}
+	else if (bHasNegotiationResult)
 	{
 		BodyText = LatestNegotiationResult.ControlledDialogue;
 		if (LatestNegotiationResult.bPassed)
 		{
 			AccentBarCol = FLinearColor(0.3f, 1.0f, 0.45f);
 			TextCol = FLinearColor(0.45f, 1.0f, 0.55f);
-		}
-		else if (LatestNegotiationResult.bTriggeredFloorProtection)
-		{
-			AccentBarCol = FLinearColor(0.3f, 0.85f, 1.0f);
-			TextCol = FLinearColor(1.0f, 0.88f, 0.4f);
-		}
-		else
-		{
-			AccentBarCol = FLinearColor(1.0f, 0.3f, 0.3f);
-			TextCol = FLinearColor(1.0f, 0.45f, 0.45f);
 		}
 	}
 	else
@@ -782,56 +877,62 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 	DrawText(TEXT("格雷格 (当值哨卫):"), FLinearColor(0.4f, 0.8f, 1.0f, 0.9f), LeftColX + 12.0f, SpeechBoxY + 6.0f, nullptr, 0.75f);
 	DrawWrappedText(BodyText, TextCol, LeftColX + 12.0f, SpeechBoxY + 24.0f, LeftColW - 24.0f, 18.0f, 0.85f);
 
-	// 3.2 Strategy Option Cards
-	struct FOptionCardDef
-	{
-		int32 Index;
-		const TCHAR* TagStr;
-		FLinearColor TagCol;
-		const TCHAR* Title;
-		const TCHAR* Subtitle;
-	};
+	// 3.2 Dynamic Strategy Option Cards
+	DynamicOptionRects.Empty();
+	DynamicOptionEnabled.Empty();
+	DynamicOptionDisabledReasons.Empty();
 
-	static const FOptionCardDef OptionDefs[] = {
-		{
-			1,
-			TEXT("0 模型开销"),
-			FLinearColor(0.2f, 0.8f, 1.0f),
-			TEXT("通道一 · 日常交涉"),
-			TEXT("询问哨卡戒严指令与通行规矩 (秒级放行常规信息，0 AI 算力开销)")
-		},
-		{
-			2,
-			TEXT("属性数值检定"),
-			FLinearColor(1.0f, 0.7f, 0.25f),
-			TEXT("通道二 · 威慑施压"),
-			TEXT("凭借气场与兵刃强令守卫放行 (SPECIAL [魅力/力量] 与守卫门槛直接比对)")
-		},
-		{
-			3,
-			TEXT("三区段临界博弈"),
-			FLinearColor(1.0f, 0.85f, 0.25f),
-			TEXT("通道三 · 凭证出示"),
-			TEXT("出示行囊中的绝密信物或犯罪把柄 (动态门槛 T 运算 · 防 S/L 确定性掷骰)")
-		}
-	};
+	TArray<FDialogueChoice> Choices;
+	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
+	{
+		Choices = CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+	}
+
+	// Exit node fallback choice if no options are specified
+	if (Choices.Num() == 0)
+	{
+		FDialogueChoice ExitChoice;
+		ExitChoice.ChoiceText = FText::FromString(TEXT("【告辞离开】结束交涉并收起兵刃"));
+		ExitChoice.bIsExit = true;
+		Choices.Add(ExitChoice);
+	}
 
 	const float CardW = LeftColW;
-	const float CardH = 46.0f;
-	const float CardGap = 6.0f;
+	const float CardH = (Choices.Num() <= 3) ? 44.0f : 35.0f;
+	const float CardGap = (Choices.Num() <= 3) ? 6.0f : 4.0f;
 	const float CardsStartY = SpeechBoxY + SpeechBoxH + 8.0f;
 
-	for (int32 i = 0; i < 3; ++i)
+	for (int32 i = 0; i < Choices.Num(); ++i)
 	{
-		const FOptionCardDef& Def = OptionDefs[i];
+		const FDialogueChoice& Choice = Choices[i];
 		const float CardX = LeftColX;
 		const float CardY = CardsStartY + (i * (CardH + CardGap));
 
-		OptionRects[i] = FBox2D(FVector2D(CardX, CardY), FVector2D(CardX + CardW, CardY + CardH));
+		FBox2D CardBox(FVector2D(CardX, CardY), FVector2D(CardX + CardW, CardY + CardH));
+		DynamicOptionRects.Add(CardBox);
+		if (i < 3)
+		{
+			OptionRects[i] = CardBox;
+		}
 
-		const bool bHovered = (HoveredOptionIndex == Def.Index);
-		const FLinearColor CardBg = bHovered ? FLinearColor(0.09f, 0.20f, 0.36f, 0.95f) : FLinearColor(0.045f, 0.075f, 0.125f, 0.85f);
-		const FLinearColor CardBorder = bHovered ? FLinearColor(0.35f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.2f, 0.35f, 0.55f, 0.6f);
+		FString DisabledReason;
+		bool bCanChoose = true;
+		if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
+		{
+			bCanChoose = CurrentDialogueNPC->DialogueSession->CanChooseOption(Choice, DisabledReason);
+		}
+		DynamicOptionEnabled.Add(bCanChoose);
+		DynamicOptionDisabledReasons.Add(DisabledReason);
+
+		const bool bHovered = (HoveredOptionIndex == (i + 1)) && bCanChoose;
+		FLinearColor CardBg = bHovered ? FLinearColor(0.09f, 0.22f, 0.38f, 0.95f) : FLinearColor(0.045f, 0.075f, 0.125f, 0.85f);
+		FLinearColor CardBorder = bHovered ? FLinearColor(0.35f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.2f, 0.35f, 0.55f, 0.6f);
+
+		if (!bCanChoose)
+		{
+			CardBg = FLinearColor(0.03f, 0.04f, 0.06f, 0.65f);
+			CardBorder = FLinearColor(0.2f, 0.22f, 0.28f, 0.5f);
+		}
 
 		DrawRect(CardBg, CardX, CardY, CardW, CardH);
 		DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 2.0f : 1.0f);
@@ -845,26 +946,55 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		}
 
 		// Hotkey badge [ 1 ]
-		const float BadgeW = 30.0f;
-		const float BadgeH = 26.0f;
+		const float BadgeW = 28.0f;
+		const float BadgeH = FMath::Min(CardH - 12.0f, 24.0f);
 		const float BadgeX = CardX + 10.0f;
-		const float BadgeY = CardY + 10.0f;
-		DrawRect(bHovered ? FLinearColor(0.2f, 0.6f, 0.95f) : FLinearColor(0.12f, 0.18f, 0.28f), BadgeX, BadgeY, BadgeW, BadgeH);
-		DrawText(FString::Printf(TEXT("[%d]"), Def.Index), bHovered ? FLinearColor::White : FLinearColor(0.85f, 0.9f, 1.0f), BadgeX + 6.0f, BadgeY + 5.0f, nullptr, 0.85f);
+		const float BadgeY = CardY + (CardH - BadgeH) * 0.5f;
+		DrawRect(bCanChoose ? (bHovered ? FLinearColor(0.2f, 0.6f, 0.95f) : FLinearColor(0.12f, 0.18f, 0.28f)) : FLinearColor(0.08f, 0.09f, 0.12f), BadgeX, BadgeY, BadgeW, BadgeH);
+		DrawText(FString::Printf(TEXT("[%d]"), i + 1), bCanChoose ? (bHovered ? FLinearColor::White : FLinearColor(0.85f, 0.9f, 1.0f)) : FLinearColor(0.4f, 0.45f, 0.5f), BadgeX + 6.0f, BadgeY + 4.0f, nullptr, 0.8f);
 
-		// Title & Subtitle
-		DrawText(Def.Title, bHovered ? FLinearColor(1.0f, 0.9f, 0.4f) : FLinearColor::White, CardX + 50.0f, CardY + 7.0f, nullptr, 0.9f);
-		DrawText(Def.Subtitle, FLinearColor(0.7f, 0.78f, 0.88f), CardX + 50.0f, CardY + 26.0f, nullptr, 0.72f);
+		// Title Text
+		FLinearColor TitleCol = bCanChoose ? (bHovered ? FLinearColor(1.0f, 0.9f, 0.4f) : FLinearColor::White) : FLinearColor(0.5f, 0.55f, 0.6f);
+		DrawText(Choice.ChoiceText.ToString(), TitleCol, CardX + 46.0f, CardY + (CardH - 18.0f) * 0.5f, nullptr, (Choices.Num() <= 3) ? 0.88f : 0.8f);
 
-		// Category Pill on Right
-		const float PillW = 86.0f;
+		// Category Pill / Status Badge on Right
+		const float PillW = bCanChoose ? 92.0f : 150.0f;
 		const float PillH = 20.0f;
 		const float PillX = CardX + CardW - PillW - 10.0f;
-		const float PillY = CardY + 13.0f;
-		DrawRect(FLinearColor(0.08f, 0.12f, 0.2f, 0.9f), PillX, PillY, PillW, PillH);
-		DrawLine(PillX, PillY, PillX + PillW, PillY, Def.TagCol, 1.0f);
-		DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, Def.TagCol, 1.0f);
-		DrawText(Def.TagStr, Def.TagCol, PillX + 6.0f, PillY + 3.0f, nullptr, 0.72f);
+		const float PillY = CardY + (CardH - PillH) * 0.5f;
+
+		if (!bCanChoose)
+		{
+			DrawRect(FLinearColor(0.25f, 0.08f, 0.08f, 0.9f), PillX, PillY, PillW, PillH);
+			DrawLine(PillX, PillY, PillX + PillW, PillY, FLinearColor(0.85f, 0.25f, 0.25f), 1.0f);
+			DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, FLinearColor(0.85f, 0.25f, 0.25f), 1.0f);
+			DrawText(DisabledReason, FLinearColor(1.0f, 0.45f, 0.45f), PillX + 6.0f, PillY + 3.0f, nullptr, 0.70f);
+		}
+		else
+		{
+			FString TagStr = TEXT("常规交涉");
+			FLinearColor TagCol = FLinearColor(0.2f, 0.8f, 1.0f);
+			if (Choice.bIsExit)
+			{
+				TagStr = TEXT("离开");
+				TagCol = FLinearColor(0.6f, 0.7f, 0.8f);
+			}
+			else if (Choice.Channel == EInteractionChannel::Channel2_AttributeCheck)
+			{
+				TagStr = TEXT("属性数值检定");
+				TagCol = FLinearColor(1.0f, 0.7f, 0.25f);
+			}
+			else if (Choice.Channel == EInteractionChannel::Channel3_EvidenceLeverage)
+			{
+				TagStr = TEXT("三区段临界博弈");
+				TagCol = FLinearColor(1.0f, 0.85f, 0.25f);
+			}
+
+			DrawRect(FLinearColor(0.08f, 0.12f, 0.2f, 0.9f), PillX, PillY, PillW, PillH);
+			DrawLine(PillX, PillY, PillX + PillW, PillY, TagCol, 1.0f);
+			DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, TagCol, 1.0f);
+			DrawText(TagStr, TagCol, PillX + 6.0f, PillY + 3.0f, nullptr, 0.70f);
+		}
 	}
 
 	// ==============================================================
@@ -881,115 +1011,101 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 	DrawLine(RightColX, DashY, RightColX, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
 	DrawLine(RightColX + RightColW, DashY, RightColX + RightColW, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
 
-	DrawText(TEXT("【三区段透明博弈看板】 (防S/L确定性掷骰)"), FLinearColor(0.4f, 0.8f, 1.0f, 0.95f), RightColX + 12.0f, DashY + 8.0f, nullptr, 0.85f);
+	bool bGateCleared = (ActiveNode && (ActiveNode->NodeID == FName(TEXT("GateAlreadyOpen")) || ActiveNode->NodeID == FName(TEXT("PresentCandlestick")) || ActiveNode->NodeID == FName(TEXT("ThreatenSuccess"))));
 
-	// Key Inventory Item Snapshot
-	FString HeldStr = TEXT("• 关键信物: 空 (可拾取地面短剑或烛台)");
-	FLinearColor HeldColor(0.65f, 0.7f, 0.75f);
-	UWorld* World = GetWorld();
-	if (AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr)
+	if (bGateCleared)
 	{
-		if (GM->WorldState)
-		{
-			if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
-			{
-				bool bHasCandle = false;
-				bool bHasDagger = false;
-				for (const FItemStack& S : Inv->Stacks)
-				{
-					if (S.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { bHasCandle = true; }
-					if (S.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { bHasDagger = true; }
-				}
-
-				if (bHasCandle)
-				{
-					HeldStr = TEXT("• 关键信物: 【领主银质烛台】(致命把柄 -30 门槛)");
-					HeldColor = FLinearColor(1.0f, 0.85f, 0.25f);
-				}
-				else if (bHasDagger)
-				{
-					HeldStr = TEXT("• 关键信物: 【古铜短剑】(自卫兵刃 +10 威慑)");
-					HeldColor = FLinearColor(0.35f, 0.9f, 1.0f);
-				}
-			}
-		}
-	}
-	DrawText(HeldStr, HeldColor, RightColX + 12.0f, DashY + 28.0f, nullptr, 0.78f);
-
-	if (bHasNegotiationResult && LatestNegotiationResult.Channel == EInteractionChannel::Channel3_EvidenceLeverage)
-	{
-		// Visual Probability Progress Bar
-		const float BarX = RightColX + 12.0f;
-		const float BarY = DashY + 52.0f;
-		const float BarW = 280.0f;
-		const float BarH = 14.0f;
-		const float FilledW = BarW * FMath::Clamp(LatestNegotiationResult.SuccessProbability, 0.0f, 1.0f);
-
-		DrawRect(FLinearColor(0.08f, 0.10f, 0.15f), BarX, BarY, BarW, BarH);
-
-		FLinearColor FillCol = FLinearColor(0.3f, 1.0f, 0.45f);
-		if (LatestNegotiationResult.SuccessProbability < 0.4f)
-		{
-			FillCol = FLinearColor(1.0f, 0.3f, 0.3f);
-		}
-		else if (LatestNegotiationResult.SuccessProbability < 0.75f)
-		{
-			FillCol = FLinearColor(1.0f, 0.8f, 0.25f);
-		}
-
-		if (FilledW > 0.f)
-		{
-			DrawRect(FillCol, BarX, BarY, FilledW, BarH);
-		}
-		DrawLine(BarX, BarY, BarX + BarW, BarY, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
-		DrawLine(BarX, BarY + BarH, BarX + BarW, BarY + BarH, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
-
-		const FString ProbStr = FString::Printf(TEXT("胜率: %.0f%%"), LatestNegotiationResult.SuccessProbability * 100.0f);
-		DrawText(ProbStr, FillCol, BarX + BarW + 10.0f, BarY + 1.0f, nullptr, 0.88f);
-
-		// Formula Breakdown Table
-		const FString MathStr1 = FString::Printf(TEXT("门槛公式: T = 基础(60) + 特质(-10) - 把柄 = %d"), LatestNegotiationResult.FinalThreshold);
-		const FString MathStr2 = FString::Printf(TEXT("差值判定: Δ = 玩家技能 - 门槛 = %+d"), LatestNegotiationResult.DeltaNorm);
-		DrawText(MathStr1, FLinearColor(0.82f, 0.88f, 0.96f), RightColX + 12.0f, DashY + 74.0f, nullptr, 0.78f);
-		DrawText(MathStr2, FLinearColor(0.82f, 0.88f, 0.96f), RightColX + 12.0f, DashY + 92.0f, nullptr, 0.78f);
-
-		// Section Result Badge
-		FString BandStr;
-		FLinearColor BandCol;
-		switch (LatestNegotiationResult.Band)
-		{
-		case ENegotiationBand::GreenSuccess:
-			BandStr = TEXT("【绝对稳过区 · 100% 成功达成】");
-			BandCol = FLinearColor(0.35f, 1.0f, 0.5f);
-			break;
-		case ENegotiationBand::StalemateBand:
-			BandStr = FString::Printf(TEXT("【临界博弈带 · 防S/L掷骰: %s】"), LatestNegotiationResult.bPassed ? TEXT("通过") : TEXT("未通过"));
-			BandCol = FLinearColor(1.0f, 0.85f, 0.25f);
-			break;
-		case ENegotiationBand::FloorProtectionFallback:
-			BandStr = TEXT("【把柄保底保护激活 · 软性引导降级】");
-			BandCol = FLinearColor(0.35f, 0.85f, 1.0f);
-			break;
-		default:
-			BandStr = TEXT("【绝对稳败区 · 凭证效力不足】");
-			BandCol = FLinearColor(1.0f, 0.35f, 0.35f);
-			break;
-		}
-
-		DrawText(BandStr, BandCol, RightColX + 12.0f, DashY + 114.0f, nullptr, 0.88f);
+		DrawText(TEXT("【哨卡通行许可生效中】"), FLinearColor(0.35f, 1.0f, 0.5f, 0.95f), RightColX + 12.0f, DashY + 12.0f, nullptr, 0.92f);
+		DrawText(TEXT("✔ 守卫已核准通行信物或被施压屈服。"), FLinearColor(0.85f, 0.95f, 1.0f), RightColX + 12.0f, DashY + 38.0f, nullptr, 0.8f);
+		DrawText(TEXT("✔ 北门大门已降下防线，北境荒原无阻碍通行。"), FLinearColor(0.85f, 0.95f, 1.0f), RightColX + 12.0f, DashY + 58.0f, nullptr, 0.8f);
+		DrawText(TEXT("• 提示：您可以随时按 [Esc] 或点击 [✕ 关闭] 继续冒险。"), FLinearColor(0.55f, 0.85f, 1.0f), RightColX + 12.0f, DashY + 84.0f, nullptr, 0.78f);
 	}
 	else
 	{
-		DrawText(TEXT("• 动态博弈机制：综合基础门槛、NPC特质修正与递交信物加权。"),
-			FLinearColor(0.7f, 0.8f, 0.9f), RightColX + 12.0f, DashY + 54.0f, nullptr, 0.75f);
-		DrawText(TEXT("• 探索提示：拾取地面【领主银质烛台】递交，可直接触发绝对稳过区！"),
-			FLinearColor(1.0f, 0.85f, 0.35f), RightColX + 12.0f, DashY + 74.0f, nullptr, 0.78f);
-		DrawText(TEXT("• 增量原则：主线常规询问 BaseDifficulty=0 直接放行；越级施压才激活博弈。"),
-			FLinearColor(0.6f, 0.72f, 0.85f), RightColX + 12.0f, DashY + 94.0f, nullptr, 0.75f);
+		DrawText(TEXT("【三区段透明博弈看板】 (防S/L确定性掷骰)"), FLinearColor(0.4f, 0.8f, 1.0f, 0.95f), RightColX + 12.0f, DashY + 8.0f, nullptr, 0.85f);
+
+		// Key Inventory Item Snapshot
+		FString HeldStr = TEXT("• 关键信物: 空 (可拾取地面短剑或烛台)");
+		FLinearColor HeldColor(0.65f, 0.7f, 0.75f);
+		UWorld* World = GetWorld();
+		if (AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr)
+		{
+			if (GM->WorldState)
+			{
+				if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+				{
+					bool bHasCandle = false;
+					bool bHasDagger = false;
+					for (const FItemStack& S : Inv->Stacks)
+					{
+						if (S.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { bHasCandle = true; }
+						if (S.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { bHasDagger = true; }
+					}
+
+					if (bHasCandle)
+					{
+						HeldStr = TEXT("• 关键信物: 【领主银质烛台】(致命把柄 -30 门槛)");
+						HeldColor = FLinearColor(1.0f, 0.85f, 0.25f);
+					}
+					else if (bHasDagger)
+					{
+						HeldStr = TEXT("• 关键信物: 【古铜短剑】(自卫兵刃 +10 威慑)");
+						HeldColor = FLinearColor(0.35f, 0.9f, 1.0f);
+					}
+				}
+			}
+		}
+		DrawText(HeldStr, HeldColor, RightColX + 12.0f, DashY + 28.0f, nullptr, 0.78f);
+
+		if (bHasNegotiationResult && LatestNegotiationResult.Channel == EInteractionChannel::Channel3_EvidenceLeverage)
+		{
+			// Visual Probability Progress Bar
+			const float BarX = RightColX + 12.0f;
+			const float BarY = DashY + 52.0f;
+			const float BarW = 280.0f;
+			const float BarH = 14.0f;
+			const float FilledW = BarW * FMath::Clamp(LatestNegotiationResult.SuccessProbability, 0.0f, 1.0f);
+
+			DrawRect(FLinearColor(0.08f, 0.10f, 0.15f), BarX, BarY, BarW, BarH);
+
+			FLinearColor FillCol = FLinearColor(0.3f, 1.0f, 0.45f);
+			if (LatestNegotiationResult.SuccessProbability < 0.4f)
+			{
+				FillCol = FLinearColor(1.0f, 0.3f, 0.3f);
+			}
+			else if (LatestNegotiationResult.SuccessProbability < 0.75f)
+			{
+				FillCol = FLinearColor(1.0f, 0.8f, 0.25f);
+			}
+
+			if (FilledW > 0.f)
+			{
+				DrawRect(FillCol, BarX, BarY, FilledW, BarH);
+			}
+			DrawLine(BarX, BarY, BarX + BarW, BarY, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
+			DrawLine(BarX, BarY + BarH, BarX + BarW, BarY + BarH, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
+
+			const FString ProbStr = FString::Printf(TEXT("胜率: %.0f%%"), LatestNegotiationResult.SuccessProbability * 100.0f);
+			DrawText(ProbStr, FillCol, BarX + BarW + 10.0f, BarY + 1.0f, nullptr, 0.88f);
+
+			const FString MathStr1 = FString::Printf(TEXT("门槛公式: T = 基础(60) + 特质(-10) - 把柄 = %d"), LatestNegotiationResult.FinalThreshold);
+			const FString MathStr2 = FString::Printf(TEXT("差值判定: Δ = 玩家技能 - 门槛 = %+d"), LatestNegotiationResult.DeltaNorm);
+			DrawText(MathStr1, FLinearColor(0.82f, 0.88f, 0.96f), RightColX + 12.0f, DashY + 74.0f, nullptr, 0.78f);
+			DrawText(MathStr2, FLinearColor(0.82f, 0.88f, 0.96f), RightColX + 12.0f, DashY + 92.0f, nullptr, 0.78f);
+		}
+		else
+		{
+			DrawText(TEXT("• 动态博弈机制：综合基础门槛、NPC特质修正与递交信物加权。"),
+				FLinearColor(0.7f, 0.8f, 0.9f), RightColX + 12.0f, DashY + 54.0f, nullptr, 0.75f);
+			DrawText(TEXT("• 探索提示：拾取地面【领主银质烛台】递交，可直接触发绝对稳过区！"),
+				FLinearColor(1.0f, 0.85f, 0.35f), RightColX + 12.0f, DashY + 74.0f, nullptr, 0.78f);
+			DrawText(TEXT("• 增量原则：常规询问秒级放行；凭证出示直接触发节点跃迁并刷新对白。"),
+				FLinearColor(0.6f, 0.72f, 0.85f), RightColX + 12.0f, DashY + 94.0f, nullptr, 0.75f);
+		}
 	}
 
 	// 5. Footer Navigation Hint
-	DrawText(TEXT("• 点击策略卡片即可直接执行 | 按 [Esc] 或点击右上角 [✕ 关闭] 恢复自由移动"),
+	DrawText(TEXT("• 点击卡片或按键 [1/2/3/4] 执行 | 选择离开或点击右上角 [✕ 关闭] 恢复自由移动"),
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
 }
 

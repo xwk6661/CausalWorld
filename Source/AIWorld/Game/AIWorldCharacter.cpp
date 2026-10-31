@@ -105,6 +105,7 @@ void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AAIWorldCharacter::OnKeyOne).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AAIWorldCharacter::OnKeyTwo).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AAIWorldCharacter::OnKeyThree).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AAIWorldCharacter::OnKeyFour).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAIWorldCharacter::OnKeyEscape).bExecuteWhenPaused = true;
 
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AAIWorldCharacter::OnLeftClick).bExecuteWhenPaused = true;
@@ -191,6 +192,17 @@ void AAIWorldCharacter::OnKeyThree()
 	{
 		AIHUD->ExecuteChannelOption(3);
 		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Channel 3 in dialogue."));
+	}
+}
+
+void AAIWorldCharacter::OnKeyFour()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->ExecuteChannelOption(4);
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Option 4 in dialogue."));
 	}
 }
 
