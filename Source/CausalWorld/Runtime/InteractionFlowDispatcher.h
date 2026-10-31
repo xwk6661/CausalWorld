@@ -19,7 +19,7 @@ class UTagMatcher;
  * Channel 3: Composite leverage & 3-zone critical negotiation game
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UInteractionFlowDispatcher : public UObject
+class CAUSALWORLD_API UInteractionFlowDispatcher : public UObject
 {
 	GENERATED_BODY()
 

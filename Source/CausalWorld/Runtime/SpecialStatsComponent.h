@@ -17,7 +17,7 @@ class UWorldState;
  * anti-S/L deterministic random seed generator, and leverage check calculations.
  */
 UCLASS(ClassGroup=(AIWorld), meta=(BlueprintSpawnableComponent))
-class AIWORLD_API USpecialStatsComponent : public UActorComponent
+class CAUSALWORLD_API USpecialStatsComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

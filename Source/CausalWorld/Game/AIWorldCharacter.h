@@ -19,7 +19,7 @@ class UStaticMeshComponent;
  * Complies with UE5_客户端架构与自动化测试规约 §2.2.
  */
 UCLASS()
-class AIWORLD_API AAIWorldCharacter : public ACharacter
+class CAUSALWORLD_API AAIWorldCharacter : public ACharacter
 {
 	GENERATED_BODY()
 

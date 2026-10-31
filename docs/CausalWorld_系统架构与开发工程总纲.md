@@ -1,6 +1,6 @@
-# AI-WORLD 开放世界通用语义交互与任务运行时系统架构与开发工程总纲
+# CausalWorld 开放世界通用语义交互与任务运行时系统架构与开发工程总纲
 
-> **文档性质**：AI-WORLD 项目唯一最高技术与开发工程总纲（Single Source of Truth, SSOT）  
+> **文档性质**：CausalWorld 项目唯一最高技术与开发工程总纲（Single Source of Truth, SSOT）  
 > **文档基准**：严格以 `00_归档文档/new/` 体系最新演进（GDD v1.3、TDD v2.4、POC W0–W6 终结裁决）为准绳，全面吸收整合 `00_归档文档/old/` 体系中关于 Unreal Engine 5.6 底座、单写者世界模拟、GAS 与 GameplayTags 选型结论、上古卷轴式物理/潜行/增量存档等核心工程资产。  
 > **真实实验数据与证据链信源**：`00_归档文档/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz` 封存了六周 POC 全部真实实验报告（W1–W6）、机器可读证据数据（SEAL rev5 封存台账、1,100 条教师仲裁金标 `score_arb.json`、五门禁双口径终表 `gate_summary.json`、ONNX 三档量化校验和 `checksums.json`）及 W5 性能压测完整原始数据，为本总纲之坚固实证根基。  
 > **面向对象**：主架构师、UE C++ 客户端开发、AI 算法工程师、系统/数值/叙事策划、QA 自动化测试工程师。
@@ -62,11 +62,11 @@
 
 ## 1.1 项目全景发展与认知演进时间线
 
-AI-WORLD 项目的发展经历了从初期探索、遇到瓶颈，到彻底重构，再到工业级 POC 闭环验证的完整演化阶段：
+CausalWorld 项目的发展经历了从初期探索、遇到瓶颈，到彻底重构，再到工业级 POC 闭环验证的完整演化阶段：
 
 ```mermaid
 timeline
-    title AI-WORLD 体系演化全景编年史
+    title CausalWorld 体系演化全景编年史
     2026-09-18 ~ 2026-09-24 : 阶段一 · 引擎底座搭建与机制探索 (old) : UE 5.6 C++ 骨架 M0-M5 闭环 : 单写者 WorldSimulation 确立 : 否定全套 GAS，吸纳 GameplayTags
     2026-09-29 ~ 2026-10-14 : 阶段二 · 沉浸机制与叙事悖论碰撞 (old/ara) : Skyrim 沉浸特性（Delta Save、刚体休眠、罗盘） : 提出“状态锚点+AI自由交互”雏形 : 早期尝试小模型生成原子动作受挫 (CMT 18条批注)
     2026-10-21 ~ 2026-10-24 : 阶段三 · 架构重构与施工蓝图收敛 (new 01) : 确立“留坚固底座，换错位大脑”定案 : 4 槽扩展为 5 槽 [T][M][E][F][G] : 诞生 GDD v1.3 与 TDD v2.4 终稿
@@ -74,7 +74,7 @@ timeline
 ```
 
 1. **阶段一（2026-09，`old/` 探索）**：
-   - 验证了纯 C++ 权威世界模拟运行时（`Source/AIWorld/Runtime/`）与 UE 表现层（`Game/`）的完全解耦；
+   - 验证了纯 C++ 权威世界模拟运行时（`Source/CausalWorld/Runtime/`）与 UE 表现层（`Game/`）的完全解耦；
    - 确立了单写者（Single-Writer）状态机哲学与无头自动化回归测试（`-nullrhi -aiwbench`）；
    - 评估了 GAS（Gameplay Ability System），明确其“自下而上微观数值动作”与本项目“自上而下社会因果模拟”冲突，做出了**“不引入重型 GAS，仅吸纳 UE 原生 GameplayTags 体系”**的关键决策。
 2. **阶段二（2026-09-29 ~ 2026-10-14，`old/` 与 `new/ara/` 碰撞）**：
@@ -280,8 +280,8 @@ flowchart TD
 ```
 
 1. **逻辑层与表现层彻底解耦**：
-   - 核心逻辑（`Source/AIWorld/Runtime/`）纯 C++ 编写，不包含任何 Slate、渲染器或摄像机调用；
-   - 表现层（`Source/AIWorld/Game/`）仅作为被动订阅者，通过监听事件或读取快照播放动画与音频，**绝无反向写入权威状态的权限**。
+   - 核心逻辑（`Source/CausalWorld/Runtime/`）纯 C++ 编写，不包含任何 Slate、渲染器或摄像机调用；
+   - 表现层（`Source/CausalWorld/Game/`）仅作为被动订阅者，通过监听事件或读取快照播放动画与音频，**绝无反向写入权威状态的权限**。
 2. **状态单向迁移与事件溯源**：
    - 实体创建、销毁、属性增减与物品转移（`MoveItem`）100% 由 `WorldSimulation` 执行并递增全局 Tick；
    - 每一笔变更必须发射不可篡改的 `WorldEvent`，支持在 `-nullrhi -aiwbench` 下进行 100% 确定性时间线回放。
@@ -1013,12 +1013,12 @@ flowchart LR
 
 ```bat
 :: 1. 编译 UE 5.6 新项目与编辑器（<ProjectRoot> 替换为实际新工程根路径）
-"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" AIWorldEditor Win64 Development ^
-  -project="<ProjectRoot>/AIWorld.uproject" -WaitMutex -NoHotReload
+"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development ^
+  -project="<ProjectRoot>/CausalWorld.uproject" -WaitMutex -NoHotReload
 
 :: 2. 无头模式执行自动化全量回归测试 (秒级完成并输出单证)
 "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" ^
-  "<ProjectRoot>/AIWorld.uproject" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
+  "<ProjectRoot>/CausalWorld.uproject" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
 
 :: 3. 运行静态文档五槽枚举 CI 检查 (确保无越界标签)
 python "05_工具脚本/check_slot_enums.py" "01_设计体系/游戏设计文档_GDD.md" "01_设计体系/游戏技术规范_TDD.md"
@@ -1029,4 +1029,4 @@ python "05_工具脚本/verify_tokenizer_budget.py"
 ```
 
 ---
-*(总纲完结 · 本文为 AI-WORLD 项目研发团队统一遵从之权威技术法典)*
+*(总纲完结 · 本文为 CausalWorld 项目研发团队统一遵从之权威技术法典)*

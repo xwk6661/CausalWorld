@@ -1,4 +1,4 @@
-# AI-WORLD 开放世界通用语义交互与任务运行时 — 完整工程文档体系
+# CausalWorld 开放世界通用语义交互与任务运行时 — 完整工程文档体系
 
 > **更新日期**：2026-10-30｜**阶段状态**：W0–W6 POC 实验全部收口，吸收专业评审意见全面修缮定稿  
 > **项目一句话**：基于 **Unreal Engine 5.6 C++ 权威规则底座** 与 **0.5B 端侧紧凑符号语义路由器**，在 60fps 工业级帧率下终结传统 RPG“对暗号/连线爆炸”与纯生成大模型“物理卡死/台词幻觉”的叙事悖论。  
@@ -14,9 +14,9 @@
 ## 一、 文档地图与目录架构
 
 ```text
-AI-WORLD方案/
+CausalWorld方案/
 ├── README.md                                 ← 本文件（全案主索引、阅读顺序与快速上手）
-├── AI-WORLD_系统架构与开发工程总纲.md            ← 顶层最高技术与开发法典（新旧融合、全要素打通）
+├── CausalWorld_系统架构与开发工程总纲.md            ← 顶层最高技术与开发法典（新旧融合、全要素打通）
 ├── 01_设计体系/                              ← 游戏设计与技术规范（现行终稿与演进体系）
 │   ├── 游戏设计文档_GDD.md                    ← GDD 现行有效终版（v1.4：独立开发单机基石、段 B 双轨语法 294 条与把柄保底已回写）
 │   ├── 游戏技术规范_TDD.md                    ← TDD 现行有效终版（v2.5：Windows DirectML GPU、动态 BNF State 2 伪证校验与异步延迟隐藏已回写）
@@ -73,13 +73,13 @@ AI-WORLD方案/
 
 ### 2. 系统/数值/叙事策划与评审方（半天掌握全貌）
 1. `01_设计体系/文档演进与关系梳理.md`（掌握五稿演进逻辑）；
-2. `AI-WORLD_系统架构与开发工程总纲.md`（掌握全局架构与边界红线）；
+2. `CausalWorld_系统架构与开发工程总纲.md`（掌握全局架构与边界红线）；
 3. `01_设计体系/游戏设计文档_GDD.md`（策划配置与玩法规则）；
 4. `03_实验报告/` 按周序查阅 W1 $\to$ W2 $\to$ W4 $\to$ W5 $\to$ W6 终报；
 5. 抽查 `04_关键证据/` 机器可读对账单。
 
 ### 3. UE C++ 客户端架构师与算法工程师（从零搭建新项目与接手落地）
-1. `AI-WORLD_系统架构与开发工程总纲.md`（最高开发总纲）；
+1. `CausalWorld_系统架构与开发工程总纲.md`（最高开发总纲）；
 2. `02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md`（**核心：全新裸工程 8 步施工 + 21 大避坑**）；
 3. `02_工程执行/HANDOFF.md`（算法模型训练与评测执行记录、红线禁令）；
 4. `02_工程执行/UE5_客户端架构与自动化测试规约.md`（UE5.6 编译、无头测试与沉浸底座接入）；
@@ -157,12 +157,12 @@ flowchart LR
 
 ```bat
 :: 1. 编译 UE 5.6 新项目与编辑器（<ProjectRoot> 替换为新工程本地绝对路径）
-"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" AIWorldEditor Win64 Development ^
-  -project="<ProjectRoot>/AIWorld.uproject" -WaitMutex -NoHotReload
+"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development ^
+  -project="<ProjectRoot>/CausalWorld.uproject" -WaitMutex -NoHotReload
 
 :: 2. 无头模式执行自动化全量回归测试 (秒级完成并输出单证)
 "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" ^
-  "<ProjectRoot>/AIWorld.uproject" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
+  "<ProjectRoot>/CausalWorld.uproject" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
 
 :: 3. 运行静态文档五槽枚举 CI 检查 (确保无越界标签)
 python "05_工具脚本/check_slot_enums.py" "01_设计体系/游戏设计文档_GDD.md" "01_设计体系/游戏技术规范_TDD.md"
@@ -173,4 +173,4 @@ python "05_工具脚本/verify_tokenizer_budget.py"
 ```
 
 ---
-*(本文档为 AI-WORLD 项目全局主入口索引 · 详细技术实现请查阅 [AI-WORLD_系统架构与开发工程总纲.md](file:///e:/AI-WORLD方案/AI-WORLD_系统架构与开发工程总纲.md))*
+*(本文档为 CausalWorld 项目全局主入口索引 · 详细技术实现请查阅 [CausalWorld_系统架构与开发工程总纲.md](file:///e:/CausalWorld方案/CausalWorld_系统架构与开发工程总纲.md))*

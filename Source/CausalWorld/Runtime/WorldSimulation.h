@@ -17,7 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWorldEventEmittedSignature, const
  * Any mutation to items, facts, or attributes must go through this class.
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UWorldSimulation : public UObject
+class CAUSALWORLD_API UWorldSimulation : public UObject
 {
 	GENERATED_BODY()
 

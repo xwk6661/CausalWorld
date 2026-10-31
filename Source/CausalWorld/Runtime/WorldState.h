@@ -13,7 +13,7 @@
  * Pure C++ runtime logic, decoupled from Actor/UMG presentation.
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UWorldState : public UObject
+class CAUSALWORLD_API UWorldState : public UObject
 {
 	GENERATED_BODY()
 

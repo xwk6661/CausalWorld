@@ -109,7 +109,7 @@ struct FQuestCandidateNode
  * preemptive jump transitions (ExecutePreemptiveJump), and state mutations.
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UDeclarativeQuestSubsystem : public UObject
+class CAUSALWORLD_API UDeclarativeQuestSubsystem : public UObject
 {
 	GENERATED_BODY()
 

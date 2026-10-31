@@ -10,7 +10,7 @@
 class UWorldState;
 
 UCLASS(BlueprintType)
-class AIWORLD_API UActionValidator : public UObject
+class CAUSALWORLD_API UActionValidator : public UObject
 {
 	GENERATED_BODY()
 

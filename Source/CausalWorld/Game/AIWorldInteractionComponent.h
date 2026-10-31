@@ -16,7 +16,7 @@ class UWorldSimulation;
  * Supports dual interaction targets: physical items (pickup) and NPCs (dialogue/negotiation).
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class AIWORLD_API UAIWorldInteractionComponent : public UActorComponent
+class CAUSALWORLD_API UAIWorldInteractionComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

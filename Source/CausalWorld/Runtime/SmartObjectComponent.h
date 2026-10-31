@@ -17,7 +17,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSmartObjectInteracted, FName, In
  * Operates with 0 AI cost, strictly within Runtime layer.
  */
 UCLASS(ClassGroup = (AIWorld), meta = (BlueprintSpawnableComponent))
-class AIWORLD_API USmartObjectComponent : public UActorComponent
+class CAUSALWORLD_API USmartObjectComponent : public UActorComponent
 {
 	GENERATED_BODY()
 

@@ -1,10 +1,10 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 using UnrealBuildTool;
 
-public class AIWorld : ModuleRules
+public class CausalWorld : ModuleRules
 {
-	public AIWorld(ReadOnlyTargetRules Target) : base(Target)
+	public CausalWorld(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 

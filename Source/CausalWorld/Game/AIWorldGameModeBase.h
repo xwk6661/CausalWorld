@@ -18,7 +18,7 @@ class UAgentMind;
  * Supports headless benchmark runner (-aiwbench -aiwscenario=tes_features) and playable slice setup.
  */
 UCLASS()
-class AIWORLD_API AAIWorldGameModeBase : public AGameModeBase
+class CAUSALWORLD_API AAIWorldGameModeBase : public AGameModeBase
 {
 	GENERATED_BODY()
 

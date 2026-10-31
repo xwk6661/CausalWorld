@@ -66,13 +66,16 @@ void AAIWorldGameModeBase::StartPlay()
 		GEngine->Exec(GetWorld(), TEXT("DisableAllScreenMessages"));
 	}
 
-	if (FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("cwbench")) || FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
 	{
 		FString Scenario = TEXT("tes_features");
-		FParse::Value(FCommandLine::Get(), TEXT("aiwscenario="), Scenario);
+		if (!FParse::Value(FCommandLine::Get(), TEXT("cwscenario="), Scenario))
+		{
+			FParse::Value(FCommandLine::Get(), TEXT("aiwscenario="), Scenario);
+		}
 
 		UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
-		UE_LOG(LogAIWorld, Display, TEXT("   STARTING AI-WORLD AUTOMATED HEADLESS BENCHMARK (%s)"), *Scenario);
+		UE_LOG(LogAIWorld, Display, TEXT("   STARTING CAUSALWORLD AUTOMATED HEADLESS BENCHMARK (%s)"), *Scenario);
 		UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
 
 		RunHeadlessBenchmark(Scenario);
@@ -144,13 +147,17 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		bS8 ? TEXT("true") : TEXT("false"),
 		bS9 ? TEXT("true") : TEXT("false"));
 
-	FString SavedDir = FPaths::ProjectSavedDir() / TEXT("AIWorld");
+	FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
 	IFileManager::Get().MakeDirectory(*SavedDir, true);
+	FString LegacySavedDir = FPaths::ProjectSavedDir() / TEXT("AIWorld");
+	IFileManager::Get().MakeDirectory(*LegacySavedDir, true);
+
 	FString SummaryPath = SavedDir / TEXT("Regression_Summary.json");
 	FFileHelper::SaveStringToFile(JsonOutput, *SummaryPath);
+	FFileHelper::SaveStringToFile(JsonOutput, *(LegacySavedDir / TEXT("Regression_Summary.json")));
 
 	FString CertContent = FString::Printf(
-		TEXT("AI-WORLD BENCHMARK CERTIFICATION\n")
+		TEXT("CAUSALWORLD BENCHMARK CERTIFICATION\n")
 		TEXT("Scenario: %s\n")
 		TEXT("Timestamp: %s\n")
 		TEXT("Overall Status: %s\n")
@@ -163,6 +170,7 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		*FDateTime::UtcNow().ToString(),
 		*StatusStr);
 	FFileHelper::SaveStringToFile(CertContent, *(SavedDir / TEXT("SEAL_BENCHMARK_CERT.txt")));
+	FFileHelper::SaveStringToFile(CertContent, *(LegacySavedDir / TEXT("SEAL_BENCHMARK_CERT.txt")));
 
 	if (FApp::IsUnattended())
 	{

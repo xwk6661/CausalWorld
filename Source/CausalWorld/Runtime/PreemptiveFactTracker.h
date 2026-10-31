@@ -16,7 +16,7 @@ class USpecialStatsComponent;
  * automatically synthesizing 5D atomic FSemanticEntry world facts for leverage negotiation.
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UPreemptiveFactTracker : public UObject
+class CAUSALWORLD_API UPreemptiveFactTracker : public UObject
 {
 	GENERATED_BODY()
 

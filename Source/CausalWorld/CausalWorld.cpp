@@ -1,10 +1,10 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
-#include "AIWorld.h"
+#include "CausalWorld.h"
 #include "AIWorldLog.h"
 #include "GameplayTagsManager.h"
 
-#define LOCTEXT_NAMESPACE "FAIWorldModule"
+#define LOCTEXT_NAMESPACE "FCausalWorldModule"
 
 static void RegisterNativeTags()
 {
@@ -94,17 +94,17 @@ static void RegisterNativeTags()
 	AddTag("Stance.Armed", "拔枪威慑姿态");
 }
 
-void FAIWorldModule::StartupModule()
+void FCausalWorldModule::StartupModule()
 {
 	RegisterNativeTags();
-	UE_LOG(LogAIWorld, Log, TEXT("[AIWorld] Module initialized with native GameplayTags registered."));
+	UE_LOG(LogAIWorld, Log, TEXT("[CausalWorld] Module initialized with native GameplayTags registered."));
 }
 
-void FAIWorldModule::ShutdownModule()
+void FCausalWorldModule::ShutdownModule()
 {
-	UE_LOG(LogAIWorld, Log, TEXT("[AIWorld] Module shutdown."));
+	UE_LOG(LogAIWorld, Log, TEXT("[CausalWorld] Module shutdown."));
 }
 
 #undef LOCTEXT_NAMESPACE
 
-IMPLEMENT_PRIMARY_GAME_MODULE(FAIWorldModule, AIWorld, "AIWorld");
+IMPLEMENT_PRIMARY_GAME_MODULE(FCausalWorldModule, CausalWorld, "CausalWorld");

@@ -17,7 +17,7 @@ class USpecialStatsComponent;
  * Supports conditions (items, SPECIAL stats), interaction channels, and event side-effects.
  */
 USTRUCT(BlueprintType)
-struct AIWORLD_API FDialogueChoice
+struct CAUSALWORLD_API FDialogueChoice
 {
 	GENERATED_BODY()
 
@@ -68,7 +68,7 @@ struct AIWORLD_API FDialogueChoice
  * Seamlessly integrates the A+B+C segmented dialogue model (A: Attitude Prefix, B: Core, C: Tail).
  */
 USTRUCT(BlueprintType)
-struct AIWORLD_API FDialogueNode
+struct CAUSALWORLD_API FDialogueNode
 {
 	GENERATED_BODY()
 
@@ -120,7 +120,7 @@ struct AIWORLD_API FDialogueNode
  * Holds parsed dialogue nodes loaded from an external script (.dialogue or .sud file).
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UDialogueScriptAsset : public UObject
+class CAUSALWORLD_API UDialogueScriptAsset : public UObject
 {
 	GENERATED_BODY()
 
@@ -155,7 +155,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDialogueSessionEnded);
  * Manages node transitions, choices, conditional evaluations, single-writer events, and refreshing.
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UDialogueSession : public UObject
+class CAUSALWORLD_API UDialogueSession : public UObject
 {
 	GENERATED_BODY()
 

@@ -2,10 +2,10 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.6",
 	"Category": "",
-	"Description": "AI World Runtime System",
+	"Description": "CausalWorld Runtime System",
 	"Modules": [
 		{
-			"Name": "AIWorld",
+			"Name": "CausalWorld",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",
 			"AdditionalDependencies": [

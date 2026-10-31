@@ -1,7 +1,7 @@
 @echo off
 setlocal
 echo ================================================================
-echo   AI-WORLD Milestone-1.5 三通道交互分流与三区段临界博弈可玩切片
+echo   CausalWorld Milestone-1.5 三通道交互分流与三区段临界博弈可玩切片
 echo   启动独立窗口化体验 (1280x720)
 echo ================================================================
 echo 操作指南:
@@ -17,7 +17,7 @@ echo   [罗盘]    顶部 420px 8 航向罗盘与北门哨卡 POI 实时导航
 echo ================================================================
 
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-set "PROJECT_PATH=%~dp0AIWorld.uproject"
+set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if not exist "%ENGINE_CMD%" (
     echo [ERROR] UnrealEditor-Cmd.exe not found at %ENGINE_CMD%

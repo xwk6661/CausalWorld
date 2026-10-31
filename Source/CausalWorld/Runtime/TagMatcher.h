@@ -27,7 +27,7 @@ struct FEquivalenceRule
  * Handles single-tag queries, equivalence closures, and no-overlap short-circuiting (0 AI cost).
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UTagMatcher : public UObject
+class CAUSALWORLD_API UTagMatcher : public UObject
 {
 	GENERATED_BODY()
 

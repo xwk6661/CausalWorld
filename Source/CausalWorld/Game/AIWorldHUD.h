@@ -32,7 +32,7 @@ struct FCompassPOI
  * Pure Chinese user interface without bilingual text.
  */
 UCLASS()
-class AIWORLD_API AAIWorldHUD : public AHUD
+class CAUSALWORLD_API AAIWorldHUD : public AHUD
 {
 	GENERATED_BODY()
 

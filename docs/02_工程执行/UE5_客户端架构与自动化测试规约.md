@@ -1,6 +1,6 @@
 # UE5 客户端架构与自动化测试规约
 
-> **文档定位**：AI-WORLD 客户端 C++ 核心底座架构、沉浸式开放世界机制与自动化测试执行手册  
+> **文档定位**：CausalWorld 客户端 C++ 核心底座架构、沉浸式开放世界机制与自动化测试执行手册  
 > **基准来源**：全面整合并升级 `old/` 体系中关于 Unreal Engine 5.6 C++ 骨架、单写者世界模拟、GAS 与 GameplayTags 架构选型结论、上古卷轴沉浸特性（刚体休眠、射线拾取、罗盘 HUD、增量存档 Delta Save），并与 `new/` 体系的声明式任务与 0.5B 语义路由完全对接。  
 > **面向对象**：UE C++ 引擎与玩法开发工程师、自动化 CI 运维、客户端架构师。
 
@@ -43,10 +43,10 @@
 
 ## 1.1 模块目录结构与 Runtime / Game 彻底解耦
 
-AI-WORLD 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔离”** 的工业级规范：
+CausalWorld 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔离”** 的工业级规范：
 
 ```text
-Source/AIWorld/
+Source/CausalWorld/
 ├── Runtime/                         ← 【纯 C++ 权威逻辑模拟层】(可在无头环境下 100% 独立运行)
 │   ├── AIWorldTypes.h               ← 核心数据结构、三元组事实、FCharacterSheet、FItemStack
 │   ├── AIWorldDialogueTypes.h/.cpp  ← 类 SUDS 声明式对话状态机、外部 DSL 解析器与 A+B+C 融合
@@ -71,7 +71,7 @@ Content/
 │   ├── AIWorldItemActor.h/.cpp      ← 场景物理拾取物，挂载 Chaos 碰撞与休眠保护
 │   ├── AIWorldCompassHUD.h/.cpp     ← 顶部水平全向 8 航向罗盘 Slate/UMG 表现
 │   └── UI/                          ← CommonUI 凭证投递台、三区段检定转盘
-└── AIWorld.Build.cs                 ← 模块编译规则 (Core, Engine, GameplayTags, InputCore, HTTP, Json)
+└── CausalWorld.Build.cs                 ← 模块编译规则 (Core, Engine, GameplayTags, InputCore, HTTP, Json)
 ```
 
 ### 架构铁律
@@ -323,7 +323,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 ```bat
 :: 自动化全量回归测试命令（<ProjectRoot> 替换为新工程的本地绝对路径）
 "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" ^
-  "<ProjectRoot>/AIWorld.uproject" ^
+  "<ProjectRoot>/CausalWorld.uproject" ^
   -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
 ```
 
@@ -359,8 +359,8 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 
 ### 1. 编译命令
 ```bat
-"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" AIWorldEditor Win64 Development ^
-  -project="<ProjectRoot>/AIWorld.uproject" -WaitMutex -NoHotReload
+"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development ^
+  -project="<ProjectRoot>/CausalWorld.uproject" -WaitMutex -NoHotReload
 ```
 
 ### 2. 编译环境锁
@@ -372,10 +372,10 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 
 ## 3.3 自动化测试验收结果判定与证据存档
 
-测试执行完毕后，引擎自动在 `Saved/AIWorld/` 下生成机器可读与人工可读的双格式单证：
+测试执行完毕后，引擎自动在 `Saved/CausalWorld/` 下生成机器可读与人工可读的双格式单证：
 
 ```text
-Saved/AIWorld/
+Saved/CausalWorld/
 ├── Benchmark_Run_Latest.log       ← 完整执行控制台日志流
 ├── Regression_Summary.json        ← 机器可读 JSON，包含通过用例数、耗时、状态
 └── SEAL_BENCHMARK_CERT.txt        ← 带有 SHA256 签名的验收单证
@@ -405,4 +405,4 @@ Saved/AIWorld/
    - 在 `echo` 打印日志中若包含 `&`（例如 `Routing & Negotiation`），必须在 cmd 脚本中转义为 `^&`，防止被当作命令拼接符执行导致报错。
 
 ---
-*(规约完结 · 本文为 AI-WORLD 客户端底层实现与工程质量保证的最高准则)*
+*(规约完结 · 本文为 CausalWorld 客户端底层实现与工程质量保证的最高准则)*

@@ -19,7 +19,7 @@ class UDialogueSession;
  * Equipped with USpecialStatsComponent, USmartObjectComponent, and UDialogueSession.
  */
 UCLASS()
-class AIWORLD_API AAIWorldNPCCharacter : public ACharacter
+class CAUSALWORLD_API AAIWorldNPCCharacter : public ACharacter
 {
 	GENERATED_BODY()
 

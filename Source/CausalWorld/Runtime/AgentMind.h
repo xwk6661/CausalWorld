@@ -21,7 +21,7 @@ class UWorldState;
  * and integration with quest and behaviour dispatchers.
  */
 UCLASS(BlueprintType)
-class AIWORLD_API UAgentMind : public UObject
+class CAUSALWORLD_API UAgentMind : public UObject
 {
 	GENERATED_BODY()
 
