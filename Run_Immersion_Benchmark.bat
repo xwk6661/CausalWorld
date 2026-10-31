@@ -2,7 +2,7 @@
 setlocal
 echo ================================================================
 echo   AI-WORLD Milestone-1.5 Three-Channel Routing ^& Negotiation Benchmark
-echo   Executing 7 Test Suites under Headless Engine (-nullrhi)
+echo   Executing 8 Test Suites under Headless Engine (-nullrhi)
 echo ================================================================
 
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"

@@ -58,4 +58,5 @@ private:
 	bool RunSuite_CanonicalIntegrationCases();
 	bool RunSuite_ImmersionMechanics();
 	bool RunSuite_ThreeChannelNegotiation();
+	bool RunSuite_RPGInventoryAndDeltaSave();
 };
