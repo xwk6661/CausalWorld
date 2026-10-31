@@ -1,0 +1,70 @@
+# ==============================================================================
+# NorthGateGuard.dialogue
+# 北门哨卡守卫·格雷格 交互对白脚本 (SUDS-Like Declarative Dialogue DSL)
+# 深度融合 A+B+C 分段式台词体系 (A: 姿态前缀, B: 核心剧情, C: 性格尾声)
+# ==============================================================================
+
+:Greeting
+Speaker: 北门哨卡守卫·格雷格
+Emotion: ALERT
+Text: 此地通往北境荒原，目前全城处于戒严状态。请出示合规通行凭证或领主特别手谕，否则一律禁止擅自放行。
+Tail: 别怪我没提醒你，私闯关卡可是掉脑袋的罪过。
+  * 【日常交涉】询问哨卡戒严指令与通行规矩
+    [channel 1]
+    [goto ExplainMartialLaw]
+  * 【威慑施压】凭借兵刃与强硬气场强令守卫放行 (需 力量>=6)
+    [channel 2]
+    [stat Strength 6]
+    [goto ThreatenSuccess]
+  * 【凭证出示】出示【领主银质烛台】(需持有绝密信物)
+    [channel 3]
+    [require Item_Silver_Candlestick]
+    [goto PresentCandlestick]
+  * 告辞离开
+    [goto end]
+
+:ExplainMartialLaw
+Speaker: 北门哨卡守卫·格雷格
+Emotion: CALM
+Text: 昨夜领主府失窃了重要宝物，全城封锁排查。只有领主贴身信物或特别批文方可放行。
+Tail: 你要是知道什么线索，最好早点交代，免惹麻烦。
+  * 我明白了，还有其他事情要问。
+    [goto Greeting]
+  * 告辞。
+    [goto end]
+
+:ThreatenSuccess
+Speaker: 北门哨卡守卫·格雷格
+Emotion: PANIC
+Text: 好……好强的气场！看你气度不凡、腰别利刃，这次就网开一面放你过去，切勿在关外生事！
+Tail: 动作快点，趁巡逻队还没换岗赶紧走！
+[event Act.Gate.Open]
+  * 【通过哨卡】收起武器，离开北门
+    [goto end]
+
+:ThreatenFailed
+Speaker: 北门哨卡守卫·格雷格
+Emotion: RAGE
+Text: 少跟我来这套虚张声势！凭你这点底气也敢在北门哨卡吆五喝六？立即退后，否则当场缉拿！
+Tail: 哼，当差这么多年，什么刺头我没见过。
+  * 换个话题……
+    [goto Greeting]
+  * 告辞。
+    [goto end]
+
+:PresentCandlestick
+Speaker: 北门哨卡守卫·格雷格
+Emotion: PANIC
+Text: 这……这居然是领主府的贴身秘物？！你怎么会有这个……快收起来！赶紧走，千万别跟任何人提起在北门见过我！
+Tail: 算我今天倒霉，你快走吧！
+[event Act.Gate.Open]
+  * 【通过哨卡】收起凭据离开
+    [goto end]
+
+:GateAlreadyOpen
+Speaker: 北门哨卡守卫·格雷格
+Emotion: CALM
+Text: 哨卡大门已为您打开，荒原凶险，祝您一路顺风！
+Tail: 路上多保重。
+  * 告辞
+    [goto end]
