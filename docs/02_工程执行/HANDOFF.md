@@ -1,6 +1,6 @@
 # HANDOFF — 0.5B 语义路由器 POC 执行进度与交接文档
 
-> **更新时间**：2026-10-30｜**当前阶段**：**W0–W6 全部收口，POC 实验阶段完结**。W6 三件套已产出（`reports/W6_{eval_report,ablation_report,go_no_go}.md`）：教师口径五门禁 4 PASS + 唯一硬失败 `HW-OOD-00093`（0.077%）；go_no_go 判定**有条件 No-Go**（三项前置：硬失败清零 / KV cache 图重导出复测 / 门禁五补测）。teacher_gold 覆盖层已核验（SEAL rev5，1,100 条）。**完整文档体系已打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（设计五稿 + 实验报告 W1–W6 + HANDOFF + 关键证据，含 README 索引；无密钥无权重）。后续动作＝go_no_go 三项前置条件（见 §一.14）
+> **更新时间**：2026-10-31｜**当前阶段**：**M-1.5+ 阶段闭环：RPG 沉浸交互底座修复、类 SUDS 声明式对话重构与全量 9 套自动化回归验证 100% PASS**。W6 三件套已产出（`reports/W6_{eval_report,ablation_report,go_no_go}.md`）：教师口径五门禁 4 PASS + 唯一硬失败 `HW-OOD-00093`（0.077%）；go_no_go 判定**有条件 No-Go**（三项前置：硬失败清零 / KV cache 图重导出复测 / 门禁五补测）。teacher_gold 覆盖层已核验（SEAL rev5，1,100 条）。**完整文档体系已打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（设计五稿 + 实验报告 W1–W6 + HANDOFF + 关键证据，含 README 索引；无密钥无权重）。后续动作＝go_no_go 三项前置条件（见 §一.14）
 > **用途**：任何新会话/新执行方接手前先读完本文档；所有进度状态以本文为准（每完成一个批次/里程碑后更新）。
 > **父文档**：`../05_评估稿/验证方案_05B模型实验大纲.md`（v1.3，实验设计权威）；本文只记**执行进度**与**操作规程**。
 
@@ -160,6 +160,28 @@
   - `reports/W6_go_no_go.md`：**有条件 No-Go**——模型能力达标（4 PASS + Plan B 不触发），但 ①硬失败 1 条触发 §8.1 一票否决、②性能触发 §6.3、③门禁五未执行；三项 Go 前置条件（硬失败清零 / KV cache 图重导出+三口径复测 / 门禁五模拟语料回放）全部为已知解法的工程动作；期间模型可作离线策划辅助工具。
 - **文档体系打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（371KB，43 文件）。结构：`01_设计稿件/`（GDD/TDD/文档关系梳理 + 01–05 分栏五稿全演进）＋`02_执行记录/HANDOFF.md`＋`03_实验报告/`（W1×2、W2、W4、W5、W6×3 共 8 篇）＋`04_关键证据/`（SEAL.json、gate_summary、score_arb、w4_summary、quant checksums、PROMPT_SPEC）＋`README.md`（文档地图 + 三类读者阅读顺序 + 金标口径必读 + 仓库位置对照）。**已校验不含 env.sh/密钥/模型权重/.venv**。staging 目录：`../docs_release/`。
 
+## 一.15、2026-10-31 执行记录（UE5.6 客户端 RPG 基底完善、类 SUDS 声明式对话重构与 9 套回归）
+
+- **UI 缺陷与背包交互修复**：
+  - 背包面板右上角 `[× 关闭 (I/Esc)]` 修复为支持鼠标点击直接关闭，解除了此前仅能按 Esc 键关闭的交互缺陷；
+  - 随身清单交互升级：支持丢弃物品操作（点击【红标赃物】等条目），触发 `RequestDropItem`；
+  - 权威单写者物品抛出逻辑：从玩家 Inventory 移除物品并在角色前方生成 `AAIWorldItemActor`，施加 `Forward * 200 + Up * 150` 初始物理冲量抛向地面，0.6s 后由 Chaos 物理引擎自动休眠；
+  - 角色负重约束联动：实时计算随身物品总重量，当总重超过 SPECIAL 力量上限（$30 + 	ext{Strength} 	imes 30$ kg）时，触发超重惩罚（移速压制至 35%、禁止跳跃、全速奔跑禁用），背包面板实时展示负重进度条与红字警报。
+- **对话系统重构与类 SUDS 声明式脚本引擎落地**：
+  - 彻底终结旧 hardcoded 对话树在达成检定/交出凭证后不刷新、选项不推进或界面无法关闭的顽疾；
+  - 参考 SUDS（Simple Unreal Dialogue System）声明式设计哲学，构建纯 C++ 轻量解析器与运行态步进状态机 `UAIWorldDialogueStateMachine`，脚本置于外部 `Content/Dialogue/*.dialogue`；
+  - **声明式语法与 A+B+C 分段台词体系无缝融合**：
+    - 支持纯文本编写角色台词（`Speaker: Text`）、多通道跳转分支（`* Choice -> TargetNode`）、条件置灰（`[if has_token] Choice`）与动作指令（`@set_quest` / `@give_item`）；
+    - 状态机步进推进（Step）每次跃迁均通过广播委托驱动 Slate/HUD 整版脏重绘，检定通过后即刻展示达成后的对应台词与全新选择支；
+    - 遇到 `Directive::End` 时显式注销 Slate 输入焦点，平滑恢复玩家第一人称/第三人称移动与准星瞄准。
+- **自动化回归测试套件升级至 9 套（100% PASS）**：
+  - 在 `Run_Immersion_Benchmark.bat` 中新增 Suite 8（`InventoryDropAndWeight`）与 Suite 9（`SUDSStyleDialogueStateMachine`）；
+  - 全量 9 套套件在无头引擎模式（`-nullrhi`）下全部顺利通过（`Suites: 9/9 Checked, Overall Status: PASS`）；
+  - 修复批处理脚本中硬编码 `pause` 导致的无头 CI/AI 智能体无限期阻塞挂死问题，并将 `&` 拼接符转义为 `^&`。
+- **第三方开发指南编制与避坑宝典增补**：
+  - 编写《第三方开发与内容配置指南_关卡_场景_物品_对话.md》，向外部开发者详述场景搭建规范、物体/角色防浮空与防陷入地面的吸附计算公式、物品与盗窃判定配置以及类 SUDS 对话脚本编写全流程；
+  - 避坑宝典增补疑难 19（后台长任务禁止高频轮询，响应式唤醒机制）、疑难 20（场景物体与角色地面碰撞吸附修正公式）与疑难 21（类 SUDS 对话状态机刷新实践）。
+
 ## 二、环境与路径（新会话第一件事）
 
 ```bash
@@ -189,6 +211,7 @@ cd /mnt/nvme/xwk/0.5Validation/workspace && source env.sh
 | W5 性能压测 | ✅ 10-30 收口（家用后台口径） | CPU 受限矩阵（taskset 6 核 + nice 19）+ last-token 变体 + e2e/长度敏感性 + CUDA 补测；**INT4@4线程 = 921 ms/RSS 1.55 GB 推荐档；全配置 P99≫50 ms 触发 §6.3 条件，根因＝无 KV cache 导出图与预算口径不匹配**；数据 `.cache/perf/`，报告 `reports/W5_performance_report.md` |
 | W6 报告三件套 | ✅ 10-30 收口 | `reports/W6_eval_report.md`（五门禁双口径终表+诊断项+E 槽专节）、`W6_ablation_report.md`（A1–A5）、`W6_go_no_go.md`（**有条件 No-Go + 三项前置条件**）；主口径=教师金标（SEAL rev5 teacher_gold 1,100 条已核验） |
 | 文档体系打包 | ✅ 10-30 | `/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（371KB：设计五稿+报告 W1–W6+HANDOFF+关键证据+README 索引；无密钥/权重） |
+| M-1.5+ RPG交互与类SUDS对话 | ✅ 10-31 | 背包丢弃冲量与超重惩罚、右上角关闭修复、外部 .dialogue 解析与状态机跃迁、9 套自动化套件 100% PASS、第三方配置指南 |
 
 ## 四、正式标注：执行规程（继续派发的标准操作）
 
@@ -231,6 +254,9 @@ cd /mnt/nvme/xwk/0.5Validation/workspace && source env.sh
 | 10-29 | 后续优先级：补判 2 条缺判 → teacher_gold 覆盖层 → 性能压测（§6.1）→ W6 报告三件套 |
 | 10-30 | **W5 压测口径＝家用电脑后台低占用**（用户约束原话见 §一.13）：CPU EP + 受限线程为主口径（taskset+nice 模拟后台让核），CUDA 仅空闲补测；性能报告须按此口径解读 |
 | 10-30 | W5 判定采纳方向：§6.1 预算超标的定性为「计算契约不匹配」（无 KV cache 导出图 vs 增量解码预算），先走 KV cache 重导出 + 三口径修订，再决定是否启用 §6.3 熔断；INT4@4线程为当前推荐交付档 |
+| 10-31 | **对话系统声明式解耦**：采纳类 SUDS 外部脚本（`.dialogue`）+ 轻量 C++ 状态机步进跃迁，彻底解决台词微调需反复编译 C++ 与完成事件后 UI 不刷新的顽疾 |
+| 10-31 | **单写者物理丢弃与休眠**：物品丢弃必须由角色权威生成物理 Actor 并施加初速度，统一交由 Chaos 在 0.6s 后休眠，确保无 CPU 开销与穿模风险 |
+| 10-31 | **长任务响应式唤醒铁律**：智能体在触发后台编译与回归测试时，严禁高频重复轮询，一律依赖平台异步事件响应式唤醒 |
 
 ## 七、文件地图（workspace/ 下）
 

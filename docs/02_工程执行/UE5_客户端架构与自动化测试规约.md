@@ -49,6 +49,7 @@ AI-WORLD 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔�
 Source/AIWorld/
 ├── Runtime/                         ← 【纯 C++ 权威逻辑模拟层】(可在无头环境下 100% 独立运行)
 │   ├── AIWorldTypes.h               ← 核心数据结构、三元组事实、FCharacterSheet、FItemStack
+│   ├── AIWorldDialogueTypes.h/.cpp  ← 类 SUDS 声明式对话状态机、外部 DSL 解析器与 A+B+C 融合
 │   ├── WorldState.h / .cpp          ← 权威世界状态单例，记录实体、所有权、容器、全局事实
 │   ├── WorldSimulation.h / .cpp     ← 唯一单写者权威模拟器，执行状态迁移与广播 WorldEvent
 │   ├── ActionValidator.h / .cpp     ← 行动合法性强校验（因果律、目击判定、盗窃判定）
@@ -57,6 +58,14 @@ Source/AIWorld/
 │   ├── TagMatcher.h / .cpp          ← 确定性 GameplayTag 匹配与等价类闭包查表
 │   └── AgentMind.h / .cpp           ← NPC 认知模型与规则/模型双轨决策驱动
 ├── Game/                            ← 【UE 表现与交互接入层】(仅作被动渲染与物理呈现)
+│   ├── AIWorldGameModeBase.h/.cpp   ← 游戏模式、无头 9 套 Benchmark 调度与场景自动化生成
+│   ├── AIWorldCharacter.h/.cpp      ← 玩家 Character，挂载负重约束、抛弃丢物与四路按键
+│   ├── AIWorldNPCCharacter.h/.cpp   ← 智能 NPC，挂载特质、SmartObject 与 DialogueSession 记忆
+│   ├── AIWorldHUD.h/.cpp            ← 顶部 8 航向罗盘、动态自适应对话/博弈弹窗与背包面板
+│   └── AIWorldItemActor.h/.cpp      ← 场景物理拾取物，挂载 Chaos 碰撞与 0.6s 休眠保护
+Content/
+└── Dialogue/                        ← 【外部轻量纯文本脚本目录】(免重新编译，热更即生效)
+    └── NorthGateGuard.dialogue      ← 北门哨卡守卫类 SUDS 声明式对白脚本
 │   ├── AIWorldGameModeBase.h/.cpp   ← 游戏模式、无头 Benchmark 调度
 │   ├── AIWorldCharacter.h/.cpp      ← 玩家与 NPC Actor，挂载胶囊体与骨骼网格
 │   ├── AIWorldItemActor.h/.cpp      ← 场景物理拾取物，挂载 Chaos 碰撞与休眠保护
@@ -259,6 +268,52 @@ $$\text{DetectionScore} = \text{BaseVisibility} \times \text{DistanceFalloff} \t
 
 ---
 
+## 2.7 类 SUDS 声明式对话状态机、外部 DSL 与 A+B+C 分段融合
+
+为解决传统硬编码对话“完成事件后不刷新/不关闭”以及“难以配置调整”的严重弊端，工程吸收了虚幻开源插件 `UE-SUDS` 的精髓，实现纯 C++ 声明式对话框架：
+
+```mermaid
+flowchart TD
+    DSL["Content/Dialogue/*.dialogue 纯文本脚本 DSL"] -->|LoadFromFile| ScriptAsset["UDialogueScriptAsset 静态图节点"]
+    ScriptAsset -->|StartSession| Session["UDialogueSession 运行时状态机"]
+    Session -->|OnNodeChanged| HUD["AIWorldHUD 动态计算卡片布局并自适应刷新"]
+    Session -->|DispatchEvent| Sim["UWorldSimulation 权威触发开门/任务推进"]
+    NPC["AAIWorldNPCCharacter"] <-->|记忆状态保持| Session
+```
+
+### 1. 外部纯文本脚本 DSL 规范
+- 存放在 `Content/Dialogue/<NPC_ID>.dialogue`，支持无需重新编译 C++ 直接记事本修改与热更新；
+- 节点以 `:NodeID` 声明，选项以 `* 文本` 声明，支持 `[goto NextNode]`、`[channel 1/2/3]`、`[require ItemID]`、`[stat Strength 6]`、`[event Act.Gate.Open]`、`[oneshot]`、`[exit]`。
+
+### 2. A+B+C 分段式台词体系
+节点的完整文本由 `GetFullDialogueText()` 统一拼装：
+$$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核心台词)} + \text{Segment C (特质尾声)}$$
+- **A 段（姿态前缀）**：由 `Emotion: ALERT / PANIC / RAGE / CALM` 自动映射对应姿态（如 `（脸色煞白，冷汗顺着额角滑落）`）；
+- **B 段（核心台词）**：`Text: ...` 承载剧情主干；
+- **C 段（特质尾声）**：`Tail: ...` 承载特质尾音，单次会话只播一次并触发冷却。
+
+### 3. 动态刷新、条件置灰与退出闭环
+- **条件置灰**：若玩家缺少必要信物（如烛台）或力量不足，选项卡片自动变为半透明暗灰，右侧用红色胶囊标明原因，杜绝非法选择；
+- **节点自动跃迁**：选定选项后，状态机推进至下一节点，HUD 立即以新节点的台词与选项做**全面覆盖刷新**；
+- **优雅退出**：终点节点提供离开按钮，点击或按 `[Esc]` 解冻游戏；
+- **NPC 记忆演进**：完成事件后，NPC 的默认交互节点记录为 `GateAlreadyOpen`，再次交谈直接展开开门后问候。
+
+---
+
+## 2.8 物品丢弃物理冲量、负重惩罚与 NPC 记忆保持
+
+1. **随身物品丢弃与 3D 实体生成**：
+   - 玩家在背包界面点击 `[丢弃]` 或移动中按下快捷键 `[R]` 时，调用单写者事务 `WorldSimulation->MoveItem(Player_Inventory, Ground, ItemID, 1)`；
+   - 在玩家视线前生成 `AAIWorldItemActor`，施加微弱前向与向上的物理冲量落地，并触发 0.6s 自适应休眠；
+2. **负重超载与惩罚模型**：
+   - $\text{MaxCarryWeight} = 120 + \text{Strength} \times 15$；
+   - 超载时角色移速被强行限制至 150 units/s，跳跃能力完全禁用，背包 HUD 顶部进度条呈猩红高亮报警；
+3. **增量差量存档持久化（Delta Save System）**：
+   - `WorldSimulation::ExportDeltaSave()` 输出增量 JSON 格式快照；
+   - `WorldSimulation::ImportDeltaSave()` 可在状态重置后 100% 幂等恢复所有容器、物品所有权与赏金账本。
+
+---
+
 # 第三章：自动化回归测试管线与无头执行规范
 
 ## 3.1 无头测试命令行与场景套件 (-nullrhi -aiwbench)
@@ -281,6 +336,22 @@ $$\text{DetectionScore} = \text{BaseVisibility} \times \text{DistanceFalloff} \t
 | `nonwitness` | 无目击者状态下的深夜潜入盗窃 | 零警报逃离，仅店主次日晨起盘点触发延时报案 |
 | `sellpath` | 脏物销赃与商人议价检定三区段博弈 | 赃物被正规商人拒绝，黑市商人折价接收 |
 | `attackpath` | 物理攻击伤害计算、死亡状态跃迁与先置事实广播 | 目标阵亡并自动向任务系统发射 `Act.Combat.Eliminated` 事实 |
+| `rpg_inventory_deltasave` | SPECIAL 负重生存、物理丢弃、盗窃赏金账本与增量存档 | Suite 8 全量校验通过，差量存档 100% 幂等复原 |
+| `declarative_dialogue_suds`| 外部 .dialogue 脚本加载、A+B+C 融合、状态机跃迁与记忆演进 | Suite 9 全量校验通过，节点推进与记忆保持完备 |
+
+### 全量 9 大无头自动化测试套件矩阵（Suite 1 ~ 9）
+
+| 套件编号 | 套件名称 (Suite Name) | 核心检验能力 | 状态 |
+| :--- | :--- | :--- | :--- |
+| **Suite 1** | `SimulationAuthority` | 单写者权威状态机、事件原子流转与非法写拦截 | **100% PASS** |
+| **Suite 2** | `SpecialStatsAndMath` | SPECIAL 7 维衍生公式、CityHash64 防 S/L 随机数 | **100% PASS** |
+| **Suite 3** | `TagMatcherAndEquivalence` | GameplayTag 等价类闭包查表与 0 AI 开销拦截 | **100% PASS** |
+| **Suite 4** | `DeclarativeQuestJump` | 声明式任务图谱抢占式跳跃与前置自动追赶 | **100% PASS** |
+| **Suite 5** | `CanonicalIntegrationCases` | 3 大正典集成用例与 A+B+C 对白装配校验 | **100% PASS** |
+| **Suite 6** | `ImmersionMechanics` | Chaos 0.6s 休眠、400cm 射线拾取、顶部 8 航向罗盘 | **100% PASS** |
+| **Suite 7** | `ThreeChannelNegotiation` | 三通道博弈路由、临界博弈与底线保护软降级 | **100% PASS** |
+| **Suite 8** | `RPGInventoryAndDeltaSave` | SPECIAL 负重移动惩罚、单写者物理丢弃、盗窃目击赏金、增量存档 | **100% PASS** |
+| **Suite 9** | `DeclarativeDialogueAndSegmentedFeedback` | 类 SUDS 外部脚本 DSL 解析、条件可见性、状态机刷新、NPC 记忆演进 | **100% PASS** |
 
 ---
 
