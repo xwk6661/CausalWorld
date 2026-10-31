@@ -368,7 +368,7 @@ bool UAIWorldInteractionComponent::InteractWithItem(AAIWorldItemActor* ItemActor
 
 bool UAIWorldInteractionComponent::InteractWithNPC(AAIWorldNPCCharacter* NPCActor)
 {
-	if (!NPCActor)
+	if (!NPCActor || NPCActor->IsDead())
 	{
 		return false;
 	}

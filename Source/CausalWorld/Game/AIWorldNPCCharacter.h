@@ -29,6 +29,31 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> AvatarMesh;
 
+	/** Whitebox melee weapon cylinder component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
+
+	// Combat State
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	bool bIsCombatActive = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	bool bIsDead = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	TWeakObjectPtr<AActor> CombatTarget;
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void ReceiveDamage(float DamageAmount, AActor* Attacker);
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void Die();
+
+	UFUNCTION(BlueprintPure, Category = "AIWorld|Combat")
+	bool IsDead() const { return bIsDead; }
+
+	virtual void Tick(float DeltaTime) override;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|SPECIAL")
 	TObjectPtr<USpecialStatsComponent> SpecialStats;
 

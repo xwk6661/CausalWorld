@@ -95,6 +95,38 @@ public:
 	bool IsOverencumbered() const { return CurrentCarryWeight > GetMaxCarryWeight(); }
 
 	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void TakeDamage(float DamageAmount)
+	{
+		CurrentHealth = FMath::Max(0.0f, CurrentHealth - DamageAmount);
+	}
+
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void Heal(float HealAmount)
+	{
+		CurrentHealth = FMath::Min(GetMaxHealth(), CurrentHealth + HealAmount);
+	}
+
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	bool ConsumeActionPoints(float Amount)
+	{
+		if (CurrentActionPoints >= Amount)
+		{
+			CurrentActionPoints -= Amount;
+			return true;
+		}
+		return false;
+	}
+
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void RegenerateActionPoints(float DeltaTime, float Rate = 15.0f)
+	{
+		CurrentActionPoints = FMath::Min(GetMaxActionPoints(), CurrentActionPoints + (Rate * DeltaTime));
+	}
+
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	bool IsDead() const { return CurrentHealth <= 0.0f; }
+
+	UFUNCTION(BlueprintCallable, Category = "Survival")
 	void RecalculateCarryWeight(const TArray<FItemStack>& Stacks);
 
 	UFUNCTION(BlueprintCallable, Category = "Progression")

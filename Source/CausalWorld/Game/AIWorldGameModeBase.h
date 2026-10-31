@@ -60,4 +60,5 @@ private:
 	bool RunSuite_ThreeChannelNegotiation();
 	bool RunSuite_RPGInventoryAndDeltaSave();
 	bool RunSuite_DeclarativeDialogueAndSegmentedFeedback();
+	bool RunSuite_CombatFrameworkAndDamageAuthority();
 };

@@ -185,6 +185,45 @@ void UWorldSimulation::ClearBounty(FName EntityID)
 	}
 }
 
+
+bool UWorldSimulation::ApplyDamage(FName AttackerID, FName TargetID, float DamageAmount, FGameplayTag DamageTypeTag, bool& bOutKilled)
+{
+	bOutKilled = false;
+	if (!AuthoritativeState || DamageAmount <= 0.0f)
+	{
+		return false;
+	}
+
+	if (AuthoritativeState->IsEntityDead(TargetID))
+	{
+		return false;
+	}
+
+	float CurrentHP = AuthoritativeState->GetEntityHealth(TargetID, 100.0f);
+	float NewHP = FMath::Max(0.0f, CurrentHP - DamageAmount);
+	AuthoritativeState->SetEntityHealth(TargetID, NewHP);
+
+	FString HitPayload = FString::Printf(TEXT("{\"Damage\":%.1f,\"RemainingHP\":%.1f}"), DamageAmount, NewHP);
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), AttackerID, TargetID, HitPayload);
+
+	// Assault on lawful guard or citizen adds crime bounty
+	const FString TargetStr = TargetID.ToString();
+	if (TargetStr.Contains(TEXT("Guard")) || TargetStr.Contains(TEXT("Citizen")))
+	{
+		AddBounty(AttackerID, 40);
+		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Assault"), false), AttackerID, TargetID, TEXT("{\"Reason\":\"AssaultOnCitizen\"}"));
+	}
+
+	if (NewHP <= 0.0f)
+	{
+		bOutKilled = true;
+		AuthoritativeState->MarkEntityDead(TargetID);
+		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Death"), false), AttackerID, TargetID, TEXT("{\"Status\":\"Killed\"}"));
+	}
+
+	return true;
+}
+
 bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 {
 	if (!AuthoritativeState)

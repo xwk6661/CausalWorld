@@ -1,6 +1,9 @@
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldNPCCharacter.h"
+#include "AIWorldGameModeBase.h"
+#include "AIWorldHUD.h"
+#include "WorldSimulation.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -11,7 +14,7 @@
 
 AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
@@ -28,6 +31,17 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 	{
 		AvatarMesh->SetStaticMesh(CylinderFinder.Object);
 	}
+
+	MeleeWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeWeaponMesh"));
+	MeleeWeaponMesh->SetupAttachment(AvatarMesh);
+	MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (CylinderFinder.Succeeded())
+	{
+		MeleeWeaponMesh->SetStaticMesh(CylinderFinder.Object);
+	}
+	MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
+	MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
+	MeleeWeaponMesh->SetRelativeScale3D(FVector(0.14f, 0.14f, 1.05f));
 
 	SpecialStats = CreateDefaultSubobject<USpecialStatsComponent>(TEXT("SpecialStats"));
 	SpecialStats->NPCGuid = FGuid::NewGuid();
@@ -62,6 +76,15 @@ void AAIWorldNPCCharacter::BeginPlay()
 		if (DynMat)
 		{
 			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.28f, 0.65f));
+		}
+	}
+
+	if (MeleeWeaponMesh)
+	{
+		UMaterialInstanceDynamic* WepMat = MeleeWeaponMesh->CreateAndSetMaterialInstanceDynamic(0);
+		if (WepMat)
+		{
+			WepMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.7f, 0.75f, 0.85f));
 		}
 	}
 }
@@ -143,4 +166,107 @@ void AAIWorldNPCCharacter::InitializeDialogue()
 FVector AAIWorldNPCCharacter::GetOverheadPromptLocation() const
 {
 	return GetActorLocation() + FVector(0.f, 0.f, 115.f);
+}
+
+void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
+{
+	if (bIsDead)
+	{
+		return;
+	}
+
+	if (SpecialStats)
+	{
+		SpecialStats->TakeDamage(DamageAmount);
+	}
+
+	// Flash red
+	if (AvatarMesh)
+	{
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.12f, 0.12f));
+		}
+	}
+
+	if (SpecialStats && SpecialStats->IsDead())
+	{
+		Die();
+		return;
+	}
+
+	// Close dialogue if active
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+			{
+				if (HUD->CurrentDialogueNPC == this)
+				{
+					HUD->CloseDialogue();
+				}
+			}
+		}
+	}
+
+	// Enter combat state
+	bIsCombatActive = true;
+	CombatTarget = Attacker;
+	if (SpecialStats)
+	{
+		SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage")));
+	}
+
+	UE_LOG(LogAIWorld, Warning, TEXT("[NPC Combat] %s entered combat against %s (Remaining HP: %.1f)"),
+		*NPCID.ToString(), Attacker ? *Attacker->GetName() : TEXT("None"), SpecialStats ? SpecialStats->CurrentHealth : 0.f);
+}
+
+void AAIWorldNPCCharacter::Die()
+{
+	bIsDead = true;
+	bIsCombatActive = false;
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+
+	if (AvatarMesh)
+	{
+		AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -75.f));
+		AvatarMesh->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.25f, 0.25f, 0.25f));
+		}
+	}
+
+	if (MeleeWeaponMesh)
+	{
+		MeleeWeaponMesh->SetRelativeLocation(FVector(25.f, 30.f, -85.f));
+		MeleeWeaponMesh->SetRelativeRotation(FRotator(0.f, 35.f, 90.f));
+	}
+
+	DisplayName = FText::FromString(TEXT("[已阵亡] 北门哨卡守卫·格雷格"));
+	UE_LOG(LogAIWorld, Warning, TEXT("[NPC Combat] %s died!"), *NPCID.ToString());
+}
+
+void AAIWorldNPCCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	if (bIsDead)
+	{
+		return;
+	}
+
+	// Retaliation combat AI
+	if (bIsCombatActive && CombatTarget.IsValid())
+	{
+		FVector ToTarget = (CombatTarget->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		if (!ToTarget.IsNearlyZero())
+		{
+			FRotator TargetRot = ToTarget.Rotation();
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), TargetRot, DeltaTime, 5.0f));
+		}
+	}
 }

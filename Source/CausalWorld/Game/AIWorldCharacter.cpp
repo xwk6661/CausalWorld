@@ -1,6 +1,7 @@
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldCharacter.h"
+#include "AIWorldNPCCharacter.h"
 #include "AIWorldInteractionComponent.h"
 #include "AIWorldItemActor.h"
 #include "AIWorldHUD.h"
@@ -72,6 +73,17 @@ AAIWorldCharacter::AAIWorldCharacter()
 	{
 		AvatarMesh->SetStaticMesh(CylinderFinder.Object);
 	}
+
+	MeleeWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeWeaponMesh"));
+	MeleeWeaponMesh->SetupAttachment(AvatarMesh);
+	MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (CylinderFinder.Succeeded())
+	{
+		MeleeWeaponMesh->SetStaticMesh(CylinderFinder.Object);
+	}
+	MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
+	MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
+	MeleeWeaponMesh->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.95f));
 }
 
 void AAIWorldCharacter::BeginPlay()
@@ -84,6 +96,15 @@ void AAIWorldCharacter::BeginPlay()
 		if (DynMat)
 		{
 			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));
+		}
+	}
+
+	if (MeleeWeaponMesh)
+	{
+		UMaterialInstanceDynamic* WepMat = MeleeWeaponMesh->CreateAndSetMaterialInstanceDynamic(0);
+		if (WepMat)
+		{
+			WepMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.92f, 1.0f));
 		}
 	}
 }
@@ -287,7 +308,7 @@ void AAIWorldCharacter::OnDropItem()
 		}
 	}
 
-	DropTestItem();
+	StartMeleeAttack();
 }
 
 void AAIWorldCharacter::DropTestItem()
@@ -315,5 +336,191 @@ void AAIWorldCharacter::DropTestItem()
 
 		UE_LOG(LogAIWorld, Log, TEXT("[Player] Dropped physics item %s with velocity %s"),
 			*DroppedItem->ItemUniqueId.ToString(), *LaunchVel.ToString());
+	}
+}
+
+void AAIWorldCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	// 1. Regenerate AP
+	if (SpecialStats)
+	{
+		SpecialStats->RegenerateActionPoints(DeltaTime, 12.0f);
+	}
+
+	// 2. Melee slash arc interpolation (Moving Cylinder Attack)
+	if (bIsAttacking)
+	{
+		AttackTimer += DeltaTime;
+		float Alpha = FMath::Clamp(AttackTimer / AttackDuration, 0.0f, 1.0f);
+
+		const FVector RestLoc(20.f, 32.f, -10.f);
+		const FRotator RestRot(35.f, 15.f, -10.f);
+
+		const FVector WindupLoc(15.f, 45.f, 45.f);
+		const FRotator WindupRot(70.f, 40.f, -30.f);
+
+		const FVector SlashPeakLoc(95.f, -35.f, 10.f);
+		const FRotator SlashPeakRot(-40.f, -65.f, 75.f);
+
+		FVector CurrentLoc;
+		FRotator CurrentRot;
+		FVector CurrentScale = FVector(0.12f, 0.12f, 0.95f);
+
+		if (Alpha < 0.25f)
+		{
+			float SubAlpha = Alpha / 0.25f;
+			CurrentLoc = FMath::Lerp(RestLoc, WindupLoc, SubAlpha);
+			CurrentRot = FMath::Lerp(RestRot, WindupRot, SubAlpha);
+		}
+		else if (Alpha < 0.65f)
+		{
+			float SubAlpha = (Alpha - 0.25f) / 0.40f;
+			CurrentLoc = FMath::Lerp(WindupLoc, SlashPeakLoc, SubAlpha);
+			CurrentRot = FMath::Lerp(WindupRot, SlashPeakRot, SubAlpha);
+			CurrentScale = FVector(0.16f, 0.16f, 1.25f); // Kinetic smear stretch
+
+			// Perform sweep hit detection at peak slash
+			if (!bHitAppliedThisSwing && Alpha >= 0.35f)
+			{
+				bHitAppliedThisSwing = true;
+
+				UWorld* World = GetWorld();
+				if (World)
+				{
+					FVector Start = GetActorLocation() + (GetActorForwardVector() * 30.0f) + FVector(0.f, 0.f, 20.0f);
+					FVector End = Start + (GetActorForwardVector() * 160.0f);
+					FCollisionShape SphereShape = FCollisionShape::MakeSphere(70.0f);
+
+					TArray<FHitResult> Hits;
+					FCollisionQueryParams TraceParams(TEXT("MeleeSlashSweep"), false, this);
+					if (World->SweepMultiByChannel(Hits, Start, End, FQuat::Identity, ECC_Pawn, SphereShape, TraceParams))
+					{
+						for (const FHitResult& Hit : Hits)
+						{
+							if (AAIWorldNPCCharacter* TargetNPC = Cast<AAIWorldNPCCharacter>(Hit.GetActor()))
+							{
+								if (!TargetNPC->IsDead())
+								{
+									float BaseDMG = SpecialStats ? SpecialStats->GetMeleeDamage() : 18.0f;
+									bool bCrit = SpecialStats && (FMath::FRandRange(0.f, 100.f) < SpecialStats->GetCriticalChance());
+									float FinalDMG = bCrit ? (BaseDMG * 1.75f) : BaseDMG;
+
+									AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+									bool bKilled = false;
+									if (GM && GM->WorldSimulation)
+									{
+										GM->WorldSimulation->ApplyDamage(
+											FName(TEXT("Player")),
+											TargetNPC->NPCID,
+											FinalDMG,
+											FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false),
+											bKilled
+										);
+									}
+
+									TargetNPC->ReceiveDamage(FinalDMG, this);
+
+									// Knockback Impulse
+									FVector KnockDir = (TargetNPC->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+									TargetNPC->LaunchCharacter(KnockDir * 320.0f + FVector(0.f, 0.f, 140.0f), true, true);
+
+									// HUD Hit Feedback
+									APlayerController* PC = Cast<APlayerController>(GetController());
+									if (PC)
+									{
+										if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+										{
+											AIHUD->ShowHitMarker();
+											AIHUD->AddFloatingDamage(FinalDMG, bCrit, TargetNPC->GetActorLocation() + FVector(0.f, 0.f, 80.f));
+										}
+									}
+
+									UE_LOG(LogAIWorld, Log, TEXT("[Combat] Player cylinder slash hit %s for %.1f damage (Crit=%s, TargetDead=%s)"),
+										*TargetNPC->NPCID.ToString(), FinalDMG, bCrit ? TEXT("True") : TEXT("False"), bKilled ? TEXT("True") : TEXT("False"));
+									break;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			float SubAlpha = (Alpha - 0.65f) / 0.35f;
+			CurrentLoc = FMath::Lerp(SlashPeakLoc, RestLoc, SubAlpha);
+			CurrentRot = FMath::Lerp(SlashPeakRot, RestRot, SubAlpha);
+		}
+
+		if (MeleeWeaponMesh)
+		{
+			MeleeWeaponMesh->SetRelativeLocation(CurrentLoc);
+			MeleeWeaponMesh->SetRelativeRotation(CurrentRot);
+			MeleeWeaponMesh->SetRelativeScale3D(CurrentScale);
+		}
+
+		if (Alpha >= 1.0f)
+		{
+			bIsAttacking = false;
+			bHitAppliedThisSwing = false;
+			if (MeleeWeaponMesh)
+			{
+				MeleeWeaponMesh->SetRelativeLocation(RestLoc);
+				MeleeWeaponMesh->SetRelativeRotation(RestRot);
+				MeleeWeaponMesh->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.95f));
+			}
+		}
+	}
+}
+
+void AAIWorldCharacter::StartMeleeAttack()
+{
+	if (bIsAttacking || (SpecialStats && SpecialStats->IsDead()))
+	{
+		return;
+	}
+
+	const float APCost = 15.0f;
+	if (SpecialStats && !SpecialStats->ConsumeActionPoints(APCost))
+	{
+		UE_LOG(LogAIWorld, Log, TEXT("[Player] Melee swing failed: Not enough stamina (AP: %.1f < %.1f)"),
+			SpecialStats->CurrentActionPoints, APCost);
+		return;
+	}
+
+	bIsAttacking = true;
+	AttackTimer = 0.0f;
+	bHitAppliedThisSwing = false;
+	UE_LOG(LogAIWorld, Log, TEXT("[Player] Started melee slash swing (Moving cylinder)"));
+}
+
+void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
+{
+	if (SpecialStats)
+	{
+		SpecialStats->TakeDamage(DamageAmount);
+	}
+
+	// Flash avatar red
+	if (AvatarMesh)
+	{
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.15f, 0.15f));
+		}
+	}
+
+	if (SpecialStats && SpecialStats->IsDead())
+	{
+		UE_LOG(LogAIWorld, Warning, TEXT("[Player] Player died from combat damage!"));
+		if (AvatarMesh)
+		{
+			AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -75.f));
+			AvatarMesh->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+		}
+		GetCharacterMovement()->DisableMovement();
 	}
 }

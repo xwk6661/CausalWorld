@@ -224,6 +224,9 @@ void AAIWorldHUD::DrawHUD()
 
 		// Draw Top-Right Situation Briefing Widget
 		DrawSituationWidget(ScreenWidth, ScreenHeight);
+
+		// Draw Combat HUD (HP, AP, Hit Feedback & Floating Numbers)
+		DrawCombatHUD(ScreenWidth, ScreenHeight);
 	}
 }
 
@@ -425,9 +428,9 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 void AAIWorldHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 {
 	const float LeftX = 24.0f;
-	const float BottomY = ScreenHeight - 120.0f;
-	const float CardW = 320.0f;
-	const float CardH = 96.0f;
+	const float BottomY = ScreenHeight - 142.0f;
+	const float CardW = 340.0f;
+	const float CardH = 118.0f;
 
 	// Dark semi-transparent card with subtle border
 	DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.82f), LeftX, BottomY, CardW, CardH);
@@ -436,11 +439,13 @@ void AAIWorldHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 	float CurrentY = BottomY + 8.0f;
 	DrawText(TEXT("操作指南"), FLinearColor(1.0f, 0.85f, 0.35f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.85f);
 	CurrentY += 18.0f;
+	DrawText(TEXT("• [鼠标左键] 挥击近战武器 (白模圆柱斩击)"), FLinearColor(1.0f, 0.45f, 0.4f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	CurrentY += 17.0f;
 	DrawText(TEXT("• [W/A/S/D] 角色移动 | [鼠标] 环顾视口"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [E] 拾取道具 / 对准守卫开启交涉博弈"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [R] 抛掷测试道具 (Chaos 物理与 0.6s 休眠)"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("• [R] 抛掷测试道具 | [Tab/I] 背包面板"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 }
 
 void AAIWorldHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
@@ -1485,4 +1490,114 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 	// 4. Footer Hint
 	DrawText(TEXT("• 提示: 点击物品右侧 [丢弃] 可将其掷回现实场景 | 移动时按 [R] 快捷抛掷 | 点击右上角 [✕ 关闭] 或按 [I/Esc] 恢复自由移动"),
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
+}
+
+void AAIWorldHUD::AddFloatingDamage(float InDamage, bool bInCrit, const FVector& InWorldLoc)
+{
+	FFloatingDamage NewDmg;
+	NewDmg.Damage = InDamage;
+	NewDmg.bCritical = bInCrit;
+	NewDmg.WorldLocation = InWorldLoc;
+	NewDmg.RemainingLife = 0.9f;
+	ActiveFloatingDamages.Add(NewDmg);
+}
+
+void AAIWorldHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
+{
+	if (HitMarkerTimer > 0.0f)
+	{
+		HitMarkerTimer -= 0.016f;
+	}
+
+	APlayerController* PC = GetOwningPlayerController();
+	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(Pawn);
+	if (!PlayerChar || !PlayerChar->SpecialStats)
+	{
+		return;
+	}
+
+	USpecialStatsComponent* Stats = PlayerChar->SpecialStats;
+	const float HP = Stats->CurrentHealth;
+	const float MaxHP = Stats->GetMaxHealth();
+	const float AP = Stats->CurrentActionPoints;
+	const float MaxAP = Stats->GetMaxActionPoints();
+
+	// 1. Player Status Bars (Bottom-Left, above Controls Card)
+	const float BarLeft = 24.0f;
+	const float BarTop = ScreenHeight - 198.0f;
+	const float BarWidth = 260.0f;
+	const float HPBarHeight = 15.0f;
+	const float APBarHeight = 11.0f;
+
+	// HP Bar Frame & Fill
+	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, BarTop, BarWidth, HPBarHeight);
+	float HPPercent = FMath::Clamp(HP / FMath::Max(1.0f, MaxHP), 0.0f, 1.0f);
+	DrawRect(FLinearColor(0.85f, 0.15f, 0.15f, 0.9f), BarLeft, BarTop, BarWidth * HPPercent, HPBarHeight);
+	DrawLine(BarLeft, BarTop, BarLeft + BarWidth, BarTop, FLinearColor(1.0f, 0.3f, 0.3f, 0.6f), 1.0f);
+	DrawLine(BarLeft, BarTop + HPBarHeight, BarLeft + BarWidth, BarTop + HPBarHeight, FLinearColor(1.0f, 0.3f, 0.3f, 0.6f), 1.0f);
+
+	FString HPText = FString::Printf(TEXT("生命值: %d / %d"), FMath::RoundToInt(HP), FMath::RoundToInt(MaxHP));
+	DrawText(HPText, FLinearColor::White, BarLeft + 8.0f, BarTop + 1.0f, nullptr, 0.72f);
+
+	// AP Bar Frame & Fill
+	const float APTop = BarTop + HPBarHeight + 3.0f;
+	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, APTop, BarWidth, APBarHeight);
+	float APPercent = FMath::Clamp(AP / FMath::Max(1.0f, MaxAP), 0.0f, 1.0f);
+	DrawRect(FLinearColor(0.18f, 0.78f, 0.35f, 0.9f), BarLeft, APTop, BarWidth * APPercent, APBarHeight);
+	DrawLine(BarLeft, APTop, BarLeft + BarWidth, APTop, FLinearColor(0.3f, 1.0f, 0.5f, 0.6f), 1.0f);
+	DrawLine(BarLeft, APTop + APBarHeight, BarLeft + BarWidth, APTop + APBarHeight, FLinearColor(0.3f, 1.0f, 0.5f, 0.6f), 1.0f);
+
+	FString APText = FString::Printf(TEXT("耐力值: %d / %d"), FMath::RoundToInt(AP), FMath::RoundToInt(MaxAP));
+	DrawText(APText, FLinearColor::White, BarLeft + 8.0f, APTop - 1.0f, nullptr, 0.68f);
+
+	// 2. Focused or Combat NPC Health Bar (Top Center, below Compass)
+	AAIWorldNPCCharacter* TargetNPC = CurrentDialogueNPC;
+	if (!TargetNPC && PlayerChar->InteractionComponent)
+	{
+		TargetNPC = PlayerChar->InteractionComponent->FocusedNPC;
+	}
+	if (TargetNPC && TargetNPC->SpecialStats)
+	{
+		const float NPCHP = TargetNPC->SpecialStats->CurrentHealth;
+		const float NPCMaxHP = TargetNPC->SpecialStats->GetMaxHealth();
+		const float CenterX = ScreenWidth * 0.5f;
+		const float EnemyBarWidth = 280.0f;
+		const float EnemyBarHeight = 14.0f;
+		const float EnemyBarLeft = CenterX - (EnemyBarWidth * 0.5f);
+		const float EnemyBarTop = CompassTopOffset + CompassHeight + 14.0f;
+
+		DrawRect(FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), EnemyBarLeft, EnemyBarTop, EnemyBarWidth, EnemyBarHeight);
+		float NPCPct = FMath::Clamp(NPCHP / FMath::Max(1.0f, NPCMaxHP), 0.0f, 1.0f);
+		FLinearColor NPCHitCol = TargetNPC->IsDead() ? FLinearColor(0.35f, 0.35f, 0.35f, 0.9f) : FLinearColor(0.9f, 0.25f, 0.2f, 0.9f);
+		DrawRect(NPCHitCol, EnemyBarLeft, EnemyBarTop, EnemyBarWidth * NPCPct, EnemyBarHeight);
+		DrawLine(EnemyBarLeft, EnemyBarTop, EnemyBarLeft + EnemyBarWidth, EnemyBarTop, FLinearColor(0.8f, 0.4f, 0.4f, 0.6f), 1.0f);
+
+		FString NameStr = TargetNPC->DisplayName.IsEmpty() ? TargetNPC->NPCID.ToString() : TargetNPC->DisplayName.ToString();
+		FString NPCText = FString::Printf(TEXT("%s [%d/%d]"), *NameStr, FMath::RoundToInt(NPCHP), FMath::RoundToInt(NPCMaxHP));
+		DrawText(NPCText, FLinearColor(1.0f, 0.95f, 0.85f, 1.0f), EnemyBarLeft + 10.0f, EnemyBarTop + 1.0f, nullptr, 0.75f);
+	}
+
+	// 3. Floating Damage Numbers
+	for (int32 i = ActiveFloatingDamages.Num() - 1; i >= 0; --i)
+	{
+		FFloatingDamage& Dmg = ActiveFloatingDamages[i];
+		Dmg.RemainingLife -= 0.016f;
+		if (Dmg.RemainingLife <= 0.0f)
+		{
+			ActiveFloatingDamages.RemoveAt(i);
+			continue;
+		}
+
+		FVector2D ScreenLoc;
+		float Elapsed = 0.9f - Dmg.RemainingLife;
+		FVector WorldLoc = Dmg.WorldLocation + FVector(0.f, 0.f, Elapsed * 45.0f);
+		if (PC->ProjectWorldLocationToScreen(WorldLoc, ScreenLoc))
+		{
+			float FadeAlpha = FMath::Clamp(Dmg.RemainingLife / 0.4f, 0.0f, 1.0f);
+			FLinearColor DmgColor = Dmg.bCritical ? FLinearColor(1.0f, 0.85f, 0.1f, FadeAlpha) : FLinearColor(1.0f, 0.25f, 0.25f, FadeAlpha);
+			FString DmgStr = Dmg.bCritical ? FString::Printf(TEXT("-%d 暴击!"), FMath::RoundToInt(Dmg.Damage)) : FString::Printf(TEXT("-%d"), FMath::RoundToInt(Dmg.Damage));
+			DrawText(DmgStr, DmgColor, ScreenLoc.X - 20.0f, ScreenLoc.Y, nullptr, Dmg.bCritical ? 1.15f : 1.0f);
+		}
+	}
 }

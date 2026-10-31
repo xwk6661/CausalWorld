@@ -11,6 +11,24 @@
 class AAIWorldNPCCharacter;
 
 USTRUCT(BlueprintType)
+struct FFloatingDamage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	float Damage = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	bool bCritical = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	FVector WorldLocation = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	float RemainingLife = 0.9f;
+};
+
+USTRUCT(BlueprintType)
 struct FCompassPOI
 {
 	GENERATED_BODY()
@@ -119,6 +137,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "AIWorld|Inventory")
 	bool IsInventoryOpen() const { return bIsInventoryActive; }
 
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void ShowHitMarker() { HitMarkerTimer = 0.25f; }
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void AddFloatingDamage(float InDamage, bool bInCrit, const FVector& InWorldLoc);
+
 	/** Multi-line auto-wrapping text drawing helper */
 	int32 DrawWrappedText(
 		const FString& InText,
@@ -138,6 +162,10 @@ private:
 	void DrawSituationWidget(float ScreenWidth, float ScreenHeight);
 	void DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight);
 	void DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight);
+	void DrawCombatHUD(float ScreenWidth, float ScreenHeight);
+
+	float HitMarkerTimer = 0.0f;
+	TArray<FFloatingDamage> ActiveFloatingDamages;
 
 	// Mouse hit test bounding boxes
 	FBox2D OptionRects[3];

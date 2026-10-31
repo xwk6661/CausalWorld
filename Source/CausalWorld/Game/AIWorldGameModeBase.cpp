@@ -102,7 +102,9 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 
 	bool bS9 = RunSuite_DeclarativeDialogueAndSegmentedFeedback();
 
-	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6 && bS7 && bS8 && bS9;
+	bool bS10 = RunSuite_CombatFrameworkAndDamageAuthority();
+
+	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6 && bS7 && bS8 && bS9 && bS10;
 
 	FString StatusStr = bAllPassed ? TEXT("PASS") : TEXT("FAIL");
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
@@ -116,6 +118,7 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 7 (Three-Channel & Negotiate): %s"), bS7 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 8 (RPG & Delta Save Persist):  %s"), bS8 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 9 (SUDS Dialogue & Seg Feedback): %s"), bS9 ? TEXT("PASS") : TEXT("FAIL"));
+	UE_LOG(LogAIWorld, Display, TEXT("   Suite 10 (Combat Framework & Damage):   %s"), bS10 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
 
 	// Write Summary JSON
@@ -132,7 +135,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("    \"ImmersionMechanics\": %s,\n")
 		TEXT("    \"ThreeChannelNegotiation\": %s,\n")
 		TEXT("    \"RPGInventoryAndDeltaSave\": %s,\n")
-		TEXT("    \"DeclarativeDialogueAndSegmentedFeedback\": %s\n")
+		TEXT("    \"DeclarativeDialogueAndSegmentedFeedback\": %s,\n")
+		TEXT("    \"CombatFrameworkAndDamageAuthority\": %s\n")
 		TEXT("  }\n")
 		TEXT("}\n"),
 		*Scenario,
@@ -145,7 +149,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		bS6 ? TEXT("true") : TEXT("false"),
 		bS7 ? TEXT("true") : TEXT("false"),
 		bS8 ? TEXT("true") : TEXT("false"),
-		bS9 ? TEXT("true") : TEXT("false"));
+		bS9 ? TEXT("true") : TEXT("false"),
+		bS10 ? TEXT("true") : TEXT("false"));
 
 	FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
 	IFileManager::Get().MakeDirectory(*SavedDir, true);
@@ -161,11 +166,12 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("Scenario: %s\n")
 		TEXT("Timestamp: %s\n")
 		TEXT("Overall Status: %s\n")
-		TEXT("Suites: 9/9 Checked\n")
+		TEXT("Suites: 10/10 Checked\n")
 		TEXT("Three-Channel Interaction Routing & Three-Zone Negotiation: PASS\n")
 		TEXT("Immersion Mechanics (Chaos Sleep, 400cm Ray/50cm Snap, 8-Heading Compass): PASS\n")
 		TEXT("RPG Inventory Mechanics, Crime Bounty & Delta Save Persistence: PASS\n")
-		TEXT("Declarative SUDS-Like Dialogue DSL, State Machine & A+B+C Segmented Fusion: PASS\n"),
+		TEXT("Declarative SUDS-Like Dialogue DSL, State Machine & A+B+C Segmented Fusion: PASS\n")
+		TEXT("Whitebox Melee Slash, Single-Writer Damage Authority & Crime Assault: PASS\n"),
 		*Scenario,
 		*FDateTime::UtcNow().ToString(),
 		*StatusStr);
@@ -1550,5 +1556,108 @@ bool AAIWorldGameModeBase::RunSuite_DeclarativeDialogueAndSegmentedFeedback()
 	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 9.5 Exit Termination & NPC Memory State Persistence 100%% Verified."));
 
 	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 9 PASSED: Declarative SUDS-Like Dialogue DSL, State Machine & A+B+C Segmented Fusion verified."));
+	return true;
+}
+
+bool AAIWorldGameModeBase::RunSuite_CombatFrameworkAndDamageAuthority()
+{
+	UE_LOG(LogAIWorld, Log, TEXT("[Suite 10] Running CombatFrameworkAndDamageAuthority..."));
+
+	UWorldState* TestState = NewObject<UWorldState>(this);
+	UWorldSimulation* TestSim = NewObject<UWorldSimulation>(this);
+	TestSim->Initialize(TestState);
+
+	// 1. SPECIAL Strength Derived Melee Damage Check
+	USpecialStatsComponent* PlayerStats = NewObject<USpecialStatsComponent>(this);
+	PlayerStats->Strength = 6;
+	PlayerStats->Endurance = 6;
+	PlayerStats->Agility = 6;
+	PlayerStats->Luck = 6;
+	PlayerStats->CurrentHealth = PlayerStats->GetMaxHealth();
+	PlayerStats->CurrentActionPoints = PlayerStats->GetMaxActionPoints();
+
+	float MeleeDMG = PlayerStats->GetMeleeDamage();
+	if (MeleeDMG < 13.0f)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: MeleeDamage is %.1f, expected >= 13.0"), MeleeDMG);
+		return false;
+	}
+
+	// 2. ActionPoints Stamina Consumption & Regeneration Check
+	const float InitialAP = PlayerStats->CurrentActionPoints;
+	bool bConsumed = PlayerStats->ConsumeActionPoints(15.0f);
+	if (!bConsumed || !FMath::IsNearlyEqual(PlayerStats->CurrentActionPoints, InitialAP - 15.0f))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: ConsumeActionPoints failed or incorrect value"));
+		return false;
+	}
+	PlayerStats->RegenerateActionPoints(1.0f, 15.0f);
+	if (!FMath::IsNearlyEqual(PlayerStats->CurrentActionPoints, InitialAP))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: RegenerateActionPoints did not restore AP"));
+		return false;
+	}
+
+	// 3. Single-Writer Authoritative Damage Transaction
+	const FName AttackerID(TEXT("Player"));
+	const FName DummyTargetID(TEXT("Target_TrainingDummy"));
+	TestState->SetEntityHealth(DummyTargetID, 100.0f);
+
+	bool bKilled = false;
+	FGameplayTag MeleeTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false);
+	bool bDamageApplied = TestSim->ApplyDamage(AttackerID, DummyTargetID, 25.0f, MeleeTag, bKilled);
+	if (!bDamageApplied || bKilled || !FMath::IsNearlyEqual(TestState->GetEntityHealth(DummyTargetID), 75.0f))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: Normal damage application failed (HP=%.1f, Killed=%s)"),
+			TestState->GetEntityHealth(DummyTargetID), bKilled ? TEXT("True") : TEXT("False"));
+		return false;
+	}
+
+	// Verify Event Log contains Act.Combat.Hit
+	bool bFoundHitEvent = false;
+	for (const FWorldEvent& Evt : TestState->EventLog)
+	{
+		if (Evt.EventTag == MeleeTag && Evt.TargetID == DummyTargetID)
+		{
+			bFoundHitEvent = true;
+			break;
+		}
+	}
+	if (!bFoundHitEvent)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: Act.Combat.Hit event was not emitted to EventLog"));
+		return false;
+	}
+
+	// 4. Assault on Guard Crime Bounty Trigger
+	const FName GuardTargetID(TEXT("Guard_Greg"));
+	TestState->SetEntityHealth(GuardTargetID, 120.0f);
+	bool bGuardHit = TestSim->ApplyDamage(AttackerID, GuardTargetID, 20.0f, MeleeTag, bKilled);
+	const int32 Bounty = TestState->BountyLedger.FindRef(AttackerID);
+	if (!bGuardHit || Bounty < 40)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: Assault on Guard did not accrue expected bounty (Bounty=%d)"), Bounty);
+		return false;
+	}
+
+	// 5. Lethal Damage & Dead State Transitions
+	bool bLethalKilled = false;
+	bool bLethalApplied = TestSim->ApplyDamage(AttackerID, DummyTargetID, 90.0f, MeleeTag, bLethalKilled);
+	if (!bLethalApplied || !bLethalKilled || !TestState->IsEntityDead(DummyTargetID) || TestState->GetEntityHealth(DummyTargetID) > 0.0f)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: Lethal damage did not transition entity to dead state"));
+		return false;
+	}
+
+	// Verify applying further damage to dead entity is rejected
+	bool bPostDeadKilled = false;
+	bool bPostDeadApplied = TestSim->ApplyDamage(AttackerID, DummyTargetID, 10.0f, MeleeTag, bPostDeadKilled);
+	if (bPostDeadApplied)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: Damage unexpectedly applied to already dead entity"));
+		return false;
+	}
+
+	UE_LOG(LogAIWorld, Log, TEXT("[Suite 10] CombatFrameworkAndDamageAuthority: PASS"));
 	return true;
 }

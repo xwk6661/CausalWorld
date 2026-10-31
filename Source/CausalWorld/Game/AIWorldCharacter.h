@@ -41,6 +41,34 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> AvatarMesh;
 
+	/** Whitebox melee weapon cylinder component */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
+
+	// Combat State
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	bool bIsAttacking = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	float AttackTimer = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Combat")
+	float AttackDuration = 0.28f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	bool bHitAppliedThisSwing = false;
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void StartMeleeAttack();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void ReceiveDamage(float DamageAmount, AActor* Attacker);
+
+	UFUNCTION(BlueprintPure, Category = "AIWorld|Combat")
+	bool IsAttacking() const { return bIsAttacking; }
+
+	virtual void Tick(float DeltaTime) override;
+
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	/** Spawns a physical item in front of player with launch impulse to test 0.6s sleep */

@@ -36,6 +36,19 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, FName> EntityLocations;
 
+	/** Entity health tracking: EntityID -> CurrentHealth */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TMap<FName, float> EntityHealth;
+
+	/** Confirmed dead entities in world simulation */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TSet<FName> DeadEntities;
+
+	bool IsEntityDead(FName EntityID) const { return DeadEntities.Contains(EntityID); }
+	float GetEntityHealth(FName EntityID, float DefaultMaxHealth = 100.0f) const;
+	void SetEntityHealth(FName EntityID, float NewHealth);
+	void MarkEntityDead(FName EntityID);
+
 	/** Crime bounty ledger: EntityID -> BountyAmount */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, int32> BountyLedger;

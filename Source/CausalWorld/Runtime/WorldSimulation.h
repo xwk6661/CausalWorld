@@ -52,6 +52,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	void ClearBounty(FName EntityID);
 
+	/**
+	 * Single-writer authoritative damage resolution.
+	 * Deducts health from target entity, emits Event.Combat.Hit,
+	 * records Crime Assault if victim is a citizen or guard, and emits Event.Combat.Death if killed.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Combat")
+	bool ApplyDamage(FName AttackerID, FName TargetID, float DamageAmount, FGameplayTag DamageTypeTag, bool& bOutKilled);
+
 	/** Export incremental world delta state to JSON string (Spec 2.5) */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Persistence")
 	bool ExportDeltaSave(FString& OutJsonString) const;
