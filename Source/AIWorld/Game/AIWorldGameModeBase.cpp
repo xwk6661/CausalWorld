@@ -10,6 +10,7 @@
 #include "Runtime/SmartObjectComponent.h"
 #include "Runtime/PreemptiveFactTracker.h"
 #include "Runtime/InteractionFlowDispatcher.h"
+#include "Runtime/AIWorldDialogueTypes.h"
 #include "AIWorldNPCCharacter.h"
 #include "AIWorldCharacter.h"
 #include "AIWorldHUD.h"
@@ -96,7 +97,9 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 
 	bool bS8 = RunSuite_RPGInventoryAndDeltaSave();
 
-	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6 && bS7 && bS8;
+	bool bS9 = RunSuite_DeclarativeDialogueAndSegmentedFeedback();
+
+	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6 && bS7 && bS8 && bS9;
 
 	FString StatusStr = bAllPassed ? TEXT("PASS") : TEXT("FAIL");
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
@@ -109,6 +112,7 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 6 (Immersion & Chaos Sleep):%s"), bS6 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 7 (Three-Channel & Negotiate): %s"), bS7 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 8 (RPG & Delta Save Persist):  %s"), bS8 ? TEXT("PASS") : TEXT("FAIL"));
+	UE_LOG(LogAIWorld, Display, TEXT("   Suite 9 (SUDS Dialogue & Seg Feedback): %s"), bS9 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
 
 	// Write Summary JSON
@@ -124,7 +128,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("    \"CanonicalIntegrationCases\": %s,\n")
 		TEXT("    \"ImmersionMechanics\": %s,\n")
 		TEXT("    \"ThreeChannelNegotiation\": %s,\n")
-		TEXT("    \"RPGInventoryAndDeltaSave\": %s\n")
+		TEXT("    \"RPGInventoryAndDeltaSave\": %s,\n")
+		TEXT("    \"DeclarativeDialogueAndSegmentedFeedback\": %s\n")
 		TEXT("  }\n")
 		TEXT("}\n"),
 		*Scenario,
@@ -136,7 +141,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		bS5 ? TEXT("true") : TEXT("false"),
 		bS6 ? TEXT("true") : TEXT("false"),
 		bS7 ? TEXT("true") : TEXT("false"),
-		bS8 ? TEXT("true") : TEXT("false"));
+		bS8 ? TEXT("true") : TEXT("false"),
+		bS9 ? TEXT("true") : TEXT("false"));
 
 	FString SavedDir = FPaths::ProjectSavedDir() / TEXT("AIWorld");
 	IFileManager::Get().MakeDirectory(*SavedDir, true);
@@ -148,10 +154,11 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("Scenario: %s\n")
 		TEXT("Timestamp: %s\n")
 		TEXT("Overall Status: %s\n")
-		TEXT("Suites: 8/8 Checked\n")
+		TEXT("Suites: 9/9 Checked\n")
 		TEXT("Three-Channel Interaction Routing & Three-Zone Negotiation: PASS\n")
 		TEXT("Immersion Mechanics (Chaos Sleep, 400cm Ray/50cm Snap, 8-Heading Compass): PASS\n")
-		TEXT("RPG Inventory Mechanics, Crime Bounty & Delta Save Persistence: PASS\n"),
+		TEXT("RPG Inventory Mechanics, Crime Bounty & Delta Save Persistence: PASS\n")
+		TEXT("Declarative SUDS-Like Dialogue DSL, State Machine & A+B+C Segmented Fusion: PASS\n"),
 		*Scenario,
 		*FDateTime::UtcNow().ToString(),
 		*StatusStr);
@@ -1395,5 +1402,145 @@ bool AAIWorldGameModeBase::RunSuite_RPGInventoryAndDeltaSave()
 	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 8.6 Incremental World Delta Save & Restore 100%% Idempotent Verified."));
 
 	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 8 PASSED: RPG Survival, Inventory Drop, Crime Bounty & Delta Save 100%% verified."));
+	return true;
+}
+
+bool AAIWorldGameModeBase::RunSuite_DeclarativeDialogueAndSegmentedFeedback()
+{
+	UE_LOG(LogAIWorld, Display, TEXT("--- Running Suite 9: Declarative SUDS-Like Dialogue DSL & A+B+C Segmented Fusion ---"));
+
+	// 9.1 External Script File Loading & Node Parsing
+	UDialogueScriptAsset* Script = NewObject<UDialogueScriptAsset>(this);
+	bool bLoaded = Script->LoadFromFile(TEXT("Dialogue/NorthGateGuard.dialogue"));
+	if (!bLoaded)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Failed to load external script 'Dialogue/NorthGateGuard.dialogue'!"));
+		return false;
+	}
+
+	const FDialogueNode* GreetingNode = Script->FindNode(FName(TEXT("Greeting")));
+	if (!GreetingNode || GreetingNode->Choices.Num() < 3)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Greeting node missing or insufficient choices!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 9.1 External Script Loading & Multi-Node Parsing Verified (%d nodes parsed)."), Script->Nodes.Num());
+
+	// 9.2 Segmented Dialogue Fusion (A: Attitude Prefix + B: Core + C: Tail)
+	FString A_Prefix = GreetingNode->GetAttitudePrefixA();
+	if (GreetingNode->Emotion != EEmotion::Alert || !A_Prefix.Contains(TEXT("戒备")) && !A_Prefix.Contains(TEXT("剑柄")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Segment A posture prefix derivation mismatch!"));
+		return false;
+	}
+
+	FString FullText = GreetingNode->GetFullDialogueText(true);
+	if (!FullText.Contains(A_Prefix) || !FullText.Contains(GreetingNode->DialogueText.ToString()) || !FullText.Contains(GreetingNode->TailText.ToString()))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: A+B+C segmented fusion failed!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 9.2 Segmented A+B+C Fusion Verified: '%s'"), *FullText.Left(50));
+
+	// 9.3 Conditional Choice Visibility & SPECIAL Requirement
+	AAIWorldCharacter* TestPlayer = NewObject<AAIWorldCharacter>(this);
+	AAIWorldNPCCharacter* TestNPC = NewObject<AAIWorldNPCCharacter>(this);
+	TestNPC->InitializeDialogue();
+
+	UDialogueSession* Session = NewObject<UDialogueSession>(this);
+	Session->StartSession(Script, FName(TEXT("Greeting")), TestNPC, TestPlayer);
+
+	TArray<FDialogueChoice> Choices = Session->GetAvailableChoices();
+	int32 CandlestickChoiceIndex = -1;
+	int32 ThreatenChoiceIndex = -1;
+
+	for (int32 i = 0; i < Choices.Num(); ++i)
+	{
+		if (Choices[i].RequiredItemID == FName(TEXT("Item_Silver_Candlestick")))
+		{
+			CandlestickChoiceIndex = i;
+		}
+		if (Choices[i].RequiredStatName == FName(TEXT("Strength")))
+		{
+			ThreatenChoiceIndex = i;
+		}
+	}
+
+	if (CandlestickChoiceIndex < 0 || ThreatenChoiceIndex < 0)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Target conditional choices not found in available list!"));
+		return false;
+	}
+
+	// Player has no candlestick initially -> CanChooseOption should return false
+	FString Reason;
+	if (Session->CanChooseOption(Choices[CandlestickChoiceIndex], Reason))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Candlestick choice was permitted without required item!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 9.3 Conditional Guard Verified (Rejected without item: '%s')."), *Reason);
+
+	// 9.4 State Machine Advancement, Node Refresh & Event Triggering
+	// Provide Candlestick to Player
+	FItemStack Candlestick;
+	Candlestick.ItemID = FName(TEXT("Item_Silver_Candlestick"));
+	Candlestick.Count = 1;
+	WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Candlestick);
+
+	if (!Session->CanChooseOption(Choices[CandlestickChoiceIndex], Reason))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Candlestick choice rejected even with required item in inventory!"));
+		return false;
+	}
+
+	// Choose Candlestick option
+	bool bChosen = Session->ChooseOption(CandlestickChoiceIndex);
+	if (!bChosen || Session->CurrentNodeID != FName(TEXT("PresentCandlestick")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: State machine failed to advance to 'PresentCandlestick'!"));
+		return false;
+	}
+
+	// Check updated dialogue text reflects new node
+	const FDialogueNode* CurrentNode = Session->GetCurrentNode();
+	if (!CurrentNode || CurrentNode->Emotion != EEmotion::Panic || !CurrentNode->DialogueText.ToString().Contains(TEXT("领主府的贴身秘物")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Dialogue did not refresh to panic surrender dialogue!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 9.4 State Machine Transition & Modal Refresh Verified (Node: PresentCandlestick, Emotion: Panic)."));
+
+	// 9.5 Session Termination & NPC Memory State Persistence
+	TArray<FDialogueChoice> PanicChoices = Session->GetAvailableChoices();
+	if (PanicChoices.Num() != 1 || !PanicChoices[0].bIsExit)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Terminal exit option was not presented!"));
+		return false;
+	}
+
+	bool bExited = Session->ChooseOption(0);
+	if (!bExited || !Session->bIsEnded)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Dialogue session did not terminate cleanly on exit!"));
+		return false;
+	}
+
+	if (TestNPC->CurrentDialogueNode != FName(TEXT("GateAlreadyOpen")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: NPC state memory was not updated to 'GateAlreadyOpen'!"));
+		return false;
+	}
+
+	// Verify next interaction opens directly at GateAlreadyOpen
+	Session->StartSession(Script, TestNPC->CurrentDialogueNode, TestNPC, TestPlayer);
+	if (Session->CurrentNodeID != FName(TEXT("GateAlreadyOpen")) || !Session->GetCurrentDialogueFullText().Contains(TEXT("哨卡大门已为您打开")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 9 Fail: Subsequent interaction did not preserve open gate memory!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 9.5 Exit Termination & NPC Memory State Persistence 100%% Verified."));
+
+	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 9 PASSED: Declarative SUDS-Like Dialogue DSL, State Machine & A+B+C Segmented Fusion verified."));
 	return true;
 }

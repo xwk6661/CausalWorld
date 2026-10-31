@@ -59,4 +59,5 @@ private:
 	bool RunSuite_ImmersionMechanics();
 	bool RunSuite_ThreeChannelNegotiation();
 	bool RunSuite_RPGInventoryAndDeltaSave();
+	bool RunSuite_DeclarativeDialogueAndSegmentedFeedback();
 };
