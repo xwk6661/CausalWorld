@@ -181,6 +181,9 @@
 - **第三方开发指南编制与避坑宝典增补**：
   - 编写《第三方开发与内容配置指南_关卡_场景_物品_对话.md》，向外部开发者详述场景搭建规范、物体/角色防浮空与防陷入地面的吸附计算公式、物品与盗窃判定配置以及类 SUDS 对话脚本编写全流程；
   - 避坑宝典增补疑难 19（后台长任务禁止高频轮询，响应式唤醒机制）、疑难 20（场景物体与角色地面碰撞吸附修正公式）与疑难 21（类 SUDS 对话状态机刷新实践）。
+- **关卡加载断链修复与 CoreRedirects 治理**：
+  - 在 Config/DefaultEngine.ini 中增补 AIWorldNPCActor 与 AIWorldLocationVolume 的类级核心重定向（CoreRedirects），彻底消除打开 L_Town.umap 时的 22 条 CreateExport: Failed to load Outer for resource 警告，达成关卡加载与 MapCheck 0 Error / 0 Warning；
+  - 在 .gitignore 中补充忽略 Rider IDE 目录 .idea/。
 
 ## 二、环境与路径（新会话第一件事）
 
