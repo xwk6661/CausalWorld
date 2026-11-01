@@ -12,6 +12,7 @@ class USmartObjectComponent;
 class UStaticMeshComponent;
 class UDialogueScriptAsset;
 class UDialogueSession;
+class UAnimMontage;
 
 /**
  * AAIWorldNPCCharacter
@@ -36,6 +37,9 @@ public:
 	// Combat State
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
 	bool bIsCombatActive = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Combat")
+	TObjectPtr<UAnimMontage> AttackMontage;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
 	bool bIsDead = false;

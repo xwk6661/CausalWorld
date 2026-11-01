@@ -16,6 +16,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Animation/AnimMontage.h"
 
 AAIWorldCharacter::AAIWorldCharacter()
 {
@@ -129,6 +130,7 @@ void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AAIWorldCharacter::OnKeyFour).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAIWorldCharacter::OnKeyEscape).bExecuteWhenPaused = true;
 
+	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &AAIWorldCharacter::OnLeftClick).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AAIWorldCharacter::OnLeftClick).bExecuteWhenPaused = true;
 }
 
@@ -284,7 +286,10 @@ void AAIWorldCharacter::OnLeftClick()
 	if (AIHUD && (AIHUD->IsDialogueOpen() || AIHUD->IsInventoryOpen()))
 	{
 		AIHUD->HandleMouseClick();
+		return;
 	}
+
+	StartMeleeAttack();
 }
 
 void AAIWorldCharacter::OnDropItem()
@@ -307,8 +312,6 @@ void AAIWorldCharacter::OnDropItem()
 			}
 		}
 	}
-
-	StartMeleeAttack();
 }
 
 void AAIWorldCharacter::DropTestItem()
@@ -488,6 +491,11 @@ void AAIWorldCharacter::StartMeleeAttack()
 		UE_LOG(LogAIWorld, Log, TEXT("[Player] Melee swing failed: Not enough stamina (AP: %.1f < %.1f)"),
 			SpecialStats->CurrentActionPoints, APCost);
 		return;
+	}
+
+	if (AttackMontage && GetMesh() && GetMesh()->GetAnimInstance())
+	{
+		PlayAnimMontage(AttackMontage);
 	}
 
 	bIsAttacking = true;

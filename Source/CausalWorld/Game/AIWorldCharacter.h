@@ -11,6 +11,7 @@ class UCameraComponent;
 class UAIWorldInteractionComponent;
 class USpecialStatsComponent;
 class UStaticMeshComponent;
+class UAnimMontage;
 
 /**
  * AAIWorldCharacter
@@ -53,7 +54,11 @@ public:
 	float AttackTimer = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Combat")
-	float AttackDuration = 0.28f;
+	float AttackDuration = 0.36f;
+
+	/** Optional animation montage for attack; falls back to whitebox procedural swing if nullptr */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Combat")
+	TObjectPtr<UAnimMontage> AttackMontage;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
 	bool bHitAppliedThisSwing = false;
