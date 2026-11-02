@@ -8,7 +8,7 @@
 #include "InteractionFlowDispatcher.generated.h"
 
 class USpecialStatsComponent;
-class USmartObjectComponent;
+class UAIWorldSmartObjectComponent;
 class UTagMatcher;
 
 /**
@@ -34,7 +34,7 @@ public:
 		EInteractionChannel Channel,
 		USpecialStatsComponent* PlayerStats,
 		USpecialStatsComponent* NPCStats,
-		USmartObjectComponent* SmartComp,
+		UAIWorldSmartObjectComponent* SmartComp,
 		FName OfferedPayloadID,
 		FName QuestNodeID,
 		int64 SaveGameSeed,

@@ -2,7 +2,7 @@
 
 #include "InteractionFlowDispatcher.h"
 #include "SpecialStatsComponent.h"
-#include "SmartObjectComponent.h"
+#include "AIWorldSmartObjectComponent.h"
 #include "TagMatcher.h"
 #include "AIWorldLog.h"
 
@@ -72,7 +72,7 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 	EInteractionChannel Channel,
 	USpecialStatsComponent* PlayerStats,
 	USpecialStatsComponent* NPCStats,
-	USmartObjectComponent* SmartComp,
+	UAIWorldSmartObjectComponent* SmartComp,
 	FName OfferedPayloadID,
 	FName QuestNodeID,
 	int64 SaveGameSeed,

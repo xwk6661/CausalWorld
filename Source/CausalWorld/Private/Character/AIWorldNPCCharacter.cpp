@@ -9,8 +9,8 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SpecialStatsComponent.h"
-#include "SmartObjectComponent.h"
-#include "Runtime/AIWorldDialogueTypes.h"
+#include "Components/AIWorldSmartObjectComponent.h"
+#include "Dialogue/AIWorldDialogueTypes.h"
 
 AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 {
@@ -54,7 +54,7 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 	SpecialStats->Luck = 4;
 	SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
 
-	SmartObject = CreateDefaultSubobject<USmartObjectComponent>(TEXT("SmartObject"));
+	SmartObject = CreateDefaultSubobject<UAIWorldSmartObjectComponent>(TEXT("SmartObject"));
 	SmartObject->SmartObjectID = FName(TEXT("SmartObject_Guard_Greg"));
 	SmartObject->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Talk.Routine")), false));
 	SmartObject->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Guard.Bribe")), false));

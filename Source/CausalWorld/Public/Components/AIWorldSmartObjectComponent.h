@@ -6,23 +6,23 @@
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "AIWorldTypes.h"
-#include "SmartObjectComponent.generated.h"
+#include "AIWorldSmartObjectComponent.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAlertStateChanged, EAlertState, NewState, float, CurrentScore);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSmartObjectInteracted, FName, InstigatorID, const FGameplayTag&, ActionTag);
 
 /**
- * USmartObjectComponent
+ * UAIWorldSmartObjectComponent
  * Implements Module 3: Native tag interaction matching and 4-tier alert state tracking.
  * Operates with 0 AI cost, strictly within Runtime layer.
  */
 UCLASS(ClassGroup = (AIWorld), meta = (BlueprintSpawnableComponent))
-class CAUSALWORLD_API USmartObjectComponent : public UActorComponent
+class CAUSALWORLD_API UAIWorldSmartObjectComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
 public:
-	USmartObjectComponent();
+	UAIWorldSmartObjectComponent();
 
 	/** Unique identifier for this smart object / NPC interactable */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject")

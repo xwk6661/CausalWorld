@@ -1,16 +1,16 @@
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldGameModeBase.h"
-#include "Runtime/WorldState.h"
-#include "Runtime/WorldSimulation.h"
-#include "Runtime/TagMatcher.h"
-#include "Runtime/DeclarativeQuestSubsystem.h"
-#include "Runtime/AgentMind.h"
-#include "Runtime/SpecialStatsComponent.h"
-#include "Runtime/SmartObjectComponent.h"
-#include "Runtime/PreemptiveFactTracker.h"
-#include "Runtime/InteractionFlowDispatcher.h"
-#include "Runtime/AIWorldDialogueTypes.h"
+#include "Simulation/WorldState.h"
+#include "Simulation/WorldSimulation.h"
+#include "Simulation/TagMatcher.h"
+#include "Quest/DeclarativeQuestSubsystem.h"
+#include "Dialogue/AgentMind.h"
+#include "Components/SpecialStatsComponent.h"
+#include "Components/AIWorldSmartObjectComponent.h"
+#include "Quest/PreemptiveFactTracker.h"
+#include "Interaction/InteractionFlowDispatcher.h"
+#include "Dialogue/AIWorldDialogueTypes.h"
 #include "AIWorldNPCCharacter.h"
 #include "AIWorldCharacter.h"
 #include "AIWorldHUD.h"
@@ -1043,7 +1043,7 @@ bool AAIWorldGameModeBase::RunSuite_ThreeChannelNegotiation()
 	// -----------------------------------------------------------------------
 	// 7.1 Channel 1: Native SmartObject Tag & Routine Interaction (0 AI Cost)
 	// -----------------------------------------------------------------------
-	USmartObjectComponent* SmartComp = NewObject<USmartObjectComponent>(this);
+	UAIWorldSmartObjectComponent* SmartComp = NewObject<UAIWorldSmartObjectComponent>(this);
 	SmartComp->SmartObjectID = FName(TEXT("Smart_NorthGate"));
 	SmartComp->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Talk.Routine")), false));
 	SmartComp->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Tool.Pry")), false));

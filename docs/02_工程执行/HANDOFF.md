@@ -301,3 +301,71 @@ reports/                      ← W1×2、W2 校准、W4_evaluation_report.md、
 3. **改 gen_dataset.py 的语义 = 重生成 + 重封存 + 重校准**；定点修复走 `regen_*.py` 单文件重建（SEAL rev 递增，其余封存字节不动）。
 4. **报门禁数字必须带口径**：构造金标口径 vs 教师仲裁口径（正式，W6 主表）；数据源 `.cache/arb/`，复算 `gate_summary.py --gold both`。
 5. **红线**：禁 VTune（黑名单已固化）；GPU 整机共享、压测前 `nvidia-smi` 预检；教师禁止本地部署 32B。
+
+
+---
+
+## 九、2026-11-02 源码架构工业化重构、编译性能根因排查与交接说明
+
+### 1. 编译卡顿 / 停滞排查结论
+
+* **抢占排查**：经系统进程与句柄全量排查，系统中不存在任何第三方程序抢占 MSVC `cl.exe`。
+* **深层根因**：位于系统全局构建配置 `C:\Users\Sanperish\AppData\Roaming\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml`。
+  * 该配置文件此前设置了 `<MaxParallelActions>6</MaxParallelActions>` 与 `<MemoryPerActionBytes>0</MemoryPerActionBytes>`（禁用了基于物理内存的动态并发限流）。
+  * 在 UE 5.6 环境下，单个共享预编译头（PCH）`SharedPCH.UnrealEd...pch` 体积高达 **2.36GB**。
+  * 当 UBT 或 Rider 触发构建时，无条件并发拉起 6 个 `cl.exe` 进程，同时映射 2.36GB 预编译头（内存需求超 14GB），迅速耗尽本机 16GB 物理内存（可用空闲约 7.5GB），导致 Windows 操作系统进入严重的虚拟内存页面频繁交换（Pagefile Thrashing，线程处于 `Wait: Executive / PageIn` 状态）。
+  * 磁盘 I/O 堵死导致 CPU 无法分得执行周期，原本仅需 1.5 分钟的单个 Unity 编译块被拉长至 30+ 分钟，且 UBT 的 `ParallelExecutor` 内部存在按块缓冲特性，在编译单元未退出前标准输出完全无日志，呈现出“长时间无输出假死”表象。
+* **已落实的全局修复**：
+  * 修改 `C:\Users\Sanperish\AppData\Roaming\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml` 为受控安全配置：
+    * `<MaxParallelActions>2</MaxParallelActions>`（限制最大并发数为 2）
+    * `<MemoryPerActionBytes>3221225472</MemoryPerActionBytes>`（单 Action 保留 3GB 物理内存门禁）
+    * `<bUseAdaptiveUnityBuild>true</bUseAdaptiveUnityBuild>`
+  * 清理了 `Intermediate\Build\XmlConfigCache.bin` 缓存，Rider 与命令行构建均会自动生效。
+
+### 2. 源代码目录工业化标准重构
+
+已按照 Epic Games 商业项目标准与领域驱动子系统规范，将原有混乱的根目录、`Game/` 与 `Runtime/` 结构彻底重构为标准的 `Public/` 与 `Private/` 架构：
+
+```text
+Source/CausalWorld/
+├── Public/
+│   ├── Framework/     (AIWorldGameModeBase.h, AIWorldHUD.h, AIWorldLog.h, AIWorldTypes.h)
+│   ├── Character/     (AIWorldCharacter.h, AIWorldNPCCharacter.h)
+│   ├── Components/    (AIWorldInteractionComponent.h, AIWorldSmartObjectComponent.h, SpecialStatsComponent.h)
+│   ├── Inventory/     (AIWorldItemActor.h)
+│   ├── Dialogue/      (AIWorldDialogueTypes.h, AgentMind.h)
+│   ├── Quest/         (DeclarativeQuestSubsystem.h, PreemptiveFactTracker.h)
+│   ├── Simulation/    (WorldSimulation.h, WorldState.h, TagMatcher.h)
+│   ├── Interaction/   (InteractionFlowDispatcher.h, ActionValidator.h)
+│   └── CausalWorld.h
+├── Private/
+│   ├── Framework/     (AIWorldGameModeBase.cpp, AIWorldHUD.cpp, AIWorldLog.cpp)
+│   ├── Character/     (AIWorldCharacter.cpp, AIWorldNPCCharacter.cpp)
+│   ├── Components/    (AIWorldInteractionComponent.cpp, AIWorldSmartObjectComponent.cpp, SpecialStatsComponent.cpp)
+│   ├── Inventory/     (AIWorldItemActor.cpp)
+│   ├── Dialogue/      (AIWorldDialogueTypes.cpp, AgentMind.cpp)
+│   ├── Quest/         (DeclarativeQuestSubsystem.cpp, PreemptiveFactTracker.cpp)
+│   ├── Simulation/    (WorldSimulation.cpp, WorldState.cpp, TagMatcher.cpp)
+│   ├── Interaction/   (InteractionFlowDispatcher.cpp, ActionValidator.cpp)
+│   └── CausalWorld.cpp
+└── CausalWorld.Build.cs
+```
+
+* **冲突消除**：将原自定义 `SmartObjectComponent` 重命名为 `AIWorldSmartObjectComponent`，消除了与 UE5 引擎官方插件的同名头文件冲突；在 `Config/DefaultEngine.ini` 中配置了 `CoreRedirects` 保持资产向前兼容。
+* **路径与构建规整**：`CausalWorld.Build.cs` 与内部所有 `#include` 路径全部统一对齐，UHT（UnrealHeaderTool）反射代码生成 100% PASS。
+
+### 3. 当前交付与后续接手指令
+
+1. **编译构建**：当前在 Rider 中直接打开项目并点击 **Build Solution** 即可正常完成编译（受控并发下单模块增量约 1~2 分钟完成）。
+2. **自动化蓝图与场景生成**：
+   - 脚本位置：`Scripts/generate_blueprints_and_scene.py`
+   - 执行方式：在 Rider 编译生成 `UnrealEditor-CausalWorld.dll` 后，执行以下命令即可自动在 `/Game/Blueprints` 生成蓝图类并将守卫/道具摆入关卡 `L_Town.umap`：
+     ```powershell
+     & "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "E:\llmUsage\CausalWorld\CausalWorld.uproject" -ExecutePythonScript="E:\llmUsage\CausalWorld\Scripts\generate_blueprints_and_scene.py" -nullrhi -unattended
+     ```
+3. **回归验证**：
+   - 执行无头测试命令验证 10 套回归用例：
+     ```powershell
+     & "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "E:\llmUsage\CausalWorld\CausalWorld.uproject" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
+     ```
+   - 验证产物：`Saved/CausalWorld/Regression_Summary.json` 应显示 10/10 PASS。

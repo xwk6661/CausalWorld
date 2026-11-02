@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "AIWorldTypes.h"
-#include "Runtime/AIWorldDialogueTypes.h"
+#include "Dialogue/AIWorldDialogueTypes.h"
 #include "AIWorldHUD.generated.h"
 
 class AAIWorldNPCCharacter;

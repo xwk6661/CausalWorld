@@ -11,8 +11,20 @@ public class CausalWorld : ModuleRules
 		PublicIncludePaths.AddRange(new string[]
 		{
 			ModuleDirectory,
-			ModuleDirectory + "/Runtime",
-			ModuleDirectory + "/Game"
+			System.IO.Path.Combine(ModuleDirectory, "Public"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Framework"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Character"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Components"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Inventory"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Dialogue"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Quest"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Simulation"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Interaction")
+		});
+
+		PrivateIncludePaths.AddRange(new string[]
+		{
+			System.IO.Path.Combine(ModuleDirectory, "Private")
 		});
 
 		PublicDependencyModuleNames.AddRange(new string[] {

@@ -1,9 +1,9 @@
 // Copyright AIWorld Project. All Rights Reserved.
 
-#include "SmartObjectComponent.h"
+#include "AIWorldSmartObjectComponent.h"
 #include "AIWorldLog.h"
 
-USmartObjectComponent::USmartObjectComponent()
+UAIWorldSmartObjectComponent::UAIWorldSmartObjectComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
@@ -14,7 +14,7 @@ USmartObjectComponent::USmartObjectComponent()
 	bIsResolved = false;
 }
 
-void USmartObjectComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+void UAIWorldSmartObjectComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
@@ -25,7 +25,7 @@ void USmartObjectComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	}
 }
 
-bool USmartObjectComponent::TryExecuteNativeTagInteraction(FName InstigatorID, const FGameplayTag& ActionTag)
+bool UAIWorldSmartObjectComponent::TryExecuteNativeTagInteraction(FName InstigatorID, const FGameplayTag& ActionTag)
 {
 	if (!bIsSmartObjectEnabled)
 	{
@@ -48,7 +48,7 @@ bool USmartObjectComponent::TryExecuteNativeTagInteraction(FName InstigatorID, c
 	return false;
 }
 
-void USmartObjectComponent::AddAlertImpulse(float Impulse)
+void UAIWorldSmartObjectComponent::AddAlertImpulse(float Impulse)
 {
 	if (AlertState == EAlertState::Danger)
 	{
@@ -59,7 +59,7 @@ void USmartObjectComponent::AddAlertImpulse(float Impulse)
 	UpdateAlertStateFromScore();
 }
 
-void USmartObjectComponent::DecayAlert(float DeltaTime, float DecayRate)
+void UAIWorldSmartObjectComponent::DecayAlert(float DeltaTime, float DecayRate)
 {
 	if (AlertState == EAlertState::Danger)
 	{
@@ -73,7 +73,7 @@ void USmartObjectComponent::DecayAlert(float DeltaTime, float DecayRate)
 	}
 }
 
-void USmartObjectComponent::TriggerDanger()
+void UAIWorldSmartObjectComponent::TriggerDanger()
 {
 	AlertScore = 100.0f;
 	if (AlertState != EAlertState::Danger)
@@ -84,14 +84,14 @@ void USmartObjectComponent::TriggerDanger()
 	}
 }
 
-void USmartObjectComponent::ResetAlert()
+void UAIWorldSmartObjectComponent::ResetAlert()
 {
 	AlertScore = 0.0f;
 	AlertState = EAlertState::Hidden;
 	OnAlertStateChanged.Broadcast(AlertState, AlertScore);
 }
 
-void USmartObjectComponent::UpdateAlertStateFromScore()
+void UAIWorldSmartObjectComponent::UpdateAlertStateFromScore()
 {
 	EAlertState OldState = AlertState;
 
@@ -110,8 +110,8 @@ void USmartObjectComponent::UpdateAlertStateFromScore()
 
 	if (OldState != AlertState)
 	{
-		UE_LOG(LogAIWorld, Log, TEXT("[SmartObject] %s alert shifted: %d -> %d (Score: %.1f)"),
-			*SmartObjectID.ToString(), static_cast<int32>(OldState), static_cast<int32>(AlertState), AlertScore);
+		UE_LOG(LogAIWorld, Log, TEXT("[SmartObject] %s Alert changed: %d -> %d (Score: %.1f)"),
+			*SmartObjectID.ToString(), (int32)OldState, (int32)AlertState, AlertScore);
 		OnAlertStateChanged.Broadcast(AlertState, AlertScore);
 	}
 }

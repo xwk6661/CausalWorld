@@ -8,7 +8,7 @@
 #include "AIWorldNPCCharacter.generated.h"
 
 class USpecialStatsComponent;
-class USmartObjectComponent;
+class UAIWorldSmartObjectComponent;
 class UStaticMeshComponent;
 class UDialogueScriptAsset;
 class UDialogueSession;
@@ -62,7 +62,7 @@ public:
 	TObjectPtr<USpecialStatsComponent> SpecialStats;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|SmartObject")
-	TObjectPtr<USmartObjectComponent> SmartObject;
+	TObjectPtr<UAIWorldSmartObjectComponent> SmartObject;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Dialogue")
 	TObjectPtr<UDialogueScriptAsset> DialogueScript;
