@@ -1,9 +1,12 @@
+#include "EngineUtils.h"
+#include "AIWorldCharacter.h"
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldNPCCharacter.h"
 #include "AIWorldGameModeBase.h"
 #include "AIWorldHUD.h"
 #include "WorldSimulation.h"
+#include "WorldState.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -18,6 +21,7 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
 	AvatarMesh->SetupAttachment(RootComponent);
@@ -66,6 +70,7 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 void AAIWorldNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	InitialSpawnLocation = GetActorLocation();
 
 	InitializeDialogue();
 
@@ -180,13 +185,24 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		SpecialStats->TakeDamage(DamageAmount);
 	}
 
-	// Flash red
+	// Flash red with timer
+	DamageFlashTimer = 0.20f;
 	if (AvatarMesh)
 	{
 		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
 		if (DynMat)
 		{
 			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.12f, 0.12f));
+		}
+	}
+
+	// Micro-knockback recoil from blow
+	if (Attacker)
+	{
+		FVector BlowDir = (GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
+		if (!BlowDir.IsNearlyZero())
+		{
+			AddActorWorldOffset(BlowDir * 20.f, true);
 		}
 	}
 
@@ -211,12 +227,12 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		}
 	}
 
-	// Enter combat state
-	bIsCombatActive = true;
+	// Enter combat state via Action Package Dispatcher (P1-4)
+	DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
 	CombatTarget = Attacker;
 	if (SpecialStats)
 	{
-		SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage")));
+		SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
 	}
 
 	UE_LOG(LogAIWorld, Warning, TEXT("[NPC Combat] %s entered combat against %s (Remaining HP: %.1f)"),
@@ -227,6 +243,9 @@ void AAIWorldNPCCharacter::Die()
 {
 	bIsDead = true;
 	bIsCombatActive = false;
+	bIsNPCAttacking = false;
+	NPCAttackTimer = 0.0f;
+	CurrentBehaviorPackage = ENPCBehaviorPackage::Dead_Ragdoll;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 
 	if (AvatarMesh)
@@ -246,8 +265,101 @@ void AAIWorldNPCCharacter::Die()
 		MeleeWeaponMesh->SetRelativeRotation(FRotator(0.f, 35.f, 90.f));
 	}
 
-	DisplayName = FText::FromString(TEXT("[已阵亡] 北门哨卡守卫·格雷格"));
+	// Initialize loot container for dead NPC (Skyrim-style corpse looting)
+	if (UWorld* World = GetWorld())
+	{
+		if (AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>())
+		{
+			if (GM->WorldState)
+			{
+				GM->WorldState->DeadEntities.Add(NPCID);
+				FName CorpseContainerID = FName(*FString::Printf(TEXT("Corpse_%s"), *NPCID.ToString()));
+				if (!GM->WorldState->Containers.Contains(CorpseContainerID))
+				{
+					FItemStackContainer CorpseContainer;
+
+					// 1. Guard Iron Sword
+					FItemStack SwordStack;
+					SwordStack.ItemID = FName(TEXT("Item_IronSword"));
+					SwordStack.Count = 1;
+					SwordStack.UnitWeight = 4.5f;
+					SwordStack.UnitValue = 45;
+					SwordStack.bIsStolen = false;
+					SwordStack.OriginalOwnerID = NPCID;
+					CorpseContainer.Stacks.Add(SwordStack);
+
+					// 2. North Gate Pass Key
+					FItemStack KeyStack;
+					KeyStack.ItemID = FName(TEXT("Item_GateKey"));
+					KeyStack.Count = 1;
+					KeyStack.UnitWeight = 0.2f;
+					KeyStack.UnitValue = 100;
+					KeyStack.bIsStolen = false;
+					KeyStack.OriginalOwnerID = NPCID;
+					CorpseContainer.Stacks.Add(KeyStack);
+
+					// 3. Gold Coins
+					FItemStack GoldStack;
+					GoldStack.ItemID = FName(TEXT("Item_GoldCoin"));
+					GoldStack.Count = 35;
+					GoldStack.UnitWeight = 0.1f;
+					GoldStack.UnitValue = 35;
+					GoldStack.bIsStolen = false;
+					GoldStack.OriginalOwnerID = NPCID;
+					CorpseContainer.Stacks.Add(GoldStack);
+
+					// 4. Soldier Field Ration
+					FItemStack RationStack;
+					RationStack.ItemID = FName(TEXT("Item_Ration"));
+					RationStack.Count = 2;
+					RationStack.UnitWeight = 0.8f;
+					RationStack.UnitValue = 10;
+					RationStack.bIsStolen = false;
+					RationStack.OriginalOwnerID = NPCID;
+					CorpseContainer.Stacks.Add(RationStack);
+
+					GM->WorldState->Containers.Add(CorpseContainerID, CorpseContainer);
+					UE_LOG(LogAIWorld, Log, TEXT("[NPC Combat] Initialized corpse loot container %s with 4 items"), *CorpseContainerID.ToString());
+				}
+			}
+		}
+	}
+
 	UE_LOG(LogAIWorld, Warning, TEXT("[NPC Combat] %s died!"), *NPCID.ToString());
+}
+
+void AAIWorldNPCCharacter::Revive()
+{
+	bIsDead = false;
+	bIsCombatActive = false;
+	bIsNPCAttacking = false;
+	NPCAttackTimer = 0.0f;
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+
+	if (AvatarMesh)
+	{
+		AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
+		AvatarMesh->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.28f, 0.65f));
+		}
+	}
+
+	if (MeleeWeaponMesh)
+	{
+		MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 25.f, -10.f));
+		MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
+	}
+
+	if (SpecialStats)
+	{
+		SpecialStats->CurrentHealth = SpecialStats->GetMaxHealth();
+	}
+
+	DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
+	UE_LOG(LogAIWorld, Display, TEXT("[NPC] %s has been revived to patrol state!"), *NPCID.ToString());
 }
 
 void AAIWorldNPCCharacter::Tick(float DeltaTime)
@@ -259,14 +371,206 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 		return;
 	}
 
-	// Retaliation combat AI
-	if (bIsCombatActive && CombatTarget.IsValid())
+	// 0. Manage Damage Flash Color reset
+	if (DamageFlashTimer > 0.0f)
 	{
+		DamageFlashTimer -= DeltaTime;
+		if (DamageFlashTimer <= 0.0f)
+		{
+			if (AvatarMesh)
+			{
+				UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+				if (DynMat)
+				{
+					if (CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee)
+					{
+						DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.15f, 0.15f));
+					}
+					else if (CurrentBehaviorPackage == ENPCBehaviorPackage::Yield_OpenGate)
+					{
+						DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.65f, 0.35f));
+					}
+					else
+					{
+						DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.28f, 0.65f));
+					}
+				}
+			}
+		}
+	}
+
+	// 1. Reactive Pursuit & Melee Combat AI
+	if (CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee && CombatTarget.IsValid())
+	{
+		float Dist = FVector::Dist2D(GetActorLocation(), CombatTarget->GetActorLocation());
 		FVector ToTarget = (CombatTarget->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 		if (!ToTarget.IsNearlyZero())
 		{
 			FRotator TargetRot = ToTarget.Rotation();
-			SetActorRotation(FMath::RInterpTo(GetActorRotation(), TargetRot, DeltaTime, 5.0f));
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), TargetRot, DeltaTime, 10.0f));
 		}
+
+		// 1.1 Locomotion pursuit towards player
+		if (!bIsNPCAttacking)
+		{
+			if (Dist > 140.0f)
+			{
+				const float MoveSpeed = 240.0f;
+				FHitResult SweepHit;
+				AddActorWorldOffset(ToTarget * (MoveSpeed * DeltaTime), true, &SweepHit);
+				AddMovementInput(ToTarget, 1.0f);
+			}
+			else
+			{
+				MeleeAttackCooldown -= DeltaTime;
+				if (MeleeAttackCooldown <= 0.0f)
+				{
+					bIsNPCAttacking = true;
+					NPCAttackTimer = 0.0f;
+					bDamageDeliveredThisSwing = false;
+					MeleeAttackCooldown = 1.35f;
+					UE_LOG(LogAIWorld, Log, TEXT("[NPC Combat] %s started melee slash swing!"), *NPCID.ToString());
+				}
+			}
+		}
+
+		// 1.2 Visual Melee Weapon Swing Animation
+		if (bIsNPCAttacking)
+		{
+			const float AttackDuration = 0.42f;
+			NPCAttackTimer += DeltaTime;
+			float Progress = FMath::Clamp(NPCAttackTimer / AttackDuration, 0.0f, 1.0f);
+			float SwingAlpha = FMath::Sin(Progress * PI);
+
+			const FRotator RestRot(75.f, 20.f, 0.f);
+			const FRotator SlashRot(-25.f, -40.f, 65.f);
+			FRotator CurrentRot = FMath::Lerp(RestRot, SlashRot, SwingAlpha);
+
+			const FVector RestLoc(30.f, 25.f, 20.f);
+			const FVector SlashLoc(55.f, 10.f, -5.f);
+			FVector CurrentLoc = FMath::Lerp(RestLoc, SlashLoc, SwingAlpha);
+
+			if (MeleeWeaponMesh)
+			{
+				MeleeWeaponMesh->SetRelativeRotation(CurrentRot);
+				MeleeWeaponMesh->SetRelativeLocation(CurrentLoc);
+			}
+
+			// Deliver damage at the peak of the swing (Progress >= 0.45)
+			if (!bDamageDeliveredThisSwing && Progress >= 0.45f)
+			{
+				bDamageDeliveredThisSwing = true;
+				if (Dist <= 175.0f)
+				{
+					if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(CombatTarget.Get()))
+					{
+						if (AAIWorldGameModeBase* GM = GetWorld()->GetAuthGameMode<AAIWorldGameModeBase>())
+						{
+							bool bKilled = false;
+							GM->WorldSimulation->ApplyDamage(NPCID, FName(TEXT("Player")), 12.0f, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), bKilled);
+							PlayerChar->ReceiveDamage(12.0f, this);
+							UE_LOG(LogAIWorld, Log, TEXT("[NPC Combat] Guard struck player with melee slash!"));
+						}
+					}
+				}
+			}
+
+			if (Progress >= 1.0f)
+			{
+				bIsNPCAttacking = false;
+				if (MeleeWeaponMesh)
+				{
+					MeleeWeaponMesh->SetRelativeRotation(RestRot);
+					MeleeWeaponMesh->SetRelativeLocation(RestLoc);
+				}
+			}
+		}
+	}
+	// 2. Yield step-aside locomotion
+	else if (CurrentBehaviorPackage == ENPCBehaviorPackage::Yield_OpenGate)
+	{
+		FVector YieldTarget = InitialSpawnLocation + FVector(0.f, 220.f, 0.f);
+		if (FVector::Dist2D(GetActorLocation(), YieldTarget) > 15.0f)
+		{
+			FVector Dir = (YieldTarget - GetActorLocation()).GetSafeNormal2D();
+			FHitResult SweepHit;
+			AddActorWorldOffset(Dir * (180.0f * DeltaTime), true, &SweepHit);
+			AddMovementInput(Dir, 0.5f);
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 8.0f));
+		}
+	}
+}
+
+void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage)
+{
+	CurrentBehaviorPackage = NewPackage;
+
+	switch (NewPackage)
+	{
+	case ENPCBehaviorPackage::Combat_Melee:
+	{
+		bIsCombatActive = true;
+		if (MeleeWeaponMesh)
+		{
+			// Brandish weapon forward in offensive stance
+			MeleeWeaponMesh->SetRelativeRotation(FRotator(75.f, 20.f, 0.f));
+			MeleeWeaponMesh->SetRelativeLocation(FVector(30.f, 25.f, 20.f));
+		}
+		if (AvatarMesh)
+		{
+			UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+			if (DynMat)
+			{
+				DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.15f, 0.15f));
+			}
+		}
+		UE_LOG(LogAIWorld, Warning, TEXT("[NPC ActionPackage] %s entered Combat_Melee stance!"), *NPCID.ToString());
+		break;
+	}
+	case ENPCBehaviorPackage::Yield_OpenGate:
+	{
+		bHasYielded = true;
+		bIsCombatActive = false;
+		if (MeleeWeaponMesh)
+		{
+			// Lower weapon to side peacefully
+			MeleeWeaponMesh->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
+			MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
+		}
+		if (AvatarMesh)
+		{
+			UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+			if (DynMat)
+			{
+				DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.65f, 0.35f));
+			}
+		}
+
+		// Retract / open North Gate Barrier if present
+		if (UWorld* World = GetWorld())
+		{
+			for (TActorIterator<AActor> It(World); It; ++It)
+			{
+				if (It->ActorHasTag(FName(TEXT("NorthGateBarrier"))))
+				{
+					It->SetActorEnableCollision(false);
+					It->SetActorHiddenInGame(true);
+					UE_LOG(LogAIWorld, Display, TEXT("[NPC ActionPackage] North Gate Barrier retracted!"));
+				}
+			}
+
+			if (APlayerController* PC = World->GetFirstPlayerController())
+			{
+				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+				{
+					HUD->ShowNotification(TEXT("【哨卡放行】北门守卫移步至路旁，哨卡大门已开启！"), FLinearColor(0.2f, 0.9f, 0.4f));
+				}
+			}
+		}
+		UE_LOG(LogAIWorld, Display, TEXT("[NPC ActionPackage] %s transitioned to Yield_OpenGate!"), *NPCID.ToString());
+		break;
+	}
+	default:
+		break;
 	}
 }

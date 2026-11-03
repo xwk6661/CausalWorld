@@ -63,6 +63,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
 	bool bHitAppliedThisSwing = false;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	float DamageFlashTimer = 0.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|UI")
+	double LastUIClosedTimestamp = 0.0;
+
+	UFUNCTION(BlueprintPure, Category = "AIWorld|UI")
+	bool IsInputBlockedForUI() const;
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|UI")
+	void NotifyUIClosed();
+
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
 	void StartMeleeAttack();
 
@@ -83,6 +95,14 @@ public:
 	/** Update jump and walk speed based on overencumbrance */
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Gameplay")
 	void UpdateMovementConstraints();
+
+	/** P1-7: Fast non-destructive delta save to disk */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|SaveLoad")
+	void QuickSaveGame();
+
+	/** P1-7: Fast state recovery from disk delta save */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|SaveLoad")
+	void QuickLoadGame();
 
 protected:
 	virtual void BeginPlay() override;

@@ -368,7 +368,7 @@ bool UAIWorldInteractionComponent::InteractWithItem(AAIWorldItemActor* ItemActor
 
 bool UAIWorldInteractionComponent::InteractWithNPC(AAIWorldNPCCharacter* NPCActor)
 {
-	if (!NPCActor || NPCActor->IsDead())
+	if (!NPCActor)
 	{
 		return false;
 	}
@@ -383,9 +383,18 @@ bool UAIWorldInteractionComponent::InteractWithNPC(AAIWorldNPCCharacter* NPCActo
 	{
 		if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
 		{
-			AIHUD->OpenDialogue(NPCActor);
-			UE_LOG(LogAIWorld, Log, TEXT("[Interaction] Opened dialogue with NPC: %s"), *NPCActor->DisplayName.ToString());
-			return true;
+			if (NPCActor->IsDead())
+			{
+				AIHUD->OpenLooting(NPCActor);
+				UE_LOG(LogAIWorld, Log, TEXT("[Interaction] Opened corpse looting for dead NPC: %s"), *NPCActor->DisplayName.ToString());
+				return true;
+			}
+			else
+			{
+				AIHUD->OpenDialogue(NPCActor);
+				UE_LOG(LogAIWorld, Log, TEXT("[Interaction] Opened dialogue with NPC: %s"), *NPCActor->DisplayName.ToString());
+				return true;
+			}
 		}
 	}
 

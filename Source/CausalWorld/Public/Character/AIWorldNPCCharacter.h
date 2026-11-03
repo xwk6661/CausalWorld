@@ -19,6 +19,15 @@ class UAnimMontage;
  * Interactive NPC actor for dialogue and three-channel negotiation slices.
  * Equipped with USpecialStatsComponent, USmartObjectComponent, and UDialogueSession.
  */
+UENUM(BlueprintType)
+enum class ENPCBehaviorPackage : uint8
+{
+	Sentry_Idle       UMETA(DisplayName = "哨卡站岗 (Sentry)"),
+	Combat_Melee      UMETA(DisplayName = "近战迎击 (Combat)"),
+	Yield_OpenGate    UMETA(DisplayName = "妥协放行 (Yield)"),
+	Dead_Ragdoll      UMETA(DisplayName = "阵亡 (Dead)")
+};
+
 UCLASS()
 class CAUSALWORLD_API AAIWorldNPCCharacter : public ACharacter
 {
@@ -26,6 +35,24 @@ class CAUSALWORLD_API AAIWorldNPCCharacter : public ACharacter
 
 public:
 	AAIWorldNPCCharacter();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Behavior")
+	ENPCBehaviorPackage CurrentBehaviorPackage = ENPCBehaviorPackage::Sentry_Idle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Behavior")
+	FVector InitialSpawnLocation = FVector::ZeroVector;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Behavior")
+	float MeleeAttackCooldown = 0.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Behavior")
+	bool bHasYielded = false;
+
+	/** P1-4: Dispatch reactive behavioral action package (UBTPackageDispatcher) */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Behavior")
+	void DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage);
+
+
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> AvatarMesh;
@@ -47,11 +74,26 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
 	TWeakObjectPtr<AActor> CombatTarget;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	bool bIsNPCAttacking = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	float NPCAttackTimer = 0.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	bool bDamageDeliveredThisSwing = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Combat")
+	float DamageFlashTimer = 0.0f;
+
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
 	void ReceiveDamage(float DamageAmount, AActor* Attacker);
 
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
 	void Die();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void Revive();
 
 	UFUNCTION(BlueprintPure, Category = "AIWorld|Combat")
 	bool IsDead() const { return bIsDead; }

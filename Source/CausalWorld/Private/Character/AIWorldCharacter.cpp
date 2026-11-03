@@ -1,3 +1,7 @@
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "EngineUtils.h"
+#include "Simulation/WorldSimulation.h"
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldCharacter.h"
@@ -120,7 +124,7 @@ void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &AAIWorldCharacter::LookUp);
 
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AAIWorldCharacter::OnInteract).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AAIWorldCharacter::OnDropItem);
+	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AAIWorldCharacter::OnDropItem).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::I, IE_Pressed, this, &AAIWorldCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AAIWorldCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 
@@ -130,12 +134,12 @@ void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AAIWorldCharacter::OnKeyFour).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAIWorldCharacter::OnKeyEscape).bExecuteWhenPaused = true;
 
-	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &AAIWorldCharacter::OnLeftClick).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AAIWorldCharacter::OnLeftClick).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &AAIWorldCharacter::OnLeftClick);
 }
 
 void AAIWorldCharacter::MoveForward(float Value)
 {
+	if (IsInputBlockedForUI()) return;
 	if ((Controller != nullptr) && (Value != 0.0f))
 	{
 		const FRotator Rotation = Controller->GetControlRotation();
@@ -147,6 +151,7 @@ void AAIWorldCharacter::MoveForward(float Value)
 
 void AAIWorldCharacter::MoveRight(float Value)
 {
+	if (IsInputBlockedForUI()) return;
 	if ((Controller != nullptr) && (Value != 0.0f))
 	{
 		const FRotator Rotation = Controller->GetControlRotation();
@@ -158,24 +163,72 @@ void AAIWorldCharacter::MoveRight(float Value)
 
 void AAIWorldCharacter::Turn(float Value)
 {
+	if (IsInputBlockedForUI()) return;
 	AddControllerYawInput(Value);
 }
 
 void AAIWorldCharacter::LookUp(float Value)
 {
+	if (IsInputBlockedForUI()) return;
 	AddControllerPitchInput(Value);
+}
+
+bool AAIWorldCharacter::IsInputBlockedForUI() const
+{
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+		{
+			if (AIHUD->IsAnyModalOpen())
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void AAIWorldCharacter::NotifyUIClosed()
+{
+	LastUIClosedTimestamp = FPlatformTime::Seconds();
 }
 
 void AAIWorldCharacter::OnInteract()
 {
+	if (FPlatformTime::Seconds() - LastUIClosedTimestamp < 0.25)
+	{
+		return;
+	}
+
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
 
-	if (AIHUD && AIHUD->IsDialogueOpen())
+	if (AIHUD)
 	{
-		AIHUD->CloseDialogue();
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed dialogue modal."));
-		return;
+		if (AIHUD->IsLootingOpen())
+		{
+			AIHUD->CloseLooting();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed looting modal."));
+			return;
+		}
+		if (AIHUD->IsPauseMenuOpen())
+		{
+			AIHUD->ClosePauseMenu();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed pause menu."));
+			return;
+		}
+		if (AIHUD->IsDialogueOpen())
+		{
+			AIHUD->CloseDialogue();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed dialogue modal."));
+			return;
+		}
+		if (AIHUD->IsInventoryOpen())
+		{
+			AIHUD->CloseInventory();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed inventory modal."));
+			return;
+		}
 	}
 
 	if (InteractionComponent)
@@ -235,15 +288,30 @@ void AAIWorldCharacter::OnKeyEscape()
 	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD)
 	{
-		if (AIHUD->IsDialogueOpen())
+		if (AIHUD->IsLootingOpen())
 		{
-			AIHUD->CloseDialogue();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed dialogue modal."));
+			AIHUD->CloseLooting();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed looting modal."));
 		}
 		else if (AIHUD->IsInventoryOpen())
 		{
 			AIHUD->CloseInventory();
 			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed inventory modal."));
+		}
+		else if (AIHUD->IsDialogueOpen())
+		{
+			AIHUD->CloseDialogue();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed dialogue modal."));
+		}
+		else if (AIHUD->IsPauseMenuOpen())
+		{
+			AIHUD->ClosePauseMenu();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed pause menu."));
+		}
+		else
+		{
+			AIHUD->OpenPauseMenu();
+			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] opened pause menu."));
 		}
 	}
 }
@@ -283,9 +351,15 @@ void AAIWorldCharacter::OnLeftClick()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
-	if (AIHUD && (AIHUD->IsDialogueOpen() || AIHUD->IsInventoryOpen()))
+	if (AIHUD && AIHUD->IsAnyModalOpen())
 	{
 		AIHUD->HandleMouseClick();
+		return;
+	}
+
+	// Debounce: prevent click that closes UI modal from triggering attack in game
+	if (FPlatformTime::Seconds() - LastUIClosedTimestamp < 0.25)
+	{
 		return;
 	}
 
@@ -294,6 +368,17 @@ void AAIWorldCharacter::OnLeftClick()
 
 void AAIWorldCharacter::OnDropItem()
 {
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+
+	// In corpse looting mode, [R] serves as Skyrim-style "Take All" (Loot All)
+	if (AIHUD && AIHUD->IsLootingOpen())
+	{
+		AIHUD->LootAllItems();
+		return;
+	}
+
+	if (IsInputBlockedForUI()) return;
 	UWorld* World = GetWorld();
 	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
 	if (GM && GM->WorldState)
@@ -302,8 +387,6 @@ void AAIWorldCharacter::OnDropItem()
 		{
 			if (Inv->Stacks.Num() > 0)
 			{
-				APlayerController* PC = Cast<APlayerController>(GetController());
-				AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
 				if (AIHUD)
 				{
 					AIHUD->DropInventoryItem(0);
@@ -350,6 +433,23 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 	if (SpecialStats)
 	{
 		SpecialStats->RegenerateActionPoints(DeltaTime, 12.0f);
+	}
+
+	// 1.1 Manage Damage Flash Color reset
+	if (DamageFlashTimer > 0.0f)
+	{
+		DamageFlashTimer -= DeltaTime;
+		if (DamageFlashTimer <= 0.0f)
+		{
+			if (AvatarMesh)
+			{
+				UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+				if (DynMat)
+				{
+					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));
+				}
+			}
+		}
 	}
 
 	// 2. Melee slash arc interpolation (Moving Cylinder Attack)
@@ -511,13 +611,33 @@ void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		SpecialStats->TakeDamage(DamageAmount);
 	}
 
-	// Flash avatar red
+	// Flash avatar red with auto-recovery timer
+	DamageFlashTimer = 0.22f;
 	if (AvatarMesh)
 	{
 		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
 		if (DynMat)
 		{
 			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.15f, 0.15f));
+		}
+	}
+
+	// Visual knockback impulse away from attacker
+	if (Attacker)
+	{
+		FVector KnockDir = (GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
+		if (!KnockDir.IsNearlyZero())
+		{
+			LaunchCharacter(KnockDir * 200.f + FVector(0.f, 0.f, 80.f), false, false);
+		}
+	}
+
+	// HUD damage notification
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+		{
+			HUD->ShowNotification(FString::Printf(TEXT("【受创】遭到敌意近战打击，损失 %.1f 点生命值！"), DamageAmount), FLinearColor(1.0f, 0.25f, 0.25f));
 		}
 	}
 
@@ -530,5 +650,185 @@ void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 			AvatarMesh->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
 		}
 		GetCharacterMovement()->DisableMovement();
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+			{
+				HUD->ShowNotification(TEXT("【阵亡】生命值已耗尽！请按 [F9] 快速读取存档。"), FLinearColor(1.0f, 0.15f, 0.15f));
+			}
+		}
+	}
+}
+
+void AAIWorldCharacter::QuickSaveGame()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	if (!GM || !GM->WorldSimulation || !GM->WorldState)
+	{
+		UE_LOG(LogAIWorld, Warning, TEXT("[QuickSave] WorldSimulation not ready"));
+		return;
+	}
+
+	// Record Player location & rotation in ActorDeltas
+	FActorDeltaRecord PlayerRecord;
+	PlayerRecord.ActorPersistentID = FName(TEXT("Player_Pawn"));
+	PlayerRecord.bPositionModified = true;
+	PlayerRecord.ModifiedLocation = GetActorLocation();
+	PlayerRecord.ModifiedRotation = GetActorRotation();
+
+	int32 FoundIdx = GM->WorldState->ActorDeltas.IndexOfByPredicate([](const FActorDeltaRecord& R) {
+		return R.ActorPersistentID == FName(TEXT("Player_Pawn"));
+	});
+	if (FoundIdx != INDEX_NONE)
+	{
+		GM->WorldState->ActorDeltas[FoundIdx] = PlayerRecord;
+	}
+	else
+	{
+		GM->WorldState->ActorDeltas.Add(PlayerRecord);
+	}
+
+	FString DeltaJson;
+	if (GM->WorldSimulation->ExportDeltaSave(DeltaJson))
+	{
+		FString SaveDir = FPaths::ProjectSavedDir() / TEXT("SaveGames");
+		IFileManager::Get().MakeDirectory(*SaveDir, true);
+		FString SaveFilePath = SaveDir / TEXT("QuickSave.json");
+
+		if (FFileHelper::SaveStringToFile(DeltaJson, *SaveFilePath))
+		{
+			UE_LOG(LogAIWorld, Display, TEXT("[QuickSave] Successfully saved game delta to %s"), *SaveFilePath);
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			{
+				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+				{
+					HUD->ShowNotification(TEXT("【系统存档】游戏进度与世界状态已成功保存至本地文件！"), FLinearColor(0.2f, 1.0f, 0.45f));
+				}
+			}
+		}
+	}
+}
+
+void AAIWorldCharacter::QuickLoadGame()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	if (!GM || !GM->WorldSimulation || !GM->WorldState)
+	{
+		UE_LOG(LogAIWorld, Warning, TEXT("[QuickLoad] WorldSimulation not ready"));
+		return;
+	}
+
+	FString SaveFilePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/QuickSave.json");
+	if (!FPaths::FileExists(SaveFilePath))
+	{
+		UE_LOG(LogAIWorld, Warning, TEXT("[QuickLoad] QuickSave file not found at %s"), *SaveFilePath);
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+			{
+				HUD->ShowNotification(TEXT("【系统读取】未找到快速存档文件！请先在暂停菜单中保存"), FLinearColor(1.0f, 0.35f, 0.35f));
+			}
+		}
+		return;
+	}
+
+	FString DeltaJson;
+	if (FFileHelper::LoadFileToString(DeltaJson, *SaveFilePath))
+	{
+		if (GM->WorldSimulation->ImportDeltaSave(DeltaJson))
+		{
+			// Restore player location if present
+			const FActorDeltaRecord* PlayerRec = GM->WorldState->ActorDeltas.FindByPredicate([](const FActorDeltaRecord& R) {
+				return R.ActorPersistentID == FName(TEXT("Player_Pawn"));
+			});
+			if (PlayerRec && PlayerRec->bPositionModified)
+			{
+				SetActorLocationAndRotation(PlayerRec->ModifiedLocation, PlayerRec->ModifiedRotation, false, nullptr, ETeleportType::ResetPhysics);
+			}
+
+			// Restore player alive status and visual mesh if reviving
+			if (SpecialStats)
+			{
+				SpecialStats->CurrentHealth = FMath::Max(SpecialStats->CurrentHealth, 50.0f);
+			}
+			if (AvatarMesh)
+			{
+				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
+				AvatarMesh->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
+				if (UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0)))
+				{
+					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));
+				}
+			}
+			GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+
+			// Restore inventory & constraints
+			if (SpecialStats)
+			{
+				const FItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory")));
+				if (PlayerInv)
+				{
+					SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
+				}
+				else
+				{
+					SpecialStats->RecalculateCarryWeight(TArray<FItemStack>());
+				}
+				UpdateMovementConstraints();
+			}
+
+			// Synchronize ground items
+			TArray<FItemStack> GroundStacks;
+			if (const FItemStackContainer* GroundCont = GM->WorldState->Containers.Find(FName(TEXT("Ground"))))
+			{
+				GroundStacks = GroundCont->Stacks;
+			}
+
+			for (TActorIterator<AAIWorldItemActor> It(World); It; ++It)
+			{
+				AAIWorldItemActor* ItemActor = *It;
+				if (ItemActor)
+				{
+					bool bStillOnGround = GroundStacks.ContainsByPredicate([ItemActor](const FItemStack& S) {
+						return S.ItemID == ItemActor->ItemUniqueId && S.Count > 0;
+					});
+					ItemActor->SetActorHiddenInGame(!bStillOnGround);
+					ItemActor->SetActorEnableCollision(bStillOnGround);
+				}
+			}
+
+			// Synchronize NPC alive/dead states
+			for (TActorIterator<AAIWorldNPCCharacter> It(World); It; ++It)
+			{
+				AAIWorldNPCCharacter* NPC = *It;
+				if (NPC)
+				{
+					const bool bShouldBeDead = GM->WorldState->DeadEntities.Contains(NPC->NPCID);
+					if (bShouldBeDead && !NPC->IsDead())
+					{
+						NPC->Die();
+					}
+					else if (!bShouldBeDead && NPC->IsDead())
+					{
+						NPC->Revive();
+					}
+				}
+			}
+
+			UE_LOG(LogAIWorld, Display, TEXT("[QuickLoad] Successfully loaded delta state from %s"), *SaveFilePath);
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			{
+				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+				{
+					HUD->ShowNotification(TEXT("【系统读取】世界状态、NPC生死与角色位置已完整恢复"), FLinearColor(1.0f, 0.85f, 0.2f));
+				}
+			}
+		}
 	}
 }
