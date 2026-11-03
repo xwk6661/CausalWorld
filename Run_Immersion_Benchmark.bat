@@ -1,8 +1,8 @@
 @echo off
 setlocal
 echo ================================================================
-echo   CausalWorld Milestone-1.5 Three-Channel Routing ^& Negotiation Benchmark
-echo   Executing 10 Test Suites under Headless Engine (-nullrhi)
+echo   CausalWorld P1 Core Framework ^& Three-Channel Routing Benchmark
+echo   Executing 11 Test Suites under Headless Engine (-nullrhi)
 echo ================================================================
 
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"

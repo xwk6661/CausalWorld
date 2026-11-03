@@ -101,6 +101,10 @@ struct FQuestCandidateNode
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestNode")
 	FName DedicatedDialogueID;
+
+	/** P1-6: Default facts automatically injected into WorldSimulation when this node is auto-skipped (Full jump) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestNode")
+	TArray<FSemanticEntry> OnSkippedDefaultStateMutation;
 };
 
 /**
@@ -115,6 +119,11 @@ class CAUSALWORLD_API UDeclarativeQuestSubsystem : public UObject
 
 public:
 	UDeclarativeQuestSubsystem();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QuestState")
+	TWeakObjectPtr<class UWorldSimulation> WorldSimulation;
+
+	void Initialize(class UWorldSimulation* InWorldSimulation);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestState")
 	FName CurrentActiveNodeID;

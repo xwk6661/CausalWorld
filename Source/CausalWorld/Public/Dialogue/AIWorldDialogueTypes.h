@@ -177,6 +177,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
 	bool bPlayedTailInSession;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	FString LastPlayedTailText;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	int32 TailCooldownTurns = 0;
+
 	UPROPERTY(BlueprintAssignable, Category = "Dialogue|Runtime")
 	FOnDialogueNodeChanged OnNodeChanged;
 

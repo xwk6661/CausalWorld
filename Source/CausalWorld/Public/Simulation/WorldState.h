@@ -53,6 +53,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, int32> BountyLedger;
 
+	/** Actor delta records (Player/NPC positions, rotations, deltas) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
+	TArray<FActorDeltaRecord> ActorDeltas;
+
 	/** Immutable history of all emitted world events */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TArray<FWorldEvent> EventLog;

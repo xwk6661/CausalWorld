@@ -1,3 +1,5 @@
+#include "Simulation/WorldSimulation.h"
+#include "Simulation/WorldState.h"
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "DeclarativeQuestSubsystem.h"
@@ -6,6 +8,11 @@
 UDeclarativeQuestSubsystem::UDeclarativeQuestSubsystem()
 {
 	CurrentStage = 0;
+}
+
+void UDeclarativeQuestSubsystem::Initialize(UWorldSimulation* InWorldSimulation)
+{
+	WorldSimulation = InWorldSimulation;
 }
 
 void UDeclarativeQuestSubsystem::RegisterNode(const FQuestCandidateNode& Node)
@@ -83,6 +90,17 @@ bool UDeclarativeQuestSubsystem::ExecutePreemptiveJump(FName TargetNodeID, const
 			// Clean skip
 			NodeStates.Add(Node.NodeID, EQuestNodeState::Skipped_Resolved);
 			UE_LOG(LogAIWorld, Log, TEXT("Intermediate node auto-skipped: %s"), *Node.NodeID.ToString());
+
+			// P1-6: Automatically mutate world facts upon skipping to avoid dangling causal dependencies
+			for (const FSemanticEntry& Fact : Node.OnSkippedDefaultStateMutation)
+			{
+				if (WorldSimulation.IsValid())
+				{
+					WorldSimulation->AddGlobalFact(Fact);
+					UE_LOG(LogAIWorld, Log, TEXT("[QuestJump] Injected default state mutation fact: %s (%s)"),
+						*Fact.EntryID.ToString(), *Fact.DisplayName.ToString());
+				}
+			}
 		}
 		else if (Node.JumpablePolicy == EJumpablePolicy::Partial)
 		{

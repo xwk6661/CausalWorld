@@ -65,6 +65,7 @@ void UWorldState::ResetState()
 	BountyLedger.Empty();
 	EntityHealth.Empty();
 	DeadEntities.Empty();
+	ActorDeltas.Empty();
 	EventLog.Empty();
 	NextEventSeqID = 1;
 }

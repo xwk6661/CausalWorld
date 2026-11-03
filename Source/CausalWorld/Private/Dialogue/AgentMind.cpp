@@ -260,13 +260,18 @@ FString UAgentMind::AssembleControlledFeedback(
 		break;
 	}
 
-	// B: Core Logical Response based on Feedback, GapReason, and PayloadForm
+	// B: Core Logical Response based on Feedback, GapReason, and Dual-Track PayloadForm (P1-5)
 	FString B_Core;
 	FString ItemName = PrimaryPayload.DisplayName.ToString();
+	const bool bIsFact = (PrimaryPayload.PayloadType == EPayloadType::WorldFact) ||
+	                     (PrimaryPayload.PayloadForm == EPayloadForm::EventFact);
+	FString SubjectPrefix = bIsFact ?
+		FString::Printf(TEXT("你提到的【%s】"), *ItemName) :
+		FString::Printf(TEXT("你出示的这件【%s】"), *ItemName);
 
 	if (AIOut.Feedback == EFeedback::FB_01)
 	{
-		B_Core = FString::Printf(TEXT("【%s】是无可辩驳的铁证！一切都说得通了。"), *ItemName);
+		B_Core = FString::Printf(TEXT("%s是无可辩驳的铁证！一切都说得通了。"), *SubjectPrefix);
 	}
 	else if (AIOut.Feedback == EFeedback::FB_02)
 	{
@@ -287,7 +292,14 @@ FString UAgentMind::AssembleControlledFeedback(
 	{
 		if (AIOut.GapReason == EGapReason::MissLethalState)
 		{
-			B_Core = FString::Printf(TEXT("【%s】只能证明物品是他的，可证明不了人已经死了。拿件染血的贴身信物再来！"), *ItemName);
+			if (bIsFact)
+			{
+				B_Core = FString::Printf(TEXT("%s只能证明事件发生过，可证明不了人已经死了。拿件染血的贴身信物再来！"), *SubjectPrefix);
+			}
+			else
+			{
+				B_Core = FString::Printf(TEXT("%s只能证明物品是他的，可证明不了人已经死了。拿件染血的贴身信物再来！"), *SubjectPrefix);
+			}
 		}
 		else
 		{

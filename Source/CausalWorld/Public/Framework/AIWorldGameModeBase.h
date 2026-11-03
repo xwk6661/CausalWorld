@@ -61,4 +61,5 @@ private:
 	bool RunSuite_RPGInventoryAndDeltaSave();
 	bool RunSuite_DeclarativeDialogueAndSegmentedFeedback();
 	bool RunSuite_CombatFrameworkAndDamageAuthority();
+	bool RunSuite_P1CoreFrameworkAndMechanics();
 };

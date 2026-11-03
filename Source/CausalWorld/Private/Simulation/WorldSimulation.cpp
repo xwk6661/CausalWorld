@@ -180,7 +180,7 @@ void UWorldSimulation::ClearBounty(FName EntityID)
 	if (AuthoritativeState->BountyLedger.Contains(EntityID))
 	{
 		AuthoritativeState->BountyLedger.Remove(EntityID);
-		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Pardoned")), EntityID, NAME_None, TEXT("{\"Reason\":\"PaidFine\"}"));
+		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Pardoned"), false), EntityID, NAME_None, TEXT("{\"Reason\":\"PaidFine\"}"));
 		UE_LOG(LogAIWorld, Log, TEXT("Bounty cleared for %s (Pardoned)."), *EntityID.ToString());
 	}
 }
@@ -263,6 +263,32 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetObjectField(TEXT("BountyLedger"), BountyObj);
 
+	// ActorDeltas (Player & World Actor locations/rotations)
+	TArray<TSharedPtr<FJsonValue>> DeltasArray;
+	for (const FActorDeltaRecord& Rec : AuthoritativeState->ActorDeltas)
+	{
+		TSharedRef<FJsonObject> RecObj = MakeShared<FJsonObject>();
+		RecObj->SetStringField(TEXT("ActorID"), Rec.ActorPersistentID.ToString());
+		RecObj->SetBoolField(TEXT("bPickedUp"), Rec.bPickedUp);
+		RecObj->SetBoolField(TEXT("bPositionModified"), Rec.bPositionModified);
+		RecObj->SetNumberField(TEXT("LocX"), Rec.ModifiedLocation.X);
+		RecObj->SetNumberField(TEXT("LocY"), Rec.ModifiedLocation.Y);
+		RecObj->SetNumberField(TEXT("LocZ"), Rec.ModifiedLocation.Z);
+		RecObj->SetNumberField(TEXT("Pitch"), Rec.ModifiedRotation.Pitch);
+		RecObj->SetNumberField(TEXT("Yaw"), Rec.ModifiedRotation.Yaw);
+		RecObj->SetNumberField(TEXT("Roll"), Rec.ModifiedRotation.Roll);
+		DeltasArray.Add(MakeShared<FJsonValueObject>(RecObj));
+	}
+	RootObject->SetArrayField(TEXT("ActorDeltas"), DeltasArray);
+
+	// DeadEntities
+	TArray<TSharedPtr<FJsonValue>> DeadArray;
+	for (const FName& DeadID : AuthoritativeState->DeadEntities)
+	{
+		DeadArray.Add(MakeShared<FJsonValueString>(DeadID.ToString()));
+	}
+	RootObject->SetArrayField(TEXT("DeadEntities"), DeadArray);
+
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJsonString);
 	return FJsonSerializer::Serialize(RootObject, Writer);
 }
@@ -329,6 +355,42 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
-	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Save.Restored")), FName(TEXT("System")), NAME_None, TEXT("{\"Status\":\"Success\"}"));
+	// Restore ActorDeltas
+	const TArray<TSharedPtr<FJsonValue>>* DeltasArray;
+	if (RootObject->TryGetArrayField(TEXT("ActorDeltas"), DeltasArray))
+	{
+		AuthoritativeState->ActorDeltas.Empty();
+		for (const auto& Val : *DeltasArray)
+		{
+			TSharedPtr<FJsonObject> RecObj = Val->AsObject();
+			if (RecObj.IsValid())
+		{
+				FActorDeltaRecord Rec;
+				Rec.ActorPersistentID = FName(*RecObj->GetStringField(TEXT("ActorID")));
+				Rec.bPickedUp = RecObj->GetBoolField(TEXT("bPickedUp"));
+				Rec.bPositionModified = RecObj->GetBoolField(TEXT("bPositionModified"));
+				Rec.ModifiedLocation.X = RecObj->GetNumberField(TEXT("LocX"));
+				Rec.ModifiedLocation.Y = RecObj->GetNumberField(TEXT("LocY"));
+				Rec.ModifiedLocation.Z = RecObj->GetNumberField(TEXT("LocZ"));
+				Rec.ModifiedRotation.Pitch = RecObj->GetNumberField(TEXT("Pitch"));
+				Rec.ModifiedRotation.Yaw = RecObj->GetNumberField(TEXT("Yaw"));
+				Rec.ModifiedRotation.Roll = RecObj->GetNumberField(TEXT("Roll"));
+				AuthoritativeState->ActorDeltas.Add(Rec);
+			}
+		}
+	}
+
+	// Restore DeadEntities
+	const TArray<TSharedPtr<FJsonValue>>* DeadArray;
+	if (RootObject->TryGetArrayField(TEXT("DeadEntities"), DeadArray))
+	{
+		AuthoritativeState->DeadEntities.Empty();
+		for (const auto& Val : *DeadArray)
+		{
+			AuthoritativeState->DeadEntities.Add(FName(*Val->AsString()));
+		}
+	}
+
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Save.Restored"), false), FName(TEXT("System")), NAME_None, TEXT("{\"Status\":\"Success\"}"));
 	return true;
 }

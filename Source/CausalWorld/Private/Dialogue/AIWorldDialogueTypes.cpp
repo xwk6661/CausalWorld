@@ -259,6 +259,8 @@ UDialogueSession::UDialogueSession()
 	CurrentNodeID = NAME_None;
 	bIsEnded = true;
 	bPlayedTailInSession = false;
+	LastPlayedTailText.Empty();
+	TailCooldownTurns = 0;
 }
 
 void UDialogueSession::StartSession(
@@ -432,8 +434,12 @@ FString UDialogueSession::GetCurrentDialogueFullText() const
 		return TEXT("");
 	}
 
-	// Segment C Tail remark is included only if not played yet in this session
-	bool bIncludeTail = !bPlayedTailInSession && !Node->TailText.IsEmpty();
+	// Segment C Tail remark is included only if not played repeatedly back-to-back (P1-5 cooldown)
+	bool bIncludeTail = false;
+	if (!Node->TailText.IsEmpty())
+	{
+		bIncludeTail = (TailCooldownTurns == 0);
+	}
 	return Node->GetFullDialogueText(bIncludeTail);
 }
 
@@ -455,10 +461,24 @@ void UDialogueSession::AdvanceToNode(FName NextNodeID)
 
 	CurrentNodeID = NextNodeID;
 
-	// Mark tail as consumed if this node has one
-	if (!Node->TailText.IsEmpty())
+	// P1-5: Manage Segment C Tail repetition cooldown
+	const FString CurrentTail = Node->TailText.ToString();
+	if (!CurrentTail.IsEmpty())
 	{
+		if (!LastPlayedTailText.IsEmpty() && CurrentTail == LastPlayedTailText)
+		{
+			TailCooldownTurns = 1;
+		}
+		else
+		{
+			TailCooldownTurns = 0;
+		}
+		LastPlayedTailText = CurrentTail;
 		bPlayedTailInSession = true;
+	}
+	else if (TailCooldownTurns > 0)
+	{
+		TailCooldownTurns--;
 	}
 
 	// Trigger entry event if defined
@@ -514,9 +534,10 @@ void UDialogueSession::DispatchEvent(FName EventTag)
 		{
 			// Advance NPC memory state to already open!
 			NPC->BaseNegotiationDifficulty = 0;
-			// Automatically update NPC dialogue state
 			NPC->SetCurrentDialogueNode(FName(TEXT("GateAlreadyOpen")));
-			UE_LOG(LogAIWorld, Log, TEXT("[DialogueSession] Act.Gate.Open dispatched! NPC state updated to GateAlreadyOpen."));
+			// P1-4: Trigger Yield_OpenGate action package
+			NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Yield_OpenGate);
+			UE_LOG(LogAIWorld, Log, TEXT("[DialogueSession] Act.Gate.Open dispatched! NPC state updated and Yield_OpenGate dispatched."));
 		}
 	}
 }

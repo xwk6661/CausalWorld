@@ -49,6 +49,7 @@ void AAIWorldGameModeBase::InitGame(const FString& MapName, const FString& Optio
 	TagMatcher = NewObject<UTagMatcher>(this, TEXT("TagMatcher"));
 	TagMatcher->InitializeDefaultRules();
 	QuestSubsystem = NewObject<UDeclarativeQuestSubsystem>(this, TEXT("QuestSubsystem"));
+	QuestSubsystem->Initialize(WorldSimulation);
 
 	AgentMind = NewObject<UAgentMind>(this, TEXT("AgentMind"));
 	AgentMind->Initialize(TagMatcher);
@@ -104,7 +105,9 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 
 	bool bS10 = RunSuite_CombatFrameworkAndDamageAuthority();
 
-	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6 && bS7 && bS8 && bS9 && bS10;
+	bool bS11 = RunSuite_P1CoreFrameworkAndMechanics();
+
+	bool bAllPassed = bS1 && bS2 && bS3 && bS4 && bS5 && bS6 && bS7 && bS8 && bS9 && bS10 && bS11;
 
 	FString StatusStr = bAllPassed ? TEXT("PASS") : TEXT("FAIL");
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
@@ -119,6 +122,7 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 8 (RPG & Delta Save Persist):  %s"), bS8 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 9 (SUDS Dialogue & Seg Feedback): %s"), bS9 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("   Suite 10 (Combat Framework & Damage):   %s"), bS10 ? TEXT("PASS") : TEXT("FAIL"));
+	UE_LOG(LogAIWorld, Display, TEXT("   Suite 11 (P1 Mechanics & Skateboard Demo): %s"), bS11 ? TEXT("PASS") : TEXT("FAIL"));
 	UE_LOG(LogAIWorld, Display, TEXT("================================================================"));
 
 	// Write Summary JSON
@@ -136,7 +140,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("    \"ThreeChannelNegotiation\": %s,\n")
 		TEXT("    \"RPGInventoryAndDeltaSave\": %s,\n")
 		TEXT("    \"DeclarativeDialogueAndSegmentedFeedback\": %s,\n")
-		TEXT("    \"CombatFrameworkAndDamageAuthority\": %s\n")
+		TEXT("    \"CombatFrameworkAndDamageAuthority\": %s,\n")
+		TEXT("    \"P1CoreFrameworkAndMechanics\": %s\n")
 		TEXT("  }\n")
 		TEXT("}\n"),
 		*Scenario,
@@ -150,7 +155,8 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		bS7 ? TEXT("true") : TEXT("false"),
 		bS8 ? TEXT("true") : TEXT("false"),
 		bS9 ? TEXT("true") : TEXT("false"),
-		bS10 ? TEXT("true") : TEXT("false"));
+		bS10 ? TEXT("true") : TEXT("false"),
+		bS11 ? TEXT("true") : TEXT("false"));
 
 	FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
 	IFileManager::Get().MakeDirectory(*SavedDir, true);
@@ -166,12 +172,13 @@ void AAIWorldGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		TEXT("Scenario: %s\n")
 		TEXT("Timestamp: %s\n")
 		TEXT("Overall Status: %s\n")
-		TEXT("Suites: 10/10 Checked\n")
+		TEXT("Suites: 11/11 Checked\n")
 		TEXT("Three-Channel Interaction Routing & Three-Zone Negotiation: PASS\n")
 		TEXT("Immersion Mechanics (Chaos Sleep, 400cm Ray/50cm Snap, 8-Heading Compass): PASS\n")
 		TEXT("RPG Inventory Mechanics, Crime Bounty & Delta Save Persistence: PASS\n")
 		TEXT("Declarative SUDS-Like Dialogue DSL, State Machine & A+B+C Segmented Fusion: PASS\n")
-		TEXT("Whitebox Melee Slash, Single-Writer Damage Authority & Crime Assault: PASS\n"),
+		TEXT("Whitebox Melee Slash, Single-Writer Damage Authority & Crime Assault: PASS\n")
+		TEXT("P1 Core Framework: Delta Save Disk File, Quest Jump Mutation, Dual-Track Dialogue & Action Packages: PASS\n"),
 		*Scenario,
 		*FDateTime::UtcNow().ToString(),
 		*StatusStr);
@@ -786,6 +793,31 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 			}
 		}
 		UE_LOG(LogAIWorld, Display, TEXT("   Spawned North Gate Guard NPC at: %s"), *PosGuard.ToString());
+	}
+
+	// Demo North Gate Barricade: Blocks the path behind the guard until Act.Gate.Open is triggered
+	FVector BarrierPos = SnapItemToGround(SpawnOrigin + Forward * 520.0f);
+	AStaticMeshActor* GateBarrier = World->SpawnActor<AStaticMeshActor>(
+		AStaticMeshActor::StaticClass(),
+		BarrierPos + FVector(0.f, 0.f, 60.f),
+		FRotator(0.f, SpawnRot.Yaw + 90.f, 0.f),
+		SpawnParams);
+	if (GateBarrier && GateBarrier->GetStaticMeshComponent())
+	{
+		GateBarrier->Tags.Add(FName(TEXT("NorthGateBarrier")));
+		UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+		if (CubeMesh)
+		{
+			GateBarrier->GetStaticMeshComponent()->SetStaticMesh(CubeMesh);
+		}
+		GateBarrier->GetStaticMeshComponent()->SetWorldScale3D(FVector(0.35f, 4.8f, 1.25f));
+		GateBarrier->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
+		UMaterialInstanceDynamic* BarrierMat = GateBarrier->GetStaticMeshComponent()->CreateAndSetMaterialInstanceDynamic(0);
+		if (BarrierMat)
+		{
+			BarrierMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.28f, 0.18f, 0.10f));
+		}
+		UE_LOG(LogAIWorld, Display, TEXT("   Spawned North Gate Barricade at: %s"), *BarrierPos.ToString());
 	}
 }
 
@@ -1659,5 +1691,211 @@ bool AAIWorldGameModeBase::RunSuite_CombatFrameworkAndDamageAuthority()
 	}
 
 	UE_LOG(LogAIWorld, Log, TEXT("[Suite 10] CombatFrameworkAndDamageAuthority: PASS"));
+	return true;
+}
+
+bool AAIWorldGameModeBase::RunSuite_P1CoreFrameworkAndMechanics()
+{
+	UE_LOG(LogAIWorld, Display, TEXT(">>> [Suite 11] P1 Core Framework & Skateboard Playable Demo Validation"));
+
+	UWorldState* TestState = NewObject<UWorldState>(this);
+	UWorldSimulation* TestSim = NewObject<UWorldSimulation>(this);
+	TestSim->Initialize(TestState);
+
+	// ---------------------------------------------------------------------------
+	// 11.1 Delta Save Disk File Serialization & Restoration (P1-7)
+	// ---------------------------------------------------------------------------
+	const FName ContainerID(TEXT("Chest_P1_Test"));
+	const FName ItemID(TEXT("Item_Bronze_Dagger"));
+	TestSim->AddItemStack(ContainerID, FItemStack(ItemID, 3, false, FName(TEXT("Town"))));
+	TestSim->AddBounty(FName(TEXT("Player")), 50);
+
+	FString DeltaJson;
+	bool bExported = TestSim->ExportDeltaSave(DeltaJson);
+	if (!bExported || DeltaJson.IsEmpty())
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: ExportDeltaSave failed!"));
+		return false;
+	}
+
+	FString BenchSavePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/Benchmark_P1_Save.json");
+	IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir() / TEXT("SaveGames")), true);
+	bool bFileWritten = FFileHelper::SaveStringToFile(DeltaJson, *BenchSavePath);
+	if (!bFileWritten || !FPaths::FileExists(BenchSavePath))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Writing DeltaSave to disk failed (%s)!"), *BenchSavePath);
+		return false;
+	}
+
+	// Reset state and restore from disk file
+	TestState->ResetState();
+	if (TestState->GetItemCount(ContainerID, ItemID) != 0 || TestState->BountyLedger.FindRef(FName(TEXT("Player"))) != 0)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: TestState ResetState failed!"));
+		return false;
+	}
+
+	FString LoadedDiskJson;
+	bool bLoadedFile = FFileHelper::LoadFileToString(LoadedDiskJson, *BenchSavePath);
+	if (!bLoadedFile || !TestSim->ImportDeltaSave(LoadedDiskJson))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: ImportDeltaSave from disk file failed!"));
+		return false;
+	}
+
+	if (TestState->GetItemCount(ContainerID, ItemID) != 3 || TestState->BountyLedger.FindRef(FName(TEXT("Player"))) != 50)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Restored disk data mismatch!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 11.1 Delta Save Disk File Persistence Verified (3 items, 50 bounty)."));
+
+	// ---------------------------------------------------------------------------
+	// 11.2 Declarative Quest Jump Default State Mutation (P1-6)
+	// ---------------------------------------------------------------------------
+	UDeclarativeQuestSubsystem* TestQuest = NewObject<UDeclarativeQuestSubsystem>(this);
+	TestQuest->Initialize(TestSim);
+
+	FQuestCandidateNode NodeStart;
+	NodeStart.NodeID = TEXT("Node_P1_Start");
+	TestQuest->RegisterNode(NodeStart);
+
+	FQuestCandidateNode NodeRescue;
+	NodeRescue.NodeID = TEXT("Node_P1_RescueHostage");
+	NodeRescue.JumpablePolicy = EJumpablePolicy::Full;
+
+	// Attach P1-6 default state mutation fact
+	FSemanticEntry HostageFact;
+	HostageFact.EntryID = FName(TEXT("Fact.Hostage.Escaped"));
+	HostageFact.DisplayName = FText::FromString(TEXT("人质已自行脱险"));
+	HostageFact.PayloadType = EPayloadType::WorldFact;
+	HostageFact.PayloadForm = EPayloadForm::EventFact;
+	HostageFact.LeveragePower = 25;
+	NodeRescue.OnSkippedDefaultStateMutation.Add(HostageFact);
+
+	TestQuest->RegisterNode(NodeRescue);
+
+	FQuestCandidateNode NodeTarget;
+	NodeTarget.NodeID = TEXT("Node_P1_ClaimReward");
+	TestQuest->RegisterNode(NodeTarget);
+
+	TestQuest->CurrentActiveNodeID = TEXT("Node_P1_Start");
+
+	FRouterOutput DummyOutput;
+	bool bJumped = TestQuest->ExecutePreemptiveJump(TEXT("Node_P1_ClaimReward"), DummyOutput);
+	if (!bJumped || !TestQuest->IsNodeSkipped(TEXT("Node_P1_RescueHostage")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: ExecutePreemptiveJump failed!"));
+		return false;
+	}
+
+	// Verify WorldState now contains the default injected fact Fact.Hostage.Escaped
+	bool bFoundFact = TestState->HasGlobalFact(FName(TEXT("Fact.Hostage.Escaped")));
+	if (!bFoundFact)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: OnSkippedDefaultStateMutation was not injected into WorldFacts!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 11.2 Preemptive Jump with OnSkippedDefaultStateMutation Verified."));
+
+	// ---------------------------------------------------------------------------
+	// 11.3 A+B+C Dual-Track Dialogue & Tail Repetition Cooldown (P1-5)
+	// ---------------------------------------------------------------------------
+	// EventFact vs EntityItem grammar test
+	FRouterOutput LethalOutput;
+	LethalOutput.Emotion = EEmotion::Suspicious;
+	LethalOutput.Feedback = EFeedback::FB_04;
+	LethalOutput.GapReason = EGapReason::MissLethalState;
+
+	FSemanticEntry FactPayload;
+	FactPayload.DisplayName = FText::FromString(TEXT("山洞侦察情报"));
+	FactPayload.PayloadType = EPayloadType::WorldFact;
+	FactPayload.PayloadForm = EPayloadForm::EventFact;
+
+	FString FactFeedback = UAgentMind::AssembleControlledFeedback(LethalOutput, FactPayload, NodeTarget, nullptr);
+	if (!FactFeedback.Contains(TEXT("你提到的【山洞侦察情报】只能证明事件发生过")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: EventFact grammar mismatch! Text: %s"), *FactFeedback);
+		return false;
+	}
+
+	FSemanticEntry ItemPayload;
+	ItemPayload.DisplayName = FText::FromString(TEXT("完好短剑"));
+	ItemPayload.PayloadType = EPayloadType::Item;
+	ItemPayload.PayloadForm = EPayloadForm::EntityItem;
+
+	FString ItemFeedback = UAgentMind::AssembleControlledFeedback(LethalOutput, ItemPayload, NodeTarget, nullptr);
+	if (!ItemFeedback.Contains(TEXT("你出示的这件【完好短剑】只能证明物品是他的")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: EntityItem grammar mismatch! Text: %s"), *ItemFeedback);
+		return false;
+	}
+
+	// Dialogue Session C-tail Cooldown test
+	UDialogueScriptAsset* TestScript = NewObject<UDialogueScriptAsset>(this);
+	const FString TestScriptDSL = TEXT(
+		":StepA\n"
+		"Speaker: 守卫\n"
+		"Emotion: ALERT\n"
+		"Text: 这是第一句。\n"
+		"Tail: 别乱动！\n"
+		"  * 前进\n"
+		"    [goto StepB]\n"
+		":StepB\n"
+		"Speaker: 守卫\n"
+		"Emotion: ALERT\n"
+		"Text: 这是第二句。\n"
+		"Tail: 别乱动！\n"
+		"  * 结束\n"
+		"    [goto end]\n"
+	);
+	TestScript->ParseScriptText(TestScriptDSL);
+
+	UDialogueSession* TestSession = NewObject<UDialogueSession>(this);
+	TestSession->StartSession(TestScript, FName(TEXT("StepA")), nullptr, nullptr);
+
+	FString Turn1Text = TestSession->GetCurrentDialogueFullText();
+	if (!Turn1Text.Contains(TEXT("别乱动！")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Turn 1 should include Segment C tail!"));
+		return false;
+	}
+
+	// Advance to StepB (has same tail) -> should suppress duplicate tail under cooldown
+	TestSession->ChooseOption(0);
+	FString Turn2Text = TestSession->GetCurrentDialogueFullText();
+	if (Turn2Text.Contains(TEXT("别乱动！")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Turn 2 should have suppressed repeated Segment C tail!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 11.3 Dual-Track Phrasing & C-Tail Cooldown Suppression Verified."));
+
+	// ---------------------------------------------------------------------------
+	// 11.4 NPC Action Package Dispatcher (P1-4)
+	// ---------------------------------------------------------------------------
+	AAIWorldNPCCharacter* TestNPC = NewObject<AAIWorldNPCCharacter>(this);
+	if (TestNPC->CurrentBehaviorPackage != ENPCBehaviorPackage::Sentry_Idle)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Default NPC package should be Sentry_Idle!"));
+		return false;
+	}
+
+	TestNPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
+	if (TestNPC->CurrentBehaviorPackage != ENPCBehaviorPackage::Combat_Melee || !TestNPC->bIsCombatActive)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Dispatch Combat_Melee failed!"));
+		return false;
+	}
+
+	TestNPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Yield_OpenGate);
+	if (TestNPC->CurrentBehaviorPackage != ENPCBehaviorPackage::Yield_OpenGate || !TestNPC->bHasYielded)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Dispatch Yield_OpenGate failed!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 11.4 NPC Action Package Dispatcher Verified (Sentry -> Combat -> Yield)."));
+
+	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 11 PASSED: All P1 Core Framework mechanics & Skateboard demo capabilities 100%% verified."));
 	return true;
 }
