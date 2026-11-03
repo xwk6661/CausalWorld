@@ -43,40 +43,39 @@
 
 ## 1.1 模块目录结构与 Runtime / Game 彻底解耦
 
-CausalWorld 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔离”** 的工业级规范：
+CausalWorld 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔离”** 的工业级规范，采用 Epic 标准的 `Public/` 与 `Private/` 领域子系统架构：
 
 ```text
 Source/CausalWorld/
-├── Runtime/                         ← 【纯 C++ 权威逻辑模拟层】(可在无头环境下 100% 独立运行)
-│   ├── AIWorldTypes.h               ← 核心数据结构、三元组事实、FCharacterSheet、FItemStack
-│   ├── AIWorldDialogueTypes.h/.cpp  ← 类 SUDS 声明式对话状态机、外部 DSL 解析器与 A+B+C 融合
-│   ├── WorldState.h / .cpp          ← 权威世界状态单例，记录实体、所有权、容器、全局事实
-│   ├── WorldSimulation.h / .cpp     ← 唯一单写者权威模拟器，执行状态迁移与广播 WorldEvent
-│   ├── ActionValidator.h / .cpp     ← 行动合法性强校验（因果律、目击判定、盗窃判定）
-│   ├── SpecialStatsComponent.h/.cpp ← SPECIAL 属性派生、双层记忆与三区段博弈组件
-│   ├── DeclarativeQuestSubsystem.h  ← 声明式任务图谱与结构化契约求值器
-│   ├── TagMatcher.h / .cpp          ← 确定性 GameplayTag 匹配与等价类闭包查表
-│   └── AgentMind.h / .cpp           ← NPC 认知模型与规则/模型双轨决策驱动
-├── Game/                            ← 【UE 表现与交互接入层】(仅作被动渲染与物理呈现)
-│   ├── AIWorldGameModeBase.h/.cpp   ← 游戏模式、无头 9 套 Benchmark 调度与场景自动化生成
-│   ├── AIWorldCharacter.h/.cpp      ← 玩家 Character，挂载负重约束、抛弃丢物与四路按键
-│   ├── AIWorldNPCCharacter.h/.cpp   ← 智能 NPC，挂载特质、SmartObject 与 DialogueSession 记忆
-│   ├── AIWorldHUD.h/.cpp            ← 顶部 8 航向罗盘、动态自适应对话/博弈弹窗与背包面板
-│   └── AIWorldItemActor.h/.cpp      ← 场景物理拾取物，挂载 Chaos 碰撞与 0.6s 休眠保护
+├── Public/                          ← 【公有 API 与契约声明层】
+│   ├── Framework/                   (AIWorldGameModeBase.h, AIWorldHUD.h, AIWorldLog.h, AIWorldTypes.h)
+│   ├── Character/                   (AIWorldCharacter.h, AIWorldNPCCharacter.h)
+│   ├── Components/                  (AIWorldInteractionComponent.h, AIWorldSmartObjectComponent.h, SpecialStatsComponent.h)
+│   ├── Inventory/                   (AIWorldItemActor.h)
+│   ├── Dialogue/                    (AIWorldDialogueTypes.h, AgentMind.h)
+│   ├── Quest/                       (DeclarativeQuestSubsystem.h, PreemptiveFactTracker.h)
+│   ├── Simulation/                  (WorldSimulation.h, WorldState.h, TagMatcher.h)
+│   ├── Interaction/                 (InteractionFlowDispatcher.h, ActionValidator.h)
+│   └── CausalWorld.h
+├── Private/                         ← 【私有实现层】(逻辑与渲染解耦实现)
+│   ├── Framework/                   (AIWorldGameModeBase.cpp, AIWorldHUD.cpp, AIWorldLog.cpp)
+│   ├── Character/                   (AIWorldCharacter.cpp, AIWorldNPCCharacter.cpp)
+│   ├── Components/                  (AIWorldInteractionComponent.cpp, AIWorldSmartObjectComponent.cpp, SpecialStatsComponent.cpp)
+│   ├── Inventory/                   (AIWorldItemActor.cpp)
+│   ├── Dialogue/                    (AIWorldDialogueTypes.cpp, AgentMind.cpp)
+│   ├── Quest/                       (DeclarativeQuestSubsystem.cpp, PreemptiveFactTracker.cpp)
+│   ├── Simulation/                  (WorldSimulation.cpp, WorldState.cpp, TagMatcher.cpp)
+│   ├── Interaction/                 (InteractionFlowDispatcher.cpp, ActionValidator.cpp)
+│   └── CausalWorld.cpp
 Content/
 └── Dialogue/                        ← 【外部轻量纯文本脚本目录】(免重新编译，热更即生效)
     └── NorthGateGuard.dialogue      ← 北门哨卡守卫类 SUDS 声明式对白脚本
-│   ├── AIWorldGameModeBase.h/.cpp   ← 游戏模式、无头 Benchmark 调度
-│   ├── AIWorldCharacter.h/.cpp      ← 玩家与 NPC Actor，挂载胶囊体与骨骼网格
-│   ├── AIWorldItemActor.h/.cpp      ← 场景物理拾取物，挂载 Chaos 碰撞与休眠保护
-│   ├── AIWorldCompassHUD.h/.cpp     ← 顶部水平全向 8 航向罗盘 Slate/UMG 表现
-│   └── UI/                          ← CommonUI 凭证投递台、三区段检定转盘
-└── CausalWorld.Build.cs                 ← 模块编译规则 (Core, Engine, GameplayTags, InputCore, HTTP, Json)
+└── CausalWorld.Build.cs             ← 模块编译规则 (Core, Engine, GameplayTags, InputCore, HTTP, Json)
 ```
 
 ### 架构铁律
-1. `Runtime/` 目录下的任何头文件与源文件，**绝对禁止引用 `Game/` 下的任何 Actor 或 Slate/UMG UI 头文件**；
-2. 表现层 Actor 仅通过监听 `WorldSimulation` 发射的 `WorldEvent` 追加事件流或读取只读快照来播放动画、音频与特效，**严禁反向向 `WorldState` 写入任何属性与状态**。
+1. `Simulation/` 与 `Quest/` 下的底层核心逻辑，**绝对禁止反向依赖任何具体表现层 Actor 或 UI 控件**；
+2. 表现层 Actor 仅通过监听 `WorldSimulation` 发射的 `WorldEvent` 追加事件流或读取只读快照来播放动画、音频与特效，**严禁反向向 `WorldState` 直接写入未经校验的内部状态**。
 
 ---
 
@@ -310,7 +309,66 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
    - 超载时角色移速被强行限制至 150 units/s，跳跃能力完全禁用，背包 HUD 顶部进度条呈猩红高亮报警；
 3. **增量差量存档持久化（Delta Save System）**：
    - `WorldSimulation::ExportDeltaSave()` 输出增量 JSON 格式快照；
-   - `WorldSimulation::ImportDeltaSave()` 可在状态重置后 100% 幂等恢复所有容器、物品所有权与赏金账本。
+   - `WorldSimulation::ImportDeltaSave()` 可在状态重置后 100% 幂等恢复所有容器、物品所有权、赏金账本、ActorDelta 位姿与死亡实体集。
+
+---
+
+## 2.9 老滚式敌人尸体搜刮与战利品容器系统 (Skyrim-style Looting)
+
+为解决打死 NPC 后仍显示无效对话提示的逻辑断层，工程实现了老滚 5 风格的沉浸式遗体搜刮与战利品容器系统：
+
+1. **遗体容器动态生成与初始掉落契约**：
+   - 当 NPC 判定死亡进入 `Die()` 状态时，单写者世界状态层自动为其创建专属容器 `Corpse_<NPCID>`（例如 `Corpse_Guard_Greg`）；
+   - 首次死亡时，按 NPC 身份注入战利品清单（如 `Item_IronSword` 精钢直剑、`Item_GateKey` 关卡手谕钥匙、`Item_GoldCoin` 军饷金币、`Item_Ration` 野战干粮）；
+   - 将 NPCID 永久收录进世界 `DeadEntities` 集合。
+2. **准星智能识别与状态分流**：
+   - 当准星对准活体 NPC 时，投影青蓝菱形，显示 `[E] 对话 【NPC名字】`；
+   - 当准星对准尸体时：
+     - 若容器内有剩余战利品：投影老滚暖金色菱形，显示 `[E] 搜刮战利品 【NPC名字】 (N件物品)`（高对比度暖金）；
+     - 若战利品已全被拾空：投影半透明暗灰色菱形，显示 `【NPC名字】 [已搜刮一空]`（低对比度灰阶，禁止无效点击）。
+3. **沉浸式悬浮搜刮面板与快捷交互**：
+   - 按 `[E]` 唤起居中/偏右悬浮的黑金质感战利品面板；
+   - **单项拾取**：鼠标点击单项物品右侧 `[拾取]`，通过 `Sim->MoveItem` 原子转移至 `Player_Inventory`，实时刷新负重与 HUD 状态；
+   - **一键全部拾取（Take All）**：遵循老滚玩家肌肉记忆，按下快捷键 `[R]` 或点击底部大按钮，一键将尸体内所有遗留物品扫入行囊并自动关闭搜刮窗口。
+
+---
+
+## 2.10 系统暂停菜单 UI 与双向 S/L 状态同步机制
+
+为彻底杜绝 UE 原生 `F5` 快捷键触发 `viewmode shadercomplexity` 导致全屏变绿严重破坏沉浸感的隐患，存读档全面升级为由 UI 驱动的现代化菜单体系：
+
+1. **暂停菜单面板 (Pause Menu Modal)**：
+   - 玩家按下 `[Esc]` 键时唤起全屏半透明暗幕系统菜单；
+   - 顶部实时渲染玩家属性摘要（Lv、生命值、耐力值、负重状态与当前区域）；
+   - 提供 5 大交互核心功能项：
+     - `【继续游戏】` (Resume Game)
+     - `【快速保存】` (Quick Save) $\to$ 导出至 `Saved/SaveGames/QuickSave.json` 并弹出高亮通知
+     - `【快速读取】` (Quick Load) $\to$ 从磁盘恢复世界并弹出加载通知
+     - `【角色与行囊】` (Inventory & SPECIAL) $\to$ 无缝切换至角色属性面板
+     - `【退出游戏】` (Quit Game)
+2. **读档双向全维度状态回溯 (Bidirectional State Recovery)**：
+   - 玩家坐标与朝向、当前生命、耐力状态精准复原；
+   - 玩家背包、地面掉落物、尸体战利品容器完全同步；
+   - **世界 NPC 生死状态动态双向同步**：
+     - 若读档数据中 NPC 处于死亡名单，世界实体自动触发倒地与战利品容器装配；
+     - 若读档数据中 NPC 处于生还状态（例如玩家回溯至击杀前），死去的 NPC 自动触发 `Revive()` 满血复生并回到巡逻站岗状态。
+
+---
+
+## 2.11 四大 UI 模态统一调度与 0.25 秒输入防穿透规约
+
+针对复杂的弹窗层叠与点击余波误伤痛点，工程建立了统一模态栈与防穿透防护网：
+
+1. **四模态互斥状态机**：
+   - 统一由 `AIWorldHUD` 集中管控四大互斥模态：`Dialogue`（对话）、`Inventory`（背包）、`Looting`（搜刮）、`PauseMenu`（暂停菜单）；
+   - 打开任何一个模态时，其余模态自动强制关闭，杜绝视觉与交互打架；
+2. **0.25 秒防穿透时间锁 (Anti-Penetration Debounce)**：
+   - 关闭任何模态时，统一记录时间戳 `LastUIClosedTimestamp = FPlatformTime::Seconds()`；
+   - 角色在窗口关闭后 0.25 秒内，鼠标左键挥刀近战攻击与 `[E]` 键交互判定全部拦截，彻底杜绝关窗口瞬间打出普攻误伤友善 NPC 的业界通病；
+3. **Esc 栈式回退机制**：
+   - 若当前打开了子界面（对话/背包/搜刮），按 `[Esc]` 优先优雅关闭当前子界面；
+   - 若当前在正常游戏视角，按 `[Esc]` 打开系统暂停菜单；
+   - 若系统暂停菜单已打开，按 `[Esc]` 恢复游戏。
 
 ---
 
@@ -321,7 +379,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 本工程支持在无显示器、无 GPU 渲染的 CI/CD 服务器上秒级运行完整世界模拟回归套件：
 
 ```bat
-:: 自动化全量回归测试命令（<ProjectRoot> 替换为新工程的本地绝对路径）
+:: 自动化全量回归测试命令（<ProjectRoot> 替换为本地绝对路径）
 "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" ^
   "<ProjectRoot>/CausalWorld.uproject" ^
   -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
@@ -338,8 +396,10 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | `attackpath` | 物理攻击伤害计算、死亡状态跃迁与先置事实广播 | 目标阵亡并自动向任务系统发射 `Act.Combat.Eliminated` 事实 |
 | `rpg_inventory_deltasave` | SPECIAL 负重生存、物理丢弃、盗窃赏金账本与增量存档 | Suite 8 全量校验通过，差量存档 100% 幂等复原 |
 | `declarative_dialogue_suds`| 外部 .dialogue 脚本加载、A+B+C 融合、状态机跃迁与记忆演进 | Suite 9 全量校验通过，节点推进与记忆保持完备 |
+| `combat_damage_authority` | 移动圆柱斩击、单写者伤害扣减、暴击率与受击击退硬直 | Suite 10 全量校验通过，伤害原子计算与死亡触发完备 |
+| `p1_core_mechanics` | 增量落盘持久化、任务状态强突变、双轨对话与行为包调度 | Suite 11 全量校验通过，P1 阶段核心因果链路全部闭环 |
 
-### 全量 9 大无头自动化测试套件矩阵（Suite 1 ~ 9）
+### 全量 11 大无头自动化测试套件矩阵（Suite 1 ~ 11）
 
 | 套件编号 | 套件名称 (Suite Name) | 核心检验能力 | 状态 |
 | :--- | :--- | :--- | :--- |
@@ -352,6 +412,8 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | **Suite 7** | `ThreeChannelNegotiation` | 三通道博弈路由、临界博弈与底线保护软降级 | **100% PASS** |
 | **Suite 8** | `RPGInventoryAndDeltaSave` | SPECIAL 负重移动惩罚、单写者物理丢弃、盗窃目击赏金、增量存档 | **100% PASS** |
 | **Suite 9** | `DeclarativeDialogueAndSegmentedFeedback` | 类 SUDS 外部脚本 DSL 解析、条件可见性、状态机刷新、NPC 记忆演进 | **100% PASS** |
+| **Suite 10** | `CombatFrameworkAndDamageAuthority` | 白模近战圆柱斩击、单写者生命判定、击退位移、暴击概率与阵亡状态机 | **100% PASS** |
+| **Suite 11** | `P1CoreFrameworkAndMechanics` | Delta Save 本地落盘读写、任务跨阶段突变、双轨交涉与 NPC 行为包调度 | **100% PASS** |
 
 ---
 

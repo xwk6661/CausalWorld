@@ -369,3 +369,39 @@ Source/CausalWorld/
      & "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "E:\llmUsage\CausalWorld\CausalWorld.uproject" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
      ```
    - 验证产物：`Saved/CausalWorld/Regression_Summary.json` 应显示 10/10 PASS。
+
+---
+
+## 十、2026-11-03 P1 阶段交互切片交付、老滚式尸体搜刮、暂停菜单存读档与编译死锁终结
+
+### 1. 编译假死 / 死锁终结与 0.73s 极速增量构建
+* **复现排查**：编译过程中再次出现无输出停滞，经深挖锁定根因为机械硬盘/外接盘频繁对 `Intermediate` 目录进行数万次小文件写入与文件句柄锁竞争（Windows 文件缓存回写瓶颈）。
+* **终极工程解法（Directory Junction 联接）**：
+  * 在高速 NVMe 固态硬盘（`D:\CausalWorld_Build\Intermediate`）建立目录，通过 Windows 原生 NTFS 符号联接挂载：
+    `mklink /J "E:\llmUsage\CausalWorld\Intermediate" "D:\CausalWorld_Build\Intermediate"`
+  * 彻底消除了磁盘 I/O 堵塞与文件锁死锁问题，日常代码修改的增量编译时间由 **数十分钟骤降至 0.73 ~ 6 秒**！
+
+### 2. P1 阶段滑板理论最小闭环与全量 11 套回归测试 100% PASS
+* **可玩滑板切片 (Playable Demo)**：打造 `Run_Playable_Demo.bat`，包含第三人称过肩视口自由移动、近战圆柱白模斩击动画、受击受创闪烁与击退、动态 8 航向罗盘、三通道对白交涉与物理道具丢弃。
+* **第 11 套回归用例收口**：在 `AIWorldGameModeBase.cpp` 中新增并全绿通过 `Suite 11: P1CoreFrameworkAndMechanics`（增量 Delta Save 落盘持久化、任务因果状态强突变、双轨交涉语义、NPC 行为包调度），全套 11 项测试 100% 通过（`Regression_Summary.json` 认证）。
+
+### 3. F5 全屏变绿 ShaderComplexity 根因彻底解决与暂停菜单 UI
+* **根因定位**：`F5` 按键受 UE5 原生 `BaseInput.ini` 默认绑定 `viewmode shadercomplexity` 影响，在工程内触发了着色器复杂度调试视图。
+* **彻底根治与 UI 驱动**：
+  * 从 `Config/DefaultInput.ini` 与角色输入组件中清除 `F5` 快捷键映射；
+  * 实现现代化黑金/深蓝磨砂质感【系统暂停菜单】（`bIsPauseMenuActive`），按 `[Esc]` 键随时呼出；
+  * 提供 `【继续游戏】`、`【快速保存】`、`【快速读取】`、`【角色与行囊】`、`【退出游戏】` 按钮；
+  * 快速存读盘全面落盘于 `Saved/SaveGames/QuickSave.json`，并伴有顶部沉浸式高亮通知。
+* **双向 S/L 状态恢复**：
+  * 读档不仅恢复玩家坐标、生命、耐力与行囊负重，世界内全量 NPC 生死状态（`DeadEntities`）与尸体遗留物亦得到 100% 双向同步（死亡倒地 vs 满血复生站岗）。
+
+### 4. 老滚风格（Skyrim-style）敌人尸体搜刮与战利品容器系统
+* **显示 BUG 根除**：打死 NPC 后准星不再错误显示无法响应的 `[E] 对话` 提示。
+* **遗体战利品流转闭环**：
+  * NPC 阵亡触发 `Die()` 时，自动在世界层初始化专属容器 `Corpse_<NPCID>`，放入精钢长剑、关卡钥匙、军饷金币与士兵干粮；
+  * 准星对准遗体动态识别：有物品时显示 `[E] 搜刮战利品 【NPC名字】 (N件物品)`（亮金菱形），搜空后显示 `【NPC名字】 [已搜刮一空]`（暗灰菱形）；
+  * 按 `[E]` 打开沉浸式悬浮搜刮面板，支持鼠标左键单件拾取（实时刷新玩家负重与背包）与快捷键 `[R]` 全部拾取（Take All）。
+
+### 5. 四大 UI 模态统一调度与 0.25 秒防穿透保护
+* **状态机互斥**：`Dialogue`、`Inventory`、`Looting`、`PauseMenu` 统一注册，打开新模态自动关闭其他模态；
+* **防穿透机制**：关闭任何弹窗时记录 `0.25s` 时间锁，彻底防止关闭窗口鼠标点击穿透触发角色武器挥砍误伤 NPC。
