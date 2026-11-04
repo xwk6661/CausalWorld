@@ -1,0 +1,60 @@
+# ==============================================================================
+# NorthGateGuard_Hans.dialogue
+# 北门哨卡副守卫·汉斯 交互对白脚本 (SUDS-Like Declarative Dialogue DSL)
+# 恪尽职守、警惕严肃的资深哨卫
+# ==============================================================================
+
+:Greeting
+Speaker: 北门哨卡副守卫·汉斯
+Emotion: ALERT
+Text: 站住！北门哨卡正在执行领主戒严令。退回安全线外！格雷格，盯紧他，别让任何可疑人员在关口游荡！
+Tail: 私闯哨卡者，格杀勿论。
+  * 【职责询问】向汉斯打听北门哨卡的换岗与戒严情况
+    [channel 1]
+    [goto ExplainDuty]
+  * 【武力威慑】展现武器与战意，命令汉斯让开道路 (需 力量>=7)
+    [channel 2]
+    [stat Strength 7]
+    [goto ThreatenHansSuccess]
+  * 【出示手谕钥匙】出示【关卡手谕钥匙】
+    [channel 3]
+    [require Item_GateKey]
+    [goto PresentGateKey]
+  * 告辞离开
+    [goto end]
+
+:ExplainDuty
+Speaker: 北门哨卡副守卫·汉斯
+Emotion: CALM
+Text: 昨夜领主府失窃重宝，治安官拉迪姆大人已下达全境封锁令。没有关卡钥匙或领主手谕，天王老子也休想踏过北门半步！
+Tail: 你要是安分守己的市民，就老老实实待在镇里。
+  * 我知道了，问问其他事情。
+    [goto Greeting]
+  * 告辞。
+    [goto end]
+
+:ThreatenHansSuccess
+Speaker: 北门哨卡副守卫·汉斯
+Emotion: PANIC
+Text: 呃……好惊人的煞气！你……究竟是什么人？！既然你执意出关送死，我绝不拦你！格雷格，收起拒马，放行！
+Tail: 哼，荒原上的劫匪会替我们收拾你的！
+[event Act.Gate.Open]
+  * 【通过哨卡】迈步走过北门
+    [goto end]
+
+:ThreatenHansFailed
+Speaker: 北门哨卡副守卫·汉斯
+Emotion: RAGE
+Text: 找死！竟敢公然恐吓北门守军？！格雷格，拔剑，将此逆贼拿下！
+Tail: 敢在北门撒野，尝尝卫队的精钢长剑！
+  * 告辞撤退！
+    [goto end]
+
+:PresentGateKey
+Speaker: 北门哨卡副守卫·汉斯
+Emotion: CALM
+Text: 唔！果然是领主府配发的正统关卡钥匙！既然手续齐全，北门卫队依令放行。开门！
+Tail: 荒原凶险，注意安全。
+[event Act.Gate.Open]
+  * 【通过哨卡】收起钥匙通行
+    [goto end]

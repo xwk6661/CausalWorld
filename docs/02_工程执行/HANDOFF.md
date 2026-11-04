@@ -405,3 +405,62 @@ Source/CausalWorld/
 ### 5. 四大 UI 模态统一调度与 0.25 秒防穿透保护
 * **状态机互斥**：`Dialogue`、`Inventory`、`Looting`、`PauseMenu` 统一注册，打开新模态自动关闭其他模态；
 * **防穿透机制**：关闭任何弹窗时记录 `0.25s` 时间锁，彻底防止关闭窗口鼠标点击穿透触发角色武器挥砍误伤 NPC。
+
+---
+
+## 十一、2026-11-04 场景NPC扩充、无效守卫实例清理、与确定性框架守卫联防机制 (0 AI 开销)
+
+### 1. 场景无效守卫副本清理
+* **根因定位**：关卡资产 `Content/Maps/L_Town.umap` 中历史残留了 4 个在编辑器期静态摆放的 `AIWorldNPCActor_0..3`。因其 C++ 构造函数默认 `NPCID = Guard_Greg` 且显示名为格雷格，且此前 `SetupPlayableDemoScene()` 的清理逻辑跳过了 Character 实例，导致运行时既有静态残留又有动态生成的格雷格，全图出现多个无效重复守卫。
+* **物理资产清洗**：
+  * 编写 Python 自动化清理脚本 `Scripts/clean_town_level.py`，调用 `UnrealEditor-Cmd.exe` 批量检索并销毁关卡内所有静态 `AAIWorldNPCCharacter` 实例并重新保存 `.umap` 资产。
+  * 在 `AIWorldGameModeBase.cpp::SetupPlayableDemoScene()` 入口处完善彻底的动态清场遍历，确保关卡初始化时无论历史残留如何，均先完成 100% 实例净空再行标准化生成。
+
+### 2. 城镇全员生态扩充 (6 大特色 NPC 与独立 SUDS 声明式对话)
+在 `SetupPlayableDemoScene()` 中标准化生成了 6 位各具独立外观色彩、阵营标签、世界坐标与专属 SUDS 对白资产的角色：
+1. **北门主哨卫·格雷格 (`Guard_Greg`)**：
+   - 坐标 `(800, -80, 110)`，深蓝军装 (`Faction.Guard`)。
+   - 对话 `NorthGateGuard_Greg.dialogue`：主哨卡守门，三通道博弈（日常/力量威慑/烛台凭证）。
+2. **北门协防哨卫·汉斯 (`Guard_Hans`)**：
+   - 坐标 `(800, 150, 110)`，铁灰蓝军装 (`Faction.Guard`)，与格雷格相距 230 单位且保持无障碍视线互保。
+   - 对话 `NorthGateGuard_Hans.dialogue`：忠于职守的哨兵同僚，透露北门放行联防机制。
+3. **城镇治安官·拉迪姆 (`NPC_Radim`)**：
+   - 坐标 `(100, -200, 110)`，皇家深红礼袍 (`Faction.Guard`)，位于中央广场。
+   - 对话 `BailiffRadim.dialogue`：宵禁警告、银烛台失窃悬赏、签发通行证或受贿交涉。
+4. **木匠·库内什 (`NPC_Kunesh`)**：
+   - 坐标 `(-400, 350, 110)`，工匠木褐长袍 (`Faction.Civilian`)，位于西侧伐木工坊。
+   - 对话 `Kunesh.dialogue`：酗酒与欠债纠纷、斧头所有权争执、力量威慑下的屈服退让。
+5. **草药商人·阿莱娜 (`NPC_Alena`)**：
+   - 坐标 `(0, 400, 110)`，琥珀橙便袍 (`Faction.Merchant`)，位于集市摊位。
+   - 对话 `Alena.dialogue`：兜售金创草药（30金币补血）、透露守卫嗜酒与防守漏洞传闻。
+6. **销赃客·弗里茨 (`NPC_Fritz`)**：
+   - 坐标 `(-500, -450, 110)`，暗影紫黑披风 (`Faction.Outlaw`)，隐匿在背街暗巷深处。
+   - 对话 `Fritz.dialogue`：黑市销赃（以 120 金币高价收购银烛台赃物）、兜售开锁工具包（45金币）。
+
+### 3. 确定性框架层守卫联防系统 (0 随机性，0 AI 开销)
+* **设计原则**：严格遵照用户指令与系统架构约束，守卫感知与协助打人行为**必须由底层物理/因果规则框架决定，严禁耗费任何生成式 LLM 调用**。
+* **视锥与听觉物理感知引擎 (`AIWorldNPCCharacter.cpp`)**：
+  * `CanSeeLocation(TargetLoc, MaxDistance=2500, FOVDegrees=135, ExtraIgnoreActor)`：
+    1. **听觉近邻快速检测**：若距离 $\le 350\text{cm}$（极近距离肉搏挥砍声），无视视线朝向直接听到；
+    2. **视距与视锥判定**：距离 $\le 2500\text{cm}$ 且目标处于面朝方向水平夹角 $\le 67.5^\circ$（总视锥 $135^\circ$）内；
+    3. **物理障碍物遮挡剔除**：从 NPC 双眼高度发射 `LineTraceSingleByChannel`（`ECC_WorldStatic` 通道），遇到墙体、城门等阻挡立即判定不可见。
+  * `CanSeeActor(TargetActor, MaxDistance=2500, FOVDegrees=135)`：
+    - 精确瞄准目标躯干高度（Z 偏移 50cm）进行射线透射，忽略自身与目标 Actor，杜绝自身胶囊体误阻挡。
+* **联防响应广播 (`NotifyNearbyAlliesOfAttack`)**：
+  * 当受害者 NPC 受到直接近战挥砍伤害（`ReceiveDamage` 正常伤害或致死攻击）时：
+    1. 遍历当前世界所有活跃的 `AAIWorldNPCCharacter`；
+    2. 过滤同阵营守卫（`Faction.Guard`）且存活者；
+    3. 判定该守卫是否目击受害守卫（`CanSeeActor(Victim)`）或直接目击行凶者（`CanSeeActor(Attacker)`）；
+    4. 目击守卫立即进入近战战斗状态（`DispatchBehaviorPackage(Combat_Melee)`），强行锁定仇恨目标 `CombatTarget = Attacker`；
+    5. 情感状态机同步注入 `Emotion.Rage`，头顶警戒光晕暴怒闪烁红光；
+    6. 向单写者世界因果链 `WorldSimulation` 发送客观事实事件 `Act.Combat.AllyAssisted`；
+    7. 向屏幕 HUD 广播金黄/赤红告警条：`【守卫联防】哨兵 <Name> 目击行凶，拔剑协助作战！`。
+* **门禁放行同调**：
+  * 在 `DispatchBehaviorPackage(Yield_OpenGate)` 中增加守卫同调逻辑：当格雷格因交涉或威慑成功而放行打开路障时，在半径 600 范围内的同伴守卫（如汉斯）自动同步放行（`Yield_OpenGate`），消除守卫之间放行不一致的问题。
+
+### 4. 自动化回归测试 Suite 10 强化与全量 11 套 100% PASS
+* **测试用例扩展**：在 `AIWorldGameModeBase.cpp` 的 `RunSuite_CombatFrameworkAndDamageAuthority` 中引入守卫 A、守卫 B（面对 A 相距 220cm）与行凶测试者的三角联防验证。
+* **测试隔离**：用例部署在 $Z=1500$ 隔离测试高度，杜绝地面静态网格几何干扰。
+* **回归验证结果**：
+  - 增量编译通过（0 Errors, 0 Warnings）；
+  - 运行 `Run_Immersion_Benchmark.bat`：全量 11/11 套回归套件 **100% 全绿 PASS**，`Saved/CausalWorld/Regression_Summary.json` 正式通过。

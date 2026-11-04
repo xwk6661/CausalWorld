@@ -1,0 +1,51 @@
+# ==============================================================================
+# Fritz.dialogue
+# 黑市掮客·弗里茨 交互对白脚本 (SUDS-Like Declarative Dialogue DSL)
+# 游走在阴影中的黑市销赃人、开锁专家
+# ==============================================================================
+
+:Greeting
+Speaker: 黑市掮客·弗里茨
+Emotion: SUSPICIOUS
+Text: 嘿……脚步放轻点，别把治安官的那帮走狗引过来。我只跟懂规矩、手里有'好东西'的聪明人做买卖。
+Tail: 只要成色足，无论从哪顺来的，我这都能给你变成叮当作响的金币。
+  * 【销赃信物】兜售【领主银质烛台】(需持有绝密失窃赃物)
+    [channel 3]
+    [require Item_Silver_Candlestick]
+    [goto PawnCandlestick]
+  * 【购买工具】打听购买细铁开锁器与潜行工具
+    [channel 1]
+    [goto BuyTools]
+  * 【潜行窍门】请教如何避开守卫视线暗中行动 (需 敏捷>=6)
+    [channel 2]
+    [stat Agility 6]
+    [goto SneakAdvice]
+  * 告辞离开
+    [goto end]
+
+:BuyTools
+Speaker: 黑市掮客·弗里茨
+Emotion: CALM
+Text: 开锁器我这倒是有现成的，精钢锻造、柔韧不易断。只要你不拿去捅治安官大院的门锁，保准好用。
+Tail: 想要的话，就用真金白银或者值钱的物件来换。
+  * 我再考虑考虑。
+    [goto Greeting]
+  * 告辞。
+    [goto end]
+
+:PawnCandlestick
+Speaker: 黑市掮客·弗里茨
+Emotion: PANIC
+Text: 嘶……我的天！双头鹰纹章……这真是昨晚领主府丢的那个纯银烛台？！你疯了吗居然敢大摇大摆带在身上？！
+Tail: 不过……这做工真是绝品。给我吧，我出120枚金币收了，今晚就通过暗河送出城去！
+[event Act.Item.Fenced]
+  * 成交，金币拿来！
+    [goto end]
+
+:SneakAdvice
+Speaker: 黑市掮客·弗里茨
+Emotion: CALM
+Text: 嘿，看你步履轻盈，是个天生的好贼胚子！听好了：守卫的视野扇区大约在正前方135度，背后只要不踩碎瓦砾（距离超过3.5米），哪怕你摸到他身后他也察觉不到！
+Tail: 另外，只要有石墙遮挡视线，就算你在墙后挥刀，他也看不见。
+  * 受教了，多谢提醒。
+    [goto end]

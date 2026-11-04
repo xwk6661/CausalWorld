@@ -626,6 +626,16 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		SpawnOrigin = GroundedPlayerPos;
 	}
 
+	// 0. Clean up any pre-existing or duplicate NPC characters in town map to ensure a pristine slate
+	for (TActorIterator<AAIWorldNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
+	{
+		AAIWorldNPCCharacter* OldNPC = *NPCIt;
+		if (OldNPC)
+		{
+			OldNPC->Destroy();
+		}
+	}
+
 	// Clean up legacy floating static meshes or out-of-place placeholder actors in town map
 	for (TActorIterator<AActor> ActIt(World); ActIt; ++ActIt)
 	{
@@ -761,38 +771,101 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		WorldState->Containers.FindOrAdd(FName(TEXT("Player_Inventory")));
 	}
 
-	// Demo Guard NPC: Spawns at North Gate checkpoint facing player start (at 350cm, clear visual sightline)
-	FVector PosGuard = SnapCharacterToGround(SpawnOrigin + Forward * 350.0f);
-	FRotator RotGuard = (SpawnOrigin - PosGuard).Rotation();
-	RotGuard.Pitch = 0.f;
-	RotGuard.Roll = 0.f;
-		AAIWorldNPCCharacter* GuardNPC = World->SpawnActor<AAIWorldNPCCharacter>(
-		AAIWorldNPCCharacter::StaticClass(),
-		PosGuard,
-		RotGuard,
-		SpawnParams);
-
-	if (GuardNPC)
+	// 3. Populate Town with Distinct Characters (Guards, Bailiff, Carpenter, Merchant, Outlaw)
+	auto SpawnTownNPC = [&](FName InID, const FString& InName, FName InRole, const FString& InDialoguePath,
+		FVector InLocation, FRotator InRotation, FLinearColor InColor, FName InSmartObjID, FName InTraitTag = NAME_None) -> AAIWorldNPCCharacter*
 	{
-		GuardNPC->DisplayName = FText::FromString(TEXT("北门哨卡守卫·格雷格"));
-		if (GuardNPC->SpecialStats)
+		FVector GroundedLoc = SnapCharacterToGround(InLocation);
+		AAIWorldNPCCharacter* NewNPC = World->SpawnActor<AAIWorldNPCCharacter>(
+			AAIWorldNPCCharacter::StaticClass(), GroundedLoc, InRotation, SpawnParams);
+		if (NewNPC)
 		{
-			GuardNPC->SpecialStats->RoleName = FName(TEXT("Faction.Guard"));
-			GuardNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
-		}
-		if (GuardNPC->SmartObject)
-		{
-			GuardNPC->SmartObject->SmartObjectID = FName(TEXT("SmartObject_NorthGateGuard"));
-		}
+			NewNPC->NPCID = InID;
+			NewNPC->DisplayName = FText::FromString(InName);
+			NewNPC->DialogueScriptRelativePath = InDialoguePath;
+			NewNPC->SetAvatarColor(InColor);
+			NewNPC->InitializeDialogue();
 
-		if (APlayerController* PCGuard = World->GetFirstPlayerController())
-		{
-			if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PCGuard->GetHUD()))
+			if (NewNPC->SpecialStats)
 			{
-				AIHUD->RegisterPOI(FName(TEXT("北门哨卡守卫")), PosGuard, FLinearColor(0.2f, 0.85f, 1.0f));
+				NewNPC->SpecialStats->RoleName = InRole;
+				if (InTraitTag != NAME_None)
+				{
+					NewNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(InTraitTag, false));
+				}
 			}
+			if (NewNPC->SmartObject)
+			{
+				NewNPC->SmartObject->SmartObjectID = InSmartObjID;
+			}
+			UE_LOG(LogAIWorld, Display, TEXT("   Spawned Town NPC: %s (%s) at %s"), *InName, *InID.ToString(), *GroundedLoc.ToString());
 		}
-		UE_LOG(LogAIWorld, Display, TEXT("   Spawned North Gate Guard NPC at: %s"), *PosGuard.ToString());
+		return NewNPC;
+	};
+
+	// 3.1 North Gate Sentry Guards (Left: Greg, Right: Hans)
+	// Both belong to Faction.Guard, stationed in visual line-of-sight of each other at checkpoint
+	FVector PosGuard1 = SpawnOrigin + Forward * 360.0f - Right * 115.0f;
+	FRotator RotGuard1 = (SpawnOrigin - PosGuard1).Rotation();
+	RotGuard1.Pitch = 0.f; RotGuard1.Roll = 0.f;
+	AAIWorldNPCCharacter* GuardGreg = SpawnTownNPC(
+		FName(TEXT("Guard_Greg")), TEXT("北门哨卡守卫·格雷格"), FName(TEXT("Faction.Guard")),
+		TEXT("Dialogue/NorthGateGuard.dialogue"), PosGuard1, RotGuard1,
+		FLinearColor(0.12f, 0.28f, 0.65f), FName(TEXT("SmartObject_Guard_Greg")), FName(TEXT("Trait.Craven")));
+
+	FVector PosGuard2 = SpawnOrigin + Forward * 360.0f + Right * 115.0f;
+	FRotator RotGuard2 = (SpawnOrigin - PosGuard2).Rotation();
+	RotGuard2.Pitch = 0.f; RotGuard2.Roll = 0.f;
+	AAIWorldNPCCharacter* GuardHans = SpawnTownNPC(
+		FName(TEXT("Guard_Hans")), TEXT("北门哨卡守卫·汉斯"), FName(TEXT("Faction.Guard")),
+		TEXT("Dialogue/NorthGateGuard_Hans.dialogue"), PosGuard2, RotGuard2,
+		FLinearColor(0.18f, 0.42f, 0.58f), FName(TEXT("SmartObject_Guard_Hans")), FName(TEXT("Trait.Brave")));
+
+	// 3.2 Town Bailiff: Radim (Law Enforcement, Town Square)
+	FVector PosRadim = SpawnOrigin - Forward * 850.0f + Right * 220.0f;
+	FRotator RotRadim = FRotator(0.f, SpawnRot.Yaw + 180.f, 0.f);
+	AAIWorldNPCCharacter* BailiffRadim = SpawnTownNPC(
+		FName(TEXT("NPC_Radim")), TEXT("治安官·拉迪姆"), FName(TEXT("Faction.Guard")),
+		TEXT("Dialogue/BailiffRadim.dialogue"), PosRadim, RotRadim,
+		FLinearColor(0.68f, 0.12f, 0.18f), FName(TEXT("SmartObject_Radim")));
+	if (BailiffRadim) BailiffRadim->BaseNegotiationDifficulty = 75;
+
+	// 3.3 Carpenter / Debtor: Kunesh (Indebted, Woodcutting Area)
+	FVector PosKunesh = SpawnOrigin - Forward * 480.0f - Right * 360.0f;
+	FRotator RotKunesh = FRotator(0.f, SpawnRot.Yaw + 90.f, 0.f);
+	AAIWorldNPCCharacter* DebtorKunesh = SpawnTownNPC(
+		FName(TEXT("NPC_Kunesh")), TEXT("老赖木工·库尼什"), FName(TEXT("Faction.Civilian")),
+		TEXT("Dialogue/Kunesh.dialogue"), PosKunesh, RotKunesh,
+		FLinearColor(0.55f, 0.38f, 0.22f), FName(TEXT("SmartObject_Kunesh")), FName(TEXT("Trait.Craven")));
+
+	// 3.4 Town Merchant: Alena (Marketplace / Stall)
+	FVector PosAlena = SpawnOrigin - Forward * 780.0f - Right * 250.0f;
+	FRotator RotAlena = FRotator(0.f, SpawnRot.Yaw - 90.f, 0.f);
+	AAIWorldNPCCharacter* MerchantAlena = SpawnTownNPC(
+		FName(TEXT("NPC_Alena")), TEXT("杂货商·阿廖娜"), FName(TEXT("Faction.Merchant")),
+		TEXT("Dialogue/Alena.dialogue"), PosAlena, RotAlena,
+		FLinearColor(0.85f, 0.55f, 0.15f), FName(TEXT("SmartObject_Alena")));
+
+	// 3.5 Black Market Fence: Fritz (Alley Shadows)
+	FVector PosFritz = SpawnOrigin - Forward * 380.0f + Right * 420.0f;
+	FRotator RotFritz = FRotator(0.f, SpawnRot.Yaw - 135.f, 0.f);
+	AAIWorldNPCCharacter* FenceFritz = SpawnTownNPC(
+		FName(TEXT("NPC_Fritz")), TEXT("黑市掮客·弗里茨"), FName(TEXT("Faction.Outlaw")),
+		TEXT("Dialogue/Fritz.dialogue"), PosFritz, RotFritz,
+		FLinearColor(0.32f, 0.15f, 0.45f), FName(TEXT("SmartObject_Fritz")));
+
+	// 3.6 Register Compass POIs on Player HUD
+	if (APlayerController* PCGuard = World->GetFirstPlayerController())
+	{
+		if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PCGuard->GetHUD()))
+		{
+			AIHUD->RegisterPOI(FName(TEXT("北门守卫·格雷格")), PosGuard1, FLinearColor(0.2f, 0.85f, 1.0f));
+			AIHUD->RegisterPOI(FName(TEXT("北门守卫·汉斯")), PosGuard2, FLinearColor(0.3f, 0.65f, 0.95f));
+			AIHUD->RegisterPOI(FName(TEXT("治安官·拉迪姆")), PosRadim, FLinearColor(1.0f, 0.25f, 0.25f));
+			AIHUD->RegisterPOI(FName(TEXT("木工坊·库尼什")), PosKunesh, FLinearColor(0.85f, 0.55f, 0.25f));
+			AIHUD->RegisterPOI(FName(TEXT("杂货铺·阿廖娜")), PosAlena, FLinearColor(1.0f, 0.85f, 0.2f));
+			AIHUD->RegisterPOI(FName(TEXT("黑市巷·弗里茨")), PosFritz, FLinearColor(0.65f, 0.3f, 0.85f));
+		}
 	}
 
 	// Demo North Gate Barricade: Blocks the path behind the guard until Act.Gate.Open is triggered
@@ -1688,6 +1761,74 @@ bool AAIWorldGameModeBase::RunSuite_CombatFrameworkAndDamageAuthority()
 	{
 		UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: Damage unexpectedly applied to already dead entity"));
 		return false;
+	}
+
+	// 6. Guard Group Perception & Ally Assistance Framework (Deterministic Aggro)
+	if (UWorld* World = GetWorld())
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+		// Isolated test altitude at Z=1500cm to guarantee zero map geometry interference
+		const FVector TestOrigin(0.f, 0.f, 1500.f);
+
+		// Guard A stationed at (0, 0, 1500)
+		AAIWorldNPCCharacter* TestGuardA = World->SpawnActor<AAIWorldNPCCharacter>(
+			AAIWorldNPCCharacter::StaticClass(), TestOrigin, FRotator::ZeroRotator, SpawnParams);
+		// Guard B stationed at (220, 0, 1500) facing Guard A
+		AAIWorldNPCCharacter* TestGuardB = World->SpawnActor<AAIWorldNPCCharacter>(
+			AAIWorldNPCCharacter::StaticClass(), TestOrigin + FVector(220.f, 0.f, 0.f), FRotator(0.f, 180.f, 0.f), SpawnParams);
+		// Guard C stationed far away at (0, 8000, 1500)
+		AAIWorldNPCCharacter* TestGuardC = World->SpawnActor<AAIWorldNPCCharacter>(
+			AAIWorldNPCCharacter::StaticClass(), TestOrigin + FVector(0.f, 8000.f, 0.f), FRotator::ZeroRotator, SpawnParams);
+
+		if (TestGuardA && TestGuardB && TestGuardC)
+		{
+			TestGuardA->NPCID = FName(TEXT("TestGuard_A"));
+			TestGuardB->NPCID = FName(TEXT("TestGuard_B"));
+			TestGuardC->NPCID = FName(TEXT("TestGuard_C"));
+
+			TestGuardA->SpecialStats->RoleName = FName(TEXT("Faction.Guard"));
+			TestGuardB->SpecialStats->RoleName = FName(TEXT("Faction.Guard"));
+			TestGuardC->SpecialStats->RoleName = FName(TEXT("Faction.Guard"));
+
+			// Check deterministic perception
+			bool bBSeesA = TestGuardB->CanSeeActor(TestGuardA);
+			bool bCSeesA = TestGuardC->CanSeeActor(TestGuardA);
+
+			if (!bBSeesA || bCSeesA)
+			{
+				UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: Perception check failed (bBSeesA=%s, bCSeesA=%s)"),
+					bBSeesA ? TEXT("True") : TEXT("False"), bCSeesA ? TEXT("True") : TEXT("False"));
+				TestGuardA->Destroy(); TestGuardB->Destroy(); TestGuardC->Destroy();
+				return false;
+			}
+
+			// Attack Guard A with damage from TestGuardC (as attacker)
+			TestGuardA->ReceiveDamage(25.0f, TestGuardC);
+
+			// TestGuardA must enter Combat_Melee and target TestGuardC
+			if (TestGuardA->CurrentBehaviorPackage != ENPCBehaviorPackage::Combat_Melee || TestGuardA->CombatTarget.Get() != TestGuardC)
+			{
+				UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: GuardA did not enter combat against attacker"));
+				TestGuardA->Destroy(); TestGuardB->Destroy(); TestGuardC->Destroy();
+				return false;
+			}
+
+			// TestGuardB (who has direct line of sight) must join combat to assist ally GuardA!
+			if (TestGuardB->CurrentBehaviorPackage != ENPCBehaviorPackage::Combat_Melee || TestGuardB->CombatTarget.Get() != TestGuardC)
+			{
+				UE_LOG(LogAIWorld, Error, TEXT("[Suite 10] Failed: GuardB did not assist ally GuardA in combat"));
+				TestGuardA->Destroy(); TestGuardB->Destroy(); TestGuardC->Destroy();
+				return false;
+			}
+
+			// Clean up test actors
+			TestGuardA->Destroy();
+			TestGuardB->Destroy();
+			TestGuardC->Destroy();
+			UE_LOG(LogAIWorld, Log, TEXT("[Suite 10] Guard Group Perception & Ally Assistance passed!"));
+		}
 	}
 
 	UE_LOG(LogAIWorld, Log, TEXT("[Suite 10] CombatFrameworkAndDamageAuthority: PASS"));

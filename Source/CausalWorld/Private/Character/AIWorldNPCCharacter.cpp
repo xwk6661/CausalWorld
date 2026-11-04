@@ -74,13 +74,13 @@ void AAIWorldNPCCharacter::BeginPlay()
 
 	InitializeDialogue();
 
-	// Guard color: Deep navy / steel blue
+	// Guard color / NPC default color
 	if (AvatarMesh)
 	{
 		UMaterialInstanceDynamic* DynMat = AvatarMesh->CreateAndSetMaterialInstanceDynamic(0);
 		if (DynMat)
 		{
-			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.28f, 0.65f));
+			DynMat->SetVectorParameterValue(TEXT("Color"), AvatarBaseColor);
 		}
 	}
 
@@ -90,6 +90,202 @@ void AAIWorldNPCCharacter::BeginPlay()
 		if (WepMat)
 		{
 			WepMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.7f, 0.75f, 0.85f));
+		}
+	}
+}
+
+void AAIWorldNPCCharacter::SetAvatarColor(FLinearColor NewColor)
+{
+	AvatarBaseColor = NewColor;
+	if (AvatarMesh)
+	{
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+		if (!DynMat)
+		{
+			DynMat = AvatarMesh->CreateAndSetMaterialInstanceDynamic(0);
+		}
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), NewColor);
+		}
+	}
+}
+
+bool AAIWorldNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float MaxSightDistance, float FieldOfViewDegrees, const AActor* ExtraIgnoreActor) const
+{
+	if (bIsDead)
+	{
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	const FVector EyeLoc = GetActorLocation() + FVector(0.f, 0.f, 65.f);
+	const float Dist = FVector::Dist(EyeLoc, TargetLocation);
+	if (Dist > MaxSightDistance)
+	{
+		return false;
+	}
+
+	// 1. Proximity / Close Hearing Exception:
+	// Within 350 units (~3.5m), weapon clashes and combat commotion are heard regardless of facing angle,
+	// provided there isn't a solid blocking wall.
+	if (Dist <= 350.0f)
+	{
+		FHitResult SoundHit;
+		FCollisionQueryParams SoundParams(TEXT("NPCSoundTrace"), true, this);
+		if (ExtraIgnoreActor)
+		{
+			SoundParams.AddIgnoredActor(ExtraIgnoreActor);
+		}
+		if (!World->LineTraceSingleByChannel(SoundHit, EyeLoc, TargetLocation, ECC_WorldStatic, SoundParams))
+		{
+			return true;
+		}
+		return false;
+	}
+
+	// 2. Vision Cone Check:
+	const FVector Forward = GetActorForwardVector();
+	const FVector ToTarget = (TargetLocation - EyeLoc).GetSafeNormal();
+	const float Dot = FVector::DotProduct(Forward, ToTarget);
+	const float HalfFovCos = FMath::Cos(FMath::DegreesToRadians(FieldOfViewDegrees * 0.5f));
+
+	if (Dot < HalfFovCos)
+	{
+		// Target is outside vision FOV cone
+		return false;
+	}
+
+	// 3. Line-of-sight Raycast (Raytrace against WorldStatic geometry)
+	FHitResult VisionHit;
+	FCollisionQueryParams VisionParams(TEXT("NPCVisionTrace"), true, this);
+	if (ExtraIgnoreActor)
+	{
+		VisionParams.AddIgnoredActor(ExtraIgnoreActor);
+	}
+	if (World->LineTraceSingleByChannel(VisionHit, EyeLoc, TargetLocation, ECC_WorldStatic, VisionParams))
+	{
+		// Sight blocked by physical wall/barrier
+		return false;
+	}
+
+	return true;
+}
+
+bool AAIWorldNPCCharacter::CanSeeActor(const AActor* TargetActor, float MaxSightDistance, float FieldOfViewDegrees) const
+{
+	if (!TargetActor || bIsDead)
+	{
+		return false;
+	}
+
+	// Check sight to chest location
+	const FVector TargetChest = TargetActor->GetActorLocation() + FVector(0.f, 0.f, 50.f);
+	if (CanSeeLocation(TargetChest, MaxSightDistance, FieldOfViewDegrees, TargetActor))
+	{
+		return true;
+	}
+
+	// Check sight to head location
+	const FVector TargetHead = TargetActor->GetActorLocation() + FVector(0.f, 0.f, 85.f);
+	if (CanSeeLocation(TargetHead, MaxSightDistance, FieldOfViewDegrees, TargetActor))
+	{
+		return true;
+	}
+
+	return false;
+}
+
+void AAIWorldNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
+{
+	if (!Attacker || !GetWorld())
+	{
+		return;
+	}
+
+	const FString MyRole = SpecialStats ? SpecialStats->RoleName.ToString() : FString();
+	const bool bIsGuard = MyRole.Contains(TEXT("Guard"));
+
+	// Non-guard civilians do not call for military guard assistance or initiate combat
+	if (!bIsGuard)
+	{
+		return;
+	}
+
+	for (TActorIterator<AAIWorldNPCCharacter> It(GetWorld()); It; ++It)
+	{
+		AAIWorldNPCCharacter* Ally = *It;
+		if (!Ally || Ally == this || Ally->IsDead())
+		{
+			continue;
+		}
+
+		// Ally must also belong to Guard / Law enforcement
+		const FString AllyRole = Ally->SpecialStats ? Ally->SpecialStats->RoleName.ToString() : FString();
+		if (!AllyRole.Contains(TEXT("Guard")))
+		{
+			continue;
+		}
+
+		// Don't re-trigger if ally is already in melee combat targeting this attacker
+		if (Ally->CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee && Ally->CombatTarget.Get() == Attacker)
+		{
+			continue;
+		}
+
+		// Check if Ally can perceive the victim (this) or the attacker
+		const bool bCanSeeVictim = Ally->CanSeeActor(this, 2500.0f, 135.0f);
+		const bool bCanSeeAttacker = Ally->CanSeeActor(Attacker, 2500.0f, 135.0f);
+
+		if (bCanSeeVictim || bCanSeeAttacker)
+		{
+			// Framework deterministic aggro response: Ally joins combat immediately!
+			Ally->DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
+			Ally->CombatTarget = Attacker;
+			if (Ally->SpecialStats)
+			{
+				Ally->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
+			}
+
+			// Flash ally alert color
+			Ally->DamageFlashTimer = 0.35f;
+
+			UE_LOG(LogAIWorld, Warning, TEXT("[Guard Group Aggro] %s spotted %s attacking %s! Joining combat to assist!"),
+				*Ally->NPCID.ToString(), *Attacker->GetName(), *NPCID.ToString());
+
+			// Broadcast event to single-writer WorldSimulation
+			if (AAIWorldGameModeBase* GM = GetWorld()->GetAuthGameMode<AAIWorldGameModeBase>())
+			{
+				if (GM->WorldSimulation)
+				{
+					FString Payload = FString::Printf(TEXT("{\"Defender\":\"%s\",\"Ally\":\"%s\",\"Attacker\":\"%s\"}"),
+						*NPCID.ToString(), *Ally->NPCID.ToString(), *Attacker->GetName());
+					GM->WorldSimulation->EmitEvent(
+						FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.AllyAssisted"), false),
+						Ally->NPCID,
+						FName(*Attacker->GetName()),
+						Payload
+					);
+				}
+			}
+
+			// Show notification on player HUD
+			if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+			{
+				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+				{
+					HUD->ShowNotification(
+						FString::Printf(TEXT("【守卫协同警戒】%s 目睹了袭警，立即拔剑支援 %s！"),
+							*Ally->DisplayName.ToString(), *DisplayName.ToString()),
+						FLinearColor(1.0f, 0.35f, 0.2f)
+					);
+				}
+			}
 		}
 	}
 }
@@ -205,6 +401,9 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 			AddActorWorldOffset(BlowDir * 20.f, true);
 		}
 	}
+
+	// Framework deterministic group aggro: Alert all allied guards who have line-of-sight/hearing to this assault!
+	NotifyNearbyAlliesOfAttack(Attacker);
 
 	if (SpecialStats && SpecialStats->IsDead())
 	{
@@ -343,7 +542,7 @@ void AAIWorldNPCCharacter::Revive()
 		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
 		if (DynMat)
 		{
-			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.28f, 0.65f));
+			DynMat->SetVectorParameterValue(TEXT("Color"), AvatarBaseColor);
 		}
 	}
 
@@ -392,7 +591,7 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 					}
 					else
 					{
-						DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.28f, 0.65f));
+						DynMat->SetVectorParameterValue(TEXT("Color"), AvatarBaseColor);
 					}
 				}
 			}
@@ -564,6 +763,25 @@ void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackag
 				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
 				{
 					HUD->ShowNotification(TEXT("【哨卡放行】北门守卫移步至路旁，哨卡大门已开启！"), FLinearColor(0.2f, 0.9f, 0.4f));
+				}
+			}
+
+			// If a gate guard yields, also instruct fellow gate sentries within 600 units to stand down and yield
+			for (TActorIterator<AAIWorldNPCCharacter> AllyIt(World); AllyIt; ++AllyIt)
+			{
+				AAIWorldNPCCharacter* OtherGuard = *AllyIt;
+				if (OtherGuard && OtherGuard != this && !OtherGuard->IsDead())
+				{
+					if (OtherGuard->SpecialStats && OtherGuard->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")))
+					{
+						if (FVector::Dist2D(GetActorLocation(), OtherGuard->GetActorLocation()) < 600.0f)
+						{
+							if (OtherGuard->CurrentBehaviorPackage != ENPCBehaviorPackage::Yield_OpenGate)
+							{
+								OtherGuard->DispatchBehaviorPackage(ENPCBehaviorPackage::Yield_OpenGate);
+							}
+						}
+					}
 				}
 			}
 		}

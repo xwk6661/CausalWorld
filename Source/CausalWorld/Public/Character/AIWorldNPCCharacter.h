@@ -98,6 +98,24 @@ public:
 	UFUNCTION(BlueprintPure, Category = "AIWorld|Combat")
 	bool IsDead() const { return bIsDead; }
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIWorld|Appearance")
+	FLinearColor AvatarBaseColor = FLinearColor(0.12f, 0.28f, 0.65f);
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Appearance")
+	void SetAvatarColor(FLinearColor NewColor);
+
+	/** Check if this NPC can perceive a world location via sight or hearing */
+	UFUNCTION(BlueprintPure, Category = "AIWorld|Perception")
+	bool CanSeeLocation(const FVector& TargetLocation, float MaxSightDistance = 2500.0f, float FieldOfViewDegrees = 135.0f, const AActor* ExtraIgnoreActor = nullptr) const;
+
+	/** Check if this NPC can see another actor (eye to chest raycast) */
+	UFUNCTION(BlueprintPure, Category = "AIWorld|Perception")
+	bool CanSeeActor(const AActor* TargetActor, float MaxSightDistance = 2500.0f, float FieldOfViewDegrees = 135.0f) const;
+
+	/** Broadcast attack alert to nearby allied guards within line of sight or hearing */
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|Combat")
+	void NotifyNearbyAlliesOfAttack(AActor* Attacker);
+
 	virtual void Tick(float DeltaTime) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|SPECIAL")
