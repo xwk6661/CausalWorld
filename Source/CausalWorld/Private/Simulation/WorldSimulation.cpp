@@ -289,6 +289,35 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetArrayField(TEXT("DeadEntities"), DeadArray);
 
+	// GlobalFacts (Preserve world quest milestones and facts)
+	TSharedRef<FJsonObject> FactsObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : AuthoritativeState->GlobalFacts)
+	{
+		TSharedRef<FJsonObject> FactObj = MakeShared<FJsonObject>();
+		FactObj->SetStringField(TEXT("EntryID"), Pair.Value.EntryID.ToString());
+		FactObj->SetNumberField(TEXT("PayloadType"), static_cast<int32>(Pair.Value.PayloadType));
+		FactObj->SetStringField(TEXT("DisplayName"), Pair.Value.DisplayName.ToString());
+		FactObj->SetNumberField(TEXT("StackCount"), Pair.Value.StackCount);
+		FactObj->SetNumberField(TEXT("LeveragePower"), Pair.Value.LeveragePower);
+		FactObj->SetBoolField(TEXT("bConcealed"), Pair.Value.bConcealed);
+		FactObj->SetNumberField(TEXT("AuthenticityTag"), static_cast<int32>(Pair.Value.AuthenticityTag));
+		FactObj->SetNumberField(TEXT("PayloadForm"), static_cast<int32>(Pair.Value.PayloadForm));
+		if (Pair.Value.QuestTag.IsValid())
+		{
+			FactObj->SetStringField(TEXT("QuestTag"), Pair.Value.QuestTag.ToString());
+		}
+		FactsObj->SetObjectField(Pair.Key.ToString(), FactObj);
+	}
+	RootObject->SetObjectField(TEXT("GlobalFacts"), FactsObj);
+
+	// EntityHealth (Preserve living entity dynamic health)
+	TSharedRef<FJsonObject> HealthObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : AuthoritativeState->EntityHealth)
+	{
+		HealthObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("EntityHealth"), HealthObj);
+
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJsonString);
 	return FJsonSerializer::Serialize(RootObject, Writer);
 }
@@ -388,6 +417,45 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		for (const auto& Val : *DeadArray)
 		{
 			AuthoritativeState->DeadEntities.Add(FName(*Val->AsString()));
+		}
+	}
+
+	// Restore GlobalFacts
+	const TSharedPtr<FJsonObject>* FactsObj;
+	if (RootObject->TryGetObjectField(TEXT("GlobalFacts"), FactsObj))
+	{
+		AuthoritativeState->GlobalFacts.Empty();
+		for (const auto& Pair : (*FactsObj)->Values)
+		{
+			const TSharedPtr<FJsonObject> FactObj = Pair.Value->AsObject();
+			if (FactObj.IsValid())
+			{
+				FSemanticEntry Fact;
+				Fact.EntryID = FName(*FactObj->GetStringField(TEXT("EntryID")));
+				Fact.PayloadType = static_cast<EPayloadType>(FactObj->GetIntegerField(TEXT("PayloadType")));
+				Fact.DisplayName = FText::FromString(FactObj->GetStringField(TEXT("DisplayName")));
+				Fact.StackCount = FactObj->GetIntegerField(TEXT("StackCount"));
+				Fact.LeveragePower = FactObj->GetIntegerField(TEXT("LeveragePower"));
+				Fact.bConcealed = FactObj->GetBoolField(TEXT("bConcealed"));
+				Fact.AuthenticityTag = static_cast<EAuthenticityTag>(FactObj->GetIntegerField(TEXT("AuthenticityTag")));
+				Fact.PayloadForm = static_cast<EPayloadForm>(FactObj->GetIntegerField(TEXT("PayloadForm")));
+				if (FactObj->HasField(TEXT("QuestTag")))
+				{
+					Fact.QuestTag = FGameplayTag::RequestGameplayTag(FName(*FactObj->GetStringField(TEXT("QuestTag"))), false);
+				}
+				AuthoritativeState->GlobalFacts.Add(Fact.EntryID, Fact);
+			}
+		}
+	}
+
+	// Restore EntityHealth
+	const TSharedPtr<FJsonObject>* HealthObj;
+	if (RootObject->TryGetObjectField(TEXT("EntityHealth"), HealthObj))
+	{
+		AuthoritativeState->EntityHealth.Empty();
+		for (const auto& Pair : (*HealthObj)->Values)
+		{
+			AuthoritativeState->EntityHealth.Add(FName(*Pair.Key), static_cast<float>(Pair.Value->AsNumber()));
 		}
 	}
 

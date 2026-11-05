@@ -464,3 +464,53 @@ Source/CausalWorld/
 * **回归验证结果**：
   - 增量编译通过（0 Errors, 0 Warnings）；
   - 运行 `Run_Immersion_Benchmark.bat`：全量 11/11 套回归套件 **100% 全绿 PASS**，`Saved/CausalWorld/Regression_Summary.json` 正式通过。
+
+---
+
+## 十二、2026-11-05 上古卷轴式工业化多槽位存档系统重构、零状态泄漏与防损原子写入闭环 (11/11 Suites 100% PASS)
+
+### 1. 既有存档系统痛点深度归因
+经对原存档机制的系统性剖析，此前存在多项工业化硬伤：
+1. **单点硬编码单一文件 (`QuickSave.json`)**：不支持多槽位管理、没有手动存档槽位、没有自动存档队列，用户无法回滚到更早的历史检查点。
+2. **严重的状态泄漏与不完整反序列化**：
+   - **玩家属性丢失**：原读取代码竟硬编码 `CurrentHealth = 50.0f`，玩家的 7 大 SPECIAL 属性、经验等级、未分配技能点、实际生命与耐力均未保存；
+   - **世界层因果事实丢失**：`WorldState->GlobalFacts` 未序列化，任务里程碑与客观因果事实读档后全部清空；
+   - **实体生命丢失**：`WorldState->EntityHealth` 未保存，被打残的 NPC 读档后重置为满血；
+   - **NPC 位置与姿态丢失**：仅保存了 `Player_Pawn` 的位置，全图 NPC 的行为包、对白节点进度、移动后的坐标与朝向全部丢失；
+   - **世界物理掉落物同步缺陷**：玩家丢在地面上的物理 Actor 未完整建档同步；北门路障开启状态未记录。
+3. **缺少元数据标头**：没有存档版本、游戏内总时长、现实时间、角色等级与区域名称，无法在 UI 中秒级索引多存档列表。
+4. **单写风险与文件损坏隐患**：直接覆写文件，若崩溃或断电将造成 0 字节损坏。
+
+### 2. 上古卷轴式工业级架构重构 (`UAIWorldSaveManager`)
+新建权威存档管理子系统 `Source/CausalWorld/Public/Framework/AIWorldSaveManager.h` 与 `.cpp`：
+1. **独立元数据标头体系 (`FAISaveSlotMetadata`)**：
+   - 遵循 *The Elder Scrolls* 标准，每个存档头部独立存储 `SaveVersion`、`SlotName`、`SaveType` (Manual/Quick/Auto)、`DisplayName`、`RealTimestamp`、`DateFormatted`、`PlayTimeSeconds`、`PlayTimeFormatted`、`CharacterName`、`CharacterLevel`、`Health`、`MaxHealth`、`LocationName` 与 `Checksum`。
+   - 实现 `ReadSaveHeader`，支持仅解析 Header 块实现**毫秒级全量存档槽位扫描与排序**，无需将庞大的世界数据全量装入内存。
+2. **多槽位管理与滚动 3 槽位 FIFO 自动存档 (Skyrim Rolling AutoSave)**：
+   - **手动存档**：支持 `Save_001`、`Save_002`... 自由新增与覆盖，提供 `GenerateNewManualSlotName()`；
+   - **快速存档**：`QuickSave.json` 支持快捷保存与 `F9` 极速读取；
+   - **自动存档**：实现滚动 FIFO 队列 `AutoSave_01` $\to$ `AutoSave_02` $\to$ `AutoSave_03`，关卡里程碑与新区域自动轮替覆盖。
+3. **零状态泄漏的全量深层持久化 (`FAISaveGamePayload`)**：
+   - **玩家层**：坐标、朝向、移动模式、7 项 SPECIAL 属性、等级/经验/技能点、实际生命/耐力/负重；
+   - **世界因果层**：扩充 `WorldSimulation::ExportDeltaSave` 与 `ImportDeltaSave`，完整序列化 `GlobalFacts` 与 `EntityHealth`；
+   - **NPC 实体层**：全量 NPC 实时坐标、朝向、当前生命、生死状态、当前行为包 (`Sentry_Idle`/`Combat_Melee`/`Yield_OpenGate`)、对白节点记忆与服饰颜色；
+   - **场景道具与关卡机关**：所有地面物理掉落物坐标、休眠状态、北门路障退缩开启状态。
+4. **工业级防崩溃原子写入与 `.bak` 容错恢复引擎**：
+   - 写入时：先写入 `<SlotName>.json.tmp` $\to$ 校验文件存在与非空 $\to$ 将现有文件备份至 `<SlotName>.json.bak` $\to$ 原生原子替换目标文件；
+   - 读取时：若目标文件损坏（非法 JSON/截断），自动无缝回滚读取 `.bak` 镜像并自动修复原损坏文件！
+
+### 3. 暂停菜单 UI 升级 (老滚风格存档与读档浏览器)
+在 `AIWorldHUD.cpp` 中全面改造暂停菜单：
+1. **主菜单 7 项聚合**：`【继续游戏】`、`【储存游戏 (Save Game)】`、`【读取进度 (Load Game)】`、`【快速保存】`、`【快速读取 · F9】`、`【角色与行囊】`、`【退出游戏】`。
+2. **储存游戏浏览器 (`SaveGameBrowser`)**：
+   - 磨砂黑金外观，顶部提供 `[ + 建立新存档槽位 (Create New Save) ]`；
+   - 列表以绿、金、蓝三色徽章区分 `[手动]`、`[快速]`、`[自动]`；
+   - 卡片显示区域位置、等级、生命、现实时间与游玩时长，支持点击任意旧槽位进行覆盖保存。
+3. **读取进度浏览器 (`LoadGameBrowser`)**：
+   - 降序罗列所有可用存档，卡片右侧集成亮金 `[ 读取 (Load) ]` 与暗红 `[ 删除 (Delete) ]` 按钮；
+   - 点击即读即载，一键销毁废弃存档并实时刷新视图。
+
+### 4. 自动化回归测试 Suite 8 & Suite 11 全绿验证 (100% PASS)
+1. **Suite 8 (RPG & Delta Save)**：追加 `GlobalFacts` 任务因果与 `EntityHealth` 动态生命导入导出断言，验证 100% 幂等恢复。
+2. **Suite 11 (P1 Core Framework)**：新增 11.5 工业级存档系统测试（手动槽位创建、元数据快速读取、滚动 3 槽位 FIFO 自动存档轮转、文件损坏时自动回退 `.bak` 恢复）。
+3. **全量无头引擎验证**：运行 `Run_Immersion_Benchmark.bat`，**11/11 套回归测试全部 100% PASS**（[Regression_Summary.json](file:///e:/llmUsage/CausalWorld/Saved/CausalWorld/Regression_Summary.json) 状态为 `PASS`）。

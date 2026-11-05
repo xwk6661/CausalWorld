@@ -13,6 +13,7 @@
 #include "Dialogue/AIWorldDialogueTypes.h"
 #include "AIWorldNPCCharacter.h"
 #include "AIWorldCharacter.h"
+#include "Framework/AIWorldSaveManager.h"
 #include "AIWorldHUD.h"
 #include "AIWorldItemActor.h"
 #include "AIWorldInteractionComponent.h"
@@ -53,6 +54,9 @@ void AAIWorldGameModeBase::InitGame(const FString& MapName, const FString& Optio
 
 	AgentMind = NewObject<UAgentMind>(this, TEXT("AgentMind"));
 	AgentMind->Initialize(TagMatcher);
+
+	SaveManager = NewObject<UAIWorldSaveManager>(this, TEXT("SaveManager"));
+	SaveManager->Initialize(GetWorld());
 
 	UE_LOG(LogAIWorld, Log, TEXT("[AIWorldGameModeBase] GameMode initialized with single-writer runtime authority."));
 }
@@ -892,6 +896,12 @@ void AAIWorldGameModeBase::SetupPlayableDemoScene()
 		}
 		UE_LOG(LogAIWorld, Display, TEXT("   Spawned North Gate Barricade at: %s"), *BarrierPos.ToString());
 	}
+
+	// Trigger initial AutoSave (Skyrim-style: milestone save upon starting/entering world)
+	if (SaveManager)
+	{
+		SaveManager->TriggerAutoSave(TEXT("初抵城镇"));
+	}
 }
 
 bool AAIWorldGameModeBase::RunSuite_ImmersionMechanics()
@@ -1495,6 +1505,13 @@ bool AAIWorldGameModeBase::RunSuite_RPGInventoryAndDeltaSave()
 	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 8.5 Legal Fine Payment & Expungement (ClearBounty) Verified."));
 
 	// 8.6 Incremental World Delta Save & Idempotent Restore (Spec 2.5)
+	FSemanticEntry TestFact;
+	TestFact.EntryID = FName(TEXT("Fact_Test_Milestone"));
+	TestFact.DisplayName = FText::FromString(TEXT("测试里程碑"));
+	TestFact.StackCount = 1;
+	TestSim->AddGlobalFact(TestFact);
+	TestState->SetEntityHealth(FName(TEXT("NPC_Hans")), 72.0f);
+
 	FString DeltaSaveJSON;
 	bool bExported = TestSim->ExportDeltaSave(DeltaSaveJSON);
 	if (!bExported || DeltaSaveJSON.IsEmpty())
@@ -1505,7 +1522,7 @@ bool AAIWorldGameModeBase::RunSuite_RPGInventoryAndDeltaSave()
 
 	// Reset state
 	TestState->ResetState();
-	if (TestState->GetItemCount(PlayerInvID, FName(TEXT("Item_Silver_Candlestick"))) != 0)
+	if (TestState->GetItemCount(PlayerInvID, FName(TEXT("Item_Silver_Candlestick"))) != 0 || TestState->HasGlobalFact(FName(TEXT("Fact_Test_Milestone"))))
 	{
 		UE_LOG(LogAIWorld, Error, TEXT("Suite 8 Fail: WorldState Reset failed!"));
 		return false;
@@ -1518,7 +1535,13 @@ bool AAIWorldGameModeBase::RunSuite_RPGInventoryAndDeltaSave()
 		UE_LOG(LogAIWorld, Error, TEXT("Suite 8 Fail: Idempotent state restoration from Delta JSON failed!"));
 		return false;
 	}
-	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 8.6 Incremental World Delta Save & Restore 100%% Idempotent Verified."));
+
+	if (!TestState->HasGlobalFact(FName(TEXT("Fact_Test_Milestone"))) || TestState->GetEntityHealth(FName(TEXT("NPC_Hans"))) != 72.0f)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("Suite 8 Fail: GlobalFacts or EntityHealth restoration failed!"));
+		return false;
+	}
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 8.6 Incremental World Delta Save & Restore (Containers, Facts, EntityHealth) 100%% Idempotent Verified."));
 
 	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 8 PASSED: RPG Survival, Inventory Drop, Crime Bounty & Delta Save 100%% verified."));
 	return true;
@@ -2036,6 +2059,84 @@ bool AAIWorldGameModeBase::RunSuite_P1CoreFrameworkAndMechanics()
 		return false;
 	}
 	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 11.4 NPC Action Package Dispatcher Verified (Sentry -> Combat -> Yield)."));
+
+	// ---------------------------------------------------------------------------
+	// 11.5 Industrialized Save Manager (Elder Scrolls Multi-Slot, Header & AutoSave)
+	// ---------------------------------------------------------------------------
+	UAIWorldSaveManager* TestSaveMgr = NewObject<UAIWorldSaveManager>(this);
+	TestSaveMgr->Initialize(GetWorld());
+
+	// Clean any previous test saves
+	TestSaveMgr->DeleteSaveSlot(TEXT("Bench_Manual_01"));
+	TestSaveMgr->DeleteSaveSlot(TEXT("AutoSave_01"));
+	TestSaveMgr->DeleteSaveSlot(TEXT("AutoSave_02"));
+	TestSaveMgr->DeleteSaveSlot(TEXT("AutoSave_03"));
+
+	// 1. Test Manual Save Creation
+	bool bSavedManual = TestSaveMgr->SaveGame(TEXT("Bench_Manual_01"), ESaveSlotType::Manual, TEXT("测试手动存档 1"));
+	if (!bSavedManual || !FPaths::FileExists(TestSaveMgr->GetSaveFilePath(TEXT("Bench_Manual_01"))))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Industrial SaveManager manual save creation failed!"));
+		return false;
+	}
+
+	// 2. Test Fast Header Inspection (Elder Scrolls Spec)
+	FAISaveSlotMetadata HeaderMeta;
+	bool bHeaderRead = TestSaveMgr->ReadSaveHeader(TestSaveMgr->GetSaveFilePath(TEXT("Bench_Manual_01")), HeaderMeta);
+	if (!bHeaderRead || HeaderMeta.SlotName != TEXT("Bench_Manual_01") || HeaderMeta.SaveType != ESaveSlotType::Manual || HeaderMeta.DisplayName != TEXT("测试手动存档 1"))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Fast save header inspection failed!"));
+		return false;
+	}
+
+	// 3. Test Rolling 3-Slot FIFO AutoSave Rotation
+	bool bAuto1 = TestSaveMgr->TriggerAutoSave(TEXT("进入北门"));
+	bool bAuto2 = TestSaveMgr->TriggerAutoSave(TEXT("集市交涉"));
+	bool bAuto3 = TestSaveMgr->TriggerAutoSave(TEXT("伐木场调查"));
+	bool bAuto4_Roll = TestSaveMgr->TriggerAutoSave(TEXT("重返北门")); // Overwrites AutoSave_01
+
+	if (!bAuto1 || !bAuto2 || !bAuto3 || !bAuto4_Roll)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Rolling AutoSave execution failed!"));
+		return false;
+	}
+
+	FAISaveSlotMetadata AutoMeta1;
+	TestSaveMgr->ReadSaveHeader(TestSaveMgr->GetSaveFilePath(TEXT("AutoSave_01")), AutoMeta1);
+	if (!AutoMeta1.DisplayName.Contains(TEXT("重返北门")))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Rolling AutoSave FIFO rotation failed to overwrite AutoSave_01 with latest milestone!"));
+		return false;
+	}
+
+	// 4. Test Atomic Write & Corrupt Save Fallback to .bak
+	// Overwrite save once to produce .bak of previous version
+	TestSaveMgr->SaveGame(TEXT("Bench_Manual_01"), ESaveSlotType::Manual, TEXT("测试手动存档 1 - 进阶"));
+	FString SavePath = TestSaveMgr->GetSaveFilePath(TEXT("Bench_Manual_01"));
+	FString BakPath = SavePath + TEXT(".bak");
+	if (!FPaths::FileExists(BakPath))
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Overwrite save failed to generate .bak backup!"));
+		return false;
+	}
+
+	// Overwrite SavePath with corrupted junk
+	FFileHelper::SaveStringToFile(TEXT("{ corrupt json data invalid..."), *SavePath);
+	// LoadGame should detect corruption and recover from .bak
+	bool bLoadedFromBak = TestSaveMgr->LoadGame(TEXT("Bench_Manual_01"));
+	if (!bLoadedFromBak)
+	{
+		UE_LOG(LogAIWorld, Error, TEXT("[Suite 11] Failed: Corrupt save fallback recovery from .bak failed!"));
+		return false;
+	}
+
+	// Clean up benchmark files
+	TestSaveMgr->DeleteSaveSlot(TEXT("Bench_Manual_01"));
+	TestSaveMgr->DeleteSaveSlot(TEXT("AutoSave_01"));
+	TestSaveMgr->DeleteSaveSlot(TEXT("AutoSave_02"));
+	TestSaveMgr->DeleteSaveSlot(TEXT("AutoSave_03"));
+
+	UE_LOG(LogAIWorld, Display, TEXT("  ✔ 11.5 Industrialized Save Manager (Multi-Slot, Header Inspection, Rolling AutoSave FIFO, Atomic .bak Recovery) Verified."));
 
 	UE_LOG(LogAIWorld, Display, TEXT("✔ Suite 11 PASSED: All P1 Core Framework mechanics & Skateboard demo capabilities 100%% verified."));
 	return true;

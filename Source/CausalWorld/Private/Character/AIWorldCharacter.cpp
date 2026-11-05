@@ -1,10 +1,11 @@
+// Copyright AIWorld Project. All Rights Reserved.
+
+#include "AIWorldCharacter.h"
+#include "Framework/AIWorldSaveManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "EngineUtils.h"
 #include "Simulation/WorldSimulation.h"
-// Copyright AIWorld Project. All Rights Reserved.
-
-#include "AIWorldCharacter.h"
 #include "AIWorldNPCCharacter.h"
 #include "AIWorldInteractionComponent.h"
 #include "AIWorldItemActor.h"
@@ -133,6 +134,7 @@ void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AAIWorldCharacter::OnKeyThree).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AAIWorldCharacter::OnKeyFour).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAIWorldCharacter::OnKeyEscape).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::F9, IE_Pressed, this, &AAIWorldCharacter::QuickLoadGame).bExecuteWhenPaused = true;
 
 	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &AAIWorldCharacter::OnLeftClick);
 }
@@ -429,6 +431,12 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+	// 0. Update save system accumulated play time
+	if (UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this))
+	{
+		SaveMgr->TickPlayTime(DeltaTime);
+	}
+
 	// 1. Regenerate AP
 	if (SpecialStats)
 	{
@@ -662,6 +670,12 @@ void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 
 void AAIWorldCharacter::QuickSaveGame()
 {
+	if (UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this))
+	{
+		SaveMgr->QuickSave();
+		return;
+	}
+
 	UWorld* World = GetWorld();
 	if (!World) return;
 
@@ -672,48 +686,23 @@ void AAIWorldCharacter::QuickSaveGame()
 		return;
 	}
 
-	// Record Player location & rotation in ActorDeltas
-	FActorDeltaRecord PlayerRecord;
-	PlayerRecord.ActorPersistentID = FName(TEXT("Player_Pawn"));
-	PlayerRecord.bPositionModified = true;
-	PlayerRecord.ModifiedLocation = GetActorLocation();
-	PlayerRecord.ModifiedRotation = GetActorRotation();
-
-	int32 FoundIdx = GM->WorldState->ActorDeltas.IndexOfByPredicate([](const FActorDeltaRecord& R) {
-		return R.ActorPersistentID == FName(TEXT("Player_Pawn"));
-	});
-	if (FoundIdx != INDEX_NONE)
-	{
-		GM->WorldState->ActorDeltas[FoundIdx] = PlayerRecord;
-	}
-	else
-	{
-		GM->WorldState->ActorDeltas.Add(PlayerRecord);
-	}
-
+	// Fallback direct serialization
 	FString DeltaJson;
 	if (GM->WorldSimulation->ExportDeltaSave(DeltaJson))
 	{
-		FString SaveDir = FPaths::ProjectSavedDir() / TEXT("SaveGames");
-		IFileManager::Get().MakeDirectory(*SaveDir, true);
-		FString SaveFilePath = SaveDir / TEXT("QuickSave.json");
-
-		if (FFileHelper::SaveStringToFile(DeltaJson, *SaveFilePath))
-		{
-			UE_LOG(LogAIWorld, Display, TEXT("[QuickSave] Successfully saved game delta to %s"), *SaveFilePath);
-			if (APlayerController* PC = Cast<APlayerController>(GetController()))
-			{
-				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
-				{
-					HUD->ShowNotification(TEXT("【系统存档】游戏进度与世界状态已成功保存至本地文件！"), FLinearColor(0.2f, 1.0f, 0.45f));
-				}
-			}
-		}
+		FString SaveFilePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/QuickSave.json");
+		FFileHelper::SaveStringToFile(DeltaJson, *SaveFilePath);
 	}
 }
 
 void AAIWorldCharacter::QuickLoadGame()
 {
+	if (UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this))
+	{
+		SaveMgr->QuickLoad();
+		return;
+	}
+
 	UWorld* World = GetWorld();
 	if (!World) return;
 
@@ -725,110 +714,9 @@ void AAIWorldCharacter::QuickLoadGame()
 	}
 
 	FString SaveFilePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/QuickSave.json");
-	if (!FPaths::FileExists(SaveFilePath))
-	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[QuickLoad] QuickSave file not found at %s"), *SaveFilePath);
-		if (APlayerController* PC = Cast<APlayerController>(GetController()))
-		{
-			if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
-			{
-				HUD->ShowNotification(TEXT("【系统读取】未找到快速存档文件！请先在暂停菜单中保存"), FLinearColor(1.0f, 0.35f, 0.35f));
-			}
-		}
-		return;
-	}
-
 	FString DeltaJson;
 	if (FFileHelper::LoadFileToString(DeltaJson, *SaveFilePath))
 	{
-		if (GM->WorldSimulation->ImportDeltaSave(DeltaJson))
-		{
-			// Restore player location if present
-			const FActorDeltaRecord* PlayerRec = GM->WorldState->ActorDeltas.FindByPredicate([](const FActorDeltaRecord& R) {
-				return R.ActorPersistentID == FName(TEXT("Player_Pawn"));
-			});
-			if (PlayerRec && PlayerRec->bPositionModified)
-			{
-				SetActorLocationAndRotation(PlayerRec->ModifiedLocation, PlayerRec->ModifiedRotation, false, nullptr, ETeleportType::ResetPhysics);
-			}
-
-			// Restore player alive status and visual mesh if reviving
-			if (SpecialStats)
-			{
-				SpecialStats->CurrentHealth = FMath::Max(SpecialStats->CurrentHealth, 50.0f);
-			}
-			if (AvatarMesh)
-			{
-				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
-				AvatarMesh->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
-				if (UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0)))
-				{
-					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));
-				}
-			}
-			GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-
-			// Restore inventory & constraints
-			if (SpecialStats)
-			{
-				const FItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory")));
-				if (PlayerInv)
-				{
-					SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
-				}
-				else
-				{
-					SpecialStats->RecalculateCarryWeight(TArray<FItemStack>());
-				}
-				UpdateMovementConstraints();
-			}
-
-			// Synchronize ground items
-			TArray<FItemStack> GroundStacks;
-			if (const FItemStackContainer* GroundCont = GM->WorldState->Containers.Find(FName(TEXT("Ground"))))
-			{
-				GroundStacks = GroundCont->Stacks;
-			}
-
-			for (TActorIterator<AAIWorldItemActor> It(World); It; ++It)
-			{
-				AAIWorldItemActor* ItemActor = *It;
-				if (ItemActor)
-				{
-					bool bStillOnGround = GroundStacks.ContainsByPredicate([ItemActor](const FItemStack& S) {
-						return S.ItemID == ItemActor->ItemUniqueId && S.Count > 0;
-					});
-					ItemActor->SetActorHiddenInGame(!bStillOnGround);
-					ItemActor->SetActorEnableCollision(bStillOnGround);
-				}
-			}
-
-			// Synchronize NPC alive/dead states
-			for (TActorIterator<AAIWorldNPCCharacter> It(World); It; ++It)
-			{
-				AAIWorldNPCCharacter* NPC = *It;
-				if (NPC)
-				{
-					const bool bShouldBeDead = GM->WorldState->DeadEntities.Contains(NPC->NPCID);
-					if (bShouldBeDead && !NPC->IsDead())
-					{
-						NPC->Die();
-					}
-					else if (!bShouldBeDead && NPC->IsDead())
-					{
-						NPC->Revive();
-					}
-				}
-			}
-
-			UE_LOG(LogAIWorld, Display, TEXT("[QuickLoad] Successfully loaded delta state from %s"), *SaveFilePath);
-			if (APlayerController* PC = Cast<APlayerController>(GetController()))
-			{
-				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
-				{
-					HUD->ShowNotification(TEXT("【系统读取】世界状态、NPC生死与角色位置已完整恢复"), FLinearColor(1.0f, 0.85f, 0.2f));
-				}
-			}
-		}
+		GM->WorldSimulation->ImportDeltaSave(DeltaJson);
 	}
 }

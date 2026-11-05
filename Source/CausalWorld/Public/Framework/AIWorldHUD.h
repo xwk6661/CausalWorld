@@ -6,6 +6,16 @@
 #include "GameFramework/HUD.h"
 #include "AIWorldTypes.h"
 #include "Dialogue/AIWorldDialogueTypes.h"
+#include "Framework/AIWorldSaveManager.h"
+
+UENUM(BlueprintType)
+enum class EPauseSubMenuMode : uint8
+{
+	Main            UMETA(DisplayName = "主菜单 (Main)"),
+	SaveGameBrowser UMETA(DisplayName = "储存游戏 (Save Game)"),
+	LoadGameBrowser UMETA(DisplayName = "读取进度 (Load Game)")
+};
+
 #include "AIWorldHUD.generated.h"
 
 class AAIWorldNPCCharacter;
@@ -187,6 +197,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|PauseMenu")
 	bool bIsPauseMenuActive = false;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|PauseMenu")
+	EPauseSubMenuMode PauseSubMenuMode = EPauseSubMenuMode::Main;
+
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|PauseMenu")
 	void OpenPauseMenu();
 
@@ -195,6 +208,18 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "AIWorld|PauseMenu")
 	void TogglePauseMenu();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|PauseMenu")
+	void OpenSaveGameBrowser();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|PauseMenu")
+	void OpenLoadGameBrowser();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|PauseMenu")
+	void BackToPauseMainMenu();
+
+	UFUNCTION(BlueprintCallable, Category = "AIWorld|PauseMenu")
+	void RefreshSaveSlotList();
 
 	UFUNCTION(BlueprintPure, Category = "AIWorld|PauseMenu")
 	bool IsPauseMenuOpen() const { return bIsPauseMenuActive; }
@@ -235,6 +260,8 @@ private:
 	void DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight);
 	void DrawLootingModal(float ScreenWidth, float ScreenHeight);
 	void DrawPauseMenuModal(float ScreenWidth, float ScreenHeight);
+	void DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight);
+	void DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight);
 	void DrawCombatHUD(float ScreenWidth, float ScreenHeight);
 	void DrawNotifications(float CenterX, float TopY);
 
@@ -265,4 +292,16 @@ private:
 	// Pause menu interactive hit boxes
 	TArray<FBox2D> PauseMenuButtonRects;
 	int32 HoveredPauseMenuItem = -1;
+
+	// Save & Load browser hit boxes
+	TArray<FAISaveSlotMetadata> CachedSaveSlots;
+	TArray<FBox2D> SaveSlotRowRects;
+	TArray<FBox2D> SaveSlotActionLoadRects;
+	TArray<FBox2D> SaveSlotActionDeleteRects;
+	FBox2D SaveCreateNewButtonRect;
+	bool bSaveCreateNewHovered = false;
+	FBox2D SaveBackToMenuButtonRect;
+	bool bSaveBackToMenuHovered = false;
+	int32 HoveredSaveSlotIndex = -1;
+	int32 HoveredSaveAction = -1; // 0 = Load, 1 = Delete
 };

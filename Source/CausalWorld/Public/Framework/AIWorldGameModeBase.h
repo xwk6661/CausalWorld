@@ -11,6 +11,7 @@ class UWorldSimulation;
 class UTagMatcher;
 class UDeclarativeQuestSubsystem;
 class UAgentMind;
+class UAIWorldSaveManager;
 
 /**
  * AAIWorldGameModeBase
@@ -42,6 +43,9 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|Simulation")
 	UAgentMind* AgentMind;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIWorld|SaveSystem")
+	UAIWorldSaveManager* SaveManager;
 
 	/** Executes automated headless regression suite */
 	void RunHeadlessBenchmark(const FString& Scenario);

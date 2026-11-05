@@ -1,8 +1,8 @@
-#include "EngineUtils.h"
-#include "AIWorldCharacter.h"
 // Copyright AIWorld Project. All Rights Reserved.
 
 #include "AIWorldNPCCharacter.h"
+#include "EngineUtils.h"
+#include "AIWorldCharacter.h"
 #include "AIWorldGameModeBase.h"
 #include "AIWorldHUD.h"
 #include "WorldSimulation.h"
