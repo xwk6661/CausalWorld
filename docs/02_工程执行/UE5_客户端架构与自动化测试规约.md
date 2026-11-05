@@ -19,8 +19,14 @@
   - [2.2 第三人称过肩视口射线拾取与 50cm 磁性吸附](#22-第三人称过肩视口射线拾取与-50cm-磁性吸附)
   - [2.3 屏幕正上方全向 8 航向罗盘 HUD 投影](#23-屏幕正上方全向-8-航向罗盘-hud-投影)
   - [2.4 容器双列搜刮、赃物标记与所有权流转 (MoveItem)](#24-容器双列搜刮赃物标记与所有权流转-moveitem)
-  - [2.5 增量持久化存档架构 (Delta Save System)](#25-增量持久化存档架构-delta-save-system)
+  - [2.5 上古卷轴式工业化多槽位持久化存档系统 (Industrial Multi-Slot Save Architecture)](#25-上古卷轴式工业化多槽位持久化存档系统-industrial-multi-slot-save-architecture)
   - [2.6 多因子空间感知与视锥潜行模型](#26-多因子空间感知与视锥潜行模型)
+  - [2.7 类 SUDS 声明式对话状态机、外部 DSL 与 A+B+C 分段融合](#27-类-suds-声明式对话状态机外部-dsl-与-abc-分段融合)
+  - [2.8 物品丢弃物理冲量、负重惩罚与 NPC 记忆保持](#28-物品丢弃物理冲量负重惩罚与-npc-记忆保持)
+  - [2.9 老滚式敌人尸体搜刮与战利品容器系统 (Skyrim-style Looting)](#29-老滚式敌人尸体搜刮与战利品容器系统-skyrim-style-looting)
+  - [2.10 系统暂停菜单 UI 与双向 S/L 状态同步机制](#210-系统暂停菜单-ui-与双向-sl-状态同步机制)
+  - [2.11 四大 UI 模态统一调度与 0.25 秒输入防穿透规约](#211-四大-ui-模态统一调度与-025-秒输入防穿透规约)
+  - [2.12 守卫视线/听觉感知与同盟联防协同机制 (0 AI 开销底层规则驱动)](#212-守卫视线听觉感知与同盟联防协同机制-0-ai-开销底层规则驱动)
 - [第三章：自动化回归测试管线与无头执行规范](#第三章自动化回归测试管线与无头执行规范)
   - [3.1 无头测试命令行与场景套件 (-nullrhi -aiwbench)](#31-无头测试命令行与场景套件--nullrhi--aiwbench)
   - [3.2 UBT 编译脚本与 MSVC 工具链规范](#32-ubt-编译脚本与-msvc-工具链规范)
@@ -48,7 +54,7 @@ CausalWorld 客户端严格遵循 **“逻辑模拟与渲染表现完全物理�
 ```text
 Source/CausalWorld/
 ├── Public/                          ← 【公有 API 与契约声明层】
-│   ├── Framework/                   (AIWorldGameModeBase.h, AIWorldHUD.h, AIWorldLog.h, AIWorldTypes.h)
+│   ├── Framework/                   (AIWorldGameModeBase.h, AIWorldHUD.h, AIWorldLog.h, AIWorldSaveManager.h, AIWorldTypes.h)
 │   ├── Character/                   (AIWorldCharacter.h, AIWorldNPCCharacter.h)
 │   ├── Components/                  (AIWorldInteractionComponent.h, AIWorldSmartObjectComponent.h, SpecialStatsComponent.h)
 │   ├── Inventory/                   (AIWorldItemActor.h)
@@ -58,7 +64,7 @@ Source/CausalWorld/
 │   ├── Interaction/                 (InteractionFlowDispatcher.h, ActionValidator.h)
 │   └── CausalWorld.h
 ├── Private/                         ← 【私有实现层】(逻辑与渲染解耦实现)
-│   ├── Framework/                   (AIWorldGameModeBase.cpp, AIWorldHUD.cpp, AIWorldLog.cpp)
+│   ├── Framework/                   (AIWorldGameModeBase.cpp, AIWorldHUD.cpp, AIWorldLog.cpp, AIWorldSaveManager.cpp)
 │   ├── Character/                   (AIWorldCharacter.cpp, AIWorldNPCCharacter.cpp)
 │   ├── Components/                  (AIWorldInteractionComponent.cpp, AIWorldSmartObjectComponent.cpp, SpecialStatsComponent.cpp)
 │   ├── Inventory/                   (AIWorldItemActor.cpp)
@@ -223,33 +229,71 @@ void UAIWorldCompassHUD::UpdateCompass(float PlayerYaw, const FVector& PlayerLoc
 
 ---
 
-## 2.5 增量持久化存档架构 (Delta Save System)
+## 2.5 上古卷轴式工业化多槽位持久化存档系统 (Industrial Multi-Slot Save Architecture)
 
-大世界场景绝对禁止整图全量序列化。系统采用**差异化记录（Delta Saving）**：
+针对早期单一 `QuickSave.json` 覆盖损坏风险及数据泄漏痛点，本工程全面吸纳《上古卷轴5：天际》工业化标准，实装独立的存档管理中枢 `UAIWorldSaveManager`：
 
+### 1. 独立轻量元数据标头体系 (`FAISaveSlotMetadata`)
+在存档持久化 JSON 文件头部嵌入轻量标头，支持仅解析 Header 块实现**毫秒级全量存档槽位扫描与排序**，杜绝遍历全量庞大世界状态带来的 UI 顿挫：
 ```cpp
 USTRUCT(BlueprintType)
-struct FActorDeltaRecord {
+struct FAISaveSlotMetadata {
     GENERATED_BODY()
 
     UPROPERTY()
-    FGuid PersistentGUID;           // 实体全局唯一持久标识
-
+    int32 SaveVersion = 1;
     UPROPERTY()
-    bool bPickedUp = false;         // 是否已被拾取并移出世界场景
-
+    FString SlotName;           // 槽位键名 (如 "Save_001", "QuickSave", "AutoSave_01")
     UPROPERTY()
-    bool bPositionModified = false; // 是否发生过物理位移
-
+    EAISaveType SaveType = EAISaveType::Manual; // Manual / Quick / Auto
     UPROPERTY()
-    FTransform ModifiedTransform;   // 若发生位移，记录当前物理位姿
-
+    FString DisplayName;        // UI展示名 (如 "手动存档 #1")
     UPROPERTY()
-    TArray<FItemStack> ContainerModifications; // 容器内增减差量
+    int64 RealTimestamp = 0;    // 现实时间戳 (秒级，用于严格排序)
+    UPROPERTY()
+    FString DateFormatted;      // 现实日期格式化串
+    UPROPERTY()
+    float PlayTimeSeconds = 0.f;// 游戏内游玩时长
+    UPROPERTY()
+    FString PlayTimeFormatted;  // 格式化游玩时长
+    UPROPERTY()
+    FString CharacterName;      // 角色名称
+    UPROPERTY()
+    int32 CharacterLevel = 1;   // 角色等级
+    UPROPERTY()
+    float Health = 100.f;       // 当前生命
+    UPROPERTY()
+    float MaxHealth = 100.f;    // 生命上限
+    UPROPERTY()
+    FString LocationName;       // 所处区域 (如 "城镇大门哨卡")
+    UPROPERTY()
+    FString Checksum;           // 快速校验和
 };
 ```
 
-- **读档恢复流**：加载关卡原生静态地图 $\to$ 读取 Delta 存档数据库 $\to$ 销毁 `bPickedUp == true` 的 Actor $\to$ 覆写位移 Actor 的坐标 $\to$ 还原容器道具。读盘耗时由数秒压缩至 100ms 以内。
+### 2. 槽位类型多维管理与滚动 3 槽位 FIFO 自动存档 (Skyrim Rolling AutoSave)
+- **手动存档 (Manual)**：支持新建自由命名槽位（`Save_001`、`Save_002`...）及对旧槽位的覆盖写入；
+- **快速存档 (Quick)**：对应固定槽位 `QuickSave`，通过快捷键或暂停菜单瞬时触发；
+- **自动存档队列 (Auto FIFO)**：维护定长为 3 的自动存档轮转队列：
+  $$\text{AutoSave\_01} \longrightarrow \text{AutoSave\_02} \longrightarrow \text{AutoSave\_03} \longrightarrow \text{AutoSave\_01 (覆盖最旧)}$$
+  当触发区域切换、任务关键节点或进入危险区域时自动触发轮换写入，确保玩家拥有多个安全历史锚点可供追溯。
+
+### 3. 零状态泄漏的全量深层持久化 (`FAISaveGamePayload`)
+彻底杜绝死活状态丢失与数值硬编码，持久化数据涵盖 5 大维度：
+1. **玩家层数据**：物理位置、朝向姿态、移动模式、7 项 SPECIAL 属性、角色等级、累计经验、未分配技能点、生命耐力绝对值与背包负重；
+2. **世界因果层数据**：`WorldSimulation` 全量容器状态、物品所有权与赃物标记、阵营赏金账本、任务先置事实集合 `GlobalFacts`（如 `Act.Gate.Open`）与全场景动态实体生命值映射 `EntityHealth`；
+3. **全图 NPC 实体层数据**：所有场景 NPC 的全局唯一 GUID、实时三维坐标与航向旋转、当前生命值、生死布尔、当前行为包标识（`Sentry_Idle`/`Combat_Melee`/`Yield_OpenGate`）、外部对白节点记忆（`CurrentDialogueNode`）以及个性服饰色彩；
+4. **场景道具与机关状态**：所有地面物理掉落物实体 `AAIWorldItemActor` 的位置/刚体休眠状态，北门城防路障机关（`BP_GateBarrier`）的退缩开启状态；
+5. **死亡名单与遗体容器**：永久收录 `DeadEntities`，确保重读档案时已阵亡敌人 100% 维持遗体搜刮状态，生还敌人 100% 维持站岗巡逻状态。
+
+### 4. 工业级原子防损写入与 `.bak` 镜像容错恢复
+为彻底根除突然断电、进程崩溃导致存档文件产生 0 字节损坏的致命灾难，系统构建了三阶原子事务保障：
+1. **写入事务流**：
+   $$\text{内存序列化 JSON} \longrightarrow \text{写入临时文件 } \texttt{<Slot>.json.tmp} \longrightarrow \text{旧存档转存镜像 } \texttt{<Slot>.json.bak} \longrightarrow \text{原子重命名替换目标文件}$$
+2. **读取与容错回滚流**：
+   - 优先加载目标文件 `<Slot>.json`；
+   - 若解析失败或文件损坏（截断/空字节），系统自动捕获错误，无缝尝试加载备份镜像 `<Slot>.json.bak`；
+   - 容错读取成功后，系统自动用备份镜像重写并修补原损坏文件，并记录 Warning 日志，保障玩家存档资产绝对安全。
 
 ---
 
@@ -340,10 +384,12 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 1. **暂停菜单面板 (Pause Menu Modal)**：
    - 玩家按下 `[Esc]` 键时唤起全屏半透明暗幕系统菜单；
    - 顶部实时渲染玩家属性摘要（Lv、生命值、耐力值、负重状态与当前区域）；
-   - 提供 5 大交互核心功能项：
+   - 提供 7 大交互核心功能项：
      - `【继续游戏】` (Resume Game)
-     - `【快速保存】` (Quick Save) $\to$ 导出至 `Saved/SaveGames/QuickSave.json` 并弹出高亮通知
-     - `【快速读取】` (Quick Load) $\to$ 从磁盘恢复世界并弹出加载通知
+     - `【储存游戏 (Save Game)】` $\to$ 呼出老滚风格多槽位存档浏览器，支持点击 `[+ 建立新存档槽位]` 动态生成新槽位，或点击旧槽位覆盖保存
+     - `【读取进度 (Load Game)】` $\to$ 呼出多槽位读取浏览器，按现实时间逆序罗列所有可用档案，展示时间戳、等级、血量、游玩时长与地标，支持一键读取或删除
+     - `【快速保存】` (Quick Save) $\to$ 瞬时写入 `QuickSave` 槽位并弹出绿色成功胶囊通知
+     - `【快速读取 · F9】` (Quick Load) $\to$ 从磁盘秒级恢复最新进度（与快捷键 `[F9]` 功能一致）
      - `【角色与行囊】` (Inventory & SPECIAL) $\to$ 无缝切换至角色属性面板
      - `【退出游戏】` (Quit Game)
 2. **读档双向全维度状态回溯 (Bidirectional State Recovery)**：
@@ -366,9 +412,31 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
    - 关闭任何模态时，统一记录时间戳 `LastUIClosedTimestamp = FPlatformTime::Seconds()`；
    - 角色在窗口关闭后 0.25 秒内，鼠标左键挥刀近战攻击与 `[E]` 键交互判定全部拦截，彻底杜绝关窗口瞬间打出普攻误伤友善 NPC 的业界通病；
 3. **Esc 栈式回退机制**：
-   - 若当前打开了子界面（对话/背包/搜刮），按 `[Esc]` 优先优雅关闭当前子界面；
+   - 若当前打开了子界面（对话/背包/搜刮/存档浏览器），按 `[Esc]` 优先优雅关闭当前子界面；
    - 若当前在正常游戏视角，按 `[Esc]` 打开系统暂停菜单；
    - 若系统暂停菜单已打开，按 `[Esc]` 恢复游戏。
+
+---
+
+## 2.12 守卫视线/听觉感知与同盟联防协同机制 (0 AI 开销底层规则驱动)
+
+在开放世界 RPG 中，守门守卫若在同僚遇袭时毫无反应，会瞬间破坏战斗沉浸感。工程实装了纯底层 C++ 驱动的同盟受袭协同联防机制（完全规避行为树高频轮询的 CPU 开销）：
+
+1. **同盟受袭告警广播 (Aggro Assistance Broadcast)**：
+   - 当任一守卫角色（如 `Guard_Captain` 或 `Guard_Watchman`）遭受玩家近战武器打击（`ReceiveDamage`）或被击杀时，被击中的受害者立即向周围物理空间广播联防警报事件；
+   - 告警携带受害者指针、攻击者指针（玩家）以及事故发生的世界坐标。
+2. **多因子物理感知门槛 (Dual-Factor Perception)**：
+   - 周围具有守卫同盟身份（`Faction == Faction_TownGuard`）的角色收到广播后，执行两级感知校验：
+     1. **视线穿透感知 (Line of Sight)**：
+        - 侦测视距：$1800\text{ cm}$，视锥角 $120^\circ$；
+        - 使用 `LineTraceSingleByChannel(ECC_Visibility)` 验证同盟守卫双眼到案发地点之间是否存在场景建筑或静态遮挡；
+        - 若视线通畅（无遮挡），守卫判定为“目击行凶”，立即拔刀介入战斗；
+     2. **近距离听觉感知 (Auditory Alert)**：
+        - 侦测半径：$800\text{ cm}$ 全向无阻碍感知；
+        - 若在 $800\text{ cm}$ 范围内发生兵刃碰撞或哀嚎，即使背对或存在矮墙遮挡，守卫也能凭借声音定位感知受袭并转向警戒。
+3. **确定性状态协同与战术合围**：
+   - 响应联防的守卫立即将仇恨目标切换为攻击者（玩家），当前行为包自动升格为 `Combat_Melee`；
+   - 守卫同时向目标拔足飞奔、形成战术合围，攻击玩家直至威胁解除或玩家脱战。
 
 ---
 
@@ -394,10 +462,10 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | `nonwitness` | 无目击者状态下的深夜潜入盗窃 | 零警报逃离，仅店主次日晨起盘点触发延时报案 |
 | `sellpath` | 脏物销赃与商人议价检定三区段博弈 | 赃物被正规商人拒绝，黑市商人折价接收 |
 | `attackpath` | 物理攻击伤害计算、死亡状态跃迁与先置事实广播 | 目标阵亡并自动向任务系统发射 `Act.Combat.Eliminated` 事实 |
-| `rpg_inventory_deltasave` | SPECIAL 负重生存、物理丢弃、盗窃赏金账本与增量存档 | Suite 8 全量校验通过，差量存档 100% 幂等复原 |
+| `rpg_inventory_deltasave` | SPECIAL 负重生存、物理丢弃、盗窃赏金账本、因果事实与动态生命导出导入 | Suite 8 全量校验通过，全状态 100% 幂等复原 |
 | `declarative_dialogue_suds`| 外部 .dialogue 脚本加载、A+B+C 融合、状态机跃迁与记忆演进 | Suite 9 全量校验通过，节点推进与记忆保持完备 |
 | `combat_damage_authority` | 移动圆柱斩击、单写者伤害扣减、暴击率与受击击退硬直 | Suite 10 全量校验通过，伤害原子计算与死亡触发完备 |
-| `p1_core_mechanics` | 增量落盘持久化、任务状态强突变、双轨对话与行为包调度 | Suite 11 全量校验通过，P1 阶段核心因果链路全部闭环 |
+| `p1_core_mechanics` | 工业级多槽位存档、标头快速解析、FIFO自动轮替、.bak容错回滚、双轨对话与行为包调度 | Suite 11 全量校验通过，P1 阶段核心因果链路全部闭环 |
 
 ### 全量 11 大无头自动化测试套件矩阵（Suite 1 ~ 11）
 
@@ -410,10 +478,10 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | **Suite 5** | `CanonicalIntegrationCases` | 3 大正典集成用例与 A+B+C 对白装配校验 | **100% PASS** |
 | **Suite 6** | `ImmersionMechanics` | Chaos 0.6s 休眠、400cm 射线拾取、顶部 8 航向罗盘 | **100% PASS** |
 | **Suite 7** | `ThreeChannelNegotiation` | 三通道博弈路由、临界博弈与底线保护软降级 | **100% PASS** |
-| **Suite 8** | `RPGInventoryAndDeltaSave` | SPECIAL 负重移动惩罚、单写者物理丢弃、盗窃目击赏金、增量存档 | **100% PASS** |
+| **Suite 8** | `RPGInventoryAndDeltaSave` | SPECIAL 负重移动惩罚、单写者物理丢弃、盗窃目击赏金、GlobalFacts与生命持久化 | **100% PASS** |
 | **Suite 9** | `DeclarativeDialogueAndSegmentedFeedback` | 类 SUDS 外部脚本 DSL 解析、条件可见性、状态机刷新、NPC 记忆演进 | **100% PASS** |
 | **Suite 10** | `CombatFrameworkAndDamageAuthority` | 白模近战圆柱斩击、单写者生命判定、击退位移、暴击概率与阵亡状态机 | **100% PASS** |
-| **Suite 11** | `P1CoreFrameworkAndMechanics` | Delta Save 本地落盘读写、任务跨阶段突变、双轨交涉与 NPC 行为包调度 | **100% PASS** |
+| **Suite 11** | `P1CoreFrameworkAndMechanics` | 多槽位SaveManager、标头快速解析、FIFO轮换、.bak容错恢复、双轨交涉与NPC行为包 | **100% PASS** |
 
 ---
 
