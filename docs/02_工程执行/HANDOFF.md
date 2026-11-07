@@ -745,3 +745,68 @@ Source/CausalWorld/
 - **全量无头回归验证结果**：
   - `Run_Immersion_Benchmark.bat` 自动化测试 **12/12 套件全数 PASS (100%)**！
 
+## 十八、2026-11-07 通用行为树 AI 框架、上古卷轴式行为包 (AI Package) 解耦与全量 13 套回归闭环 (13/13 Suites 100% PASS)
+
+### 1. 业务目标与需求背景
+应用户需求：“为现有的NPC设计一套以行为树为基础的通用AI框架，要求如下：
+1. 自主行为：NPC不再固定驻留原地，而是拥有自己的行为与游走逻辑，可自主移动、切换行为状态；
+2. 玩家反馈：NPC能感知玩家的行为，并做出相应的动态反馈；
+3. 高泛用性（参照《上古卷轴》AI框架的设计思路）：行为逻辑与数据配置解耦，由配置而非硬编码驱动——策划无需改动代码，仅通过自行配置，即可便捷地修改任意NPC的行为逻辑、游走位置等内容。”
+
+本期重构基于原生 UE5 行为树（BehaviorTree / Blackboard）与《上古卷轴5：天际》Creation Engine Package 架构，在严格保持 **0 大模型 Token 开销**、**单写者因果律权威不变**、**全确定性 C++ 本地规则** 的前提下，彻底告别旧版 NPC 原地站桩的硬编码逻辑，实现“数据驱动行为包堆栈”与“高频环境/玩家感知反馈”。
+
+### 2. 核心架构与技术实现
+1. **老滚式 AI Package 原子行为单元与数据解耦（`CWAIPackageTypes.h` & `UCWNPCAIDataAsset`）**：
+   - **行为包枚举 (`ECWAIPackageType`)**：涵盖 `Sentry`（固定哨戒）、`Wander`（区域漫步）、`Patrol`（航线巡逻）、`Investigate`（可疑侦察）、`Combat`（战斗迎击）、`Flee`（恐慌逃跑）、`Dialogue`（交涉驻留）、`Yield`（妥协放行）；
+   - **巡逻模式 (`ECWPatrolMode`)**：支持 `Loop`（闭环循环）、`PingPong`（乒乓往返）、`Random`（随机路点）；
+   - **警觉层级 (`ECWAlertLevel`)**：支持 `Normal`（平静常态）、`Suspicious`（起疑警觉）、`Hostile`（敌对战斗）；
+   - **行为包结构 (`FCWAIPackage`)**：包含唯一包名、优先级权重（Priority）、空间锚点坐标（AnchorLocation）、漫步半径（WanderRadius）、巡逻路点集合（PatrolWaypoints）、到站容差（AcceptanceRadius）、移动期望速度（MovementSpeed）、驻留等待随机时长区间（DwellTimeMin ~ DwellTimeMax）、激活/闲置对白台词语库（ActivationBark / IdleBarks）、生效标签门禁（RequiredStateTag）与生命上限百分比（MaxHealthPercent）；
+   - **数据资产驱动 (`UCWNPCAIDataAsset`)**：策划可在 Content 目录下创建资产配置全套行为包列表与感知阈值，亦支持在关卡实例细节面板通过 `TArray<FCWAIPackage> InlineAIPackages` 直接内联覆盖，完全无需修改或编译任何 C++ 代码。
+
+2. **行为包优先级抢占调度器（`ACWAIController::EvaluateActivePackage`）**：
+   - 参照天际 Package Priority Stack 规范，控制器周期评估并维持优先级最高的合法行为包：
+     $$\text{Dialogue}(200) > \text{Combat}(100) > \text{Flee}(80) > \text{Investigate}(50) > \text{Greeting/LookAt}(30) > \text{Wander/Patrol/Sentry}(10)$$
+   - 高优先级事件（如遭遇袭击、闻声起疑、玩家交涉对话）发生时即刻无缝抢占低优先级日常；事件结束或危险警觉解除后，NPC 优雅退回原常态巡逻或漫步作息，实现全自动状态机生命周期流转。
+
+3. **双模运行原生行为树节点体系（`BTTask / BTService / BTDecorator`）**：
+   - **`UBTTask_CWExecutePackage`**：原生 UE5 任务节点，在行为树图表中驱动当前优先级最高的 Package 位移到达与驻留计时；
+   - **`UBTService_CWPerception`**：原生 UE5 服务节点，周期性向黑板注入玩家空间注视、潜行距离与警觉层级数据；
+   - **`UBTDecorator_CWPackageCondition`**：原生 UE5 条件装饰器，检验当前活跃包类型或最低优先级门禁；
+   - **全确定性无头回退保证**：控制器内部封装完整的 Tick 运动与计时状态机，在没有加载图形化行为树资产的命令行无头基准测试模式（`-nullrhi -aiwbench`）下，100% 具备确定性步进与状态验证能力。
+
+4. **空间感知与玩家动态多阶反馈（`ACWAIController::TickPerceptionFeedback`）**：
+   - **瞩目跟踪 (Look-At Tracking)**：玩家进入 $450\text{ cm}$ 视锥范围内时，NPC 身体/视口平滑转向注视过路玩家；
+   - **主动问候 (Greeting Barks)**：玩家靠近至 $250\text{ cm}$ 范围内且冷却结束时，NPC 主动播报氛围寒暄台词（且可通过 HUD 广播横幅）；
+   - **声响与潜行侦察 (Investigate Suspicious Noise)**：
+     - 常态玩家奔跑动静进入 $350\text{ cm}$ 听觉圈时，NPC 立即从 `Normal` 提升为 `Suspicious`，播报起疑台词（如“谁在那里？”），并启动 `Investigate` 行为包前往声源点勘察；
+     - 潜行模式下脚步消音（衰减至 $75\text{ cm}$），但在超近身暴露或踩中实体杂物时依然能触发侦查勘验。
+
+5. **阵营特质与遇袭反馈分流（Brave Combat vs Craven Flee）**：
+   - **勇敢守卫 (`Trait.Brave` / `Faction.Guard`)**：遭到攻击或目击偷窃犯罪时，拔刀进入 `Combat_Melee` 战备，激活 `Combat` 行为包追击挥砍，同时向视野/听觉内友方守卫广播协同警报；
+   - **胆怯平民 (`Trait.Craven` / `Faction.Civilian`)**：遭到攻击时，因胆怯特质自动分流至 `Flee` 恐慌逃跑行为包，以 $380\text{ cm/s}$ 高速疾奔远离威胁源，并高呼救命台词。
+
+6. **对话交互中断与日常作息无缝恢复**：
+   - 玩家准星按 `[E]` 打开对话界面时，`CWHUD::OpenDialogue` 触发 `CWAI->NotifyDialogueStarted`，NPC 立即停下当前巡逻漫步脚步，原地朝向玩家进入 `Dialogue` 包（优先级 200）；
+   - 对话关闭（按 Esc 或完成交涉）时，`CWHUD::CloseDialogue` 触发 `CWAI->NotifyDialogueEnded`，NPC 自动恢复抢占前的原日常作息，无缝继续巡逻或漫步。
+
+7. **城镇 6 名 NPC 自主行为包全量实装（`SetupPlayableDemoScene`）**：
+   - **格雷格 (Guard_Greg)**：北门通道 3 路点航线巡逻 (`Patrol_NorthGateWalkway`)，闭环循环，到站驻留 2~4 秒；配置起疑侦查包；
+   - **汉斯 (Guard_Hans)**：北门哨位固定站桩哨戒 (`Sentry_GatePost`)，驻留 3~6 秒，警惕巡视视锥；配置战斗防御包；
+   - **库尼什 (NPC_Kunesh)**：伐木工坊区域漫步 (`Wander_Woodshed`)，活动半径 $350\text{ cm}$，驻留 3~6 秒并自言自语；胆怯逃跑包 (`Flee_CravenPanic`)；
+   - **阿廖娜 (NPC_Alena)**：集市摊位自主漫步 (`Wander_Marketplace`)，活动半径 $400\text{ cm}$，吆喝草药对白；平民逃跑呼救包；
+   - **拉迪姆 (NPC_Radim)**：执政司中央广场 3 路点乒乓往返巡逻 (`Patrol_MagistratePlaza`)，PingPong 模式往复游走；公堂案件侦查包；
+   - **弗里茨 (NPC_Fritz)**：背街暗巷隐秘漫步 (`Wander_ShadowAlley`)，活动半径 $280\text{ cm}$，驻留 4~8 秒，黑市保密台词；阴影逃脱包。
+
+### 3. Suite 13 回归测试与全量认证结果
+- **新增回归套件 13 (`RunSuite_GenericBehaviorTreeAIFramework`)**：
+  - **13.1 数据解耦与行为包优先级堆栈抢占**：验证 Wander(10) $\to$ Investigate(50) $\to$ Combat(100) $\to$ Dialogue(200) $\to$ 结束对话恢复 Combat $\to$ 警戒解除恢复 Wander 全流程；
+  - **13.2 自主巡逻路点进阶**：验证 `Loop` 循环绕回 (0 $\to$ 1 $\to$ 2 $\to$ 0) 与 `PingPong` 乒乓往返 (0 $\to$ 1 $\to$ 2 $\to$ 1 $\to$ 0) 方向反转；
+  - **13.3 自主漫步与锚点边界约束**：15 次随机采样验证漫步目的地严格收敛在指定中心与半径圆盘内；
+  - **13.4 玩家感知与动态反馈**：验证台词播报 (Bark)、警觉层级升降级状态转换；
+  - **13.5 遇袭反馈分流**：验证勇敢守卫受创触发 Combat 近战迎战 vs 胆怯平民受创触发 Flee 惊恐逃跑；
+  - **13.6 对话中断与恢复日常**：验证交涉启动停步注视、交涉关闭后原行为包恢复执行。
+- **全量无头回归验证结果**：
+  - `Run_Immersion_Benchmark.bat` 自动化测试 **13/13 套件全数 PASS (100%)**！
+  - 自动化认证报告 `Saved/CausalWorld/SEAL_BENCHMARK_CERT.txt` 更新为 13/13 认证通过。
+
+

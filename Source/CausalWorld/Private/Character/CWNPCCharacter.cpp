@@ -16,6 +16,8 @@
 #include "Dialogue/CWDialogueTypes.h"
 #include "DrawDebugHelpers.h"
 #include "Framework/CWLog.h"
+#include "AI/CWAIController.h"
+#include "AI/CWNPCAIDataAsset.h"
 
 // 全局感知可视化默认开启
 bool ACWNPCCharacter::bGlobalPerceptionVisualizerEnabled = true;
@@ -35,6 +37,7 @@ ACWNPCCharacter::ACWNPCCharacter()
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+	AIControllerClass = ACWAIController::StaticClass();
 
 	// 2. 白盒圆柱外观躯干 (AvatarMesh)
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
@@ -94,6 +97,20 @@ void ACWNPCCharacter::BeginPlay()
 
 	// 初始化活体随身口袋容器 (Pocket_<NPCID>)，支持顺手牵羊窃取
 	InitializePocketContainer();
+
+	// 初始化并同步 AI 控制器通用行为包 (Elder Scrolls AI Package Stack)
+	if (ACWAIController* CWAI = GetCWAIController())
+	{
+		if (AIDataAsset)
+		{
+			CWAI->AIDataAsset = AIDataAsset;
+			CWAI->RegisterPackages(AIDataAsset->AIPackages);
+		}
+		if (InlineAIPackages.Num() > 0)
+		{
+			CWAI->RegisterPackages(InlineAIPackages);
+		}
+	}
 
 	// 动态着色：初始化外观材质颜色
 	if (AvatarMesh)
@@ -483,6 +500,22 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 	if (SpecialStats)
 	{
 		SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
+	}
+
+	// 通知通用 AI 控制器响应威胁 (勇敢者拔刀反击 vs 胆怯者惊恐逃窜)
+	if (ACWAIController* CWAI = GetCWAIController())
+	{
+		const bool bIsCraven = SpecialStats && SpecialStats->Traits.HasTag(
+			FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+
+		if (bIsCraven)
+		{
+			CWAI->TriggerFlee(Attacker);
+		}
+		else
+		{
+			CWAI->TriggerHostileCombat(Attacker);
+		}
 	}
 
 	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] %s 进入迎击状态！目标: %s (剩余 HP: %.1f)"),
@@ -1165,4 +1198,9 @@ void ACWNPCCharacter::DrawPerceptionDebug(float DeltaTime)
 	);
 
 	DrawDebugString(World, OverheadLoc, DebugHeader, nullptr, VisionColor, 0.0f, true, 0.95f);
+}
+
+ACWAIController* ACWNPCCharacter::GetCWAIController() const
+{
+	return Cast<ACWAIController>(GetController());
 }

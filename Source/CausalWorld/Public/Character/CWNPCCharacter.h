@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Framework/CWTypes.h"
+#include "AI/CWAIPackageTypes.h"
 #include "CWNPCCharacter.generated.h"
 
 class USpecialStatsComponent;
@@ -13,6 +14,8 @@ class UStaticMeshComponent;
 class UDialogueScriptAsset;
 class UDialogueSession;
 class UAnimMontage;
+class UCWNPCAIDataAsset;
+class ACWAIController;
 
 /**
  * @enum ENPCBehaviorPackage
@@ -274,6 +277,22 @@ public:
 	/** @brief 初始化 NPC 随身携带的可扒窃道具口袋容器 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
 	void InitializePocketContainer();
+
+	// ==========================================
+	// 通用 AI 框架与上古卷轴式行为包 (AI Package Framework)
+	// ==========================================
+
+	/** @brief 关联的 NPC AI 行为配置数据资产 (DataAsset) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|AI")
+	TObjectPtr<UCWNPCAIDataAsset> AIDataAsset;
+
+	/** @brief 实例级内联配置的行为包列表 (策划可直接在关卡细节面板自由配置，与代码完全解耦) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|AI")
+	TArray<FCWAIPackage> InlineAIPackages;
+
+	/** @brief 获取该 NPC 的专用 AI 控制器实例 */
+	UFUNCTION(BlueprintPure, Category = "CW|AI")
+	ACWAIController* GetCWAIController() const;
 };
 
 // ==========================================

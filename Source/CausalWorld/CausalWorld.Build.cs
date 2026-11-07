@@ -19,7 +19,8 @@ public class CausalWorld : ModuleRules
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Dialogue"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Quest"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Simulation"),
-			System.IO.Path.Combine(ModuleDirectory, "Public", "Interaction")
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Interaction"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "AI")
 		});
 
 		PrivateIncludePaths.AddRange(new string[]
@@ -36,6 +37,7 @@ public class CausalWorld : ModuleRules
 			"GameplayTags",
 			"AIModule",
 			"NavigationSystem",
+			"GameplayTasks",
 			"HTTP",
 			"Json",
 			"JsonUtilities"

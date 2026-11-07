@@ -5,6 +5,7 @@
 #include "Framework/CWLog.h"
 #include "Inventory/CWItemActor.h"
 #include "Character/CWNPCCharacter.h"
+#include "AI/CWAIController.h"
 #include "Components/CWInteractionComponent.h"
 #include "Framework/CWGameModeBase.h"
 #include "SpecialStatsComponent.h"
@@ -29,6 +30,13 @@ ACWHUD::ACWHUD()
 	CompassTopOffset = 22.0f;
 	CompassHalfFOV = 45.0f;
 	bIsDialogueActive = false;
+	if (CurrentDialogueNPC)
+	{
+		if (ACWAIController* CWAI = CurrentDialogueNPC->GetCWAIController())
+		{
+			CWAI->NotifyDialogueEnded();
+		}
+	}
 	CurrentDialogueNPC = nullptr;
 	bHasNegotiationResult = false;
 	HoveredOptionIndex = -1;
@@ -762,6 +770,13 @@ void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 {
 	bIsDialogueActive = true;
 	CurrentDialogueNPC = InNPC;
+	if (CurrentDialogueNPC)
+	{
+		if (ACWAIController* CWAI = CurrentDialogueNPC->GetCWAIController())
+		{
+			CWAI->NotifyDialogueStarted(GetOwningPlayerController() ? GetOwningPlayerController()->GetPawn() : nullptr);
+		}
+	}
 	bHasNegotiationResult = false;
 	HoveredOptionIndex = -1;
 	bCloseButtonHovered = false;
@@ -807,6 +822,13 @@ void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 void ACWHUD::CloseDialogue()
 {
 	bIsDialogueActive = false;
+	if (CurrentDialogueNPC)
+	{
+		if (ACWAIController* CWAI = CurrentDialogueNPC->GetCWAIController())
+		{
+			CWAI->NotifyDialogueEnded();
+		}
+	}
 	CurrentDialogueNPC = nullptr;
 	bHasNegotiationResult = false;
 	HoveredOptionIndex = -1;

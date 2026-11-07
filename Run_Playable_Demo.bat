@@ -22,19 +22,21 @@ echo   [F9]      快捷快速读取最新存档 (支持快速存档/自动存档
 echo   [顶部罗盘] 420px 8 航向罗盘与城镇全员 POI 实时导航
 echo   [状态横幅] 屏幕顶部实时展示存读盘、战利品拾取、犯罪目击与放行通知
 echo ----------------------------------------------------------------
-echo 本次工业级重构特性 (上古卷轴式存档系统):
-echo   1. 多槽位与独立元数据标头 (Elder Scrolls Header Spec):
-echo      - 存档浏览器秒级显示：槽位名称、区域位置(北门/集市/工坊)、等级、生命、现实时间与游玩时长
-echo      - 支持【+ 建立新存档槽位】、点击覆盖任意旧存档、多存档列表中单槽位【读取】与【删除】
-echo   2. 滚动 3 槽位 FIFO 自动存档 (Skyrim Rolling AutoSave):
-echo      - 关键剧情/进入区域触发 AutoSave_01 -> AutoSave_02 -> AutoSave_03 自动轮转覆盖
-echo   3. 零状态泄漏 (Full State Fidelity):
-echo      - 完整持久化：玩家 7 大 SPECIAL 属性、经验、生命、耐力与行囊负重
-echo      - 完整持久化：世界层因果客观事实 (GlobalFacts)、所有实体当前生命 (EntityHealth)、
-echo        全场 NPC 位置朝向/行为姿态/对白节点/放行开门状态、地面物理掉落物坐标与休眠状态
-echo   4. 工业级防崩溃原子写入与 .bak 自动回滚恢复:
-echo      - 临时写入 .tmp -> 校验文件合法 -> 旧文件安全备份至 .bak -> 原子重命名覆盖目标
-echo      - 若存档异常损坏或断电截断，加载时自动无缝从 .bak 镜像修复并加载！
+echo 本次工业级重构特性 (通用行为树 AI 框架 ^& 上古卷轴式行为包):
+echo   1. 自主行为与作息驱动 (Autonomous Behavior Packages):
+echo      - NPC 不再原地站桩！格雷格与拉迪姆按航线多路点规律巡逻，阿廖娜与库尼什在区域内自主漫步，汉斯坚守哨位站桩扫视。
+echo      - 包含路点进阶 (Loop/PingPong/Random)、到站随机驻留等待、自言自语/吆喝动态台词 (Barks)。
+echo   2. 空间感知与玩家动态反馈 (Player Perception ^& Feedback):
+echo      - 玩家接近注视瞩目 (Look-At Tracking) 与主动寒暄问候 (Greeting Barks)。
+echo      - 察觉周围正常奔跑脚步声或潜行极限逼近时，立即由平静 (Normal) 转为起疑 (Suspicious)，前往声源可疑点勘验。
+echo   3. 阵营特质与遇袭反馈分流 (Brave Combat vs Craven Flee):
+echo      - 守卫/勇敢 NPC (Brave): 拔剑进入迎战姿态，发起近战挥砍追击与群体协同连带警备。
+echo      - 平民/胆怯 NPC (Craven): 立即转入恐慌逃窜 (Flee)，以 380cm/s 速度向远离危险源方向疾奔并呼救。
+echo   4. 行为包优先级堆栈抢占与无缝恢复 (Priority Preemption Stack):
+echo      - 优先级梯队：交涉对话 (200) > 战斗迎战 (100) > 恐慌逃跑 (80) > 起疑探查 (50) > 寒暄注视 (30) > 常态日常 (10)。
+echo      - 玩家与 NPC 对话时其自主暂停日常并转向玩家；对话关闭后自动无缝恢复原漫步/巡逻作息！
+echo   5. 策划级数据解耦 (Data-Driven Architecture):
+echo      - 支持 PrimaryDataAsset (UCWNPCAIDataAsset) 预设或关卡实例细节面板 (InlineAIPackages) 自由配置，零 C++ 编码门槛。
 echo ----------------------------------------------------------------
 echo 场景互动与联防测试特性:
 echo   1. 守卫视线联防机制: 攻击守卫【格雷格】(深蓝)，旁边视线内的守卫【汉斯】(铁灰蓝)

@@ -1,7 +1,7 @@
 # CausalWorld 开放世界因果模拟与语义交互通用运行时
 
 > **项目定位**：基于 **Unreal Engine 5.6 C++ 权威规则底座** 与 **0.5B 端侧紧凑符号语义路由器** 的下一代 RPG 开放世界通用因果交互原型。  
-> **当前阶段**：**P1 阶段滑板理论最小交互切片闭环**｜**12/12 自动化基准测试 100% PASS**。  
+> **当前阶段**：**P1 阶段滑板理论最小交互切片闭环**｜**13/13 自动化基准测试 100% PASS**。  
 > **核心原则**：游戏性优先｜单机单人体验｜PC 硬件加速（DirectML / CUDA）。
 
 ---
@@ -31,7 +31,7 @@ Run_Playable_Demo.bat
 ```bat
 Run_Immersion_Benchmark.bat
 ```
-- 运行于无 GPU/无显示器 `-nullrhi` 环境下，自动化执行 **12 套全量回归套件**（通过产物见 `Saved/CausalWorld/Regression_Summary.json` 与 `Saved/CausalWorld/SEAL_BENCHMARK_CERT.txt`）。
+- 运行于无 GPU/无显示器 `-nullrhi` 环境下，自动化执行 **13 套全量回归套件**（通过产物见 `Saved/CausalWorld/Regression_Summary.json` 与 `Saved/CausalWorld/SEAL_BENCHMARK_CERT.txt`）。
 
 ---
 
@@ -56,20 +56,27 @@ Run_Immersion_Benchmark.bat
    - NPC 阵亡自动初始化 `Corpse_<NPCID>` 专属战利品容器（内置长剑、钥匙、金币与口粮）；
    - 准星悬停智能识别并区分活体对白与遗体搜刮；
    - 悬浮战利品面板支持单项拾取与快捷键 `[R]` 一键全部拾取（Take All）。
-5. **上古卷轴式工业化多槽位持久化存档系统（`UCWSaveManager`）**：
+6. **通用行为树 AI 框架与上古卷轴式行为包系统（Generic Behavior Tree AI & Elder Scrolls Packages）**：
+   - **数据解耦与无代码配置**：行为逻辑由 `UCWNPCAIDataAsset` 或关卡实例 `InlineAIPackages` 数据驱动，彻底摆脱原地站桩与硬编码；
+   - **优先级抢占堆栈 (Package Priority Stack)**：交涉对话 (200) > 战斗 (100) > 逃跑 (80) > 探查 (50) > 问候 (30) > 日常巡逻/漫步 (10)，高阶事件自动抢占并优雅退回；
+   - **自主作息与路点进阶**：支持多路点巡逻循环（Loop）、乒乓往返（PingPong）、区域漫步（Wander）与到站随机驻留（Dwell）；
+   - **动态空间感知与多阶反馈**：视口瞩目跟踪、近身主动问候台词（Greeting Barks）、潜行脚步声响起疑侦察；
+   - **阵营特质反馈分流**：勇敢守卫拔刀近战追击合围，胆怯平民（Trait.Craven）以 380cm/s 恐慌逃窜呼救；
+   - **双模运行原生行为树体系**：提供原生 UE5 `UBTTask_CWExecutePackage`、`UBTService_CWPerception`、`UBTDecorator_CWPackageCondition` 节点，并内置全确定性无头回退保证。
+7. **上古卷轴式工业化多槽位持久化存档系统（`UCWSaveManager`）**：
    - 独立轻量标头 `FCWSaveSlotMetadata` 实现毫秒级存档列表检索；
    - 支持手动槽位、快速存档与滚动 3 槽位 FIFO 自动存档（AutoSave_01 ~ 03）；
    - 零状态泄漏全量持久化：玩家位姿/SPECIAL属性/经验等级/负重、因果事实 `GlobalFacts`、动态生命 `EntityHealth`、全图 NPC 坐标/朝向/行为/记忆、掉落物与路障机关；
    - `.tmp` $\to$ `.bak` $\to$ 目标文件的原子防损写入与损坏自动回滚修复机制。
-6. **现代化系统暂停菜单与双向 S/L 状态回溯**：
+8. **现代化系统暂停菜单与双向 S/L 状态回溯**：
    - 彻底废除引起着色器复杂度全屏变绿的 F5 绑定，转由 `[Esc]` 暂停菜单 7 项聚合驱动；
    - 集成【储存游戏】与【读取进度】多槽位可视化浏览器；
    - 读盘完整恢复玩家状态与场景实体生死（支持死亡倒地与满血复生）。
-7. **四大 UI 模态统一调度与 0.25 秒防穿透保护**：
+9. **四大 UI 模态统一调度与 0.25 秒防穿透保护**：
    - `Dialogue`（对话）、`Inventory`（背包）、`Looting`（搜刮）、`PauseMenu`（暂停菜单）统一互斥调度；
    - 窗口关闭施加 0.25 秒输入时间锁，杜绝点击关闭按钮余波误触发武器挥砍。
-8. **极速构建体系与零死锁工程架构**：
-   - 通过 NTFS 目录联接（Directory Junction）将 `Intermediate` 挂载至高速 NVMe 盘，增量编译时间由 30 分钟降至 **0.73 ~ 6 秒**。
+10. **极速构建体系与零死锁工程架构**：
+    - 通过 NTFS 目录联接（Directory Junction）将 `Intermediate` 挂载至高速 NVMe 盘，增量编译时间由 30 分钟降至 **0.73 ~ 6 秒**。
 
 ---
 
