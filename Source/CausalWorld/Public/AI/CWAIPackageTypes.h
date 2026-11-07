@@ -76,6 +76,43 @@ enum class ECWAlertLevel : uint8
 };
 
 /**
+ * @enum ECWCombatMode
+ * @brief NPC 战斗战术模式枚举 (Combat Modes)
+ */
+UENUM(BlueprintType)
+enum class ECWCombatMode : uint8
+{
+	/** @brief 近战突击挥砍 (Melee) */
+	Melee          UMETA(DisplayName = "近战迎击 (Melee)"),
+
+	/** @brief 远程弓弩射击 (Ranged) */
+	Ranged         UMETA(DisplayName = "远程射击 (Ranged)"),
+
+	/** @brief 魔法吟唱释放 (Magic) */
+	Magic          UMETA(DisplayName = "法术释放 (Magic)"),
+
+	/** @brief 举盾防御招架 (Defensive) */
+	Defensive      UMETA(DisplayName = "举盾防御 (Defensive)")
+};
+
+/**
+ * @enum ECWAIActionState
+ * @brief NPC 当前细分行为执行状态
+ */
+UENUM(BlueprintType)
+enum class ECWAIActionState : uint8
+{
+	Idle           UMETA(DisplayName = "闲置等待 (Idle)"),
+	Dwelling       UMETA(DisplayName = "驻留观察 (Dwelling)"),
+	Moving         UMETA(DisplayName = "位移行进 (Moving)"),
+	Attacking      UMETA(DisplayName = "攻击挥砍 (Attacking)"),
+	Fleeing        UMETA(DisplayName = "恐慌逃跑 (Fleeing)"),
+	Investigating  UMETA(DisplayName = "起疑探查 (Investigating)"),
+	Interacting    UMETA(DisplayName = "交涉互动 (Interacting)"),
+	Yielding       UMETA(DisplayName = "求饶屈服 (Yielding)")
+};
+
+/**
  * @struct FCWAIPackage
  * @brief 上古卷轴式通用行为包配置单元 (Elder Scrolls Style AI Package)
  *
@@ -170,6 +207,34 @@ struct CAUSALWORLD_API FCWAIPackage
 	/** @brief 触发该行为包的生命值上限百分比 (如逃跑包只在 HP < 35% 生效) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Conditions")
 	float MaxHealthPercent = 100.0f;
+
+	// ----------------------------------------------------
+	// 战术战斗与行为扩展参数 (Combat & Tactical Parameters)
+	// ----------------------------------------------------
+
+	/** @brief 战斗模式类型 (近战 / 远程 / 魔法 / 防御) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Combat")
+	ECWCombatMode CombatMode = ECWCombatMode::Melee;
+
+	/** @brief 近战攻击有效触达距离 (厘米，默认 140cm) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Combat")
+	float CombatEngagementDistance = 140.0f;
+
+	/** @brief 近战单次挥砍伤害数值 (默认 12点) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Combat")
+	float AttackDamage = 12.0f;
+
+	/** @brief 攻击后冷却重置时间 (秒，默认 1.35s) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Combat")
+	float AttackCooldownDuration = 1.35f;
+
+	/** @brief 逃跑安全脱战极限距离 (厘米，脱离此范围且失去视线即可恢复平静常态) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Flee")
+	float FleeSafeDistance = 850.0f;
+
+	/** @brief 胆怯 NPC 屈服求饶生命值百分比门槛 (低于此值触发 Yield 屈服) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Combat")
+	float SurrenderHealthPercent = 20.0f;
 
 	/** @brief 计算本次驻留随机时间 */
 	float GetRandomDwellTime() const

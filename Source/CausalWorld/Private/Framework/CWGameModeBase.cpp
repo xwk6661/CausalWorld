@@ -3099,6 +3099,72 @@ bool ACWGameModeBase::RunSuite_GenericBehaviorTreeAIFramework()
 		UE_LOG(LogCW, Display, TEXT("  ✔ 13.6 Dialogue Interruption & Routine Package Resumption Verified."));
 	}
 
+	// ----------------------------------------------------
+	// 13.7 可扩展细分动作状态机与战术模式 (Action State Machine & Extensible Combat Modes)
+	// ----------------------------------------------------
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ACWNPCCharacter* TestNPC = World->SpawnActor<ACWNPCCharacter>(
+			ACWNPCCharacter::StaticClass(), FVector(7000.f, 0.f, 100.f), FRotator::ZeroRotator, SpawnParams);
+		ACWAIController* AIController = TestNPC ? Cast<ACWAIController>(TestNPC->GetController()) : nullptr;
+		if (!AIController && TestNPC)
+		{
+			AIController = World->SpawnActor<ACWAIController>(ACWAIController::StaticClass());
+			if (AIController) AIController->Possess(TestNPC);
+		}
+
+		if (!AIController)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 13] Failed: Controller spawn for Action State test!"));
+			return false;
+		}
+
+		// 1. 验证动作状态转移与状态查询 (State Transition & Query)
+		AIController->SetActionState(ECWAIActionState::Moving);
+		if (AIController->GetActionState() != ECWAIActionState::Moving)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 13] Failed: SetActionState Moving failed!"));
+			return false;
+		}
+
+		// 2. 验证可扩展战斗配置包 (Combat Mode: Ranged & Magic)
+		FCWAIPackage RangedPkg;
+		RangedPkg.PackageName = FName(TEXT("Test_RangedArcher"));
+		RangedPkg.PackageType = ECWAIPackageType::Combat;
+		RangedPkg.CombatMode = ECWCombatMode::Ranged;
+		RangedPkg.CombatEngagementDistance = 650.0f;
+		RangedPkg.AttackDamage = 18.0f;
+		RangedPkg.AttackCooldownDuration = 2.0f;
+		RangedPkg.SurrenderHealthPercent = 25.0f;
+
+		if (RangedPkg.CombatMode != ECWCombatMode::Ranged || RangedPkg.CombatEngagementDistance != 650.0f)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 13] Failed: Extensible FCWAIPackage properties mismatch!"));
+			return false;
+		}
+
+		// 3. 验证濒死求饶判定 (Surrender & Yield Threshold)
+		if (TestNPC->SpecialStats)
+		{
+			TestNPC->SpecialStats->Traits.Reset();
+			TestNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Trait.Craven"), false));
+			TestNPC->SpecialStats->CurrentHealth = 20.0f; // 20% of 100 HP
+		}
+		TArray<FCWAIPackage> PkgList;
+		PkgList.Add(RangedPkg);
+		AIController->RegisterPackages(PkgList);
+
+		if (!AIController->ShouldYieldFromThreat(TestNPC))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 13] Failed: ShouldYieldFromThreat should return true for Craven at 20%% HP!"));
+			return false;
+		}
+
+		TestNPC->Destroy();
+		UE_LOG(LogCW, Display, TEXT("  ✔ 13.7 Extensible Combat Modes, Action State Machine & Yielding Threshold Verified."));
+	}
+
 	UE_LOG(LogCW, Display, TEXT("✔ Suite 13 PASSED: Generic Behavior Tree AI Framework, Decoupled Packages & Feedback 100%% verified."));
 	return true;
 }

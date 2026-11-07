@@ -12,6 +12,18 @@ class UCWNPCAIDataAsset;
 class UBehaviorTreeComponent;
 class UBlackboardComponent;
 
+/** @brief 警觉层级变更广播委托 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCWAlertLevelChanged, ECWAlertLevel, OldLevel, ECWAlertLevel, NewLevel);
+
+/** @brief 行为包切换广播委托 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCWAIPackageChanged, const FCWAIPackage&, OldPackage, const FCWAIPackage&, NewPackage);
+
+/** @brief 行为细分动作状态切换广播委托 (面向扩展与动画/音效/任务挂接) */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCWAIActionStateChanged, ECWAIActionState, OldState, ECWAIActionState, NewState);
+
+/** @brief 战斗锁定目标变更广播委托 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCWCombatTargetChanged, AActor*, NewTarget);
+
 /**
  * @class ACWAIController
  * @brief 因果世界通用 NPC AI 控制器 (Elder Scrolls Style AI Controller)
@@ -29,6 +41,9 @@ class UBlackboardComponent;
  * 4. 双模运行能力:
  *    具备原生 UE5 行为树 (BehaviorTree & Blackboard) 接口，同时内置全确定性 C++ 步进回退机制，
  *    在无图形界面的自动化回归测试 (-nullrhi -aiwbench) 下 100% 稳定运行。
+ * 5. 模块化动作处理器架构 (Extensible Action Architecture):
+ *    各类行为包（巡逻、漫步、哨戒、侦察、战斗、逃跑、交涉、屈服）采用独立处理器方法隔离，
+ *    提供委托事件，便于后续拓展弓箭远程、魔法吟唱、受击硬直与复杂战术走位。
  */
 UCLASS()
 class CAUSALWORLD_API ACWAIController : public AAIController
@@ -70,6 +85,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Packages")
 	bool bHasActivePackage = false;
 
+	/** @brief 当前细分动作执行状态 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|State")
+	ECWAIActionState CurrentActionState = ECWAIActionState::Idle;
+
 	/** @brief 当前巡逻路点索引 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Patrol")
 	int32 CurrentWaypointIndex = 0;
@@ -110,6 +129,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Alert")
 	float InvestigationTimer = 0.0f;
 
+	/** @brief 探查左右四顾扫视计时器 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Alert")
+	float InvestigationScanTimer = 0.0f;
+
 	/** @brief 寒暄问候冷却计时器（秒） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Perception")
 	float GreetingCooldownTimer = 0.0f;
@@ -118,9 +141,37 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
 	TWeakObjectPtr<AActor> ThreatActor;
 
+	/** @brief 恐慌逃跑持续计时器 (用于判定是否脱战成功) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Flee")
+	float FleeTimer = 0.0f;
+
+	/** @brief 恐慌逃跑重寻路冷却 (避免每帧无意义抖动计算) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Flee")
+	float FleeRepathCooldown = 0.0f;
+
 	/** @brief 最近一次触发播报的台词 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Dialogue")
 	FText LastEmittedBark;
+
+	// ==========================================
+	// 动态事件委托广播 (面向外部系统扩展)
+	// ==========================================
+
+	/** @brief 警觉层级变更事件 */
+	UPROPERTY(BlueprintAssignable, Category = "CW|AI|Events")
+	FOnCWAlertLevelChanged OnAlertLevelChanged;
+
+	/** @brief 行为包切换事件 */
+	UPROPERTY(BlueprintAssignable, Category = "CW|AI|Events")
+	FOnCWAIPackageChanged OnPackageChanged;
+
+	/** @brief 细分动作状态切换事件 */
+	UPROPERTY(BlueprintAssignable, Category = "CW|AI|Events")
+	FOnCWAIActionStateChanged OnActionStateChanged;
+
+	/** @brief 战斗锁定目标变更事件 */
+	UPROPERTY(BlueprintAssignable, Category = "CW|AI|Events")
+	FOnCWCombatTargetChanged OnCombatTargetChanged;
 
 	// ==========================================
 	// 生命周期与核心方法
@@ -145,7 +196,7 @@ public:
 	void EvaluateActivePackage();
 
 	/**
-	 * @brief 驱动当前行为包位移与逻辑步进
+	 * @brief 驱动当前行为包位移与逻辑步进 (调度至独立细分处理器)
 	 */
 	void ExecuteCurrentPackage(float DeltaTime);
 
@@ -171,6 +222,25 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|Dialogue")
 	void EmitBark(const FText& BarkText);
+
+	/**
+	 * @brief 设置细分动作状态并广播
+	 */
+	void SetActionState(ECWAIActionState NewState);
+
+	/**
+	 * @brief 判定遭遇外部威胁时，当前 NPC 是否应当采取恐慌逃窜决策 (Flee)
+	 * 守卫阵营 (Faction.Guard) 或具有 Trait.Brave 的角色拔刀战斗；
+	 * 仅平民/胆怯特质角色会恐慌逃跑。
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|AI|Combat")
+	bool ShouldFleeFromThreat(AActor* InThreatActor) const;
+
+	/**
+	 * @brief 判定是否由于重伤濒死或极度怯懦而选择妥协求饶 (Yield)
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|AI|Combat")
+	bool ShouldYieldFromThreat(AActor* InThreatActor) const;
 
 	// ==========================================
 	// 动态感知与因果事件触发器
@@ -199,6 +269,12 @@ public:
 	void TriggerFlee(AActor* InThreatActor);
 
 	/**
+	 * @brief 触发妥协求饶/让路 (受到威慑或濒死认输)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI|Combat")
+	void TriggerYield(AActor* InThreatActor);
+
+	/**
 	 * @brief 玩家开启对话通知
 	 * @param DialoguePartner 玩家 Actor
 	 */
@@ -221,6 +297,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|AI|Alert")
 	ECWAlertLevel GetAlertLevel() const { return AlertLevel; }
 
+	/** @brief 获取当前细分动作状态 */
+	UFUNCTION(BlueprintPure, Category = "CW|AI|State")
+	ECWAIActionState GetActionState() const { return CurrentActionState; }
+
 	/** @brief 获取当前生效的行为包类型 */
 	UFUNCTION(BlueprintPure, Category = "CW|AI|Packages")
 	ECWAIPackageType GetCurrentPackageType() const { return CurrentPackage.PackageType; }
@@ -240,6 +320,35 @@ public:
 	/** @brief 获取被控制的 NPC 角色 */
 	UFUNCTION(BlueprintPure, Category = "CW|AI")
 	ACWNPCCharacter* GetControlledNPC() const;
+
+protected:
+	// ==========================================
+	// 模块化细分行为包执行器 (Modular Action Handlers)
+	// ==========================================
+
+	/** @brief 巡逻包执行 */
+	void ExecutePatrolPackage(float DeltaTime);
+
+	/** @brief 区域漫步包执行 */
+	void ExecuteWanderPackage(float DeltaTime);
+
+	/** @brief 岗哨哨戒包执行 */
+	void ExecuteSentryPackage(float DeltaTime);
+
+	/** @brief 可疑探查包执行 */
+	void ExecuteInvestigatePackage(float DeltaTime);
+
+	/** @brief 战术战斗迎击包执行 */
+	void ExecuteCombatPackage(float DeltaTime);
+
+	/** @brief 恐慌逃跑包执行 */
+	void ExecuteFleePackage(float DeltaTime);
+
+	/** @brief 交涉对话包执行 */
+	void ExecuteDialoguePackage(float DeltaTime);
+
+	/** @brief 妥协让路/求饶包执行 */
+	void ExecuteYieldPackage(float DeltaTime);
 
 private:
 	/** @brief 当前对话交互对象 */

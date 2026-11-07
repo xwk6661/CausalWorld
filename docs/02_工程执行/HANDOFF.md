@@ -809,4 +809,67 @@ Source/CausalWorld/
   - `Run_Immersion_Benchmark.bat` 自动化测试 **13/13 套件全数 PASS (100%)**！
   - 自动化认证报告 `Saved/CausalWorld/SEAL_BENCHMARK_CERT.txt` 更新为 13/13 认证通过。
 
+## 十九、2026-11-07 NPC受击朝向锁死与抽搐后退根因排查修复、可扩展细分动作状态机与高泛用战术模式实装 (13/13 Suites 100% PASS)
+
+### 1. 业务目标与需求背景
+针对实机测试中反馈的严重行为紊乱问题：
+1. **NPC受击异常表现**：“当任何NPC被打时 他会视角朝向左侧 然后一直抽搐着往后退”；
+2. **AI健全度与系统扩展性**：“优化当前NPC行为系统，基于一定的可扩展性，以便后续战斗模式/现有行为动作扩展时方便接入”。
+
+### 2. 根因剖析与诊断结论
+1. **视角向左 90° 锁死与抽搐倒退的真正根因（双写者竞态对抗）**：
+   - 旧版 `ACWNPCCharacter::Tick` 中残留了 `ENPCBehaviorPackage::Combat_Melee` 的硬编码位移与朝向插值代码（强制平滑转向目标 `CombatTarget` 并施加向前位移）；
+   - 同时，新通用控制器 `ACWAIController::ExecuteCurrentPackage` 亦在每帧计算位移与朝向；
+   - 当 NPC 遭遇袭击时，AI 控制器若根据特质判定逃跑（`ExecuteFleePackage`），AI 控制器正驱动 Pawn 转向背离威胁方向（$180^\circ$）并施加远离位移；而 Pawn 自身的 `Tick` 却强行驱动 Pawn 转向威胁方向（$0^\circ$）并向前位移；
+   - 两个系统在每一帧对同一个 Pawn 的 Rotation 与 WorldOffset 发生剧烈竞态冲撞：$0^\circ$ 与 $180^\circ$ 的角插值合成恰好锁死在中间垂直的 **$90^\circ$（正左方）**，而相反方向的世界位移相互挤压震荡，呈现为**视角死死偏向左侧、身体持续高频抽搐并向后滑移**的诡异现象。
+2. **全员错误判定逃跑根因**：
+   - `ACWNPCCharacter` 构造函数中硬编码了 `SpecialStats->Traits.AddTag(Trait.Craven)`，导致所有守卫与 NPC 默认均被赋予了胆怯特质；且在受击入口 `ReceiveDamage` 中又无条件派发了 `Combat_Melee`，造成判定逻辑严重倒错。
+3. **逃跑目标每帧飘移与频闪抽搐**：
+   - 旧版逃跑逻辑每帧动态依据当前瞬时坐标重新计算 `ActorLocation + AwayDir * 600.0f`，形成“永远在移动的胡萝卜”，寻路目标高频闪烁，无法稳定直线奔逃。
+
+### 3. 架构优化与重构方案
+1. **单写者位移权威（Single-Writer Locomotion Authority）**：
+   - 彻底将 Pawn 的移动与转向权威收拢至控制器：`ACWNPCCharacter::Tick` 中的位移与朝向计算全部包裹于 `if (!GetCWAIController())` 条件守卫内，仅作为无控制器挂载时的保底回退（Fallback）；
+   - 只要挂载了通用 AI 控制器，位移与朝向 100% 由 `ACWAIController` 独占单点调度，彻底根除双向对抗与视角偏转锁死。
+2. **近战挥砍表现层解耦与独立驱动**：
+   - 将近战武器挥砍插值与判定从 `ENPCBehaviorPackage::Combat_Melee` 块中剥离，解耦为受 `bIsNPCAttacking` 单独驱动的表现层组件；
+   - 无论是 AI 控制器通过战术决策调用 `TriggerMeleeAttack()`，还是动作蒙太奇触发，均能平滑呈现白盒武器挥砍轨迹并在劈砍中段施加确定性伤害。
+3. **细分动作状态机体系（`ECWAIActionState`）**：
+   - 新增统一动作状态枚举：
+     - `Idle`（闲置等待）
+     - `Dwelling`（驻留观察）
+     - `Moving`（位移行进）
+     - `Attacking`（战术攻击）
+     - `Fleeing`（恐慌奔逃）
+     - `Investigating`（起疑勘验）
+     - `Interacting`（交涉互动）
+     - `Yielding`（妥协放行/求饶屈服）
+   - 控制器状态迁移时通过 `OnActionStateChanged` 动态委托广播，动画蓝图与 UI 可零耦合监听。
+4. **高可扩展战术战斗模式（`ECWCombatMode`）**：
+   - 在行为包 `FCWAIPackage` 中引入高阶战术战斗配置：
+     - `ECWCombatMode CombatMode`：支持 `Melee`（近战迎击）、`Ranged`（远程拉扯射击）、`Magic`（法术吟唱释放）、`Defensive`（举盾招架防守）；
+     - `float CombatEngagementDistance`：自适应交战身位（近战 140cm，法术 550cm，远程 650cm，防守 180cm）；
+     - `float AttackDamage`：独立攻击数值包配置；
+     - `float AttackCooldownDuration`：攻击攻速/冷却周期；
+     - `float FleeSafeDistance`：脱战安全距离（默认 850cm）；
+     - `float SurrenderHealthPercent`：求饶投降生命百分比门禁。
+   - 远程/法术模式自带风筝拉扯逻辑（Kite Backwards）：当目标逼近至 200cm 内时自动倒退射击拉开身位。
+5. **模块化行为包执行器重构（Modular Package Handlers）**：
+   - 废除单体臃肿的 Switch 过程，重构为独立的原子级执行函数：
+     - `ExecutePatrolPackage`、`ExecuteWanderPackage`、`ExecuteSentryPackage`、`ExecuteInvestigatePackage`、`ExecuteCombatPackage`、`ExecuteFleePackage`、`ExecuteDialoguePackage`、`ExecuteYieldPackage`；
+   - 后续如需引入潜行刺杀、驯兽骑乘、坐骑交互等全新行为动作，只需扩展单个 Handler，具有极佳的代码洁净度与扩展弹性。
+6. **阵营分流与濒死求饶自然流转（Natural De-escalation & Yielding）**：
+   - 构造函数移除通用 `Trait.Craven`；守卫阵营（`Faction.Guard`）与勇敢特质角色遇袭坚决拔刀作战；平民/商人遇袭狂奔逃命；
+   - 逃跑系统引入 1.2 秒寻路冷却，脱离危险 850cm 且持续奔逃 4 秒后，播报释怀台词，警戒层级自动降回 `Normal` 并恢复日常作息；
+   - 胆怯角色在生命低于临界阈值（`SurrenderHealthPercent`）时自动触发 `TriggerYield`，伏地求饶并解除路障，符合老滚/天国拯救式沉浸体验。
+
+### 4. 自动化回归测试与全量认证
+- **扩展套件 13.7（可扩展动作状态机与战术模式回归）**：
+  - 验证 `ECWAIActionState` 状态迁移与查询；
+  - 验证 `FCWAIPackage` 远程/魔法战斗战术模式配置及身位映射；
+  - 验证 `ShouldYieldFromThreat` 濒死求饶判定阈值与特质判定。
+- **全量无头回归验证结果**：
+  - 执行 `Run_Immersion_Benchmark.bat`，全部 13 大测试套件 **13/13 PASS (100%)**！
+  - 编译零错误、零警告，AI Token 消耗为 0。
+
 

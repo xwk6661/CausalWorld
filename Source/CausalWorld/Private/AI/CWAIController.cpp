@@ -45,7 +45,7 @@ void ACWAIController::OnPossess(APawn* InPawn)
 		RegisteredPackages.Append(NPC->InlineAIPackages);
 	}
 
-	// 3. 若未配置任何行为包，生成保底行为包（北门守卫哨戒 / 默认漫步）
+	// 3. 若未配置任何行为包，生成保底行为包（默认漫步）
 	if (RegisteredPackages.Num() == 0)
 	{
 		FCWAIPackage DefaultPkg;
@@ -83,6 +83,77 @@ ACWNPCCharacter* ACWAIController::GetControlledNPC() const
 	return Cast<ACWNPCCharacter>(GetPawn());
 }
 
+void ACWAIController::SetActionState(ECWAIActionState NewState)
+{
+	if (CurrentActionState != NewState)
+	{
+		ECWAIActionState OldState = CurrentActionState;
+		CurrentActionState = NewState;
+		OnActionStateChanged.Broadcast(OldState, NewState);
+	}
+}
+
+bool ACWAIController::ShouldFleeFromThreat(AActor* InThreatActor) const
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || !NPC->SpecialStats)
+	{
+		return false;
+	}
+
+	const FString RoleStr = NPC->SpecialStats->RoleName.ToString();
+	const bool bIsGuard = RoleStr.Contains(TEXT("Guard"));
+	const bool bHasBrave = NPC->SpecialStats->Traits.HasTag(
+		FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Brave")), false));
+	const bool bHasCraven = NPC->SpecialStats->Traits.HasTag(
+		FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+
+	// 1. 守卫阵营 (Faction.Guard)：具有兵刃与守御职能，默认拔刀迎战！
+	//    仅当生命值极低 (< 20%) 且具有胆怯特质时才会慌乱逃跑
+	if (bIsGuard)
+	{
+		const float HPPercent = (NPC->SpecialStats->CurrentHealth / FMath::Max(1.0f, NPC->SpecialStats->GetMaxHealth())) * 100.0f;
+		if (bHasCraven && HPPercent < 20.0f)
+		{
+			return true;
+		}
+		return false;
+	}
+
+	// 2. 具有勇敢特质 (Trait.Brave)：不退缩战斗
+	if (bHasBrave)
+	{
+		return false;
+	}
+
+	// 3. 胆怯平民 (Trait.Craven) 或非武装平民/商人：遇袭恐慌狂奔
+	if (bHasCraven || RoleStr.Contains(TEXT("Civilian")) || RoleStr.Contains(TEXT("Merchant")))
+	{
+		return true;
+	}
+
+	return false;
+}
+
+bool ACWAIController::ShouldYieldFromThreat(AActor* InThreatActor) const
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || !NPC->SpecialStats)
+	{
+		return false;
+	}
+
+	const float HPPercent = (NPC->SpecialStats->CurrentHealth / FMath::Max(1.0f, NPC->SpecialStats->GetMaxHealth())) * 100.0f;
+	const bool bHasCraven = NPC->SpecialStats->Traits.HasTag(
+		FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+
+	if (bHasCraven && HPPercent <= CurrentPackage.SurrenderHealthPercent)
+	{
+		return true;
+	}
+	return false;
+}
+
 void ACWAIController::EvaluateActivePackage()
 {
 	ACWNPCCharacter* NPC = GetControlledNPC();
@@ -103,7 +174,6 @@ void ACWAIController::EvaluateActivePackage()
 	// 分支 A: 正在与玩家交涉对话中 (Dialogue, 优先级 200)
 	if (CurrentDialoguePartner.IsValid())
 	{
-		// 优先查找配置中的交涉包，若无则自动合成
 		bool bConfiguredDialogueFound = false;
 		for (const FCWAIPackage& Pkg : RegisteredPackages)
 		{
@@ -130,10 +200,9 @@ void ACWAIController::EvaluateActivePackage()
 	// 分支 B: 处于敌对战斗状态 (Hostile, 优先级 80-100)
 	else if (AlertLevel == ECWAlertLevel::Hostile)
 	{
-		const bool bIsCraven = NPC->SpecialStats && NPC->SpecialStats->Traits.HasTag(
-			FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+		const bool bWantsFlee = ShouldFleeFromThreat(ThreatActor.Get());
 
-		if (bIsCraven)
+		if (bWantsFlee)
 		{
 			// 胆怯特质：转入恐慌逃跑 (Flee)
 			bool bConfiguredFleeFound = false;
@@ -178,6 +247,9 @@ void ACWAIController::EvaluateActivePackage()
 				BestPackage.Priority = 100;
 				BestPackage.MovementSpeed = 260.0f;
 				BestPackage.AcceptanceRadius = 130.0f;
+				BestPackage.CombatEngagementDistance = 140.0f;
+				BestPackage.AttackDamage = 12.0f;
+				BestPackage.AttackCooldownDuration = 1.35f;
 				BestPackage.ActivationBark = AIDataAsset ? AIDataAsset->GetRandomCombatBark() : FText::FromString(TEXT("拔出兵刃！以法律之名！"));
 			}
 			bFoundValidPackage = true;
@@ -220,7 +292,6 @@ void ACWAIController::EvaluateActivePackage()
 
 		for (const FCWAIPackage& Pkg : RegisteredPackages)
 		{
-			// 过滤掉当前未触发的情境包
 			if (Pkg.PackageType == ECWAIPackageType::Combat ||
 				Pkg.PackageType == ECWAIPackageType::Flee ||
 				Pkg.PackageType == ECWAIPackageType::Investigate ||
@@ -229,13 +300,11 @@ void ACWAIController::EvaluateActivePackage()
 				continue;
 			}
 
-			// 检查生命值上限门槛
 			if (CurrentHPPercent > Pkg.MaxHealthPercent)
 			{
 				continue;
 			}
 
-			// 检查特质/状态标签前置条件
 			if (Pkg.RequiredStateTag.IsValid())
 			{
 				if (!NPC->SpecialStats || !NPC->SpecialStats->Traits.HasTag(Pkg.RequiredStateTag))
@@ -259,6 +328,7 @@ void ACWAIController::EvaluateActivePackage()
 	if (bFoundValidPackage)
 	{
 		const bool bPackageChanged = (!bHasActivePackage || CurrentPackage.PackageName != BestPackage.PackageName || CurrentPackage.PackageType != BestPackage.PackageType);
+		FCWAIPackage OldPackage = CurrentPackage;
 		CurrentPackage = BestPackage;
 		bHasActivePackage = true;
 
@@ -267,7 +337,6 @@ void ACWAIController::EvaluateActivePackage()
 			bIsDwelling = false;
 			CurrentDwellTimer = 0.0f;
 
-			// 若行为包配有激活台词，立刻播报
 			if (!CurrentPackage.ActivationBark.IsEmpty())
 			{
 				EmitBark(CurrentPackage.ActivationBark);
@@ -307,6 +376,7 @@ void ACWAIController::EvaluateActivePackage()
 			{
 				CurrentDestination = SuspiciousInvestigationLocation;
 				InvestigationTimer = CurrentPackage.GetRandomDwellTime();
+				InvestigationScanTimer = 0.0f;
 				break;
 			}
 			case ECWAIPackageType::Combat:
@@ -319,14 +389,16 @@ void ACWAIController::EvaluateActivePackage()
 			}
 			case ECWAIPackageType::Flee:
 			{
+				FleeTimer = 0.0f;
+				FleeRepathCooldown = 1.0f;
 				if (ThreatActor.IsValid())
 				{
 					FVector AwayDir = (NPC->GetActorLocation() - ThreatActor->GetActorLocation()).GetSafeNormal2D();
 					if (AwayDir.IsNearlyZero())
 					{
-						AwayDir = FVector(1.f, 0.f, 0.f);
+						AwayDir = -NPC->GetActorForwardVector();
 					}
-					CurrentDestination = NPC->GetActorLocation() + AwayDir * 750.0f;
+					CurrentDestination = NPC->GetActorLocation() + AwayDir * 900.0f;
 				}
 				else
 				{
@@ -348,6 +420,8 @@ void ACWAIController::EvaluateActivePackage()
 				CurrentDestination = NPC->GetActorLocation();
 				break;
 			}
+
+			OnPackageChanged.Broadcast(OldPackage, CurrentPackage);
 
 			UE_LOG(LogCW, Log, TEXT("[AIPackage] %s 切换激活行为包: %s (类型: %d, 优先级: %d) -> 目标: %s"),
 				*NPC->NPCID.ToString(), *CurrentPackage.PackageName.ToString(),
@@ -382,94 +456,114 @@ void ACWAIController::Tick(float DeltaTime)
 
 void ACWAIController::ExecuteCurrentPackage(float DeltaTime)
 {
-	ACWNPCCharacter* NPC = GetControlledNPC();
-	if (!NPC || NPC->IsDead())
+	switch (CurrentPackage.PackageType)
 	{
-		return;
+	case ECWAIPackageType::Patrol:
+		ExecutePatrolPackage(DeltaTime);
+		break;
+	case ECWAIPackageType::Wander:
+		ExecuteWanderPackage(DeltaTime);
+		break;
+	case ECWAIPackageType::Sentry:
+		ExecuteSentryPackage(DeltaTime);
+		break;
+	case ECWAIPackageType::Investigate:
+		ExecuteInvestigatePackage(DeltaTime);
+		break;
+	case ECWAIPackageType::Combat:
+		ExecuteCombatPackage(DeltaTime);
+		break;
+	case ECWAIPackageType::Flee:
+		ExecuteFleePackage(DeltaTime);
+		break;
+	case ECWAIPackageType::Dialogue:
+		ExecuteDialoguePackage(DeltaTime);
+		break;
+	case ECWAIPackageType::Yield:
+		ExecuteYieldPackage(DeltaTime);
+		break;
+	default:
+		break;
 	}
+}
 
-	// ----------------------------------------------------
-	// 驻留等待计时逻辑 (Dwelling at Destination)
-	// ----------------------------------------------------
+void ACWAIController::ExecutePatrolPackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
 	if (bIsDwelling)
 	{
+		SetActionState(ECWAIActionState::Dwelling);
 		CurrentDwellTimer += DeltaTime;
-
-		// 驻留期间保持微小的动态表现（如面向漫步中心或看向过路玩家）
-		if (CurrentPackage.PackageType == ECWAIPackageType::Investigate)
-		{
-			// 探查中左右四顾：慢速扫视
-			FRotator YawOffset(0.f, FMath::Sin(CurrentDwellTimer * 2.5f) * 45.0f * DeltaTime * 3.0f, 0.f);
-			NPC->AddActorLocalRotation(YawOffset);
-		}
-
 		if (CurrentDwellTimer >= CurrentDwellDuration)
 		{
 			bIsDwelling = false;
 			CurrentDwellTimer = 0.0f;
-
-			switch (CurrentPackage.PackageType)
-			{
-			case ECWAIPackageType::Patrol:
-				AdvancePatrolWaypoint();
-				break;
-			case ECWAIPackageType::Wander:
-				PickNextWanderDestination();
-				break;
-			case ECWAIPackageType::Investigate:
-				// 侦察完毕未发现威胁，警觉解除回归平静常态
-				SetAlertLevel(ECWAlertLevel::Normal);
-				SuspiciousInvestigationLocation = FVector::ZeroVector;
-				EvaluateActivePackage();
-				break;
-			default:
-				break;
-			}
+			AdvancePatrolWaypoint();
 		}
 		return;
 	}
 
-	// ----------------------------------------------------
-	// 动态目标更新 (追踪型行为包)
-	// ----------------------------------------------------
-	if (CurrentPackage.PackageType == ECWAIPackageType::Combat && ThreatActor.IsValid())
-	{
-		CurrentDestination = ThreatActor->GetActorLocation();
-	}
-	else if (CurrentPackage.PackageType == ECWAIPackageType::Flee && ThreatActor.IsValid())
-	{
-		FVector AwayDir = (NPC->GetActorLocation() - ThreatActor->GetActorLocation()).GetSafeNormal2D();
-		if (!AwayDir.IsNearlyZero())
-		{
-			CurrentDestination = NPC->GetActorLocation() + AwayDir * 600.0f;
-		}
-	}
-	else if (CurrentPackage.PackageType == ECWAIPackageType::Dialogue && CurrentDialoguePartner.IsValid())
-	{
-		// 对话中原地驻足并面向玩家
-		FVector ToPlayer = (CurrentDialoguePartner->GetActorLocation() - NPC->GetActorLocation()).GetSafeNormal2D();
-		if (!ToPlayer.IsNearlyZero())
-		{
-			FRotator TargetRot = ToPlayer.Rotation();
-			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
-		}
-		return;
-	}
-
-	// ----------------------------------------------------
-	// 位移到达与导航驱动
-	// ----------------------------------------------------
 	const FVector PawnLoc = NPC->GetActorLocation();
 	const float Dist2D = FVector::Dist2D(PawnLoc, CurrentDestination);
 
 	if (Dist2D <= CurrentPackage.AcceptanceRadius)
 	{
-		// 顺利到达目标点，转入驻留状态
 		bIsDwelling = true;
 		CurrentDwellTimer = 0.0f;
 		CurrentDwellDuration = CurrentPackage.GetRandomDwellTime();
 
-		// 触发随机自言自语/吆喝台词
+		if (CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 60)
+		{
+			int32 BarkIdx = FMath::RandRange(0, CurrentPackage.IdleBarks.Num() - 1);
+			EmitBark(CurrentPackage.IdleBarks[BarkIdx]);
+		}
+	}
+	else
+	{
+		SetActionState(ECWAIActionState::Moving);
+		FVector MoveDir = (CurrentDestination - PawnLoc).GetSafeNormal2D();
+		if (!MoveDir.IsNearlyZero())
+		{
+			FRotator TargetRot = MoveDir.Rotation();
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
+			MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
+
+			FHitResult SweepHit;
+			NPC->AddActorWorldOffset(MoveDir * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
+			NPC->AddMovementInput(MoveDir, 1.0f);
+		}
+	}
+}
+
+void ACWAIController::ExecuteWanderPackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
+	if (bIsDwelling)
+	{
+		SetActionState(ECWAIActionState::Dwelling);
+		CurrentDwellTimer += DeltaTime;
+		if (CurrentDwellTimer >= CurrentDwellDuration)
+		{
+			bIsDwelling = false;
+			CurrentDwellTimer = 0.0f;
+			PickNextWanderDestination();
+		}
+		return;
+	}
+
+	const FVector PawnLoc = NPC->GetActorLocation();
+	const float Dist2D = FVector::Dist2D(PawnLoc, CurrentDestination);
+
+	if (Dist2D <= CurrentPackage.AcceptanceRadius)
+	{
+		bIsDwelling = true;
+		CurrentDwellTimer = 0.0f;
+		CurrentDwellDuration = CurrentPackage.GetRandomDwellTime();
+
 		if (CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 65)
 		{
 			int32 BarkIdx = FMath::RandRange(0, CurrentPackage.IdleBarks.Num() - 1);
@@ -478,21 +572,305 @@ void ACWAIController::ExecuteCurrentPackage(float DeltaTime)
 	}
 	else
 	{
-		// 导航位移推进
+		SetActionState(ECWAIActionState::Moving);
 		FVector MoveDir = (CurrentDestination - PawnLoc).GetSafeNormal2D();
 		if (!MoveDir.IsNearlyZero())
 		{
-			// 角色面朝行进方向插值
 			FRotator TargetRot = MoveDir.Rotation();
 			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
-
-			// 双轨位移支持：AI MoveToLocation 与直接步进合成（保障 headless 测试全确定性）
 			MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
 
 			FHitResult SweepHit;
 			NPC->AddActorWorldOffset(MoveDir * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
 			NPC->AddMovementInput(MoveDir, 1.0f);
 		}
+	}
+}
+
+void ACWAIController::ExecuteSentryPackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
+	SetActionState(ECWAIActionState::Idle);
+	const FVector PawnLoc = NPC->GetActorLocation();
+	const float Dist2D = FVector::Dist2D(PawnLoc, CurrentDestination);
+
+	if (Dist2D > CurrentPackage.AcceptanceRadius && !CurrentDestination.IsNearlyZero())
+	{
+		// 偏离岗哨位置时平缓归位
+		FVector MoveDir = (CurrentDestination - PawnLoc).GetSafeNormal2D();
+		FRotator TargetRot = MoveDir.Rotation();
+		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 6.0f));
+		MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
+
+		FHitResult SweepHit;
+		NPC->AddActorWorldOffset(MoveDir * (120.0f * DeltaTime), true, &SweepHit);
+		NPC->AddMovementInput(MoveDir, 0.6f);
+	}
+	else
+	{
+		// 站桩岗哨微调视口，周期性观察四周
+		bIsDwelling = true;
+		CurrentDwellTimer += DeltaTime;
+		if (CurrentDwellTimer >= 4.0f)
+		{
+			CurrentDwellTimer = 0.0f;
+			if (CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 50)
+			{
+				int32 BarkIdx = FMath::RandRange(0, CurrentPackage.IdleBarks.Num() - 1);
+				EmitBark(CurrentPackage.IdleBarks[BarkIdx]);
+			}
+		}
+	}
+}
+
+void ACWAIController::ExecuteInvestigatePackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
+	const FVector PawnLoc = NPC->GetActorLocation();
+	const float Dist2D = FVector::Dist2D(PawnLoc, CurrentDestination);
+
+	if (Dist2D > CurrentPackage.AcceptanceRadius)
+	{
+		// 前往可疑声源
+		SetActionState(ECWAIActionState::Moving);
+		FVector MoveDir = (CurrentDestination - PawnLoc).GetSafeNormal2D();
+		if (!MoveDir.IsNearlyZero())
+		{
+			FRotator TargetRot = MoveDir.Rotation();
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
+			MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
+
+			FHitResult SweepHit;
+			NPC->AddActorWorldOffset(MoveDir * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
+			NPC->AddMovementInput(MoveDir, 1.0f);
+		}
+	}
+	else
+	{
+		// 到达声源点：驻留并左右四顾勘验
+		SetActionState(ECWAIActionState::Investigating);
+		InvestigationTimer -= DeltaTime;
+		InvestigationScanTimer += DeltaTime;
+
+		// 平缓扫视
+		FRotator YawOffset(0.f, FMath::Sin(InvestigationScanTimer * 2.2f) * 40.0f * DeltaTime * 2.0f, 0.f);
+		NPC->AddActorLocalRotation(YawOffset);
+
+		if (InvestigationTimer <= 0.0f)
+		{
+			// 勘验完毕未发现异常，解除警觉，回归平静常态
+			EmitBark(FText::FromString(TEXT("看来是我多心了……什么都没有。")));
+			SetAlertLevel(ECWAlertLevel::Normal);
+			SuspiciousInvestigationLocation = FVector::ZeroVector;
+			EvaluateActivePackage();
+		}
+	}
+}
+
+void ACWAIController::ExecuteCombatPackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
+	if (!ThreatActor.IsValid())
+	{
+		// 目标已失效或阵亡，退出战斗恢复常态
+		SetAlertLevel(ECWAlertLevel::Normal);
+		NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
+		NPC->CombatTarget = nullptr;
+		EvaluateActivePackage();
+		return;
+	}
+
+	// 濒死/胆怯判定：生命值低于临界阈值触发求饶投降 (Yield)
+	if (ShouldYieldFromThreat(ThreatActor.Get()))
+	{
+		TriggerYield(ThreatActor.Get());
+		return;
+	}
+
+	const FVector PawnLoc = NPC->GetActorLocation();
+	const FVector TargetLoc = ThreatActor->GetActorLocation();
+	const float Dist2D = FVector::Dist2D(PawnLoc, TargetLoc);
+	const FVector ToTarget = (TargetLoc - PawnLoc).GetSafeNormal2D();
+
+	// 始终平滑面向攻击目标 (保证视角绝对不偏转锁死)
+	if (!ToTarget.IsNearlyZero())
+	{
+		FRotator TargetRot = ToTarget.Rotation();
+		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 12.0f));
+	}
+
+	// 若 NPC 当前处于近战攻击挥砍动画中，原地立定完成挥击，避免滑步
+	if (NPC->IsAttacking())
+	{
+		SetActionState(ECWAIActionState::Attacking);
+		return;
+	}
+
+	const ECWCombatMode Mode = CurrentPackage.CombatMode;
+	float EngagementDist = CurrentPackage.CombatEngagementDistance;
+	if (EngagementDist <= 0.0f)
+	{
+		switch (Mode)
+		{
+		case ECWCombatMode::Ranged:
+			EngagementDist = 650.0f;
+			break;
+		case ECWCombatMode::Magic:
+			EngagementDist = 550.0f;
+			break;
+		case ECWCombatMode::Defensive:
+			EngagementDist = 180.0f;
+			break;
+		case ECWCombatMode::Melee:
+		default:
+			EngagementDist = 140.0f;
+			break;
+		}
+	}
+
+	// 远程/法术模式下拉开身位 (Kite Backwards)
+	if ((Mode == ECWCombatMode::Ranged || Mode == ECWCombatMode::Magic) && Dist2D < 200.0f)
+	{
+		SetActionState(ECWAIActionState::Moving);
+		FVector AwayDir = -ToTarget;
+		FHitResult SweepHit;
+		NPC->AddActorWorldOffset(AwayDir * ((CurrentPackage.MovementSpeed * 0.75f) * DeltaTime), true, &SweepHit);
+		NPC->AddMovementInput(AwayDir, 0.75f);
+	}
+	else if (Dist2D > EngagementDist)
+	{
+		// 处于攻击范围外：平滑跑步追击
+		SetActionState(ECWAIActionState::Moving);
+		MoveToLocation(TargetLoc, EngagementDist, false, true, true, false);
+
+		FHitResult SweepHit;
+		NPC->AddActorWorldOffset(ToTarget * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
+		NPC->AddMovementInput(ToTarget, 1.0f);
+	}
+	else
+	{
+		// 已进入攻击范围：触发战术攻击
+		SetActionState(ECWAIActionState::Attacking);
+		NPC->MeleeAttackCooldown -= DeltaTime;
+
+		if (NPC->MeleeAttackCooldown <= 0.0f)
+		{
+			NPC->TriggerMeleeAttack(ThreatActor.Get());
+			const float Cooldown = CurrentPackage.AttackCooldownDuration > 0.0f ?
+				CurrentPackage.AttackCooldownDuration : (Mode == ECWCombatMode::Defensive ? 2.2f : 1.35f);
+			NPC->MeleeAttackCooldown = Cooldown;
+
+			if (CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 35)
+			{
+				int32 BarkIdx = FMath::RandRange(0, CurrentPackage.IdleBarks.Num() - 1);
+				EmitBark(CurrentPackage.IdleBarks[BarkIdx]);
+			}
+		}
+	}
+}
+
+void ACWAIController::ExecuteFleePackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
+	SetActionState(ECWAIActionState::Fleeing);
+	FleeTimer += DeltaTime;
+	FleeRepathCooldown -= DeltaTime;
+
+	const FVector PawnLoc = NPC->GetActorLocation();
+
+	if (ThreatActor.IsValid())
+	{
+		const float DistToThreat = FVector::Dist2D(PawnLoc, ThreatActor->GetActorLocation());
+		const float SafeDist = CurrentPackage.FleeSafeDistance > 0.0f ? CurrentPackage.FleeSafeDistance : 850.0f;
+
+		// 判定脱战成功条件：距离危险源超过安全距离且持续奔逃 4 秒以上
+		if (DistToThreat >= SafeDist && FleeTimer >= 4.0f)
+		{
+			EmitBark(FText::FromString(TEXT("呼……终于甩掉了！吓死我了……")));
+			SetAlertLevel(ECWAlertLevel::Normal);
+			ThreatActor.Reset();
+			NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
+			NPC->CombatTarget = nullptr;
+			EvaluateActivePackage();
+			return;
+		}
+
+		// 周期性重新计算背离危险源的逃跑目标 (防频闪抖动)
+		if (FleeRepathCooldown <= 0.0f)
+		{
+			FVector AwayDir = (PawnLoc - ThreatActor->GetActorLocation()).GetSafeNormal2D();
+			if (AwayDir.IsNearlyZero())
+			{
+				AwayDir = -NPC->GetActorForwardVector();
+			}
+			CurrentDestination = PawnLoc + AwayDir * 900.0f;
+			FleeRepathCooldown = 1.2f;
+		}
+	}
+
+	// 向远离危险方向狂奔
+	FVector MoveDir = (CurrentDestination - PawnLoc).GetSafeNormal2D();
+	if (!MoveDir.IsNearlyZero())
+	{
+		// 严密面向行进逃跑方向，绝对不再与玩家朝向对抗
+		FRotator TargetRot = MoveDir.Rotation();
+		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 10.0f));
+
+		MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
+
+		const float FleeSpeed = CurrentPackage.MovementSpeed > 0.0f ? CurrentPackage.MovementSpeed : 380.0f;
+		FHitResult SweepHit;
+		NPC->AddActorWorldOffset(MoveDir * (FleeSpeed * DeltaTime), true, &SweepHit);
+		NPC->AddMovementInput(MoveDir, 1.0f);
+	}
+}
+
+void ACWAIController::ExecuteDialoguePackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
+	SetActionState(ECWAIActionState::Interacting);
+
+	// 原地驻留，视口平滑面向对话交互对象
+	if (CurrentDialoguePartner.IsValid())
+	{
+		FVector ToPlayer = (CurrentDialoguePartner->GetActorLocation() - NPC->GetActorLocation()).GetSafeNormal2D();
+		if (!ToPlayer.IsNearlyZero())
+		{
+			FRotator TargetRot = ToPlayer.Rotation();
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
+		}
+	}
+}
+
+void ACWAIController::ExecuteYieldPackage(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead()) return;
+
+	SetActionState(ECWAIActionState::Yielding);
+	// 妥协求饶或侧向退避
+	FVector YieldTarget = NPC->InitialSpawnLocation + FVector(0.f, 220.f, 0.f);
+	const FVector PawnLoc = NPC->GetActorLocation();
+
+	if (FVector::Dist2D(PawnLoc, YieldTarget) > 20.0f)
+	{
+		FVector Dir = (YieldTarget - PawnLoc).GetSafeNormal2D();
+		FRotator TargetRot = Dir.Rotation();
+		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
+
+		FHitResult SweepHit;
+		NPC->AddActorWorldOffset(Dir * (150.0f * DeltaTime), true, &SweepHit);
+		NPC->AddMovementInput(Dir, 0.5f);
 	}
 }
 
@@ -527,17 +905,17 @@ void ACWAIController::TickPerceptionFeedback(float DeltaTime)
 	}
 
 	// ----------------------------------------------------
-	// 1. 常态玩家接近注视 (Look-At Tracking)
+	// 1. 常态玩家接近注视 (Look-At Tracking) - 仅在常态和平且未忙碌时执行
 	// ----------------------------------------------------
 	const float LookAtRadius = AIDataAsset ? AIDataAsset->PlayerLookAtRadius : 450.0f;
-	if (AlertLevel == ECWAlertLevel::Normal && !bIsDwelling && DistToPlayer <= LookAtRadius)
+	if (AlertLevel == ECWAlertLevel::Normal && CurrentActionState != ECWAIActionState::Attacking &&
+		CurrentActionState != ECWAIActionState::Fleeing && DistToPlayer <= LookAtRadius)
 	{
 		FVector Forward = NPC->GetActorForwardVector();
 		FVector ToPlayer = (PlayerLoc - PawnLoc).GetSafeNormal2D();
 		float Dot = FVector::DotProduct(Forward, ToPlayer);
 
-		// 若玩家位于 NPC 前方 120° 扇区内，微调身体朝向注视过路玩家
-		if (Dot > 0.5f)
+		if (Dot > 0.45f)
 		{
 			FRotator DesiredRot = ToPlayer.Rotation();
 			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), DesiredRot, DeltaTime, 3.5f));
@@ -571,7 +949,6 @@ void ACWAIController::TickPerceptionFeedback(float DeltaTime)
 		bool bSoundHeard = false;
 		if (Player->IsInStealthMode())
 		{
-			// 潜行状态脚步极轻，仅在贴身极限距离暴露
 			if (DistToPlayer <= StealthHearingRadius)
 			{
 				bSoundHeard = true;
@@ -579,7 +956,6 @@ void ACWAIController::TickPerceptionFeedback(float DeltaTime)
 		}
 		else
 		{
-			// 正常站立奔跑，若在听觉圈内且无视线，直接通过脚步引起注意
 			if (DistToPlayer <= NormalHearingRadius && Player->GetVelocity().SizeSquared2D() > 100.0f)
 			{
 				bSoundHeard = true;
@@ -588,7 +964,6 @@ void ACWAIController::TickPerceptionFeedback(float DeltaTime)
 
 		if (bSoundHeard)
 		{
-			// 触发起疑探查
 			TriggerSuspiciousInvestigation(PlayerLoc);
 		}
 	}
@@ -655,7 +1030,6 @@ void ACWAIController::PickNextWanderDestination()
 		Center = NPC->GetActorLocation();
 	}
 
-	// 在漫步半径内随机挑选目标点 (保证在 AnchorLocation 为圆心的圆盘内)
 	float RandomAngle = FMath::FRandRange(0.0f, 2.0f * PI);
 	float RandomRadius = FMath::FRandRange(60.0f, FMath::Max(70.0f, CurrentPackage.WanderRadius));
 
@@ -679,7 +1053,6 @@ void ACWAIController::EmitBark(const FText& BarkText)
 
 	UE_LOG(LogCW, Display, TEXT("[NPC 对白台词] 【%s】: \"%s\""), *NPCName, *BarkText.ToString());
 
-	// 同步在玩家 HUD 弹出氛围台词提示
 	if (UWorld* World = GetWorld())
 	{
 		if (APlayerController* PC = World->GetFirstPlayerController())
@@ -709,7 +1082,7 @@ void ACWAIController::TriggerSuspiciousInvestigation(const FVector& SuspiciousLo
 {
 	if (AlertLevel == ECWAlertLevel::Hostile)
 	{
-		return; // 已处于最高敌对战斗状态，不降级为起疑探查
+		return;
 	}
 
 	SetAlertLevel(ECWAlertLevel::Suspicious);
@@ -729,28 +1102,26 @@ void ACWAIController::TriggerSuspiciousInvestigation(const FVector& SuspiciousLo
 
 void ACWAIController::TriggerHostileCombat(AActor* InAttacker)
 {
-	ThreatActor = InAttacker;
-	SetAlertLevel(ECWAlertLevel::Hostile);
-
-	ACWNPCCharacter* NPC = GetControlledNPC();
-	const bool bIsCraven = NPC && NPC->SpecialStats && NPC->SpecialStats->Traits.HasTag(
-		FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
-
-	if (bIsCraven)
+	if (ShouldFleeFromThreat(InAttacker))
 	{
 		TriggerFlee(InAttacker);
 		return;
 	}
 
-	if (AIDataAsset)
-	{
-		EmitBark(AIDataAsset->GetRandomCombatBark());
-	}
+	ThreatActor = InAttacker;
+	SetAlertLevel(ECWAlertLevel::Hostile);
+	OnCombatTargetChanged.Broadcast(InAttacker);
 
+	ACWNPCCharacter* NPC = GetControlledNPC();
 	if (NPC)
 	{
 		NPC->CombatTarget = InAttacker;
 		NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
+	}
+
+	if (AIDataAsset)
+	{
+		EmitBark(AIDataAsset->GetRandomCombatBark());
 	}
 
 	EvaluateActivePackage();
@@ -760,12 +1131,45 @@ void ACWAIController::TriggerFlee(AActor* InThreatActor)
 {
 	ThreatActor = InThreatActor;
 	SetAlertLevel(ECWAlertLevel::Hostile);
+	FleeTimer = 0.0f;
+	FleeRepathCooldown = 1.0f;
+
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (NPC)
+	{
+		// 逃跑时放下武器，切入非战斗姿态
+		NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
+		NPC->CombatTarget = nullptr;
+
+		// 立即朝反方向设定逃脱目标
+		FVector AwayDir = (NPC->GetActorLocation() - InThreatActor->GetActorLocation()).GetSafeNormal2D();
+		if (AwayDir.IsNearlyZero())
+		{
+			AwayDir = -NPC->GetActorForwardVector();
+		}
+		CurrentDestination = NPC->GetActorLocation() + AwayDir * 900.0f;
+	}
 
 	if (AIDataAsset)
 	{
 		EmitBark(AIDataAsset->GetRandomFleeBark());
 	}
 
+	EvaluateActivePackage();
+}
+
+void ACWAIController::TriggerYield(AActor* InThreatActor)
+{
+	ThreatActor = InThreatActor;
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (NPC)
+	{
+		NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Yield_OpenGate);
+		NPC->CombatTarget = nullptr;
+		NPC->bHasYielded = true;
+	}
+
+	EmitBark(FText::FromString(TEXT("我投降！别打了，有话好好说！")));
 	EvaluateActivePackage();
 }
 
@@ -791,6 +1195,8 @@ void ACWAIController::SetAlertLevel(ECWAlertLevel NewLevel)
 
 	PreviousAlertLevel = AlertLevel;
 	AlertLevel = NewLevel;
+
+	OnAlertLevelChanged.Broadcast(PreviousAlertLevel, AlertLevel);
 
 	ACWNPCCharacter* NPC = GetControlledNPC();
 	UE_LOG(LogCW, Warning, TEXT("[AIAlert] %s 警觉层级变更: %d -> %d"),

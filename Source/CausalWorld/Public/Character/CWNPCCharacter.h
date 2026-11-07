@@ -130,6 +130,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
 	void ReceiveDamage(float DamageAmount, AActor* Attacker);
 
+	/** @brief 触发近战攻击挥砍表现与判定 (由 AIController 或动作系统调用) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	bool TriggerMeleeAttack(AActor* TargetActor);
+
+	/** @brief 当前是否正处于近战攻击挥砍周期中 */
+	UFUNCTION(BlueprintPure, Category = "CW|Combat")
+	bool IsAttacking() const { return bIsNPCAttacking; }
+
 	/** @brief 执行阵亡逻辑：禁用碰撞、转入横卧姿态并初始化尸体搜刮容器 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
 	void Die();

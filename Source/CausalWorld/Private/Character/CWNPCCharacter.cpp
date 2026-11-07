@@ -75,8 +75,7 @@ ACWNPCCharacter::ACWNPCCharacter()
 	SpecialStats->Intelligence = 4;
 	SpecialStats->Agility = 5;
 	SpecialStats->Luck = 4;
-	// 默认特质：胆怯/识时务 (Trait.Craven)，在威慑或强硬施压下具有妥协退缩倾向
-	SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+	// 初始默认特质清空，由数据资产或关卡生成时按角色分配 (如守卫分配 Trait.Brave，平民分配 Trait.Craven)
 
 	// 5. 智能对象组件 (SmartObject)
 	SmartObject = CreateDefaultSubobject<UCWSmartObjectComponent>(TEXT("SmartObject"));
@@ -494,32 +493,48 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		}
 	}
 
-	// 切换至战斗迎击行为包
-	DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
-	CombatTarget = Attacker;
-	if (SpecialStats)
-	{
-		SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
-	}
-
-	// 通知通用 AI 控制器响应威胁 (勇敢者拔刀反击 vs 胆怯者惊恐逃窜)
+	// 决断受击反馈：优先由通用 AI 控制器根据阵营与特质决策 (勇敢者迎战 vs 胆怯者逃跑)
 	if (ACWAIController* CWAI = GetCWAIController())
 	{
-		const bool bIsCraven = SpecialStats && SpecialStats->Traits.HasTag(
-			FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
-
-		if (bIsCraven)
+		if (CWAI->ShouldFleeFromThreat(Attacker))
 		{
 			CWAI->TriggerFlee(Attacker);
 		}
 		else
 		{
+			DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
+			CombatTarget = Attacker;
 			CWAI->TriggerHostileCombat(Attacker);
 		}
 	}
+	else
+	{
+		// 无 AI 控制器挂载时的裸奔回退
+		DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
+		CombatTarget = Attacker;
+	}
 
-	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] %s 进入迎击状态！目标: %s (剩余 HP: %.1f)"),
+	if (SpecialStats)
+	{
+		SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] %s 受到受击反馈！目标: %s (剩余 HP: %.1f)"),
 		*NPCID.ToString(), Attacker ? *Attacker->GetName() : TEXT("None"), SpecialStats ? SpecialStats->CurrentHealth : 0.f);
+}
+
+bool ACWNPCCharacter::TriggerMeleeAttack(AActor* TargetActor)
+{
+	if (bIsDead || bIsNPCAttacking)
+	{
+		return false;
+	}
+
+	bIsNPCAttacking = true;
+	NPCAttackTimer = 0.0f;
+	bDamageDeliveredThisSwing = false;
+	CombatTarget = TargetActor;
+	return true;
 }
 
 void ACWNPCCharacter::Die()
@@ -778,104 +793,106 @@ void ACWNPCCharacter::Tick(float DeltaTime)
 		}
 	}
 
-	// 1. 战斗行为包追击与攻击逻辑 (Combat_Melee)
-	if (CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee && CombatTarget.IsValid())
+	// 1. 近战武器挥砍表现与伤害判定（表现层：受 AIController 或保底逻辑驱动）
+	if (bIsNPCAttacking)
 	{
-		float Dist = FVector::Dist2D(GetActorLocation(), CombatTarget->GetActorLocation());
-		FVector ToTarget = (CombatTarget->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-		if (!ToTarget.IsNearlyZero())
+		const float AttackDuration = 0.42f;
+		NPCAttackTimer += DeltaTime;
+		float Progress = FMath::Clamp(NPCAttackTimer / AttackDuration, 0.0f, 1.0f);
+		float SwingAlpha = FMath::Sin(Progress * PI);
+
+		const FRotator RestRot(75.f, 20.f, 0.f);
+		const FRotator SlashRot(-25.f, -40.f, 65.f);
+		FRotator CurrentRot = FMath::Lerp(RestRot, SlashRot, SwingAlpha);
+
+		const FVector RestLoc(30.f, 25.f, 20.f);
+		const FVector SlashLoc(55.f, 10.f, -5.f);
+		FVector CurrentLoc = FMath::Lerp(RestLoc, SlashLoc, SwingAlpha);
+
+		if (MeleeWeaponMesh)
 		{
-			FRotator TargetRot = ToTarget.Rotation();
-			SetActorRotation(FMath::RInterpTo(GetActorRotation(), TargetRot, DeltaTime, 10.0f));
+			MeleeWeaponMesh->SetRelativeRotation(CurrentRot);
+			MeleeWeaponMesh->SetRelativeLocation(CurrentLoc);
 		}
 
-		// 1.1 移动追击
-		if (!bIsNPCAttacking)
+		// 在劈砍中段 (Progress >= 0.45) 施加伤害判定
+		if (!bDamageDeliveredThisSwing && Progress >= 0.45f)
 		{
-			if (Dist > 140.0f)
+			bDamageDeliveredThisSwing = true;
+			float Dist = CombatTarget.IsValid() ? FVector::Dist2D(GetActorLocation(), CombatTarget->GetActorLocation()) : 999.0f;
+			if (Dist <= 175.0f)
 			{
-				const float MoveSpeed = 240.0f;
-				FHitResult SweepHit;
-				AddActorWorldOffset(ToTarget * (MoveSpeed * DeltaTime), true, &SweepHit);
-				AddMovementInput(ToTarget, 1.0f);
-			}
-			else
-			{
-				MeleeAttackCooldown -= DeltaTime;
-				if (MeleeAttackCooldown <= 0.0f)
+				if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(CombatTarget.Get()))
 				{
-					bIsNPCAttacking = true;
-					NPCAttackTimer = 0.0f;
-					bDamageDeliveredThisSwing = false;
-					MeleeAttackCooldown = 1.35f;
-					UE_LOG(LogCW, Log, TEXT("[NPC Combat] %s 发动了近战劈砍！"), *NPCID.ToString());
-				}
-			}
-		}
-
-		// 1.2 近战武器白盒挥砍插值表现
-		if (bIsNPCAttacking)
-		{
-			const float AttackDuration = 0.42f;
-			NPCAttackTimer += DeltaTime;
-			float Progress = FMath::Clamp(NPCAttackTimer / AttackDuration, 0.0f, 1.0f);
-			float SwingAlpha = FMath::Sin(Progress * PI);
-
-			const FRotator RestRot(75.f, 20.f, 0.f);
-			const FRotator SlashRot(-25.f, -40.f, 65.f);
-			FRotator CurrentRot = FMath::Lerp(RestRot, SlashRot, SwingAlpha);
-
-			const FVector RestLoc(30.f, 25.f, 20.f);
-			const FVector SlashLoc(55.f, 10.f, -5.f);
-			FVector CurrentLoc = FMath::Lerp(RestLoc, SlashLoc, SwingAlpha);
-
-			if (MeleeWeaponMesh)
-			{
-				MeleeWeaponMesh->SetRelativeRotation(CurrentRot);
-				MeleeWeaponMesh->SetRelativeLocation(CurrentLoc);
-			}
-
-			// 在劈砍中段 (Progress >= 0.45) 施加伤害判定
-			if (!bDamageDeliveredThisSwing && Progress >= 0.45f)
-			{
-				bDamageDeliveredThisSwing = true;
-				if (Dist <= 175.0f)
-				{
-					if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(CombatTarget.Get()))
+					if (ACWGameModeBase* GM = GetWorld()->GetAuthGameMode<ACWGameModeBase>())
 					{
-						if (ACWGameModeBase* GM = GetWorld()->GetAuthGameMode<ACWGameModeBase>())
-						{
-							bool bKilled = false;
-							GM->WorldSimulation->ApplyDamage(NPCID, FName(TEXT("Player")), 12.0f, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), bKilled);
-							PlayerChar->ReceiveDamage(12.0f, this);
-							UE_LOG(LogCW, Log, TEXT("[NPC Combat] 守卫命中玩家，造成 12 点近战伤害！"));
-						}
+						bool bKilled = false;
+						GM->WorldSimulation->ApplyDamage(NPCID, FName(TEXT("Player")), 12.0f, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), bKilled);
+						PlayerChar->ReceiveDamage(12.0f, this);
+						UE_LOG(LogCW, Log, TEXT("[NPC Combat] %s 命中玩家，造成 12 点近战伤害！"), *NPCID.ToString());
 					}
 				}
 			}
+		}
 
-			if (Progress >= 1.0f)
+		if (Progress >= 1.0f)
+		{
+			bIsNPCAttacking = false;
+			if (MeleeWeaponMesh)
 			{
-				bIsNPCAttacking = false;
-				if (MeleeWeaponMesh)
-				{
-					MeleeWeaponMesh->SetRelativeRotation(RestRot);
-					MeleeWeaponMesh->SetRelativeLocation(RestLoc);
-				}
+				MeleeWeaponMesh->SetRelativeRotation(RestRot);
+				MeleeWeaponMesh->SetRelativeLocation(RestLoc);
 			}
 		}
 	}
-	// 2. 妥协放行位移表现 (Yield_OpenGate)
-	else if (CurrentBehaviorPackage == ENPCBehaviorPackage::Yield_OpenGate)
+
+	// 2. 无 AIController 控制器挂载时的保底位移逻辑 (Fallback Locomotion)
+	// 当挂载通用 AIController 时，由其全权单点掌控朝向与位移 (Single-Writer Locomotion Authority)，避免双向竞态冲突导致视角向左锁死与抽搐倒退
+	if (!GetCWAIController())
 	{
-		FVector YieldTarget = InitialSpawnLocation + FVector(0.f, 220.f, 0.f);
-		if (FVector::Dist2D(GetActorLocation(), YieldTarget) > 15.0f)
+		if (CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee && CombatTarget.IsValid())
 		{
-			FVector Dir = (YieldTarget - GetActorLocation()).GetSafeNormal2D();
-			FHitResult SweepHit;
-			AddActorWorldOffset(Dir * (180.0f * DeltaTime), true, &SweepHit);
-			AddMovementInput(Dir, 0.5f);
-			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 8.0f));
+			float Dist = FVector::Dist2D(GetActorLocation(), CombatTarget->GetActorLocation());
+			FVector ToTarget = (CombatTarget->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+			if (!ToTarget.IsNearlyZero())
+			{
+				FRotator TargetRot = ToTarget.Rotation();
+				SetActorRotation(FMath::RInterpTo(GetActorRotation(), TargetRot, DeltaTime, 10.0f));
+			}
+
+			// 移动追击
+			if (!bIsNPCAttacking)
+			{
+				if (Dist > 140.0f)
+				{
+					const float MoveSpeed = 240.0f;
+					FHitResult SweepHit;
+					AddActorWorldOffset(ToTarget * (MoveSpeed * DeltaTime), true, &SweepHit);
+					AddMovementInput(ToTarget, 1.0f);
+				}
+				else
+				{
+					MeleeAttackCooldown -= DeltaTime;
+					if (MeleeAttackCooldown <= 0.0f)
+					{
+						TriggerMeleeAttack(CombatTarget.Get());
+						MeleeAttackCooldown = 1.35f;
+						UE_LOG(LogCW, Log, TEXT("[NPC Combat Fallback] %s 发动了近战劈砍！"), *NPCID.ToString());
+					}
+				}
+			}
+		}
+		else if (CurrentBehaviorPackage == ENPCBehaviorPackage::Yield_OpenGate)
+		{
+			FVector YieldTarget = InitialSpawnLocation + FVector(0.f, 220.f, 0.f);
+			if (FVector::Dist2D(GetActorLocation(), YieldTarget) > 15.0f)
+			{
+				FVector Dir = (YieldTarget - GetActorLocation()).GetSafeNormal2D();
+				FHitResult SweepHit;
+				AddActorWorldOffset(Dir * (180.0f * DeltaTime), true, &SweepHit);
+				AddMovementInput(Dir, 0.5f);
+				SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 8.0f));
+			}
 		}
 	}
 }
