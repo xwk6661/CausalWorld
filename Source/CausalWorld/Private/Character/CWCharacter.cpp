@@ -1,18 +1,18 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
-#include "AIWorldCharacter.h"
-#include "Framework/AIWorldSaveManager.h"
+#include "Character/CWCharacter.h"
+#include "Framework/CWSaveManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "EngineUtils.h"
 #include "Simulation/WorldSimulation.h"
-#include "AIWorldNPCCharacter.h"
-#include "AIWorldInteractionComponent.h"
-#include "AIWorldItemActor.h"
-#include "AIWorldHUD.h"
-#include "AIWorldGameModeBase.h"
+#include "Character/CWNPCCharacter.h"
+#include "Components/CWInteractionComponent.h"
+#include "Inventory/CWItemActor.h"
+#include "Framework/CWHUD.h"
+#include "Framework/CWGameModeBase.h"
 #include "WorldState.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 #include "SpecialStatsComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
@@ -23,38 +23,45 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimMontage.h"
 
-AAIWorldCharacter::AAIWorldCharacter()
+ACWCharacter::ACWCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	// 1. 初始化胶囊体碰撞：半径 42cm，半高 96cm，碰撞预设设为 Pawn
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
 
+	// 2. 玩家视角与移动解耦：禁止角色直接跟随控制器旋转（保持越肩自由度）
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
 
+	// 3. 移动组件参数配置：移动方向即朝向，转动角速率 540 deg/s，跳跃初速度 500
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
 	GetCharacterMovement()->JumpZVelocity = 500.0f;
 	GetCharacterMovement()->AirControl = 0.2f;
 
+	// 4. 越肩弹簧臂 (CameraBoom)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
 	CameraBoom->TargetArmLength = 350.0f;
-	CameraBoom->SocketOffset = FVector(0.f, 45.f, 55.f);
+	CameraBoom->SocketOffset = FVector(0.f, 45.f, 55.f); // 越肩偏移：右偏 45cm，抬高 55cm
 	CameraBoom->bUsePawnControlRotation = true;
 	CameraBoom->bEnableCameraLag = false;
 
+	// 5. 跟随摄像机 (FollowCamera)
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
-	InteractionComponent = CreateDefaultSubobject<UAIWorldInteractionComponent>(TEXT("InteractionComponent"));
-	InteractionComponent->TraceDistance = 400.0f;
-	InteractionComponent->MagneticSnapRadius = 50.0f;
-	InteractionComponent->MagneticSnapMaxAngle = 15.0f;
+	// 6. 交互探测组件 (InteractionComponent)
+	InteractionComponent = CreateDefaultSubobject<UCWInteractionComponent>(TEXT("InteractionComponent"));
+	InteractionComponent->TraceDistance = 400.0f;      // 400cm 视线探测
+	InteractionComponent->MagneticSnapRadius = 50.0f;   // 50cm 磁吸对齐半径
+	InteractionComponent->MagneticSnapMaxAngle = 15.0f; // 15度视锥对齐角
 
+	// 7. SPECIAL 核心属性组件 (SpecialStats)
 	SpecialStats = CreateDefaultSubobject<USpecialStatsComponent>(TEXT("SpecialStats"));
 	SpecialStats->NPCGuid = FGuid::NewGuid();
 	SpecialStats->RoleName = FName(TEXT("Player"));
@@ -65,8 +72,10 @@ AAIWorldCharacter::AAIWorldCharacter()
 	SpecialStats->Intelligence = 6;
 	SpecialStats->Agility = 6;
 	SpecialStats->Luck = 6;
-	SpecialStats->SkillLevelUpPoints.Add(FName(TEXT("Speech")), 15); // Derived speech = 2 + 12 + 3 + 15 = 32 -> ~50
+	// 初始分配口才点数：派生 Speech = 2 + (Charisma*2) + (Luck/2) + LevelUp = 2 + 12 + 3 + 15 = 32
+	SpecialStats->SkillLevelUpPoints.Add(FName(TEXT("Speech")), 15);
 
+	// 8. 白盒角色躯干网格体 (AvatarMesh)
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
 	AvatarMesh->SetupAttachment(RootComponent);
 	AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
@@ -80,6 +89,7 @@ AAIWorldCharacter::AAIWorldCharacter()
 		AvatarMesh->SetStaticMesh(CylinderFinder.Object);
 	}
 
+	// 9. 白盒近战武器网格体 (MeleeWeaponMesh)
 	MeleeWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeWeaponMesh"));
 	MeleeWeaponMesh->SetupAttachment(AvatarMesh);
 	MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -87,15 +97,17 @@ AAIWorldCharacter::AAIWorldCharacter()
 	{
 		MeleeWeaponMesh->SetStaticMesh(CylinderFinder.Object);
 	}
+	// 初始静止持握姿态：贴近右腰侧，斜向前方
 	MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
 	MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
 	MeleeWeaponMesh->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.95f));
 }
 
-void AAIWorldCharacter::BeginPlay()
+void ACWCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 动态着色：玩家角色默认设定为科技蓝 (0.2, 0.5, 0.85)
 	if (AvatarMesh)
 	{
 		UMaterialInstanceDynamic* DynMat = AvatarMesh->CreateAndSetMaterialInstanceDynamic(0);
@@ -105,6 +117,7 @@ void AAIWorldCharacter::BeginPlay()
 		}
 	}
 
+	// 武器网格体动态着色：亮银金属色
 	if (MeleeWeaponMesh)
 	{
 		UMaterialInstanceDynamic* WepMat = MeleeWeaponMesh->CreateAndSetMaterialInstanceDynamic(0);
@@ -113,33 +126,56 @@ void AAIWorldCharacter::BeginPlay()
 			WepMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.92f, 1.0f));
 		}
 	}
+
+	// 初始化世界里程碑事实状态校验
+	if (UWorld* MyWorld = GetWorld())
+	{
+		if (ACWGameModeBase* GM = MyWorld->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldState && GM->WorldState->HasGlobalFact(FName(TEXT("Fact.Milestone.NorthGatePassed"))))
+			{
+				bReachedNorthGateMilestone = true;
+			}
+		}
+	}
 }
 
-void AAIWorldCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &AAIWorldCharacter::MoveForward);
-	PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &AAIWorldCharacter::MoveRight);
-	PlayerInputComponent->BindAxis(TEXT("Turn"), this, &AAIWorldCharacter::Turn);
-	PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &AAIWorldCharacter::LookUp);
+	// 轴映射：WASD 移动与鼠标视口旋转
+	PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &ACWCharacter::MoveForward);
+	PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &ACWCharacter::MoveRight);
+	PlayerInputComponent->BindAxis(TEXT("Turn"), this, &ACWCharacter::Turn);
+	PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &ACWCharacter::LookUp);
 
-	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AAIWorldCharacter::OnInteract).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AAIWorldCharacter::OnDropItem).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::I, IE_Pressed, this, &AAIWorldCharacter::OnToggleInventory).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AAIWorldCharacter::OnToggleInventory).bExecuteWhenPaused = true;
+	// 按键绑定：支持暂停状态下触发 (bExecuteWhenPaused = true)，用于模态 UI 窗口导航
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ACWCharacter::OnInteract).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ACWCharacter::OnDropItem).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::I, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 
-	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AAIWorldCharacter::OnKeyOne).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AAIWorldCharacter::OnKeyTwo).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AAIWorldCharacter::OnKeyThree).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AAIWorldCharacter::OnKeyFour).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAIWorldCharacter::OnKeyEscape).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::F9, IE_Pressed, this, &AAIWorldCharacter::QuickLoadGame).bExecuteWhenPaused = true;
+	// 对话通道数字键快速选择
+	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &ACWCharacter::OnKeyOne).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ACWCharacter::OnKeyTwo).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ACWCharacter::OnKeyThree).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &ACWCharacter::OnKeyFour).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ACWCharacter::OnKeyEscape).bExecuteWhenPaused = true;
 
-	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &AAIWorldCharacter::OnLeftClick);
+	// 鼠标滚轮翻页
+	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ACWCharacter::OnMouseScrollUp).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ACWCharacter::OnMouseScrollDown).bExecuteWhenPaused = true;
+
+	// 调试与存档快捷键
+	PlayerInputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ACWCharacter::OnTogglePerceptionDebug).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::F9, IE_Pressed, this, &ACWCharacter::QuickLoadGame).bExecuteWhenPaused = true;
+
+	// 鼠标左键：挥砍攻击与 UI 点击判定
+	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &ACWCharacter::OnLeftClick);
 }
 
-void AAIWorldCharacter::MoveForward(float Value)
+void ACWCharacter::MoveForward(float Value)
 {
 	if (IsInputBlockedForUI()) return;
 	if ((Controller != nullptr) && (Value != 0.0f))
@@ -151,7 +187,7 @@ void AAIWorldCharacter::MoveForward(float Value)
 	}
 }
 
-void AAIWorldCharacter::MoveRight(float Value)
+void ACWCharacter::MoveRight(float Value)
 {
 	if (IsInputBlockedForUI()) return;
 	if ((Controller != nullptr) && (Value != 0.0f))
@@ -163,23 +199,23 @@ void AAIWorldCharacter::MoveRight(float Value)
 	}
 }
 
-void AAIWorldCharacter::Turn(float Value)
+void ACWCharacter::Turn(float Value)
 {
 	if (IsInputBlockedForUI()) return;
 	AddControllerYawInput(Value);
 }
 
-void AAIWorldCharacter::LookUp(float Value)
+void ACWCharacter::LookUp(float Value)
 {
 	if (IsInputBlockedForUI()) return;
 	AddControllerPitchInput(Value);
 }
 
-bool AAIWorldCharacter::IsInputBlockedForUI() const
+bool ACWCharacter::IsInputBlockedForUI() const
 {
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
-		if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+		if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 		{
 			if (AIHUD->IsAnyModalOpen())
 			{
@@ -190,156 +226,180 @@ bool AAIWorldCharacter::IsInputBlockedForUI() const
 	return false;
 }
 
-void AAIWorldCharacter::NotifyUIClosed()
+void ACWCharacter::NotifyUIClosed()
 {
 	LastUIClosedTimestamp = FPlatformTime::Seconds();
 }
 
-void AAIWorldCharacter::OnInteract()
+void ACWCharacter::OnInteract()
 {
+	// 250ms 防误触防抖动
 	if (FPlatformTime::Seconds() - LastUIClosedTimestamp < 0.25)
 	{
 		return;
 	}
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 
+	// 若当前有模态 UI 开启，按 [E] 优先关闭对应模态窗口
 	if (AIHUD)
 	{
 		if (AIHUD->IsLootingOpen())
 		{
 			AIHUD->CloseLooting();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed looting modal."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed looting modal."));
 			return;
 		}
 		if (AIHUD->IsPauseMenuOpen())
 		{
 			AIHUD->ClosePauseMenu();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed pause menu."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed pause menu."));
 			return;
 		}
 		if (AIHUD->IsDialogueOpen())
 		{
 			AIHUD->CloseDialogue();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed dialogue modal."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed dialogue modal."));
 			return;
 		}
 		if (AIHUD->IsInventoryOpen())
 		{
 			AIHUD->CloseInventory();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] closed inventory modal."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed inventory modal."));
 			return;
 		}
 	}
 
+	// 触发空间视线交互探测
 	if (InteractionComponent)
 	{
 		bool bSuccess = InteractionComponent->TryInteract();
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [E] pressed -> Interaction result: %s"), bSuccess ? TEXT("SUCCESS") : TEXT("NONE"));
+		UE_LOG(LogCW, Log, TEXT("[Player] Key [E] pressed -> Interaction result: %s"), bSuccess ? TEXT("SUCCESS") : TEXT("NONE"));
 	}
 }
 
-void AAIWorldCharacter::OnKeyOne()
+void ACWCharacter::OnKeyOne()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD && AIHUD->IsDialogueOpen())
 	{
 		AIHUD->ExecuteChannelOption(1);
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Channel 1 in dialogue."));
+		UE_LOG(LogCW, Log, TEXT("[Player] Selected Channel 1 in dialogue."));
 	}
 }
 
-void AAIWorldCharacter::OnKeyTwo()
+void ACWCharacter::OnKeyTwo()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD && AIHUD->IsDialogueOpen())
 	{
 		AIHUD->ExecuteChannelOption(2);
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Channel 2 in dialogue."));
+		UE_LOG(LogCW, Log, TEXT("[Player] Selected Channel 2 in dialogue."));
 	}
 }
 
-void AAIWorldCharacter::OnKeyThree()
+void ACWCharacter::OnKeyThree()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD && AIHUD->IsDialogueOpen())
 	{
 		AIHUD->ExecuteChannelOption(3);
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Channel 3 in dialogue."));
+		UE_LOG(LogCW, Log, TEXT("[Player] Selected Channel 3 in dialogue."));
 	}
 }
 
-void AAIWorldCharacter::OnKeyFour()
+void ACWCharacter::OnKeyFour()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD && AIHUD->IsDialogueOpen())
 	{
 		AIHUD->ExecuteChannelOption(4);
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Selected Option 4 in dialogue."));
+		UE_LOG(LogCW, Log, TEXT("[Player] Selected Option 4 in dialogue."));
 	}
 }
 
-void AAIWorldCharacter::OnKeyEscape()
+void ACWCharacter::OnKeyEscape()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD)
 	{
 		if (AIHUD->IsLootingOpen())
 		{
 			AIHUD->CloseLooting();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed looting modal."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed looting modal."));
 		}
 		else if (AIHUD->IsInventoryOpen())
 		{
 			AIHUD->CloseInventory();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed inventory modal."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed inventory modal."));
 		}
 		else if (AIHUD->IsDialogueOpen())
 		{
 			AIHUD->CloseDialogue();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed dialogue modal."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed dialogue modal."));
 		}
 		else if (AIHUD->IsPauseMenuOpen())
 		{
 			AIHUD->ClosePauseMenu();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] closed pause menu."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed pause menu."));
 		}
 		else
 		{
 			AIHUD->OpenPauseMenu();
-			UE_LOG(LogAIWorld, Log, TEXT("[Player] Key [Escape] opened pause menu."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] opened pause menu."));
 		}
 	}
 }
 
-void AAIWorldCharacter::OnToggleInventory()
+void ACWCharacter::OnMouseScrollUp()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->ScrollDialogueOptions(-1);
+	}
+}
+
+void ACWCharacter::OnMouseScrollDown()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD && AIHUD->IsDialogueOpen())
+	{
+		AIHUD->ScrollDialogueOptions(1);
+	}
+}
+
+void ACWCharacter::OnToggleInventory()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD)
 	{
 		AIHUD->ToggleInventory();
 	}
 }
 
-void AAIWorldCharacter::UpdateMovementConstraints()
+void ACWCharacter::UpdateMovementConstraints()
 {
 	if (!SpecialStats || !GetCharacterMovement())
 	{
 		return;
 	}
 
+	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减至 160，禁用跳跃
 	if (SpecialStats->IsOverencumbered())
 	{
 		GetCharacterMovement()->MaxWalkSpeed = 160.0f;
 		GetCharacterMovement()->JumpZVelocity = 0.0f;
-		UE_LOG(LogAIWorld, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed limited to 160, Jump disabled)"),
+		UE_LOG(LogCW, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed limited to 160, Jump disabled)"),
 			SpecialStats->CurrentCarryWeight, SpecialStats->GetMaxCarryWeight());
 	}
 	else
@@ -349,17 +409,17 @@ void AAIWorldCharacter::UpdateMovementConstraints()
 	}
 }
 
-void AAIWorldCharacter::OnLeftClick()
+void ACWCharacter::OnLeftClick()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD && AIHUD->IsAnyModalOpen())
 	{
 		AIHUD->HandleMouseClick();
 		return;
 	}
 
-	// Debounce: prevent click that closes UI modal from triggering attack in game
+	// 防抖动：防止点击关闭 UI 按钮的操作透传到主场景误触发近战挥砍
 	if (FPlatformTime::Seconds() - LastUIClosedTimestamp < 0.25)
 	{
 		return;
@@ -368,12 +428,12 @@ void AAIWorldCharacter::OnLeftClick()
 	StartMeleeAttack();
 }
 
-void AAIWorldCharacter::OnDropItem()
+void ACWCharacter::OnDropItem()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr;
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 
-	// In corpse looting mode, [R] serves as Skyrim-style "Take All" (Loot All)
+	// 在搜刮尸体状态下，[R] 按键扮演老滚式一键“全部拿走 (Take All)”功能
 	if (AIHUD && AIHUD->IsLootingOpen())
 	{
 		AIHUD->LootAllItems();
@@ -382,7 +442,7 @@ void AAIWorldCharacter::OnDropItem()
 
 	if (IsInputBlockedForUI()) return;
 	UWorld* World = GetWorld();
-	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	if (GM && GM->WorldState)
 	{
 		if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
@@ -399,7 +459,7 @@ void AAIWorldCharacter::OnDropItem()
 	}
 }
 
-void AAIWorldCharacter::DropTestItem()
+void ACWCharacter::DropTestItem()
 {
 	UWorld* World = GetWorld();
 	if (!World)
@@ -413,7 +473,7 @@ void AAIWorldCharacter::DropTestItem()
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	AAIWorldItemActor* DroppedItem = World->SpawnActor<AAIWorldItemActor>(AAIWorldItemActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SpawnParams);
+	ACWItemActor* DroppedItem = World->SpawnActor<ACWItemActor>(ACWItemActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SpawnParams);
 	if (DroppedItem)
 	{
 		DroppedItem->ItemUniqueId = FName(TEXT("Item_Woodcutter_Axe"));
@@ -422,28 +482,56 @@ void AAIWorldCharacter::DropTestItem()
 		DroppedItem->bIsStolen = false;
 		DroppedItem->DropFrom(SpawnLoc, LaunchVel);
 
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Dropped physics item %s with velocity %s"),
+		UE_LOG(LogCW, Log, TEXT("[Player] Dropped physics item %s with velocity %s"),
 			*DroppedItem->ItemUniqueId.ToString(), *LaunchVel.ToString());
 	}
 }
 
-void AAIWorldCharacter::Tick(float DeltaTime)
+void ACWCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	// 0. Update save system accumulated play time
-	if (UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this))
+	// 0. 更新存档系统的累计游戏时间统计
+	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
 	{
 		SaveMgr->TickPlayTime(DeltaTime);
 	}
 
-	// 1. Regenerate AP
+	// 0.1 探索里程碑检测：成功跨越北门哨卡分界线 (X > 550)
+	if (!bReachedNorthGateMilestone && GetActorLocation().X > 550.0f)
+	{
+		bReachedNorthGateMilestone = true;
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
+			{
+				AIHUD->ShowNotification(TEXT("★★★【探索里程碑达成】成功突破北门哨卡，进入北境荒原！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 7.0f);
+			}
+		}
+
+		if (UWorld* MyWorld = GetWorld())
+		{
+			if (ACWGameModeBase* GM = MyWorld->GetAuthGameMode<ACWGameModeBase>())
+			{
+				if (GM->WorldSimulation)
+				{
+					FSemanticEntry MilestoneFact;
+					MilestoneFact.EntryID = FName(TEXT("Fact.Milestone.NorthGatePassed"));
+					MilestoneFact.PayloadType = EPayloadType::WorldFact;
+					MilestoneFact.DisplayName = FText::FromString(TEXT("成功突破北门哨卡进入荒原"));
+					GM->WorldSimulation->AddGlobalFact(MilestoneFact);
+				}
+			}
+		}
+	}
+
+	// 1. 每帧自然回复行动点 (AP)，基准速率 12 点/秒
 	if (SpecialStats)
 	{
 		SpecialStats->RegenerateActionPoints(DeltaTime, 12.0f);
 	}
 
-	// 1.1 Manage Damage Flash Color reset
+	// 1.1 受创材质红闪恢复倒计时
 	if (DamageFlashTimer > 0.0f)
 	{
 		DamageFlashTimer -= DeltaTime;
@@ -460,12 +548,13 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 		}
 	}
 
-	// 2. Melee slash arc interpolation (Moving Cylinder Attack)
+	// 2. 近战挥砍轨迹程序化插值 (白盒圆柱动力学表现)
 	if (bIsAttacking)
 	{
 		AttackTimer += DeltaTime;
 		float Alpha = FMath::Clamp(AttackTimer / AttackDuration, 0.0f, 1.0f);
 
+		// 关键帧姿态：静止、蓄力抬刀、最大砍击峰值
 		const FVector RestLoc(20.f, 32.f, -10.f);
 		const FRotator RestRot(35.f, 15.f, -10.f);
 
@@ -481,18 +570,20 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 
 		if (Alpha < 0.25f)
 		{
+			// [0.0 - 0.25] 蓄力扬起阶段
 			float SubAlpha = Alpha / 0.25f;
 			CurrentLoc = FMath::Lerp(RestLoc, WindupLoc, SubAlpha);
 			CurrentRot = FMath::Lerp(RestRot, WindupRot, SubAlpha);
 		}
 		else if (Alpha < 0.65f)
 		{
+			// [0.25 - 0.65] 极速劈砍阶段与动量拉伸
 			float SubAlpha = (Alpha - 0.25f) / 0.40f;
 			CurrentLoc = FMath::Lerp(WindupLoc, SlashPeakLoc, SubAlpha);
 			CurrentRot = FMath::Lerp(WindupRot, SlashPeakRot, SubAlpha);
-			CurrentScale = FVector(0.16f, 0.16f, 1.25f); // Kinetic smear stretch
+			CurrentScale = FVector(0.16f, 0.16f, 1.25f); // 动力学动量拉伸
 
-			// Perform sweep hit detection at peak slash
+			// 在挥击峰值时段 (Alpha >= 0.35) 触发前向球体扫描判定 (SweepMultiByChannel)
 			if (!bHitAppliedThisSwing && Alpha >= 0.35f)
 			{
 				bHitAppliedThisSwing = true;
@@ -510,15 +601,17 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 					{
 						for (const FHitResult& Hit : Hits)
 						{
-							if (AAIWorldNPCCharacter* TargetNPC = Cast<AAIWorldNPCCharacter>(Hit.GetActor()))
+							if (ACWNPCCharacter* TargetNPC = Cast<ACWNPCCharacter>(Hit.GetActor()))
 							{
 								if (!TargetNPC->IsDead())
 								{
+									// 依据力量与幸运派生伤害与暴击
 									float BaseDMG = SpecialStats ? SpecialStats->GetMeleeDamage() : 18.0f;
 									bool bCrit = SpecialStats && (FMath::FRandRange(0.f, 100.f) < SpecialStats->GetCriticalChance());
 									float FinalDMG = bCrit ? (BaseDMG * 1.75f) : BaseDMG;
 
-									AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+									// 权威因果写出口：分发 Act.Combat.Hit 事件
+									ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
 									bool bKilled = false;
 									if (GM && GM->WorldSimulation)
 									{
@@ -531,24 +624,25 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 										);
 									}
 
+									// NPC 承受伤害
 									TargetNPC->ReceiveDamage(FinalDMG, this);
 
-									// Knockback Impulse
+									// 物理击退冲量
 									FVector KnockDir = (TargetNPC->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 									TargetNPC->LaunchCharacter(KnockDir * 320.0f + FVector(0.f, 0.f, 140.0f), true, true);
 
-									// HUD Hit Feedback
+									// HUD 打击反馈：命中准心 + 浮动伤害跳字
 									APlayerController* PC = Cast<APlayerController>(GetController());
 									if (PC)
 									{
-										if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+										if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 										{
 											AIHUD->ShowHitMarker();
 											AIHUD->AddFloatingDamage(FinalDMG, bCrit, TargetNPC->GetActorLocation() + FVector(0.f, 0.f, 80.f));
 										}
 									}
 
-									UE_LOG(LogAIWorld, Log, TEXT("[Combat] Player cylinder slash hit %s for %.1f damage (Crit=%s, TargetDead=%s)"),
+									UE_LOG(LogCW, Log, TEXT("[Combat] Player cylinder slash hit %s for %.1f damage (Crit=%s, TargetDead=%s)"),
 										*TargetNPC->NPCID.ToString(), FinalDMG, bCrit ? TEXT("True") : TEXT("False"), bKilled ? TEXT("True") : TEXT("False"));
 									break;
 								}
@@ -560,6 +654,7 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 		}
 		else
 		{
+			// [0.65 - 1.0] 收刀复位阶段
 			float SubAlpha = (Alpha - 0.65f) / 0.35f;
 			CurrentLoc = FMath::Lerp(SlashPeakLoc, RestLoc, SubAlpha);
 			CurrentRot = FMath::Lerp(SlashPeakRot, RestRot, SubAlpha);
@@ -572,6 +667,7 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 			MeleeWeaponMesh->SetRelativeScale3D(CurrentScale);
 		}
 
+		// 挥砍周期结束复位
 		if (Alpha >= 1.0f)
 		{
 			bIsAttacking = false;
@@ -586,17 +682,18 @@ void AAIWorldCharacter::Tick(float DeltaTime)
 	}
 }
 
-void AAIWorldCharacter::StartMeleeAttack()
+void ACWCharacter::StartMeleeAttack()
 {
 	if (bIsAttacking || (SpecialStats && SpecialStats->IsDead()))
 	{
 		return;
 	}
 
+	// 挥砍耐力消耗校验：每次挥刀扣除 15 点行动点 (AP)
 	const float APCost = 15.0f;
 	if (SpecialStats && !SpecialStats->ConsumeActionPoints(APCost))
 	{
-		UE_LOG(LogAIWorld, Log, TEXT("[Player] Melee swing failed: Not enough stamina (AP: %.1f < %.1f)"),
+		UE_LOG(LogCW, Log, TEXT("[Player] Melee swing failed: Not enough stamina (AP: %.1f < %.1f)"),
 			SpecialStats->CurrentActionPoints, APCost);
 		return;
 	}
@@ -609,17 +706,17 @@ void AAIWorldCharacter::StartMeleeAttack()
 	bIsAttacking = true;
 	AttackTimer = 0.0f;
 	bHitAppliedThisSwing = false;
-	UE_LOG(LogAIWorld, Log, TEXT("[Player] Started melee slash swing (Moving cylinder)"));
+	UE_LOG(LogCW, Log, TEXT("[Player] Started melee slash swing (Moving cylinder)"));
 }
 
-void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
+void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 {
 	if (SpecialStats)
 	{
 		SpecialStats->TakeDamage(DamageAmount);
 	}
 
-	// Flash avatar red with auto-recovery timer
+	// 角色材质红闪反馈
 	DamageFlashTimer = 0.22f;
 	if (AvatarMesh)
 	{
@@ -630,7 +727,7 @@ void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		}
 	}
 
-	// Visual knockback impulse away from attacker
+	// 被击退受击冲量
 	if (Attacker)
 	{
 		FVector KnockDir = (GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
@@ -640,18 +737,19 @@ void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		}
 	}
 
-	// HUD damage notification
+	// HUD 伤害通知
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
-		if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
 		{
 			HUD->ShowNotification(FString::Printf(TEXT("【受创】遭到敌意近战打击，损失 %.1f 点生命值！"), DamageAmount), FLinearColor(1.0f, 0.25f, 0.25f));
 		}
 	}
 
+	// 玩家阵亡逻辑
 	if (SpecialStats && SpecialStats->IsDead())
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[Player] Player died from combat damage!"));
+		UE_LOG(LogCW, Warning, TEXT("[Player] Player died from combat damage!"));
 		if (AvatarMesh)
 		{
 			AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -75.f));
@@ -660,7 +758,7 @@ void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		GetCharacterMovement()->DisableMovement();
 		if (APlayerController* PC = Cast<APlayerController>(GetController()))
 		{
-			if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+			if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
 			{
 				HUD->ShowNotification(TEXT("【阵亡】生命值已耗尽！请按 [F9] 快速读取存档。"), FLinearColor(1.0f, 0.15f, 0.15f));
 			}
@@ -668,9 +766,9 @@ void AAIWorldCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 	}
 }
 
-void AAIWorldCharacter::QuickSaveGame()
+void ACWCharacter::QuickSaveGame()
 {
-	if (UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this))
+	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
 	{
 		SaveMgr->QuickSave();
 		return;
@@ -679,14 +777,14 @@ void AAIWorldCharacter::QuickSaveGame()
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
 	if (!GM || !GM->WorldSimulation || !GM->WorldState)
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[QuickSave] WorldSimulation not ready"));
+		UE_LOG(LogCW, Warning, TEXT("[QuickSave] WorldSimulation not ready"));
 		return;
 	}
 
-	// Fallback direct serialization
+	// 降级回退序列化
 	FString DeltaJson;
 	if (GM->WorldSimulation->ExportDeltaSave(DeltaJson))
 	{
@@ -695,9 +793,9 @@ void AAIWorldCharacter::QuickSaveGame()
 	}
 }
 
-void AAIWorldCharacter::QuickLoadGame()
+void ACWCharacter::QuickLoadGame()
 {
-	if (UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this))
+	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
 	{
 		SaveMgr->QuickLoad();
 		return;
@@ -706,10 +804,10 @@ void AAIWorldCharacter::QuickLoadGame()
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
 	if (!GM || !GM->WorldSimulation || !GM->WorldState)
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[QuickLoad] WorldSimulation not ready"));
+		UE_LOG(LogCW, Warning, TEXT("[QuickLoad] WorldSimulation not ready"));
 		return;
 	}
 
@@ -718,5 +816,34 @@ void AAIWorldCharacter::QuickLoadGame()
 	if (FFileHelper::LoadFileToString(DeltaJson, *SaveFilePath))
 	{
 		GM->WorldSimulation->ImportDeltaSave(DeltaJson);
+	}
+}
+
+void ACWCharacter::OnTogglePerceptionDebug()
+{
+	ACWNPCCharacter::ToggleGlobalPerceptionVisualizer();
+	const bool bEnabled = ACWNPCCharacter::IsGlobalPerceptionVisualizerEnabled();
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
+		{
+			if (bEnabled)
+			{
+				HUD->ShowNotification(
+					TEXT("【调试可视化】NPC 视野与感知范围已开启 (青色=135°视锥/黄色=3.5m听觉圈/绿色=可见射线/红色=障碍遮挡)"),
+					FLinearColor(0.2f, 0.9f, 1.0f),
+					4.0f
+				);
+			}
+			else
+			{
+				HUD->ShowNotification(
+					TEXT("【调试可视化】NPC 视野与感知范围已关闭"),
+					FLinearColor(0.7f, 0.7f, 0.7f),
+					2.5f
+				);
+			}
+		}
 	}
 }

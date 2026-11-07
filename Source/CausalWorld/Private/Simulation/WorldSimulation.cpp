@@ -1,4 +1,4 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "WorldSimulation.h"
 #include "WorldState.h"
@@ -6,7 +6,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "Dom/JsonObject.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 
 UWorldSimulation::UWorldSimulation()
 {
@@ -22,18 +22,19 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 {
 	if (!AuthoritativeState)
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("WorldSimulation::MoveItem: AuthoritativeState is null!"));
+		UE_LOG(LogCW, Error, TEXT("WorldSimulation::MoveItem: AuthoritativeState 为空，事务中止！"));
 		return false;
 	}
 
+	// 1. 行为合法性前置拦截校验 (ActionValidator)
 	FString Reason;
 	if (!UActionValidator::ValidateMoveItem(AuthoritativeState, SourceContainerID, DestContainerID, ItemID, Quantity, Reason))
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("WorldSimulation::MoveItem REJECTED: %s"), *Reason);
+		UE_LOG(LogCW, Warning, TEXT("WorldSimulation::MoveItem 事务被拦截: %s"), *Reason);
 		return false;
 	}
 
-	// Deduct from Source
+	// 2. 从源容器安全扣减 (逆向遍历扣除堆叠)
 	TArray<FItemStack>& SourceStacks = AuthoritativeState->Containers.FindOrAdd(SourceContainerID).Stacks;
 	int32 RemainingToDeduct = Quantity;
 	bool bWasStolenInSource = false;
@@ -62,20 +63,20 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 		}
 	}
 
-	// Check Theft: taking items owned by someone else
+	// 3. 盗窃行为判定：拿取他人所有权财物且操作者不是合法原主
 	bool bNowStolen = bWasStolenInSource;
 	if (ActorID != NAME_None && OriginalOwner != NAME_None && ActorID != OriginalOwner)
 	{
 		bNowStolen = true;
 		if (bWitnessPresent)
 		{
-			// Add Crime Event & Bounty
+			// 存在目击者或守卫视线直视，原子追加 50 悬赏金币并广播盗窃罪行
 			AddBounty(ActorID, 50);
 			EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Theft")), ActorID, SourceContainerID, TEXT("{\"Reason\":\"TheftWitnessed\"}"));
 		}
 	}
 
-	// Add to Destination
+	// 4. 向目标容器注入物品 (属性完全一致则合并堆叠，否则新增堆叠)
 	TArray<FItemStack>& DestStacks = AuthoritativeState->Containers.FindOrAdd(DestContainerID).Stacks;
 	bool bMerged = false;
 	for (FItemStack& Stack : DestStacks)
@@ -98,7 +99,7 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 		DestStacks.Add(NewStack);
 	}
 
-	// Emit Event.Item.Transferred
+	// 5. 向全局发射不可变物品转移事件 Act.Item.Transferred
 	FString PayloadJSON = FString::Printf(TEXT("{\"Item\":\"%s\",\"Qty\":%d,\"From\":\"%s\",\"To\":\"%s\",\"Stolen\":%s}"),
 		*ItemID.ToString(), Quantity, *SourceContainerID.ToString(), *DestContainerID.ToString(), bNowStolen ? TEXT("true") : TEXT("false"));
 	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Item.Transferred"), false), ActorID, DestContainerID, PayloadJSON);
@@ -116,6 +117,7 @@ void UWorldSimulation::AddItemStack(FName ContainerID, const FItemStack& NewStac
 	TArray<FItemStack>& Stacks = AuthoritativeState->Containers.FindOrAdd(ContainerID).Stacks;
 	for (FItemStack& Stack : Stacks)
 	{
+		// 物品ID、红标状态与所有者均匹配时直接累加数量
 		if (Stack.ItemID == NewStack.ItemID && Stack.bIsStolen == NewStack.bIsStolen && Stack.OriginalOwnerID == NewStack.OriginalOwnerID)
 		{
 			Stack.Count += NewStack.Count;
@@ -123,6 +125,61 @@ void UWorldSimulation::AddItemStack(FName ContainerID, const FItemStack& NewStac
 		}
 	}
 	Stacks.Add(NewStack);
+}
+
+bool UWorldSimulation::RemoveItemStack(FName ContainerID, FName ItemID, int32 Quantity)
+{
+	if (!AuthoritativeState || Quantity <= 0)
+	{
+		return false;
+	}
+
+	FItemStackContainer* Container = AuthoritativeState->Containers.Find(ContainerID);
+	if (!Container)
+	{
+		return false;
+	}
+
+	// 统计总可用量
+	int32 AvailableCount = 0;
+	for (const FItemStack& Stack : Container->Stacks)
+	{
+		if (Stack.ItemID == ItemID)
+		{
+			AvailableCount += Stack.Count;
+		}
+	}
+
+	if (AvailableCount < Quantity)
+	{
+		return false; // 库存不足，回滚返回
+	}
+
+	// 逆向安全扣减
+	int32 RemainingToDeduct = Quantity;
+	for (int32 i = Container->Stacks.Num() - 1; i >= 0 && RemainingToDeduct > 0; --i)
+	{
+		if (Container->Stacks[i].ItemID == ItemID)
+		{
+			if (Container->Stacks[i].Count <= RemainingToDeduct)
+			{
+				RemainingToDeduct -= Container->Stacks[i].Count;
+				Container->Stacks.RemoveAt(i);
+			}
+			else
+			{
+				Container->Stacks[i].Count -= RemainingToDeduct;
+				RemainingToDeduct = 0;
+			}
+		}
+	}
+
+	// 广播物品消耗事件 Act.Item.Consumed
+	FString PayloadJSON = FString::Printf(TEXT("{\"Item\":\"%s\",\"Qty\":%d,\"Container\":\"%s\"}"),
+		*ItemID.ToString(), Quantity, *ContainerID.ToString());
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Item.Consumed"), false), ContainerID, ContainerID, PayloadJSON);
+
+	return true;
 }
 
 void UWorldSimulation::AddGlobalFact(const FSemanticEntry& Fact)
@@ -133,6 +190,7 @@ void UWorldSimulation::AddGlobalFact(const FSemanticEntry& Fact)
 	}
 
 	AuthoritativeState->GlobalFacts.Add(Fact.EntryID, Fact);
+	// 广播因果事实确立事件
 	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Cat.Fact.WorldAction")), FName(TEXT("System")), Fact.EntryID, Fact.DisplayName.ToString());
 }
 
@@ -145,7 +203,7 @@ void UWorldSimulation::AddBounty(FName EntityID, int32 BountyDelta)
 
 	int32& Current = AuthoritativeState->BountyLedger.FindOrAdd(EntityID);
 	Current += BountyDelta;
-	UE_LOG(LogAIWorld, Log, TEXT("Bounty updated for %s: %d (+%d)"), *EntityID.ToString(), Current, BountyDelta);
+	UE_LOG(LogCW, Log, TEXT("悬赏金额更新 [%s]: 当前 %d (+%d)"), *EntityID.ToString(), Current, BountyDelta);
 }
 
 FWorldEvent UWorldSimulation::EmitEvent(FGameplayTag EventTag, FName InstigatorID, FName TargetID, const FString& PayloadJSON)
@@ -162,6 +220,7 @@ FWorldEvent UWorldSimulation::EmitEvent(FGameplayTag EventTag, FName InstigatorI
 		AuthoritativeState->EventLog.Add(Event);
 	}
 
+	// 多播广播给监听者 (任务子系统、UI 通知、行为树等)
 	if (OnWorldEventEmitted.IsBound())
 	{
 		OnWorldEventEmitted.Broadcast(Event);
@@ -181,10 +240,9 @@ void UWorldSimulation::ClearBounty(FName EntityID)
 	{
 		AuthoritativeState->BountyLedger.Remove(EntityID);
 		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Pardoned"), false), EntityID, NAME_None, TEXT("{\"Reason\":\"PaidFine\"}"));
-		UE_LOG(LogAIWorld, Log, TEXT("Bounty cleared for %s (Pardoned)."), *EntityID.ToString());
+		UE_LOG(LogCW, Log, TEXT("通缉悬赏已赦免撤销 [%s] (Pardoned)."), *EntityID.ToString());
 	}
 }
-
 
 bool UWorldSimulation::ApplyDamage(FName AttackerID, FName TargetID, float DamageAmount, FGameplayTag DamageTypeTag, bool& bOutKilled)
 {
@@ -196,7 +254,7 @@ bool UWorldSimulation::ApplyDamage(FName AttackerID, FName TargetID, float Damag
 
 	if (AuthoritativeState->IsEntityDead(TargetID))
 	{
-		return false;
+		return false; // 目标已阵亡，不再重复伤害
 	}
 
 	float CurrentHP = AuthoritativeState->GetEntityHealth(TargetID, 100.0f);
@@ -206,7 +264,7 @@ bool UWorldSimulation::ApplyDamage(FName AttackerID, FName TargetID, float Damag
 	FString HitPayload = FString::Printf(TEXT("{\"Damage\":%.1f,\"RemainingHP\":%.1f}"), DamageAmount, NewHP);
 	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), AttackerID, TargetID, HitPayload);
 
-	// Assault on lawful guard or citizen adds crime bounty
+	// 若攻击守卫或平民，触发故意伤害罪行并追加 40 悬赏
 	const FString TargetStr = TargetID.ToString();
 	if (TargetStr.Contains(TEXT("Guard")) || TargetStr.Contains(TEXT("Citizen")))
 	{
@@ -214,6 +272,7 @@ bool UWorldSimulation::ApplyDamage(FName AttackerID, FName TargetID, float Damag
 		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Assault"), false), AttackerID, TargetID, TEXT("{\"Reason\":\"AssaultOnCitizen\"}"));
 	}
 
+	// 生命归零，触发阵亡事件
 	if (NewHP <= 0.0f)
 	{
 		bOutKilled = true;
@@ -235,7 +294,7 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	RootObject->SetNumberField(TEXT("SaveTimestamp"), static_cast<double>(FPlatformTime::Seconds()));
 	RootObject->SetNumberField(TEXT("SaveGameSeed"), static_cast<double>(AuthoritativeState->SaveGameSeed));
 
-	// Containers
+	// 1. 序列化全图容器 Containers
 	TSharedRef<FJsonObject> ContainersObj = MakeShared<FJsonObject>();
 	for (const auto& Pair : AuthoritativeState->Containers)
 	{
@@ -255,7 +314,7 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetObjectField(TEXT("Containers"), ContainersObj);
 
-	// BountyLedger
+	// 2. 序列化全域通缉悬赏 BountyLedger
 	TSharedRef<FJsonObject> BountyObj = MakeShared<FJsonObject>();
 	for (const auto& Pair : AuthoritativeState->BountyLedger)
 	{
@@ -263,7 +322,7 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetObjectField(TEXT("BountyLedger"), BountyObj);
 
-	// ActorDeltas (Player & World Actor locations/rotations)
+	// 3. 序列化 Actor 位姿变动 ActorDeltas
 	TArray<TSharedPtr<FJsonValue>> DeltasArray;
 	for (const FActorDeltaRecord& Rec : AuthoritativeState->ActorDeltas)
 	{
@@ -281,7 +340,7 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetArrayField(TEXT("ActorDeltas"), DeltasArray);
 
-	// DeadEntities
+	// 4. 序列化死亡名单 DeadEntities
 	TArray<TSharedPtr<FJsonValue>> DeadArray;
 	for (const FName& DeadID : AuthoritativeState->DeadEntities)
 	{
@@ -289,7 +348,7 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetArrayField(TEXT("DeadEntities"), DeadArray);
 
-	// GlobalFacts (Preserve world quest milestones and facts)
+	// 5. 序列化世界事实 GlobalFacts (保障任务进度无损恢复)
 	TSharedRef<FJsonObject> FactsObj = MakeShared<FJsonObject>();
 	for (const auto& Pair : AuthoritativeState->GlobalFacts)
 	{
@@ -310,7 +369,7 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetObjectField(TEXT("GlobalFacts"), FactsObj);
 
-	// EntityHealth (Preserve living entity dynamic health)
+	// 6. 序列化活动实体生命值 EntityHealth
 	TSharedRef<FJsonObject> HealthObj = MakeShared<FJsonObject>();
 	for (const auto& Pair : AuthoritativeState->EntityHealth)
 	{
@@ -336,7 +395,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		return false;
 	}
 
-	// Restore Containers
+	// 1. 还原 Containers
 	const TSharedPtr<FJsonObject>* ContainersObj;
 	if (RootObject->TryGetObjectField(TEXT("Containers"), ContainersObj))
 	{
@@ -373,7 +432,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
-	// Restore BountyLedger
+	// 2. 还原 BountyLedger
 	const TSharedPtr<FJsonObject>* BountyObj;
 	if (RootObject->TryGetObjectField(TEXT("BountyLedger"), BountyObj))
 	{
@@ -384,7 +443,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
-	// Restore ActorDeltas
+	// 3. 还原 ActorDeltas
 	const TArray<TSharedPtr<FJsonValue>>* DeltasArray;
 	if (RootObject->TryGetArrayField(TEXT("ActorDeltas"), DeltasArray))
 	{
@@ -393,7 +452,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		{
 			TSharedPtr<FJsonObject> RecObj = Val->AsObject();
 			if (RecObj.IsValid())
-		{
+			{
 				FActorDeltaRecord Rec;
 				Rec.ActorPersistentID = FName(*RecObj->GetStringField(TEXT("ActorID")));
 				Rec.bPickedUp = RecObj->GetBoolField(TEXT("bPickedUp"));
@@ -409,7 +468,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
-	// Restore DeadEntities
+	// 4. 还原 DeadEntities
 	const TArray<TSharedPtr<FJsonValue>>* DeadArray;
 	if (RootObject->TryGetArrayField(TEXT("DeadEntities"), DeadArray))
 	{
@@ -420,7 +479,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
-	// Restore GlobalFacts
+	// 5. 还原 GlobalFacts
 	const TSharedPtr<FJsonObject>* FactsObj;
 	if (RootObject->TryGetObjectField(TEXT("GlobalFacts"), FactsObj))
 	{
@@ -448,7 +507,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
-	// Restore EntityHealth
+	// 6. 还原 EntityHealth
 	const TSharedPtr<FJsonObject>* HealthObj;
 	if (RootObject->TryGetObjectField(TEXT("EntityHealth"), HealthObj))
 	{
@@ -459,6 +518,7 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
+	// 广播读档恢复事件 Act.Save.Restored
 	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Save.Restored"), false), FName(TEXT("System")), NAME_None, TEXT("{\"Status\":\"Success\"}"));
 	return true;
 }

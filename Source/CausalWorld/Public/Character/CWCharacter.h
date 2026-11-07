@@ -1,0 +1,207 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "CWCharacter.generated.h"
+
+class USpringArmComponent;
+class UCameraComponent;
+class UCWInteractionComponent;
+class USpecialStatsComponent;
+class UStaticMeshComponent;
+class UAnimMontage;
+
+/**
+ * @class ACWCharacter
+ * @brief 玩家第三人称可控角色类
+ *
+ * 遵循《UE5_客户端架构与自动化测试规约》§2.2 标准：
+ * 1. 视口控制：集成越肩弹簧臂 (CameraBoom) 与跟随摄像机 (FollowCamera)；
+ * 2. 交互分流：挂载 UCWInteractionComponent 负责 400cm 射线探测、50cm 磁吸对齐与三通道交互分流；
+ * 3. 属性与特质：挂载 USpecialStatsComponent 提供 7 维 SPECIAL 核心属性、动态负重、耐力 (AP) 消耗与战斗推导；
+ * 4. 表现层：胶囊体代理配合白盒圆柱武器网格 (MeleeWeaponMesh)，支持轻量化程序化挥击与动作蒙太奇插槽；
+ * 5. 全要素闭环：响应世界里程碑、背包使用、快捷保存与感知调试开关。
+ */
+UCLASS()
+class CAUSALWORLD_API ACWCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ACWCharacter();
+
+	/** @brief 第三人称越肩弹簧臂组件，设定 350cm 臂长与越肩视口偏移 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	/** @brief 玩家主视口跟随摄像机 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> FollowCamera;
+
+	/** @brief 空间交互探测组件：执行视线射线探测、磁吸捕捉与交互通道分发 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Interaction")
+	TObjectPtr<UCWInteractionComponent> InteractionComponent;
+
+	/** @brief SPECIAL 核心属性与衍生状态组件：生命值、行动点(AP)、负重与技能点 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SPECIAL")
+	TObjectPtr<USpecialStatsComponent> SpecialStats;
+
+	/** @brief 白盒角色圆柱外观网格体 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> AvatarMesh;
+
+	/** @brief 近战武器代理圆柱网格体（用于白盒挥砍轨迹表现与动力学拉伸） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
+
+	// ==========================================
+	// 战斗状态与近战打击系统
+	// ==========================================
+
+	/** @brief 当前是否正处于近战挥击动画周期中 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	bool bIsAttacking = false;
+
+	/** @brief 当前挥击时间计时器（秒） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	float AttackTimer = 0.0f;
+
+	/** @brief 近战单次挥击完整周期总时长（默认 0.36 秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	float AttackDuration = 0.36f;
+
+	/** @brief 可选的角色挥砍动画蒙太奇（若未指定则自动回退至白盒程序化平滑挥砍） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	TObjectPtr<UAnimMontage> AttackMontage;
+
+	/** @brief 本次挥击是否已成功对目标触发碰撞与伤害判定（防止单次挥击多段判定） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	bool bHitAppliedThisSwing = false;
+
+	/** @brief 受创受击红闪倒计时计时器（秒） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	float DamageFlashTimer = 0.0f;
+
+	// ==========================================
+	// UI 交互与输入阻断
+	// ==========================================
+
+	/** @brief 最近一次模态 UI 窗口关闭的系统时间戳，用于防误触防抖动（250ms 冷却） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|UI")
+	double LastUIClosedTimestamp = 0.0;
+
+	/**
+	 * @brief 判定当前玩家输入是否被模态 UI（对话、背包、搜刮、暂停）拦截
+	 * @return 若模态 UI 打开则返回 true，阻止角色移动、视口旋转与误攻击
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|UI")
+	bool IsInputBlockedForUI() const;
+
+	/**
+	 * @brief 当任意模态 UI 关闭时调用，刷新防误触时间戳
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|UI")
+	void NotifyUIClosed();
+
+	// ==========================================
+	// 战斗逻辑接口
+	// ==========================================
+
+	/**
+	 * @brief 发起近战挥砍攻击：校验行动点(AP)消耗、启动动画曲线并重置打击状态
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void StartMeleeAttack();
+
+	/**
+	 * @brief 承受外部传入的战斗伤害：扣减生命值、受击材质红闪、施加冲量并检查阵亡
+	 * @param DamageAmount 伤害数值
+	 * @param Attacker 攻击发起者 Actor 指针
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void ReceiveDamage(float DamageAmount, AActor* Attacker);
+
+	/**
+	 * @brief 获取当前角色是否处于攻击进行状态
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|Combat")
+	bool IsAttacking() const { return bIsAttacking; }
+
+	virtual void Tick(float DeltaTime) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	// ==========================================
+	// 玩法机制与负重约束
+	// ==========================================
+
+	/**
+	 * @brief 在玩家正前方投掷生成一个具有物理模拟的测试道具，测试 0.6 秒静止休眠机制
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Gameplay")
+	void DropTestItem();
+
+	/**
+	 * @brief 根据当前背包载重与 SPECIAL 力量上限，动态调节角色移动速度与跳跃高度（超重限制）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Gameplay")
+	void UpdateMovementConstraints();
+
+	/** @brief 探索阶段里程碑标记：北门哨卡是否已突破并跨越边界 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Milestone")
+	bool bReachedNorthGateMilestone = false;
+
+	// ==========================================
+	// 存档与读档支持
+	// ==========================================
+
+	/**
+	 * @brief 快速保存游戏（F5）：执行非破坏性增量差分序列化并写入磁盘镜像
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|SaveLoad")
+	void QuickSaveGame();
+
+	/**
+	 * @brief 快速加载游戏（F9）：从磁盘快照回溯还原世界事务、容器背包与属性
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|SaveLoad")
+	void QuickLoadGame();
+
+	/**
+	 * @brief 切换全局 NPC 感知调试可视化（F3）：绘制 135° 视锥、3.5m 听觉圈与遮挡射线
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Debug")
+	void OnTogglePerceptionDebug();
+
+protected:
+	virtual void BeginPlay() override;
+
+	// 轴映射处理函数
+	void MoveForward(float Value);
+	void MoveRight(float Value);
+	void Turn(float Value);
+	void LookUp(float Value);
+
+	// 核心按键行为绑定
+	void OnInteract();
+	void OnDropItem();
+	void OnToggleInventory();
+
+	// 对话通道数字键快捷选择
+	void OnKeyOne();
+	void OnKeyTwo();
+	void OnKeyThree();
+	void OnKeyFour();
+	void OnKeyEscape();
+	void OnLeftClick();
+
+	// 鼠标滚轮翻页（对话选项滚动等）
+	void OnMouseScrollUp();
+	void OnMouseScrollDown();
+};
+
+// ==========================================
+// 向后兼容类型别名 (Deprecated Aliases)
+// ==========================================
+using AAIWorldCharacter = ACWCharacter;

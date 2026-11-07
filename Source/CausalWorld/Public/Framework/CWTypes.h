@@ -1,324 +1,515 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
-#include "AIWorldTypes.generated.h"
+#include "CWTypes.generated.h"
 
-// ---------------------------------------------------------------------------
-// 5-Slot Routing Protocol Enums (TDD v2.5 / GDD v1.4)
-// ---------------------------------------------------------------------------
+// ==============================================================================
+// 5-Slot 语义路由协议枚举体系 (TDD v2.5 / GDD v1.4)
+// ==============================================================================
 
-/** Slot 1: [T] Four-tier sufficiency grade */
+/**
+ * 槽位 1：[T] 充分度与定性评估等级 (Four-tier sufficiency grade)
+ * 用于评估玩家当前所呈递物证与话术对目标 NPC 诉求的论证充分度。
+ */
 UENUM(BlueprintType)
 enum class ETier : uint8
 {
+	/** DECISIVE: 决定性完备证据（如领主亲笔手谕对守卫，直接放行） */
 	Decisive    UMETA(DisplayName = "DECISIVE - 决定性完备"),
+
+	/** LEVERAGE: 强效支撑证据或致命把柄（如盗窃银烛台把柄，引起恐慌妥协） */
 	Leverage    UMETA(DisplayName = "LEVERAGE - 强效支撑/把柄"),
+
+	/** PARTIAL: 局部关联线索，证据单薄需配合属性补检定 */
 	Partial     UMETA(DisplayName = "PARTIAL - 局部关联/线索单薄"),
+
+	/** REJECT: 无关证据驳回或存在严重逻辑矛盾 */
 	Reject      UMETA(DisplayName = "REJECT - 无关驳回/逻辑矛盾")
 };
 
-/** Slot 3: [E] Six external emotion displays */
+/**
+ * 槽位 3：[E] NPC 六大显性外部情绪表征 (Six external emotion displays)
+ * 决定对话 UI 姿态前缀词库、NPC 动画姿态及语音语调。
+ */
 UENUM(BlueprintType)
 enum class EEmotion : uint8
 {
+	/** CALM: 平静从容，无戒备心态 */
 	Calm        UMETA(DisplayName = "CALM - 平静"),
+
+	/** SUSPICIOUS: 起疑审视，半信半疑 */
 	Suspicious  UMETA(DisplayName = "SUSPICIOUS - 起疑"),
+
+	/** ALERT: 警戒戒备，按住兵刃 */
 	Alert       UMETA(DisplayName = "ALERT - 警告"),
+
+	/** PANIC: 惊恐慌乱，心虚失态 */
 	Panic       UMETA(DisplayName = "PANIC - 惊恐"),
+
+	/** GREED: 贪婪渴望，图谋利益 */
 	Greed       UMETA(DisplayName = "GREED - 贪婪"),
+
+	/** RAGE: 暴怒敌对，拔剑相向 */
 	Rage        UMETA(DisplayName = "RAGE - 暴怒")
 };
 
-/** Slot 4: [F] Feedback semantic categories */
+/**
+ * 槽位 4：[F] 反馈语义范畴 (Feedback semantic categories)
+ * 定义 NPC 对当前交互结果所采取的行动意图与策略反馈。
+ */
 UENUM(BlueprintType)
 enum class EFeedback : uint8
 {
+	/** FB_01: 铁证如山，直接采信并跳过前置任务步骤 */
 	FB_01           UMETA(DisplayName = "FB_01: 铁证采信_跳过前置"),
+
+	/** FB_02: 旁证有效但不够充分，要求玩家补充口才或魅力检定 */
 	FB_02           UMETA(DisplayName = "FB_02: 旁证有效_要求补检定"),
+
+	/** FB_03: 抓住致命死穴把柄，NPC 妥协让步并给予封口补偿 */
 	FB_03           UMETA(DisplayName = "FB_03: 把柄致命_妥协封口"),
+
+	/** FB_04: 证据单薄不足为凭，要求玩家出示实质物证 */
 	FB_04           UMETA(DisplayName = "FB_04: 证据单薄_要求实锤"),
+
+	/** FB_05: 当面戳穿伪证或冒犯底线，NPC 恼羞成怒转入敌对 */
 	FB_05           UMETA(DisplayName = "FB_05: 当面揭穿_敌对反扑"),
+
+	/** FB_WRONG_NPC: 找错对象，超出该 NPC 管辖权范围，建议转交他人 */
 	FB_WRONG_NPC    UMETA(DisplayName = "FB_WRONG_NPC: 无关管辖_建议转交")
 };
 
-/** Slot 5: [G] Gap or justification reason codes */
+/**
+ * 槽位 5：[G] 解释断层或逻辑归因代码 (Gap or justification reason codes)
+ * 解释为何产生特定反馈的底层因果逻辑理由。
+ */
 UENUM(BlueprintType)
 enum class EGapReason : uint8
 {
+	/** G:NONE: 逻辑闭环完备，无需额外解释 */
 	None                    UMETA(DisplayName = "G:NONE - 逻辑完备无需解释"),
+
+	/** G:MISS_IDENTITY_LINK: 事件虽属实但缺少关键当事人身份绑定 */
 	MissIdentityLink        UMETA(DisplayName = "G:MISS_IDENTITY_LINK - 证实事件但缺少责任人绑定"),
+
+	/** G:MISS_LETHAL_STATE: 证实物证归属但缺少致命状态佐证 */
 	MissLethalState         UMETA(DisplayName = "G:MISS_LETHAL_STATE - 证实归属但缺少死亡状态"),
+
+	/** G:MISS_AUTH_SEAL: 方向基本正确但缺少官方印章或有效背书 */
 	MissAuthSeal            UMETA(DisplayName = "G:MISS_AUTH_SEAL - 方向正确但缺少印章/效力"),
+
+	/** G:REASON_RANK_FEAR: 慑于上级官方权势威压而屈服 */
 	ReasonRankFear          UMETA(DisplayName = "G:REASON_RANK_FEAR - 忌惮上级权势"),
+
+	/** G:REASON_SELF_GUILT: 自身涉案死穴被当场点破而恐慌 */
 	ReasonSelfGuilt         UMETA(DisplayName = "G:REASON_SELF_GUILT - 自身涉案死穴暴露"),
+
+	/** G:REASON_NO_JURISDICTION: 跨阵营或跨地域，无权过问此事 */
 	ReasonNoJurisdiction    UMETA(DisplayName = "G:REASON_NO_JURISDICTION - 跨阵营无管辖权")
 };
 
-/** Authenticity tag for evidence */
+/**
+ * 物证真实性标签 (Authenticity tag for evidence)
+ * 区分物证是官方正品、粗制劣质伪证还是真假难辨的高仿伪证。
+ */
 UENUM(BlueprintType)
 enum class EAuthenticityTag : uint8
 {
+	/** Authentic: 货真价实的官方实物或客观既定事实 */
 	Authentic    UMETA(DisplayName = "真凭实据"),
+
+	/** Forged_Low: 劣质伪证或口说无凭，极易被识破反噬 */
 	Forged_Low   UMETA(DisplayName = "劣质伪证/空口无凭"),
+
+	/** Forged_High: 高级精仿伪证，需高智力 NPC 才能辨析破绽 */
 	Forged_High  UMETA(DisplayName = "高仿伪证")
 };
 
-/** Payload carrier category */
+/**
+ * 语义载荷承载形式类别 (Payload carrier category)
+ */
 UENUM(BlueprintType)
 enum class EPayloadType : uint8
 {
+	/** Item: 物理行囊中的实体道具 */
 	Item         UMETA(DisplayName = "实物道具"),
+
+	/** Clue: 探索或打听获得的非实物情报线索 */
 	Clue         UMETA(DisplayName = "情报线索"),
+
+	/** WorldFact: 世界仿真层已确立的客观因果事实 */
 	WorldFact    UMETA(DisplayName = "既定世界事实")
 };
 
-/** Dual-track payload grammatical form */
+/**
+ * 双轨载荷语法形式 (Dual-track payload grammatical form)
+ */
 UENUM(BlueprintType)
 enum class EPayloadForm : uint8
 {
+	/** EntityItem: 实物道具物理轨 */
 	EntityItem   UMETA(DisplayName = "实物道具轨"),
+
+	/** EventFact: 既定事实与口头情报事实轨 */
 	EventFact    UMETA(DisplayName = "既定事实/情报轨")
 };
 
-/** Preemptive jump policy for quest graph nodes */
+/**
+ * 任务图谱抢占式跳步收束策略 (Preemptive jump policy for quest graph nodes)
+ * 当玩家提前获得后续关键线索或道具时，定义前置节点的自动化收束行为。
+ */
 UENUM(BlueprintType)
 enum class EJumpablePolicy : uint8
 {
+	/** Full: 常规跑腿节点，前置条件被跳过时整段收束完成 */
 	Full        UMETA(DisplayName = "常规跑腿·整段跳过"),
+
+	/** Partial: 关键叙事锚点，保留节点但在对白中重写原由 */
 	Partial     UMETA(DisplayName = "叙事锚点·保留并重写原由"),
+
+	/** Forbidden: 剧情硬性约束，严禁跳步，必须按部就班完成 */
 	Forbidden   UMETA(DisplayName = "不可跳步·强制前置插入")
 };
 
-/** Quest node runtime lifecycle state */
+/**
+ * 任务节点运行时生命周期状态 (Quest node runtime lifecycle state)
+ */
 UENUM(BlueprintType)
 enum class EQuestNodeState : uint8
 {
+	/** 未激活 */
 	Inactive                            UMETA(DisplayName = "未激活"),
+
+	/** 当前进行中 */
 	Active                              UMETA(DisplayName = "当前激活"),
+
+	/** 已顺利达成 */
 	Completed                           UMETA(DisplayName = "已达成"),
+
+	/** 已失败 */
 	Failed                              UMETA(DisplayName = "已失败"),
+
+	/** 因提前完成后续步骤而跳步收束 */
 	Skipped_Resolved                    UMETA(DisplayName = "跳步收束"),
+
+	/** 待叙事逻辑补接 */
 	Active_PendingNarrativeCatchup      UMETA(DisplayName = "待叙事补接")
 };
 
-/** Chip categories for three-tier negotiation game */
+/**
+ * 三区段谈判临界博弈筹码分类 (Chip categories for three-tier negotiation game)
+ */
 UENUM(BlueprintType)
 enum class EChipType : uint8
 {
+	/** Situational: 时机、环境与既定事实等情境筹码 */
 	Situational     UMETA(DisplayName = "情境筹码: 时机与环境事实"),
+
+	/** TraitMatched: 针对目标 NPC 性格弱点的针对性特质筹码 */
 	TraitMatched    UMETA(DisplayName = "特质筹码: 针对NPC特质弱点"),
+
+	/** LeveragePayload: 通道三递交之强效旁证或致命把柄筹码 */
 	LeveragePayload UMETA(DisplayName = "凭证筹码: 通道三递交之有效旁证/把柄")
 };
 
-/** Three-channel interaction routing classification */
+/**
+ * 交互通道分流分类 (Three-channel interaction routing classification)
+ * 实现 0 模型开销保底与按需调用大模型。
+ */
 UENUM(BlueprintType)
 enum class EInteractionChannel : uint8
 {
+	/** 通道一: 原生确定性常规交涉/寒暄/购买 (0 模型开销) */
 	Channel1_NativeDirect     UMETA(DisplayName = "通道一: 原生确定性/常规交互 (0模型开销)"),
+
+	/** 通道二: 基于力量/敏捷/魅力等 SPECIAL 属性检定 (0 模型开销) */
 	Channel2_AttributeCheck   UMETA(DisplayName = "通道二: SPECIAL属性检定 (0模型开销)"),
+
+	/** 通道三: 复合凭证呈递/把柄博弈 (三区段临界判定或 0.5B 语义路由) */
 	Channel3_EvidenceLeverage UMETA(DisplayName = "通道三: 复合凭证/把柄博弈 (三区段临界博弈)")
 };
 
-/** Four-stage native alert levels (Module 3) */
+/**
+ * 原生四档警戒状态 (Four-stage native alert levels)
+ */
 UENUM(BlueprintType)
 enum class EAlertState : uint8
 {
+	/** 隐蔽: 警戒度 0 */
 	Hidden      UMETA(DisplayName = "隐蔽 (0)"),
+
+	/** 警觉: 警戒度 1-99，怀疑有人但未实锤 */
 	Caution     UMETA(DisplayName = "警觉 (1-99)"),
+
+	/** 察觉: 警戒度 100，完全发现目标 */
 	Detected    UMETA(DisplayName = "察觉 (100)"),
+
+	/** 交战危险: 拔刀近战追击 */
 	Danger      UMETA(DisplayName = "交战危险")
 };
 
-/** Three-section negotiation evaluation band */
+/**
+ * 三区段谈判评估区域 (Three-section negotiation evaluation band)
+ */
 UENUM(BlueprintType)
 enum class ENegotiationBand : uint8
 {
+	/** 绝对稳过区: 难度大幅低于玩家能力，100% 成功 */
 	GreenSuccess            UMETA(DisplayName = "绝对稳过区 (100%成功)"),
+
+	/** 临界博弈带: 势均力敌，基于存档种子执行防 S/L 伪随机判定 */
 	StalemateBand           UMETA(DisplayName = "临界博弈带 (防S/L掷骰)"),
+
+	/** 绝对稳败区: 条件相差过大，必定驳回 */
 	RedFailure              UMETA(DisplayName = "绝对稳败区"),
+
+	/** 把柄保底保护: 虽判定失败但把柄有效，NPC 妥协暗示而非翻脸 */
 	FloorProtectionFallback UMETA(DisplayName = "把柄保底保护 (软性引导)")
 };
 
-// ---------------------------------------------------------------------------
-// Structures
-// ---------------------------------------------------------------------------
+// ==============================================================================
+// 核心数据结构体体系 (Structures)
+// ==============================================================================
 
-/** Atomic 5D tuple replacing legacy natural language micro-descriptions */
+/**
+ * 5 维原子元组结构 (Atomic 5D tuple)
+ * 替代旧版自然语言微观描述，实现精准符号化等价比照。
+ */
 USTRUCT(BlueprintType)
 struct FPayloadAtomicTuple
 {
 	GENERATED_BODY()
 
+	/** 范畴标签 (如 Item.Valuable, Clue.Theft) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AtomicTuple")
 	FGameplayTag CategoryTag;
 
+	/** 主体实体 ID (如 Player, Bailiff_Radim) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AtomicTuple")
 	FName SubjectEntityID;
 
+	/** 行为或影响效应标签 (如 Act.Crime.Theft, Act.Gate.Open) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AtomicTuple")
 	FGameplayTag ActionOrEffectTag;
 
+	/** 客体实体 ID (如 Guard_Greg, Item_Candlestick) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AtomicTuple")
 	FName ObjectEntityID;
 
+	/** 状态或授权效力标签 (如 Auth.Official.Sealed, State.Stolen) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AtomicTuple")
 	FGameplayTag StateOrAuthTag;
 };
 
-/** Universal semantic entry representing physical items, clues, or world facts */
+/**
+ * 通用语义条目 (Universal semantic entry)
+ * 统一承载开放世界中的物理道具、情报线索与既定因果事实。
+ */
 USTRUCT(BlueprintType)
 struct FSemanticEntry
 {
 	GENERATED_BODY()
 
+	/** 条目唯一全局标识符 (如 Item_Silver_Candlestick, Fact.Milestone.NorthGatePassed) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	FName EntryID;
 
+	/** 载荷承载形式：道具 / 线索 / 世界事实 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	EPayloadType PayloadType = EPayloadType::Item;
 
+	/** 用户界面友好显示名称 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	FText DisplayName;
 
+	/** 原生功能与分类标签容器 (GameplayTagContainer) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	FGameplayTagContainer NativeFuncTags;
 
+	/** 5 维原子语义元组 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	FPayloadAtomicTuple AtomicTuple;
 
+	/** 伪证瑕疵标签 (若是伪造证件则记录其漏洞) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	FGameplayTag ForgeryFlawTag;
 
+	/** 是否处于隐蔽状态 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	bool bConcealed = false;
 
+	/** 真实性评定标签 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	EAuthenticityTag AuthenticityTag = EAuthenticityTag::Authentic;
 
+	/** 堆叠数量 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	int32 StackCount = 1;
 
+	/** 关联任务主线标签 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	FGameplayTag QuestTag;
 
+	/** 语法承载形式：实物道具轨 / 既定事实轨 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	EPayloadForm PayloadForm = EPayloadForm::EntityItem;
 
+	/** 谈判博弈杠杆权重加成 (+15 / +25 / +35) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
-	int32 LeveragePower = 15; // +15 / +25 / +35
+	int32 LeveragePower = 15;
 };
 
-/** Episodic memory entry in USpecialStatsComponent */
+/**
+ * NPC 情境记忆条目 (Episodic memory entry)
+ * 记录历史受创、被盗、受贿事件，动态驱动 NPC 态度转变。
+ */
 USTRUCT(BlueprintType)
 struct FMemoryEntry
 {
 	GENERATED_BODY()
 
+	/** 事件发生的现实时间戳 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
 	int64 Timestamp = 0;
 
+	/** 事件关联主体 ID (如 Player) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
 	FName SubjectID;
 
+	/** 事件因果标签 (如 Act.Crime.Theft, Act.Crime.Assault) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
 	FGameplayTag EventTag;
 
+	/** 严重度梯次：100(生死背叛), 80(重大盗窃), 60(把柄), 50(摩擦) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
 	int32 Severity = 50;
 
+	/** 关联的任务唯一 ID */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
 	FName LinkedQuestID;
 
+	/** 绑定的行为包修饰 ID 列表 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
 	TArray<FName> MemoryBehaviorModifiers;
 };
 
-/** 5-Slot router output */
+/**
+ * 5-Slot 语义路由输出结构 (5-Slot router output)
+ * 封装本地 0.5B 小模型解析生成的结构化决策结果。
+ */
 USTRUCT(BlueprintType)
 struct FRouterOutput
 {
 	GENERATED_BODY()
 
+	/** 槽位 1：[T] 充分度等级 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	ETier Tier = ETier::Reject;
 
+	/** 映射的目标行为节点别名 (如 STAY, Yield_OpenGate) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	FName MappedNodeAlias = FName(TEXT("STAY"));
 
+	/** 实际跃迁目标对话节点 ID */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	FName TargetNodeID = NAME_None;
 
+	/** 槽位 3：[E] NPC 显性情绪 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	EEmotion Emotion = EEmotion::Calm;
 
+	/** 情绪标签 (GameplayTag) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	FGameplayTag EmotionTag;
 
+	/** 槽位 4：[F] 反馈语义范畴 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	EFeedback Feedback = EFeedback::FB_WRONG_NPC;
 
+	/** 反馈语义标签 (GameplayTag) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	FGameplayTag FeedbackTag;
 
+	/** 槽位 5：[G] 解释断层原因代码 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	EGapReason GapReason = EGapReason::ReasonNoJurisdiction;
 
+	/** 解释断层标签 (GameplayTag) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	FGameplayTag GapReasonTag;
 
+	/** 模型输出的 5-Slot 原始符号串 (如 [T:LEVERAGE][N:Yield_OpenGate]...) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RouterOutput")
 	FString Raw5SlotString;
 };
 
-/** Immutable world event emitted by single-writer WorldSimulation */
+/**
+ * 单写者世界因果事件结构 (Immutable world event)
+ * 由 UWorldSimulation 发射的全局不可变事实日志。
+ */
 USTRUCT(BlueprintType)
 struct FWorldEvent
 {
 	GENERATED_BODY()
 
+	/** 单调递增事件序列 ID */
 	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
 	int64 EventSeqID = 0;
 
+	/** 事件产生的高精度秒级时间戳 */
 	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
 	double Timestamp = 0.0;
 
+	/** 事件分类与因果标签 (如 Act.Item.Transferred, Act.Gate.Open) */
 	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
 	FGameplayTag EventTag;
 
+	/** 发起者主体 ID (如 Player, System) */
 	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
 	FName InstigatorID;
 
+	/** 作用目标主体 ID (如 Guard_Greg, Container_Fritz) */
 	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
 	FName TargetID;
 
+	/** 附加 JSON 结构化负载数据 */
 	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
 	FString PayloadJSON;
 };
 
-/** Elder-Scrolls-style item stack in containers */
+/**
+ * 上古卷轴风格容器物品堆叠 (Elder-Scrolls-style item stack)
+ * 记录单件重量、单价、盗窃红标与原始所有者。
+ */
 USTRUCT(BlueprintType)
 struct FItemStack
 {
 	GENERATED_BODY()
 
+	/** 物品唯一静态 ID (如 Item_Silver_Candlestick, Item_Potion_Health) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	FName ItemID = NAME_None;
 
+	/** 堆叠数量 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	int32 Count = 0;
 
+	/** 是否属于红标赃物 (窃取自他人且未在黑市洗白) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	bool bIsStolen = false;
 
+	/** 物品的合法原始拥有者 ID (用于盗窃判定与守卫物归原主) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	FName OriginalOwnerID = NAME_None;
 
+	/** 单件物理重量 (千克)，用于 SPECIAL 负重系统计算 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	float UnitWeight = 1.0f;
 
+	/** 单件标准基准金币价值 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	int32 UnitValue = 10;
 
@@ -334,90 +525,134 @@ struct FItemStack
 	}
 };
 
-/** Incremental actor delta record for non-destructive open world persistence (Spec 2.5) */
+/**
+ * @struct FCWItemUtils
+ * @brief 因果世界全局物品与文本工具库
+ */
+struct CAUSALWORLD_API FCWItemUtils
+{
+	/**
+	 * @brief 获取物品的本地化友好显示名称（将底层 ItemID 转换为游戏内文本）
+	 * @param ItemID 物品全局唯一标识符
+	 * @return 玩家可见的本地化物品名称（如“领主银质烛台”）
+	 */
+	static FText GetItemDisplayName(FName ItemID);
+};
+
+/**
+ * 开放世界实体增量持久化记录 (Incremental actor delta record)
+ * 记录大世界中道具是否被拾取、是否被移位，避免保存整个场景的冗余状态。
+ */
 USTRUCT(BlueprintType)
 struct FActorDeltaRecord
 {
 	GENERATED_BODY()
 
+	/** 实体的全局持久化 GUID / 唯一标识名称 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	FName ActorPersistentID = NAME_None;
 
+	/** 是否已被拾取进背包 (被拾取后场景原生生成物将被隐藏销毁) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	bool bPickedUp = false;
 
+	/** 物理位姿是否被玩家推动或抛掷移位 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	bool bPositionModified = false;
 
+	/** 移位后的世界坐标 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	FVector ModifiedLocation = FVector::ZeroVector;
 
+	/** 移位后的世界旋转角 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	FRotator ModifiedRotation = FRotator::ZeroRotator;
 };
 
-/** Wrapper for TArray<FItemStack> to allow reflection in TMaps */
+/**
+ * 物品堆叠数组包装结构 (Wrapper for TArray<FItemStack>)
+ * 允许在 UE 反射体系中作为 TMap 的 Value 进行反射与蓝图暴露。
+ */
 USTRUCT(BlueprintType)
 struct FItemStackContainer
 {
 	GENERATED_BODY()
 
+	/** 容器内物品堆叠清单 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStackContainer")
 	TArray<FItemStack> Stacks;
 };
 
-/** Incremental world delta save file payload */
+/**
+ * 增量世界持久化存档负载数据 (Incremental world delta save file payload)
+ */
 USTRUCT(BlueprintType)
 struct FWorldDeltaSave
 {
 	GENERATED_BODY()
 
+	/** 存档现实时间戳 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	int64 SaveTimestamp = 0;
 
+	/** 存档槽位名称 (如 DeltaSave_Slot0, AutoSave_01) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	FString SaveSlotName = TEXT("DeltaSave_Slot0");
 
+	/** 全图容器物品账本 (ContainerID -> Stacks) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	TMap<FName, FItemStackContainer> Containers;
 
+	/** 全域悬赏账本 (EntityID -> Bounty) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	TMap<FName, int32> BountyLedger;
 
+	/** 实体位姿与拾取增量变动列表 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DeltaSave")
 	TArray<FActorDeltaRecord> ActorDeltas;
 };
 
-/** Result of a single negotiation or interaction turn */
+/**
+ * 单轮交涉/谈判判定结算结果 (Result of a single negotiation or interaction turn)
+ */
 USTRUCT(BlueprintType)
 struct FNegotiationTurnResult
 {
 	GENERATED_BODY()
 
+	/** 所采用的交互通道 (通道一/二/三) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	EInteractionChannel Channel = EInteractionChannel::Channel1_NativeDirect;
 
+	/** 谈判难度区间归属 (稳过/临界带/稳败/把柄保底) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	ENegotiationBand Band = ENegotiationBand::GreenSuccess;
 
+	/** 是否通过判定 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	bool bPassed = false;
 
+	/** 成功概率 (0.0 ~ 1.0) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	float SuccessProbability = 1.0f;
 
+	/** 经过筹码抵扣后的最终判定难度阈值 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	int32 FinalThreshold = 0;
 
+	/** 归一化综合增益量 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	int32 DeltaNorm = 0;
 
+	/** 是否触发了把柄保底机制 (避免翻脸，软性提示) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	bool bTriggeredFloorProtection = false;
 
+	/** 装配生成的受控台词文本 (A姿态+B台词+C性格) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	FString ControlledDialogue;
 
+	/** 5-Slot 路由器输出明细 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	FRouterOutput RouterOutput;
 };

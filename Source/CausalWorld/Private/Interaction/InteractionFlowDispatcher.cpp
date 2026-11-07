@@ -1,10 +1,10 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "InteractionFlowDispatcher.h"
 #include "SpecialStatsComponent.h"
-#include "AIWorldSmartObjectComponent.h"
+#include "Components/CWSmartObjectComponent.h"
 #include "TagMatcher.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 
 UInteractionFlowDispatcher::UInteractionFlowDispatcher()
 {
@@ -21,6 +21,7 @@ void UInteractionFlowDispatcher::PreviewChannel3Odds(
 	float& OutSuccessProbability,
 	ENegotiationBand& OutBand)
 {
+	// 1. 锚点记忆威慑加成：重大事件 (Severity >= 80) 提高警戒阈值
 	int32 AnchorDeterrenceMod = 0;
 	if (NPCStats)
 	{
@@ -33,27 +34,33 @@ void UInteractionFlowDispatcher::PreviewChannel3Odds(
 		}
 	}
 
+	// 2. 性格特质修正：胆怯 (Trait.Craven) 降低交涉抵抗力 -10
 	int32 PersonalityMod = 0;
 	if (NPCStats && NPCStats->Traits.HasTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false)))
 	{
-		PersonalityMod -= 10; // Cowardly guard is easier to intimidate
+		PersonalityMod -= 10;
 	}
 
+	// 3. 计算最终阈值：Threshold = Base + Personality - Anchor - Leverage
 	OutFinalThreshold = BaseDifficulty + PersonalityMod - AnchorDeterrenceMod - LeveragePower;
-	int32 PlayerSkill = PlayerStats ? PlayerStats->GetSpeech() : 50;
-	int32 RawDelta = PlayerSkill - OutFinalThreshold;
+	const int32 PlayerSkill = PlayerStats ? PlayerStats->GetSpeech() : 50;
+	const int32 RawDelta = PlayerSkill - OutFinalThreshold;
 	OutDeltaNorm = RawDelta + BreakthroughMod;
 
+	// 4. 区段归属判定
+	// 保底兜底：虽出示有效筹码但技能差距极其巨大 (RawDelta < -20)
 	if (RawDelta < -20 && LeveragePower > 0)
 	{
 		OutBand = ENegotiationBand::FloorProtectionFallback;
 		OutSuccessProbability = 0.0f;
 	}
+	// 绿色确信通过区段：净差值 >= 0，100% 成功
 	else if (OutDeltaNorm >= 0)
 	{
 		OutBand = ENegotiationBand::GreenSuccess;
 		OutSuccessProbability = 1.0f;
 	}
+	// 黄色临界博弈区段：-10 <= RawDelta < 0，基于口才与幸运掷骰
 	else if (RawDelta >= -10)
 	{
 		OutBand = ENegotiationBand::StalemateBand;
@@ -61,6 +68,7 @@ void UInteractionFlowDispatcher::PreviewChannel3Odds(
 		float BaseP = 0.50f + (RawDelta * 0.04f) + (Luck * 0.05f);
 		OutSuccessProbability = FMath::Clamp(BaseP, 0.10f, 0.90f);
 	}
+	// 红色确定性失败区段
 	else
 	{
 		OutBand = ENegotiationBand::RedFailure;
@@ -72,7 +80,7 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 	EInteractionChannel Channel,
 	USpecialStatsComponent* PlayerStats,
 	USpecialStatsComponent* NPCStats,
-	UAIWorldSmartObjectComponent* SmartComp,
+	UCWSmartObjectComponent* SmartComp,
 	FName OfferedPayloadID,
 	FName QuestNodeID,
 	int64 SaveGameSeed,
@@ -82,7 +90,7 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 	Result.Channel = Channel;
 
 	// ---------------------------------------------------------------------------
-	// Channel 1: Native deterministic / routine interaction (0 AI overhead)
+	// 通道 1: 原生直觉式日常交涉 (0 AI 模型开销)
 	// ---------------------------------------------------------------------------
 	if (Channel == EInteractionChannel::Channel1_NativeDirect)
 	{
@@ -109,14 +117,14 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 	}
 
 	// ---------------------------------------------------------------------------
-	// Channel 2: SPECIAL attribute numeric check (0 AI overhead)
+	// 通道 2: SPECIAL 属性数值硬性检定 (0 AI 模型开销)
 	// ---------------------------------------------------------------------------
 	if (Channel == EInteractionChannel::Channel2_AttributeCheck)
 	{
 		const int32 BaseDifficulty = CustomBaseDifficulty;
 		const int32 PlayerSpeech = PlayerStats ? PlayerStats->GetSpeech() : 40;
 		const int32 PlayerStrength = PlayerStats ? PlayerStats->Strength : 5;
-		// Weighted check using Charisma/Speech + Strength presence
+		// 综合有效判定分：综合口才与力量气场
 		const int32 EffectiveScore = FMath::Max(PlayerSpeech, PlayerStrength * 10);
 		Result.FinalThreshold = BaseDifficulty;
 		Result.DeltaNorm = EffectiveScore - BaseDifficulty;
@@ -149,7 +157,7 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 	}
 
 	// ---------------------------------------------------------------------------
-	// Channel 3: Composite leverage & 3-zone critical negotiation game
+	// 通道 3: 复合筹码施压与三区段临界博弈
 	// ---------------------------------------------------------------------------
 	int32 LeveragePower = 0;
 	FSemanticEntry FoundEntry;
@@ -171,10 +179,10 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 
 	if (!bFoundPayload && !OfferedPayloadID.IsNone())
 	{
-		// Default fallback power for well-known demo items
+		// 演示典型物证保底杠杆威力
 		if (OfferedPayloadID == FName(TEXT("Item_Silver_Candlestick")))
 		{
-			LeveragePower = 35; // Stolen lord candlestick is a lethal leverage!
+			LeveragePower = 35; // 领主失窃银烛台具有致命杠杆威慑力
 			bFoundPayload = true;
 		}
 		else if (OfferedPayloadID == FName(TEXT("Item_Bronze_Dagger")))
@@ -191,7 +199,7 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 
 	if (!bFoundPayload)
 	{
-		// Empty / irrelevant evidence presented
+		// 空出示或无关物证
 		Result.bPassed = false;
 		Result.Band = ENegotiationBand::RedFailure;
 		Result.SuccessProbability = 0.0f;
@@ -206,11 +214,11 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 		return Result;
 	}
 
-	// Calculate threshold
+	// 计算阈值修正
 	int32 PersonalityMod = 0;
 	if (NPCStats && NPCStats->Traits.HasTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false)))
 	{
-		PersonalityMod -= 10; // Craven NPC is more susceptible to high leverage
+		PersonalityMod -= 10;
 	}
 
 	float SuccessProbability = 0.0f;
@@ -225,7 +233,7 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 			CustomBaseDifficulty,
 			PersonalityMod,
 			LeveragePower,
-			0, // BreakthroughMod
+			0, // 突围修正
 			SaveGameSeed,
 			QuestNodeID,
 			SuccessProbability,
@@ -237,7 +245,7 @@ FNegotiationTurnResult UInteractionFlowDispatcher::DispatchInteraction(
 	}
 	else
 	{
-		// Standalone calculation fallback
+		// 单机回退计算
 		int32 Threshold = CustomBaseDifficulty + PersonalityMod - LeveragePower;
 		DeltaNorm = PlayerSkill - Threshold;
 		SuccessProbability = DeltaNorm >= 0 ? 1.0f : 0.0f;

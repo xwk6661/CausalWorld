@@ -1,4 +1,4 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "WorldState.h"
 
@@ -8,6 +8,7 @@ UWorldState::UWorldState()
 
 bool UWorldState::HasItem(FName ContainerID, FName ItemID, int32 RequiredCount) const
 {
+	// 委托 GetItemCount 聚合统计该容器内所有同名堆叠的数量
 	return GetItemCount(ContainerID, ItemID) >= RequiredCount;
 }
 
@@ -35,7 +36,6 @@ bool UWorldState::HasGlobalFact(FName FactID) const
 	return GlobalFacts.Contains(FactID);
 }
 
-
 float UWorldState::GetEntityHealth(FName EntityID, float DefaultMaxHealth) const
 {
 	const float* Found = EntityHealth.Find(EntityID);
@@ -45,6 +45,7 @@ float UWorldState::GetEntityHealth(FName EntityID, float DefaultMaxHealth) const
 void UWorldState::SetEntityHealth(FName EntityID, float NewHealth)
 {
 	EntityHealth.Add(EntityID, NewHealth);
+	// 若生命降为零，自动将实体加入死亡名单
 	if (NewHealth <= 0.0f)
 	{
 		DeadEntities.Add(EntityID);
@@ -59,6 +60,7 @@ void UWorldState::MarkEntityDead(FName EntityID)
 
 void UWorldState::ResetState()
 {
+	// 完整清空所有容器、事实、定位、悬赏、生命与历史日志
 	Containers.Empty();
 	GlobalFacts.Empty();
 	EntityLocations.Empty();

@@ -1,14 +1,14 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
-#include "Framework/AIWorldSaveManager.h"
-#include "Framework/AIWorldGameModeBase.h"
-#include "Character/AIWorldCharacter.h"
-#include "Character/AIWorldNPCCharacter.h"
+#include "Framework/CWSaveManager.h"
+#include "Framework/CWGameModeBase.h"
+#include "Character/CWCharacter.h"
+#include "Character/CWNPCCharacter.h"
 #include "Components/SpecialStatsComponent.h"
-#include "Inventory/AIWorldItemActor.h"
+#include "Inventory/CWItemActor.h"
 #include "Simulation/WorldSimulation.h"
 #include "Simulation/WorldState.h"
-#include "Framework/AIWorldHUD.h"
+#include "Framework/CWHUD.h"
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -19,16 +19,16 @@
 #include "Serialization/JsonReader.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 
-UAIWorldSaveManager::UAIWorldSaveManager()
+UCWSaveManager::UCWSaveManager()
 {
 	AccumulatedPlayTime = 0.0f;
 	AutoSaveIndex = 1;
 	NextManualSlotIndex = 1;
 }
 
-UAIWorldSaveManager* UAIWorldSaveManager::Get(const UObject* WorldContextObject)
+UCWSaveManager* UCWSaveManager::Get(const UObject* WorldContextObject)
 {
 	if (!WorldContextObject)
 	{
@@ -41,7 +41,7 @@ UAIWorldSaveManager* UAIWorldSaveManager::Get(const UObject* WorldContextObject)
 		return nullptr;
 	}
 
-	if (AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>())
+	if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 	{
 		if (GM->SaveManager)
 		{
@@ -49,24 +49,24 @@ UAIWorldSaveManager* UAIWorldSaveManager::Get(const UObject* WorldContextObject)
 		}
 	}
 
-	// Fallback for isolated unit tests or early calls
-	static TWeakObjectPtr<UAIWorldSaveManager> FallbackManager;
+	// 针对无 GameMode 的独立单元测试或极早期调用的单例降级兜底
+	static TWeakObjectPtr<UCWSaveManager> FallbackManager;
 	if (!FallbackManager.IsValid() || FallbackManager->CachedWorld != World)
 	{
-		UAIWorldSaveManager* NewManager = NewObject<UAIWorldSaveManager>(World);
+		UCWSaveManager* NewManager = NewObject<UCWSaveManager>(World);
 		NewManager->Initialize(World);
 		FallbackManager = NewManager;
 	}
 	return FallbackManager.Get();
 }
 
-void UAIWorldSaveManager::Initialize(UWorld* InWorld)
+void UCWSaveManager::Initialize(UWorld* InWorld)
 {
 	CachedWorld = InWorld;
 	AccumulatedPlayTime = 0.0f;
 }
 
-void UAIWorldSaveManager::TickPlayTime(float DeltaSeconds)
+void UCWSaveManager::TickPlayTime(float DeltaSeconds)
 {
 	if (DeltaSeconds > 0.0f)
 	{
@@ -74,14 +74,14 @@ void UAIWorldSaveManager::TickPlayTime(float DeltaSeconds)
 	}
 }
 
-FString UAIWorldSaveManager::GetSaveDirectory() const
+FString UCWSaveManager::GetSaveDirectory() const
 {
 	FString SaveDir = FPaths::ProjectSavedDir() / TEXT("SaveGames");
 	IFileManager::Get().MakeDirectory(*SaveDir, true);
 	return SaveDir;
 }
 
-FString UAIWorldSaveManager::GetSaveFilePath(const FString& SlotName) const
+FString UCWSaveManager::GetSaveFilePath(const FString& SlotName) const
 {
 	FString CleanSlot = SlotName;
 	if (CleanSlot.EndsWith(TEXT(".json")))
@@ -91,7 +91,7 @@ FString UAIWorldSaveManager::GetSaveFilePath(const FString& SlotName) const
 	return GetSaveDirectory() / (CleanSlot + TEXT(".json"));
 }
 
-FString UAIWorldSaveManager::FormatPlayTime(float TotalSeconds)
+FString UCWSaveManager::FormatPlayTime(float TotalSeconds)
 {
 	int32 TotalSec = FMath::Max(0, FMath::FloorToInt(TotalSeconds));
 	int32 Hours = TotalSec / 3600;
@@ -100,18 +100,18 @@ FString UAIWorldSaveManager::FormatPlayTime(float TotalSeconds)
 	return FString::Printf(TEXT("%02d:%02d:%02d"), Hours, Minutes, Seconds);
 }
 
-FString UAIWorldSaveManager::FormatTimestamp(int64 UnixTimestamp)
+FString UCWSaveManager::FormatTimestamp(int64 UnixTimestamp)
 {
 	FDateTime DateTime = FDateTime::FromUnixTimestamp(UnixTimestamp);
 	return DateTime.ToString(TEXT("%Y-%m-%d %H:%M:%S"));
 }
 
-uint32 UAIWorldSaveManager::ComputePayloadChecksum(const FString& PayloadJson)
+uint32 UCWSaveManager::ComputePayloadChecksum(const FString& PayloadJson)
 {
 	return FCrc::StrCrc32(*PayloadJson);
 }
 
-FString UAIWorldSaveManager::ResolveLocationName(const FVector& Location) const
+FString UCWSaveManager::ResolveLocationName(const FVector& Location) const
 {
 	struct FPOIEntry
 	{
@@ -120,6 +120,7 @@ FString UAIWorldSaveManager::ResolveLocationName(const FVector& Location) const
 		float Radius;
 	};
 
+	// 预设城镇关键地标兴趣点半径
 	static const FPOIEntry Landmarks[] = {
 		{ TEXT("北门哨卡"), FVector(800.f, 0.f, 100.f), 650.0f },
 		{ TEXT("中央广场"), FVector(100.f, -200.f, 100.f), 550.0f },
@@ -143,7 +144,7 @@ FString UAIWorldSaveManager::ResolveLocationName(const FVector& Location) const
 	return BestName;
 }
 
-bool UAIWorldSaveManager::ReadSaveHeader(const FString& FilePath, FAISaveSlotMetadata& OutMeta)
+bool UCWSaveManager::ReadSaveHeader(const FString& FilePath, FCWSaveSlotMetadata& OutMeta)
 {
 	if (!FPaths::FileExists(FilePath))
 	{
@@ -172,7 +173,7 @@ bool UAIWorldSaveManager::ReadSaveHeader(const FString& FilePath, FAISaveSlotMet
 	OutMeta.FileSizeBytes = IFileManager::Get().FileSize(*FilePath);
 	OutMeta.SlotName = FPaths::GetBaseFilename(FilePath);
 
-	// Case A: Modern Elder Scrolls Structured Header
+	// 情况 A: 现代老滚式结构化 Header 头部解析
 	const TSharedPtr<FJsonObject>* HeaderObj;
 	if (RootObject->TryGetObjectField(TEXT("Header"), HeaderObj) && HeaderObj->IsValid())
 	{
@@ -198,7 +199,7 @@ bool UAIWorldSaveManager::ReadSaveHeader(const FString& FilePath, FAISaveSlotMet
 		return true;
 	}
 
-	// Case B: Legacy Flat JSON compatibility fallback
+	// 情况 B: 扁平化老版本兼容回退
 	OutMeta.SaveVersion = 1;
 	OutMeta.DisplayName = OutMeta.SlotName;
 	OutMeta.SaveType = OutMeta.SlotName.Contains(TEXT("Quick")) ? ESaveSlotType::Quick :
@@ -224,7 +225,7 @@ bool UAIWorldSaveManager::ReadSaveHeader(const FString& FilePath, FAISaveSlotMet
 	return true;
 }
 
-void UAIWorldSaveManager::EnumerateSaveSlots(TArray<FAISaveSlotMetadata>& OutSlots, bool bSortByTimestamp)
+void UCWSaveManager::EnumerateSaveSlots(TArray<FCWSaveSlotMetadata>& OutSlots, bool bSortByTimestamp)
 {
 	OutSlots.Empty();
 	FString SaveDir = GetSaveDirectory();
@@ -234,22 +235,24 @@ void UAIWorldSaveManager::EnumerateSaveSlots(TArray<FAISaveSlotMetadata>& OutSlo
 
 	for (const FString& FileName : FoundFiles)
 	{
+		// 忽略临时文件与备份文件
 		if (FileName.EndsWith(TEXT(".tmp")) || FileName.EndsWith(TEXT(".bak")))
 		{
 			continue;
 		}
 
 		FString FullPath = SaveDir / FileName;
-		FAISaveSlotMetadata Meta;
+		FCWSaveSlotMetadata Meta;
 		if (ReadSaveHeader(FullPath, Meta))
 		{
 			OutSlots.Add(Meta);
 		}
 	}
 
+	// 按真实时间戳降序排序（最新存档居首）
 	if (bSortByTimestamp)
 	{
-		OutSlots.Sort([](const FAISaveSlotMetadata& A, const FAISaveSlotMetadata& B) {
+		OutSlots.Sort([](const FCWSaveSlotMetadata& A, const FCWSaveSlotMetadata& B) {
 			return A.RealTimestamp > B.RealTimestamp;
 		});
 	}
@@ -257,13 +260,13 @@ void UAIWorldSaveManager::EnumerateSaveSlots(TArray<FAISaveSlotMetadata>& OutSlo
 	CachedMetadataList = OutSlots;
 }
 
-FString UAIWorldSaveManager::GenerateNewManualSlotName()
+FString UCWSaveManager::GenerateNewManualSlotName()
 {
-	TArray<FAISaveSlotMetadata> Slots;
+	TArray<FCWSaveSlotMetadata> Slots;
 	EnumerateSaveSlots(Slots, false);
 
 	int32 MaxIdx = 0;
-	for (const FAISaveSlotMetadata& Slot : Slots)
+	for (const FCWSaveSlotMetadata& Slot : Slots)
 	{
 		if (Slot.SaveType == ESaveSlotType::Manual && Slot.SlotName.StartsWith(TEXT("Save_")))
 		{
@@ -278,27 +281,27 @@ FString UAIWorldSaveManager::GenerateNewManualSlotName()
 	return FString::Printf(TEXT("Save_%03d"), MaxIdx + 1);
 }
 
-bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveType, const FString& CustomDisplayName)
+bool UCWSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveType, const FString& CustomDisplayName)
 {
 	UWorld* World = CachedWorld.IsValid() ? CachedWorld.Get() : (GetWorld() ? GetWorld() : nullptr);
 	if (!World)
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] SaveGame failed: World is null"));
+		UE_LOG(LogCW, Warning, TEXT("[SaveManager] 保存失败：World 指针为空"));
 		return false;
 	}
 
-	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
 	if (!GM || !GM->WorldSimulation || !GM->WorldState)
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] SaveGame failed: WorldSimulation or WorldState not ready"));
+		UE_LOG(LogCW, Warning, TEXT("[SaveManager] 保存失败：WorldSimulation 或 WorldState 尚未就绪"));
 		return false;
 	}
 
 	APlayerController* PC = World->GetFirstPlayerController();
-	AAIWorldCharacter* PlayerChar = PC ? Cast<AAIWorldCharacter>(PC->GetPawn()) : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
 
-	// 1. Gather Player State
-	FAIPlayerSaveRecord PlayerRec;
+	// 1. 采集玩家核心状态与 SPECIAL 属性
+	FCWPlayerSaveRecord PlayerRec;
 	if (PlayerChar)
 	{
 		PlayerRec.Location = PlayerChar->GetActorLocation();
@@ -330,7 +333,7 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 			PlayerRec.SkillModifiers = PlayerChar->SpecialStats->SkillModifiers;
 		}
 
-		// Also update ActorDeltas for Player_Pawn in WorldState
+		// 同步更新 WorldState 中 Player_Pawn 的位移增量快照
 		FActorDeltaRecord PawnDelta;
 		PawnDelta.ActorPersistentID = FName(TEXT("Player_Pawn"));
 		PawnDelta.bPositionModified = true;
@@ -350,11 +353,11 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 		}
 	}
 
-	// 2. Export Authoritative World Simulation Delta
+	// 2. 导出因果权威世界模拟器增量快照
 	FString WorldDeltaJson;
 	if (!GM->WorldSimulation->ExportDeltaSave(WorldDeltaJson))
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Failed to export WorldSimulation delta"));
+		UE_LOG(LogCW, Error, TEXT("[SaveManager] 导出 WorldSimulation 增量存档失败"));
 		return false;
 	}
 
@@ -362,11 +365,11 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 	TSharedRef<TJsonReader<>> DeltaReader = TJsonReaderFactory<>::Create(WorldDeltaJson);
 	FJsonSerializer::Deserialize(DeltaReader, WorldDeltaObj);
 
-	// 3. Gather NPC State Records
+	// 3. 采集世界所有 NPC 的状态记录（位置、血量、存活、行为包、对话节点、着色）
 	TArray<TSharedPtr<FJsonValue>> NPCArray;
-	for (TActorIterator<AAIWorldNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
+	for (TActorIterator<ACWNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
 	{
-		AAIWorldNPCCharacter* NPC = *NPCIt;
+		ACWNPCCharacter* NPC = *NPCIt;
 		if (NPC)
 		{
 			TSharedRef<FJsonObject> NPCObj = MakeShared<FJsonObject>();
@@ -394,11 +397,11 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 		}
 	}
 
-	// 4. Gather World Ground Items
+	// 4. 采集地面物理动态道具状态（休眠状态、坐标、原主）
 	TArray<TSharedPtr<FJsonValue>> ItemArray;
-	for (TActorIterator<AAIWorldItemActor> ItemIt(World); ItemIt; ++ItemIt)
+	for (TActorIterator<ACWItemActor> ItemIt(World); ItemIt; ++ItemIt)
 	{
-		AAIWorldItemActor* Item = *ItemIt;
+		ACWItemActor* Item = *ItemIt;
 		if (Item)
 		{
 			TSharedRef<FJsonObject> ItemObj = MakeShared<FJsonObject>();
@@ -419,7 +422,7 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 		}
 	}
 
-	// 5. Gather World Interactive Props State (e.g. NorthGateBarrier)
+	// 5. 采集关卡交互实体道具状态（如北门哨卡路障开启状态）
 	TSharedRef<FJsonObject> WorldPropsObj = MakeShared<FJsonObject>();
 	bool bGateBarrierRetracted = false;
 	for (TActorIterator<AActor> ActIt(World); ActIt; ++ActIt)
@@ -432,7 +435,7 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 	}
 	WorldPropsObj->SetBoolField(TEXT("NorthGateBarrier_Retracted"), bGateBarrierRetracted);
 
-	// 6. Assemble Full Payload
+	// 6. 装配完整 Payload 数据包
 	TSharedRef<FJsonObject> PayloadObj = MakeShared<FJsonObject>();
 	if (WorldDeltaObj.IsValid())
 	{
@@ -486,7 +489,7 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 	TSharedRef<TJsonWriter<>> PayloadWriter = TJsonWriterFactory<>::Create(&PayloadString);
 	FJsonSerializer::Serialize(PayloadObj, PayloadWriter);
 
-	// 7. Assemble Elder Scrolls Header Block
+	// 7. 装配老滚式轻量级 Header 元数据块
 	int64 NowUnix = FDateTime::UtcNow().ToUnixTimestamp();
 	FString LocationName = ResolveLocationName(PlayerRec.Location);
 
@@ -528,12 +531,12 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 	HeaderObj->SetStringField(TEXT("ActiveQuestSummary"), TEXT("主线: 调查北门哨卡"));
 	HeaderObj->SetNumberField(TEXT("Checksum"), static_cast<double>(ComputePayloadChecksum(PayloadString)));
 
-	// 8. Assemble Root Object & Atomic Disk Writing
+	// 8. 组装根对象并执行原子磁盘写入 (.tmp -> .bak -> target)
 	TSharedRef<FJsonObject> RootObject = MakeShared<FJsonObject>();
 	RootObject->SetObjectField(TEXT("Header"), HeaderObj);
 	RootObject->SetObjectField(TEXT("Payload"), PayloadObj);
 
-	// Also mirror top-level fields for backwards-compatibility with legacy Suite 8 and Suite 11 assertions
+	// 平铺镜像字段（向后兼容基准测试套件断言）
 	if (WorldDeltaObj.IsValid())
 	{
 		for (const auto& Pair : WorldDeltaObj->Values)
@@ -546,7 +549,7 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 	TSharedRef<TJsonWriter<>> RootWriter = TJsonWriterFactory<>::Create(&FullJsonString);
 	if (!FJsonSerializer::Serialize(RootObject, RootWriter))
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Failed to serialize RootObject to JSON"));
+		UE_LOG(LogCW, Error, TEXT("[SaveManager] 序列化 RootObject 至 JSON 失败"));
 		return false;
 	}
 
@@ -554,38 +557,38 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 	FString TempFilePath = TargetFilePath + TEXT(".tmp");
 	FString BakFilePath = TargetFilePath + TEXT(".bak");
 
-	// Write to temporary file first (Crash Safety)
+	// 步骤一：先写入临时文件，杜绝写入中断导致源文件损坏
 	if (!FFileHelper::SaveStringToFile(FullJsonString, *TempFilePath))
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Failed to write temp save file to %s"), *TempFilePath);
+		UE_LOG(LogCW, Error, TEXT("[SaveManager] 写入临时存档文件失败: %s"), *TempFilePath);
 		return false;
 	}
 
-	// Verify temp file exists and has size
+	// 步骤二：校验临时文件完整性
 	if (!FPaths::FileExists(TempFilePath) || IFileManager::Get().FileSize(*TempFilePath) <= 0)
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Temp save file verification failed (%s)"), *TempFilePath);
+		UE_LOG(LogCW, Error, TEXT("[SaveManager] 临时存档文件校验失败 (%s)"), *TempFilePath);
 		IFileManager::Get().Delete(*TempFilePath);
 		return false;
 	}
 
-	// Backup existing target file if present
+	// 步骤三：若已有旧存档，先行生成 .bak 备份副本
 	if (FPaths::FileExists(TargetFilePath))
 	{
 		IFileManager::Get().Copy(*BakFilePath, *TargetFilePath);
 	}
 
-	// Atomic replace target file with temp file
+	// 步骤四：原子移动覆盖正式存档文件
 	if (!IFileManager::Get().Move(*TargetFilePath, *TempFilePath, true, true))
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Failed to atomically move temp save to %s"), *TargetFilePath);
+		UE_LOG(LogCW, Error, TEXT("[SaveManager] 原子移动临时存档至正式目标失败: %s"), *TargetFilePath);
 		return false;
 	}
 
-	UE_LOG(LogAIWorld, Display, TEXT("[SaveManager] Successfully saved game to %s (Slot: %s, Display: %s, Size: %lld bytes)"),
+	UE_LOG(LogCW, Display, TEXT("[SaveManager] 游戏进度成功保存至 %s (槽位: %s, 标题: %s, 大小: %lld 字节)"),
 		*TargetFilePath, *SlotName, *FinalDisplayName, IFileManager::Get().FileSize(*TargetFilePath));
 
-	if (AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr)
+	if (ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
 	{
 		FString ToastMsg = FString::Printf(TEXT("【系统存档】游戏进度已成功储存：%s"), *FinalDisplayName);
 		AIHUD->ShowNotification(ToastMsg, FLinearColor(0.2f, 1.0f, 0.45f));
@@ -594,39 +597,39 @@ bool UAIWorldSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveTy
 	return true;
 }
 
-bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
+bool UCWSaveManager::LoadGame(const FString& SlotName)
 {
 	UWorld* World = CachedWorld.IsValid() ? CachedWorld.Get() : (GetWorld() ? GetWorld() : nullptr);
 	if (!World)
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] LoadGame failed: World is null"));
+		UE_LOG(LogCW, Warning, TEXT("[SaveManager] 读取失败：World 为空"));
 		return false;
 	}
 
-	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
 	if (!GM || !GM->WorldSimulation || !GM->WorldState)
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] LoadGame failed: WorldSimulation or WorldState not ready"));
+		UE_LOG(LogCW, Warning, TEXT("[SaveManager] 读取失败：WorldSimulation 或 WorldState 尚未就绪"));
 		return false;
 	}
 
 	FString TargetFilePath = GetSaveFilePath(SlotName);
 	FString BakFilePath = TargetFilePath + TEXT(".bak");
 
-	// Fallback to backup file if primary save does not exist
+	// 若主存档不存在，尝试从 .bak 备份中回溯恢复
 	if (!FPaths::FileExists(TargetFilePath))
 	{
 		if (FPaths::FileExists(BakFilePath))
 		{
-			UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] Primary save missing, falling back to backup file %s"), *BakFilePath);
+			UE_LOG(LogCW, Warning, TEXT("[SaveManager] 主存档缺失，自动从备份副本 %s 中回溯恢复"), *BakFilePath);
 			IFileManager::Get().Copy(*TargetFilePath, *BakFilePath);
 		}
 		else
 		{
-			UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] Save file not found at %s"), *TargetFilePath);
+			UE_LOG(LogCW, Warning, TEXT("[SaveManager] 未找到存档文件: %s"), *TargetFilePath);
 			if (APlayerController* PC = World->GetFirstPlayerController())
 			{
-				if (AAIWorldHUD* AIHUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+				if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 				{
 					AIHUD->ShowNotification(TEXT("【系统读取】未找到该存档文件！"), FLinearColor(1.0f, 0.35f, 0.35f));
 				}
@@ -638,7 +641,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 	FString JsonContent;
 	if (!FFileHelper::LoadFileToString(JsonContent, *TargetFilePath))
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Failed to read save file %s"), *TargetFilePath);
+		UE_LOG(LogCW, Error, TEXT("[SaveManager] 读取存档文件失败: %s"), *TargetFilePath);
 		return false;
 	}
 
@@ -646,28 +649,28 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonContent);
 	if (!FJsonSerializer::Deserialize(Reader, RootObject) || !RootObject.IsValid())
 	{
-		// Corrupted primary file recovery from .bak
+		// 主文件损坏时自动尝试从 .bak 容灾恢复
 		if (FPaths::FileExists(BakFilePath))
 		{
-			UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] Save corrupted, attempting automatic recovery from %s"), *BakFilePath);
+			UE_LOG(LogCW, Warning, TEXT("[SaveManager] 主存档文件已损坏，启动自动容灾恢复: %s"), *BakFilePath);
 			FFileHelper::LoadFileToString(JsonContent, *BakFilePath);
 			Reader = TJsonReaderFactory<>::Create(JsonContent);
 			if (!FJsonSerializer::Deserialize(Reader, RootObject) || !RootObject.IsValid())
 			{
-				UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Backup save file is also corrupted!"));
+				UE_LOG(LogCW, Error, TEXT("[SaveManager] 备份镜像同样损坏，无法恢复！"));
 				return false;
 			}
-			// Automatically repair primary file on disk
+			// 自动修复主存档文件
 			IFileManager::Get().Copy(*TargetFilePath, *BakFilePath, true);
 		}
 		else
 		{
-			UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] Failed to deserialize JSON from %s"), *TargetFilePath);
+			UE_LOG(LogCW, Error, TEXT("[SaveManager] 反序列化 JSON 失败: %s"), *TargetFilePath);
 			return false;
 		}
 	}
 
-	// 1. Restore WorldSimulation Delta State
+	// 1. 恢复 WorldSimulation 增量因果状态
 	bool bWorldRestored = false;
 	const TSharedPtr<FJsonObject>* PayloadObj;
 	if (RootObject->TryGetObjectField(TEXT("Payload"), PayloadObj) && PayloadObj->IsValid())
@@ -683,19 +686,18 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 	}
 	else
 	{
-		// Legacy flat format fallback
 		bWorldRestored = GM->WorldSimulation->ImportDeltaSave(JsonContent);
 	}
 
 	if (!bWorldRestored)
 	{
-		UE_LOG(LogAIWorld, Error, TEXT("[SaveManager] ImportDeltaSave failed for %s"), *TargetFilePath);
+		UE_LOG(LogCW, Error, TEXT("[SaveManager] ImportDeltaSave 执行失败: %s"), *TargetFilePath);
 		return false;
 	}
 
-	// 2. Restore Player State & Attributes
+	// 2. 恢复玩家实体坐标与 SPECIAL 属性
 	APlayerController* PC = World->GetFirstPlayerController();
-	AAIWorldCharacter* PlayerChar = PC ? Cast<AAIWorldCharacter>(PC->GetPawn()) : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
 
 	if (PlayerChar)
 	{
@@ -766,7 +768,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 
 		if (!bPlayerHandledFromPayload)
 		{
-			// Fallback: restore from ActorDeltas
+			// 扁平回退：从 ActorDeltas 恢复
 			const FActorDeltaRecord* PlayerDelta = GM->WorldState->ActorDeltas.FindByPredicate([](const FActorDeltaRecord& R) {
 				return R.ActorPersistentID == FName(TEXT("Player_Pawn"));
 			});
@@ -780,7 +782,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 			}
 		}
 
-		// Revive visual mesh and walking mode
+		// 复位角色网格姿态与着色
 		if (PlayerChar->AvatarMesh)
 		{
 			PlayerChar->AvatarMesh->SetRelativeLocation(FVector::ZeroVector);
@@ -791,7 +793,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 			}
 		}
 
-		// Recalculate carry weight & movement constraints
+		// 重新计算负重与移动约束
 		if (PlayerChar->SpecialStats)
 		{
 			const FItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory")));
@@ -807,7 +809,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 		}
 	}
 
-	// 3. Restore NPC State Records
+	// 3. 恢复所有 NPC 状态记录
 	if (PayloadObj && PayloadObj->IsValid())
 	{
 		const TArray<TSharedPtr<FJsonValue>>* NPCArray;
@@ -819,9 +821,9 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 				if (!NPCObj.IsValid()) continue;
 
 				FName InID = FName(*NPCObj->GetStringField(TEXT("NPCID")));
-				for (TActorIterator<AAIWorldNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
+				for (TActorIterator<ACWNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
 				{
-					AAIWorldNPCCharacter* NPC = *NPCIt;
+					ACWNPCCharacter* NPC = *NPCIt;
 					if (NPC && NPC->NPCID == InID)
 					{
 						FVector Pos(
@@ -884,10 +886,9 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 	}
 	else
 	{
-		// Fallback for dead entities from WorldState
-		for (TActorIterator<AAIWorldNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
+		for (TActorIterator<ACWNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
 		{
-			AAIWorldNPCCharacter* NPC = *NPCIt;
+			ACWNPCCharacter* NPC = *NPCIt;
 			if (NPC)
 			{
 				bool bDead = GM->WorldState->DeadEntities.Contains(NPC->NPCID);
@@ -897,16 +898,16 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 		}
 	}
 
-	// 4. Restore Ground Items
+	// 4. 恢复地面物品可见性与休眠
 	TArray<FItemStack> GroundStacks;
 	if (const FItemStackContainer* GroundCont = GM->WorldState->Containers.Find(FName(TEXT("Ground"))))
 	{
 		GroundStacks = GroundCont->Stacks;
 	}
 
-	for (TActorIterator<AAIWorldItemActor> It(World); It; ++It)
+	for (TActorIterator<ACWItemActor> It(World); It; ++It)
 	{
-		AAIWorldItemActor* ItemActor = *It;
+		ACWItemActor* ItemActor = *It;
 		if (ItemActor)
 		{
 			bool bStillOnGround = GroundStacks.ContainsByPredicate([ItemActor](const FItemStack& S) {
@@ -917,7 +918,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 		}
 	}
 
-	// 5. Restore World Props (NorthGateBarrier)
+	// 5. 恢复关卡交互路障状态 (NorthGateBarrier)
 	if (PayloadObj && PayloadObj->IsValid())
 	{
 		const TSharedPtr<FJsonObject>* PropsObj;
@@ -939,7 +940,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 		}
 	}
 
-	// 6. Restore Accumulated Play Time
+	// 6. 恢复累计游玩时间
 	const TSharedPtr<FJsonObject>* HeaderObj;
 	FString DisplayName = SlotName;
 	if (RootObject->TryGetObjectField(TEXT("Header"), HeaderObj) && HeaderObj->IsValid())
@@ -948,9 +949,9 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 		DisplayName = (*HeaderObj)->GetStringField(TEXT("DisplayName"));
 	}
 
-	UE_LOG(LogAIWorld, Display, TEXT("[SaveManager] Successfully loaded game state from %s (DisplayName: %s)"), *TargetFilePath, *DisplayName);
+	UE_LOG(LogCW, Display, TEXT("[SaveManager] 游戏进度成功读取恢复: %s (标题: %s)"), *TargetFilePath, *DisplayName);
 
-	if (AAIWorldHUD* AIHUD = PC ? Cast<AAIWorldHUD>(PC->GetHUD()) : nullptr)
+	if (ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
 	{
 		FString ToastMsg = FString::Printf(TEXT("【系统读取】进度加载成功：%s"), *DisplayName);
 		AIHUD->ShowNotification(ToastMsg, FLinearColor(1.0f, 0.85f, 0.25f));
@@ -959,7 +960,7 @@ bool UAIWorldSaveManager::LoadGame(const FString& SlotName)
 	return true;
 }
 
-bool UAIWorldSaveManager::DeleteSaveSlot(const FString& SlotName)
+bool UCWSaveManager::DeleteSaveSlot(const FString& SlotName)
 {
 	FString TargetFilePath = GetSaveFilePath(SlotName);
 	FString BakFilePath = TargetFilePath + TEXT(".bak");
@@ -979,37 +980,37 @@ bool UAIWorldSaveManager::DeleteSaveSlot(const FString& SlotName)
 		IFileManager::Get().Delete(*TempFilePath);
 	}
 
-	UE_LOG(LogAIWorld, Display, TEXT("[SaveManager] Deleted save slot %s (Result: %d)"), *SlotName, bDeleted);
+	UE_LOG(LogCW, Display, TEXT("[SaveManager] 删除存档槽位 %s (结果: %d)"), *SlotName, bDeleted);
 	return bDeleted;
 }
 
-bool UAIWorldSaveManager::QuickSave()
+bool UCWSaveManager::QuickSave()
 {
 	return SaveGame(TEXT("QuickSave"), ESaveSlotType::Quick, TEXT("快速存档 (QuickSave)"));
 }
 
-bool UAIWorldSaveManager::QuickLoad()
+bool UCWSaveManager::QuickLoad()
 {
-	TArray<FAISaveSlotMetadata> Slots;
+	TArray<FCWSaveSlotMetadata> Slots;
 	EnumerateSaveSlots(Slots, true);
 
 	if (Slots.Num() > 0)
 	{
-		// Load the most recent save slot (newest timestamp)
+		// 自动寻找并恢复时间戳最新的存档
 		return LoadGame(Slots[0].SlotName);
 	}
 
-	// Fallback to "QuickSave" if file exists
+	// 保底寻找 QuickSave 槽位
 	if (FPaths::FileExists(GetSaveFilePath(TEXT("QuickSave"))))
 	{
 		return LoadGame(TEXT("QuickSave"));
 	}
 
-	UE_LOG(LogAIWorld, Warning, TEXT("[SaveManager] QuickLoad failed: No available save slots found"));
+	UE_LOG(LogCW, Warning, TEXT("[SaveManager] QuickLoad 失败：未检索到任何有效可用存档"));
 	return false;
 }
 
-bool UAIWorldSaveManager::TriggerAutoSave(const FString& ContextReason)
+bool UCWSaveManager::TriggerAutoSave(const FString& ContextReason)
 {
 	FString SlotName = FString::Printf(TEXT("AutoSave_%02d"), AutoSaveIndex);
 	FString ReasonText = ContextReason.IsEmpty() ? TEXT("探索推进") : ContextReason;
@@ -1018,7 +1019,7 @@ bool UAIWorldSaveManager::TriggerAutoSave(const FString& ContextReason)
 	bool bSuccess = SaveGame(SlotName, ESaveSlotType::Auto, DisplayName);
 	if (bSuccess)
 	{
-		// Cycle rolling index (1 -> 2 -> 3 -> 1)
+		// 3 槽位 FIFO 自动轮转 (1 -> 2 -> 3 -> 1)
 		AutoSaveIndex = (AutoSaveIndex % 3) + 1;
 	}
 	return bSuccess;

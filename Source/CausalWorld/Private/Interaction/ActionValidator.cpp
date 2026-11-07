@@ -1,52 +1,71 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "ActionValidator.h"
 #include "WorldState.h"
 
-bool UActionValidator::ValidateMoveItem(const UWorldState* State, FName SourceContainerID, FName DestContainerID, FName ItemID, int32 Quantity, FString& OutReason)
+bool UActionValidator::ValidateMoveItem(
+	const UWorldState* State,
+	FName SourceContainerID,
+	FName DestContainerID,
+	FName ItemID,
+	int32 Quantity,
+	FString& OutReason)
 {
+	// 1. 世界状态单一真理源判空
 	if (!State)
 	{
-		OutReason = TEXT("WorldState is null");
+		OutReason = TEXT("WorldState 为空");
 		return false;
 	}
 
+	// 2. 数量合法性检验
 	if (Quantity <= 0)
 	{
-		OutReason = TEXT("Invalid quantity: <= 0");
+		OutReason = TEXT("转移数量必须大于 0");
 		return false;
 	}
 
+	// 3. 容器自转移死锁规避
 	if (SourceContainerID == DestContainerID)
 	{
-		OutReason = TEXT("Source and Destination containers are identical");
+		OutReason = TEXT("源容器与目标容器相同，无需转移");
 		return false;
 	}
 
-	int32 Available = State->GetItemCount(SourceContainerID, ItemID);
+	// 4. 源容器保有量充足性核对
+	const int32 Available = State->GetItemCount(SourceContainerID, ItemID);
 	if (Available < Quantity)
 	{
-		OutReason = FString::Printf(TEXT("Insufficient items in container %s (Need %d, Has %d)"), *SourceContainerID.ToString(), Quantity, Available);
+		OutReason = FString::Printf(TEXT("源容器 %s 中物品存量不足 (需 %d, 当前仅有 %d)"),
+			*SourceContainerID.ToString(), Quantity, Available);
 		return false;
 	}
 
-	OutReason = TEXT("Valid");
+	OutReason = TEXT("合法有效");
 	return true;
 }
 
-bool UActionValidator::CheckTheft(const UWorldState* State, FName ActorID, FName SourceContainerID, FName ItemID, bool bWitnessPresent, FString& OutCrimeReason)
+bool UActionValidator::CheckTheft(
+	const UWorldState* State,
+	FName ActorID,
+	FName SourceContainerID,
+	FName ItemID,
+	bool bWitnessPresent,
+	FString& OutCrimeReason)
 {
 	if (!State)
 	{
 		return false;
 	}
 
-	// If source container is owned by someone else and Actor is not owner
+	// 若源容器归属于他人（非玩家自身且非公共地面）
 	if (SourceContainerID != ActorID && SourceContainerID != FName(TEXT("Ground")))
 	{
+		// 现场存在目击者（在 135° 视锥或 3.5m 听觉圈内且无遮挡）
 		if (bWitnessPresent)
 		{
-			OutCrimeReason = FString::Printf(TEXT("Witnessed theft of %s from %s by %s"), *ItemID.ToString(), *SourceContainerID.ToString(), *ActorID.ToString());
+			OutCrimeReason = FString::Printf(TEXT("目击到角色 %s 从 %s 的所属容器中非法盗取了 %s"),
+				*ActorID.ToString(), *SourceContainerID.ToString(), *ItemID.ToString());
 			return true;
 		}
 	}

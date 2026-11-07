@@ -7,6 +7,7 @@
 :Greeting
 Speaker: 北门哨卡守卫·格雷格
 Emotion: ALERT
+AttitudePrefix: （手按在佩剑柄上，目光警觉地打量着你的装束）
 Text: 此地通往北境荒原，目前全城处于戒严状态。请出示合规通行凭证或领主特别手谕，否则一律禁止擅自放行。
 Tail: 别怪我没提醒你，私闯关卡可是掉脑袋的罪过。
   * 【日常交涉】询问哨卡戒严指令与通行规矩
@@ -20,12 +21,17 @@ Tail: 别怪我没提醒你，私闯关卡可是掉脑袋的罪过。
     [channel 3]
     [require Item_Silver_Candlestick]
     [goto PresentCandlestick]
+  * 【出示手谕】出示治安官签发的【北门通行手谕】(需持有手谕)
+    [channel 3]
+    [require Item_PassagePermit]
+    [goto PresentPermit]
   * 告辞离开
     [goto end]
 
 :ExplainMartialLaw
 Speaker: 北门哨卡守卫·格雷格
 Emotion: CALM
+AttitudePrefix: （微微偏过头，压低了嗓音）
 Text: 昨夜领主府失窃了重要宝物，全城封锁排查。只有领主贴身信物或特别批文方可放行。
 Tail: 你要是知道什么线索，最好早点交代，免惹麻烦。
   * 我明白了，还有其他事情要问。
@@ -36,6 +42,7 @@ Tail: 你要是知道什么线索，最好早点交代，免惹麻烦。
 :ThreatenSuccess
 Speaker: 北门哨卡守卫·格雷格
 Emotion: PANIC
+AttitudePrefix: （被你的气势逼退半步，脸色微白地咽了口唾沫）
 Text: 好……好强的气场！看你气度不凡、腰别利刃，这次就网开一面放你过去，切勿在关外生事！
 Tail: 动作快点，趁巡逻队还没换岗赶紧走！
 [event Act.Gate.Open]
@@ -45,6 +52,7 @@ Tail: 动作快点，趁巡逻队还没换岗赶紧走！
 :ThreatenFailed
 Speaker: 北门哨卡守卫·格雷格
 Emotion: RAGE
+AttitudePrefix: （长剑锵啷出鞘半寸，眼神骤然冰冷）
 Text: 少跟我来这套虚张声势！凭你这点底气也敢在北门哨卡吆五喝六？立即退后，否则当场缉拿！
 Tail: 哼，当差这么多年，什么刺头我没见过。
   * 换个话题……
@@ -55,15 +63,27 @@ Tail: 哼，当差这么多年，什么刺头我没见过。
 :PresentCandlestick
 Speaker: 北门哨卡守卫·格雷格
 Emotion: PANIC
+AttitudePrefix: （双眼死死盯着那枚闪着银光的烛台，瞳孔骤缩）
 Text: 这……这居然是领主府的贴身秘物？！你怎么会有这个……快收起来！赶紧走，千万别跟任何人提起在北门见过我！
 Tail: 算我今天倒霉，你快走吧！
 [event Act.Gate.Open]
   * 【通过哨卡】收起凭据离开
     [goto end]
 
+:PresentPermit
+Speaker: 北门哨卡守卫·格雷格
+Emotion: CALM
+AttitudePrefix: （仔细端详着羊皮纸上的朱红火漆印戳，肃然起敬）
+Text: 治安官拉迪姆大人的亲笔手谕！印信完好，手续合规。北门卫队依令放行，请通行！
+Tail: 到了关外多加小心，最近荒原可不太平。
+[event Act.Gate.Open]
+  * 【通过哨卡】收起手谕离开
+    [goto end]
+
 :GateAlreadyOpen
 Speaker: 北门哨卡守卫·格雷格
 Emotion: CALM
+AttitudePrefix: （笔挺站立在哨卡旁，右手自然垂于佩剑旁）
 Text: 哨卡大门已为您打开，荒原凶险，祝您一路顺风！
 Tail: 路上多保重。
   * 告辞

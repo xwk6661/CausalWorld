@@ -1,10 +1,10 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
-#include "AIWorldNPCCharacter.h"
+#include "Character/CWNPCCharacter.h"
 #include "EngineUtils.h"
-#include "AIWorldCharacter.h"
-#include "AIWorldGameModeBase.h"
-#include "AIWorldHUD.h"
+#include "Character/CWCharacter.h"
+#include "Framework/CWGameModeBase.h"
+#include "Framework/CWHUD.h"
 #include "WorldSimulation.h"
 #include "WorldState.h"
 #include "Components/CapsuleComponent.h"
@@ -12,17 +12,31 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SpecialStatsComponent.h"
-#include "Components/AIWorldSmartObjectComponent.h"
-#include "Dialogue/AIWorldDialogueTypes.h"
+#include "Components/CWSmartObjectComponent.h"
+#include "Dialogue/CWDialogueTypes.h"
+#include "DrawDebugHelpers.h"
+#include "Framework/CWLog.h"
 
-AAIWorldNPCCharacter::AAIWorldNPCCharacter()
+// 全局感知可视化默认开启
+bool ACWNPCCharacter::bGlobalPerceptionVisualizerEnabled = true;
+
+void ACWNPCCharacter::ToggleGlobalPerceptionVisualizer()
+{
+	bGlobalPerceptionVisualizerEnabled = !bGlobalPerceptionVisualizerEnabled;
+	UE_LOG(LogCW, Display, TEXT("[Perception Visualizer] 全局感知可视化切换为: %s"),
+		bGlobalPerceptionVisualizerEnabled ? TEXT("开启 (ENABLED)") : TEXT("关闭 (DISABLED)"));
+}
+
+ACWNPCCharacter::ACWNPCCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	// 1. 初始化胶囊体碰撞：半径 42cm，半高 96cm，碰撞通道设为 Pawn
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
+	// 2. 白盒圆柱外观躯干 (AvatarMesh)
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
 	AvatarMesh->SetupAttachment(RootComponent);
 	AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
@@ -36,6 +50,7 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 		AvatarMesh->SetStaticMesh(CylinderFinder.Object);
 	}
 
+	// 3. 白盒近战武器网格 (MeleeWeaponMesh)
 	MeleeWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeWeaponMesh"));
 	MeleeWeaponMesh->SetupAttachment(AvatarMesh);
 	MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -47,6 +62,7 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 	MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
 	MeleeWeaponMesh->SetRelativeScale3D(FVector(0.14f, 0.14f, 1.05f));
 
+	// 4. SPECIAL 核心属性组件 (USpecialStatsComponent)
 	SpecialStats = CreateDefaultSubobject<USpecialStatsComponent>(TEXT("SpecialStats"));
 	SpecialStats->NPCGuid = FGuid::NewGuid();
 	SpecialStats->RoleName = FName(TEXT("Faction.Guard"));
@@ -56,9 +72,11 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 	SpecialStats->Intelligence = 4;
 	SpecialStats->Agility = 5;
 	SpecialStats->Luck = 4;
+	// 默认特质：胆怯/识时务 (Trait.Craven)，在威慑或强硬施压下具有妥协退缩倾向
 	SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
 
-	SmartObject = CreateDefaultSubobject<UAIWorldSmartObjectComponent>(TEXT("SmartObject"));
+	// 5. 智能对象组件 (SmartObject)
+	SmartObject = CreateDefaultSubobject<UCWSmartObjectComponent>(TEXT("SmartObject"));
 	SmartObject->SmartObjectID = FName(TEXT("SmartObject_Guard_Greg"));
 	SmartObject->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Talk.Routine")), false));
 	SmartObject->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Guard.Bribe")), false));
@@ -67,14 +85,14 @@ AAIWorldNPCCharacter::AAIWorldNPCCharacter()
 	BaseNegotiationDifficulty = 60;
 }
 
-void AAIWorldNPCCharacter::BeginPlay()
+void ACWNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	InitialSpawnLocation = GetActorLocation();
 
 	InitializeDialogue();
 
-	// Guard color / NPC default color
+	// 动态着色：初始化外观材质颜色
 	if (AvatarMesh)
 	{
 		UMaterialInstanceDynamic* DynMat = AvatarMesh->CreateAndSetMaterialInstanceDynamic(0);
@@ -94,7 +112,7 @@ void AAIWorldNPCCharacter::BeginPlay()
 	}
 }
 
-void AAIWorldNPCCharacter::SetAvatarColor(FLinearColor NewColor)
+void ACWNPCCharacter::SetAvatarColor(FLinearColor NewColor)
 {
 	AvatarBaseColor = NewColor;
 	if (AvatarMesh)
@@ -111,7 +129,7 @@ void AAIWorldNPCCharacter::SetAvatarColor(FLinearColor NewColor)
 	}
 }
 
-bool AAIWorldNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float MaxSightDistance, float FieldOfViewDegrees, const AActor* ExtraIgnoreActor) const
+bool ACWNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float MaxSightDistance, float FieldOfViewDegrees, const AActor* ExtraIgnoreActor) const
 {
 	if (bIsDead)
 	{
@@ -131,9 +149,9 @@ bool AAIWorldNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float M
 		return false;
 	}
 
-	// 1. Proximity / Close Hearing Exception:
-	// Within 350 units (~3.5m), weapon clashes and combat commotion are heard regardless of facing angle,
-	// provided there isn't a solid blocking wall.
+	// 1. 近距离听觉半径免检定机制 (Proximity Hearing Exception):
+	// 在 350cm (~3.5m) 范围内，武器交锋动静直接通过声音察知（无需朝向角判定），
+	// 只要没有完全隔绝声波的实体厚墙（ECC_WorldStatic 单线检测）。
 	if (Dist <= 350.0f)
 	{
 		FHitResult SoundHit;
@@ -149,7 +167,7 @@ bool AAIWorldNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float M
 		return false;
 	}
 
-	// 2. Vision Cone Check:
+	// 2. 135° 视锥范围点积判定 (Vision Cone Check):
 	const FVector Forward = GetActorForwardVector();
 	const FVector ToTarget = (TargetLocation - EyeLoc).GetSafeNormal();
 	const float Dot = FVector::DotProduct(Forward, ToTarget);
@@ -157,11 +175,11 @@ bool AAIWorldNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float M
 
 	if (Dot < HalfFovCos)
 	{
-		// Target is outside vision FOV cone
+		// 目标超出视锥角边界
 		return false;
 	}
 
-	// 3. Line-of-sight Raycast (Raytrace against WorldStatic geometry)
+	// 3. 视线阻挡射线投射 (Line-of-sight Raycast against WorldStatic geometry)
 	FHitResult VisionHit;
 	FCollisionQueryParams VisionParams(TEXT("NPCVisionTrace"), true, this);
 	if (ExtraIgnoreActor)
@@ -170,28 +188,28 @@ bool AAIWorldNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float M
 	}
 	if (World->LineTraceSingleByChannel(VisionHit, EyeLoc, TargetLocation, ECC_WorldStatic, VisionParams))
 	{
-		// Sight blocked by physical wall/barrier
+		// 视线遭到实体墙体或路障掩体遮挡
 		return false;
 	}
 
 	return true;
 }
 
-bool AAIWorldNPCCharacter::CanSeeActor(const AActor* TargetActor, float MaxSightDistance, float FieldOfViewDegrees) const
+bool ACWNPCCharacter::CanSeeActor(const AActor* TargetActor, float MaxSightDistance, float FieldOfViewDegrees) const
 {
 	if (!TargetActor || bIsDead)
 	{
 		return false;
 	}
 
-	// Check sight to chest location
+	// 针对目标胸部发射视线光线
 	const FVector TargetChest = TargetActor->GetActorLocation() + FVector(0.f, 0.f, 50.f);
 	if (CanSeeLocation(TargetChest, MaxSightDistance, FieldOfViewDegrees, TargetActor))
 	{
 		return true;
 	}
 
-	// Check sight to head location
+	// 针对目标头部发射辅助视线光线（防止矮墙掩体露头漏判）
 	const FVector TargetHead = TargetActor->GetActorLocation() + FVector(0.f, 0.f, 85.f);
 	if (CanSeeLocation(TargetHead, MaxSightDistance, FieldOfViewDegrees, TargetActor))
 	{
@@ -201,7 +219,7 @@ bool AAIWorldNPCCharacter::CanSeeActor(const AActor* TargetActor, float MaxSight
 	return false;
 }
 
-void AAIWorldNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
+void ACWNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 {
 	if (!Attacker || !GetWorld())
 	{
@@ -211,40 +229,40 @@ void AAIWorldNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 	const FString MyRole = SpecialStats ? SpecialStats->RoleName.ToString() : FString();
 	const bool bIsGuard = MyRole.Contains(TEXT("Guard"));
 
-	// Non-guard civilians do not call for military guard assistance or initiate combat
+	// 平民 NPC 不具备守卫警备连带协同攻击职能
 	if (!bIsGuard)
 	{
 		return;
 	}
 
-	for (TActorIterator<AAIWorldNPCCharacter> It(GetWorld()); It; ++It)
+	// 遍历世界中的同阵营守卫
+	for (TActorIterator<ACWNPCCharacter> It(GetWorld()); It; ++It)
 	{
-		AAIWorldNPCCharacter* Ally = *It;
+		ACWNPCCharacter* Ally = *It;
 		if (!Ally || Ally == this || Ally->IsDead())
 		{
 			continue;
 		}
 
-		// Ally must also belong to Guard / Law enforcement
 		const FString AllyRole = Ally->SpecialStats ? Ally->SpecialStats->RoleName.ToString() : FString();
 		if (!AllyRole.Contains(TEXT("Guard")))
 		{
 			continue;
 		}
 
-		// Don't re-trigger if ally is already in melee combat targeting this attacker
+		// 若盟友已在与此目标交战，不重复调度
 		if (Ally->CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee && Ally->CombatTarget.Get() == Attacker)
 		{
 			continue;
 		}
 
-		// Check if Ally can perceive the victim (this) or the attacker
-		const bool bCanSeeVictim = Ally->CanSeeActor(this, 2500.0f, 135.0f);
-		const bool bCanSeeAttacker = Ally->CanSeeActor(Attacker, 2500.0f, 135.0f);
+		// 盟友需满足空间感知条件：能看见受害者(我) 或 能看见行凶者
+		const bool bCanSeeVictim = Ally->CanSeeActor(this, Ally->PerceptionSightDistance, 135.0f);
+		const bool bCanSeeAttacker = Ally->CanSeeActor(Attacker, Ally->PerceptionSightDistance, 135.0f);
 
 		if (bCanSeeVictim || bCanSeeAttacker)
 		{
-			// Framework deterministic aggro response: Ally joins combat immediately!
+			// 触发协同交战：切换至 Combat_Melee 行为包并锁定目标
 			Ally->DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
 			Ally->CombatTarget = Attacker;
 			if (Ally->SpecialStats)
@@ -252,14 +270,14 @@ void AAIWorldNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 				Ally->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
 			}
 
-			// Flash ally alert color
+			// 盟友警备闪烁反馈
 			Ally->DamageFlashTimer = 0.35f;
 
-			UE_LOG(LogAIWorld, Warning, TEXT("[Guard Group Aggro] %s spotted %s attacking %s! Joining combat to assist!"),
-				*Ally->NPCID.ToString(), *Attacker->GetName(), *NPCID.ToString());
+			UE_LOG(LogCW, Warning, TEXT("[守卫协同警戒] %s 目击了 %s 遭受攻击！加入战斗予以支援！"),
+				*Ally->NPCID.ToString(), *NPCID.ToString());
 
-			// Broadcast event to single-writer WorldSimulation
-			if (AAIWorldGameModeBase* GM = GetWorld()->GetAuthGameMode<AAIWorldGameModeBase>())
+			// 向单写者因果世界模拟器上报事件
+			if (ACWGameModeBase* GM = GetWorld()->GetAuthGameMode<ACWGameModeBase>())
 			{
 				if (GM->WorldSimulation)
 				{
@@ -274,10 +292,10 @@ void AAIWorldNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 				}
 			}
 
-			// Show notification on player HUD
+			// 在玩家屏幕显示守卫增援警告横幅
 			if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 			{
-				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+				if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
 				{
 					HUD->ShowNotification(
 						FString::Printf(TEXT("【守卫协同警戒】%s 目睹了袭警，立即拔剑支援 %s！"),
@@ -290,13 +308,13 @@ void AAIWorldNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 	}
 }
 
-void AAIWorldNPCCharacter::InitializeDialogue()
+void ACWNPCCharacter::InitializeDialogue()
 {
 	DialogueScript = NewObject<UDialogueScriptAsset>(this);
 	bool bLoaded = DialogueScript->LoadFromFile(DialogueScriptRelativePath);
 	if (!bLoaded)
 	{
-		// Fallback in-memory script if external file is missing
+		// 外部 DSL 文件加载失败时的内存保底回退脚本
 		const FString FallbackDSL = TEXT(
 			":Greeting\n"
 			"Speaker: 北门哨卡守卫·格雷格\n"
@@ -364,12 +382,12 @@ void AAIWorldNPCCharacter::InitializeDialogue()
 	DialogueSession = NewObject<UDialogueSession>(this);
 }
 
-FVector AAIWorldNPCCharacter::GetOverheadPromptLocation() const
+FVector ACWNPCCharacter::GetOverheadPromptLocation() const
 {
 	return GetActorLocation() + FVector(0.f, 0.f, 115.f);
 }
 
-void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
+void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 {
 	if (bIsDead)
 	{
@@ -381,7 +399,7 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		SpecialStats->TakeDamage(DamageAmount);
 	}
 
-	// Flash red with timer
+	// 材质受创红闪
 	DamageFlashTimer = 0.20f;
 	if (AvatarMesh)
 	{
@@ -392,7 +410,7 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		}
 	}
 
-	// Micro-knockback recoil from blow
+	// 被击中受挫微后仰
 	if (Attacker)
 	{
 		FVector BlowDir = (GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
@@ -402,7 +420,7 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		}
 	}
 
-	// Framework deterministic group aggro: Alert all allied guards who have line-of-sight/hearing to this assault!
+	// 触发守卫协同警戒警报
 	NotifyNearbyAlliesOfAttack(Attacker);
 
 	if (SpecialStats && SpecialStats->IsDead())
@@ -411,12 +429,12 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		return;
 	}
 
-	// Close dialogue if active
+	// 若处于对话中，遭到攻击立刻中断对话
 	if (UWorld* World = GetWorld())
 	{
 		if (APlayerController* PC = World->GetFirstPlayerController())
 		{
-			if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+			if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
 			{
 				if (HUD->CurrentDialogueNPC == this)
 				{
@@ -426,7 +444,7 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		}
 	}
 
-	// Enter combat state via Action Package Dispatcher (P1-4)
+	// 切换至战斗迎击行为包
 	DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
 	CombatTarget = Attacker;
 	if (SpecialStats)
@@ -434,11 +452,11 @@ void AAIWorldNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
 	}
 
-	UE_LOG(LogAIWorld, Warning, TEXT("[NPC Combat] %s entered combat against %s (Remaining HP: %.1f)"),
+	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] %s 进入迎击状态！目标: %s (剩余 HP: %.1f)"),
 		*NPCID.ToString(), Attacker ? *Attacker->GetName() : TEXT("None"), SpecialStats ? SpecialStats->CurrentHealth : 0.f);
 }
 
-void AAIWorldNPCCharacter::Die()
+void ACWNPCCharacter::Die()
 {
 	bIsDead = true;
 	bIsCombatActive = false;
@@ -447,6 +465,7 @@ void AAIWorldNPCCharacter::Die()
 	CurrentBehaviorPackage = ENPCBehaviorPackage::Dead_Ragdoll;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 
+	// 表现层：倒卧于地并褪色成沉寂灰黑
 	if (AvatarMesh)
 	{
 		AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -75.f));
@@ -464,10 +483,10 @@ void AAIWorldNPCCharacter::Die()
 		MeleeWeaponMesh->SetRelativeRotation(FRotator(0.f, 35.f, 90.f));
 	}
 
-	// Initialize loot container for dead NPC (Skyrim-style corpse looting)
+	// 在单真理源 WorldState 中初始化老滚式尸体掉落容器 (Corpse Container)
 	if (UWorld* World = GetWorld())
 	{
-		if (AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>())
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 		{
 			if (GM->WorldState)
 			{
@@ -477,7 +496,7 @@ void AAIWorldNPCCharacter::Die()
 				{
 					FItemStackContainer CorpseContainer;
 
-					// 1. Guard Iron Sword
+					// 1. 守卫铁剑
 					FItemStack SwordStack;
 					SwordStack.ItemID = FName(TEXT("Item_IronSword"));
 					SwordStack.Count = 1;
@@ -487,7 +506,7 @@ void AAIWorldNPCCharacter::Die()
 					SwordStack.OriginalOwnerID = NPCID;
 					CorpseContainer.Stacks.Add(SwordStack);
 
-					// 2. North Gate Pass Key
+					// 2. 北门哨卡通行钥匙
 					FItemStack KeyStack;
 					KeyStack.ItemID = FName(TEXT("Item_GateKey"));
 					KeyStack.Count = 1;
@@ -497,7 +516,7 @@ void AAIWorldNPCCharacter::Die()
 					KeyStack.OriginalOwnerID = NPCID;
 					CorpseContainer.Stacks.Add(KeyStack);
 
-					// 3. Gold Coins
+					// 3. 金币
 					FItemStack GoldStack;
 					GoldStack.ItemID = FName(TEXT("Item_GoldCoin"));
 					GoldStack.Count = 35;
@@ -507,7 +526,7 @@ void AAIWorldNPCCharacter::Die()
 					GoldStack.OriginalOwnerID = NPCID;
 					CorpseContainer.Stacks.Add(GoldStack);
 
-					// 4. Soldier Field Ration
+					// 4. 守卫野战干粮
 					FItemStack RationStack;
 					RationStack.ItemID = FName(TEXT("Item_Ration"));
 					RationStack.Count = 2;
@@ -518,16 +537,16 @@ void AAIWorldNPCCharacter::Die()
 					CorpseContainer.Stacks.Add(RationStack);
 
 					GM->WorldState->Containers.Add(CorpseContainerID, CorpseContainer);
-					UE_LOG(LogAIWorld, Log, TEXT("[NPC Combat] Initialized corpse loot container %s with 4 items"), *CorpseContainerID.ToString());
+					UE_LOG(LogCW, Log, TEXT("[NPC Combat] 成功初始化尸体搜刮容器 %s (包含 4 样战利品)"), *CorpseContainerID.ToString());
 				}
 			}
 		}
 	}
 
-	UE_LOG(LogAIWorld, Warning, TEXT("[NPC Combat] %s died!"), *NPCID.ToString());
+	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] NPC %s 已阵亡！"), *NPCID.ToString());
 }
 
-void AAIWorldNPCCharacter::Revive()
+void ACWNPCCharacter::Revive()
 {
 	bIsDead = false;
 	bIsCombatActive = false;
@@ -558,19 +577,22 @@ void AAIWorldNPCCharacter::Revive()
 	}
 
 	DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
-	UE_LOG(LogAIWorld, Display, TEXT("[NPC] %s has been revived to patrol state!"), *NPCID.ToString());
+	UE_LOG(LogCW, Display, TEXT("[NPC] %s 已复活并恢复哨卡站岗状态！"), *NPCID.ToString());
 }
 
-void AAIWorldNPCCharacter::Tick(float DeltaTime)
+void ACWNPCCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	// 绘制原生空间感知范围与调试信息
+	DrawPerceptionDebug(DeltaTime);
 
 	if (bIsDead)
 	{
 		return;
 	}
 
-	// 0. Manage Damage Flash Color reset
+	// 0. 受创材质红闪恢复管理
 	if (DamageFlashTimer > 0.0f)
 	{
 		DamageFlashTimer -= DeltaTime;
@@ -598,7 +620,7 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 		}
 	}
 
-	// 1. Reactive Pursuit & Melee Combat AI
+	// 1. 战斗行为包追击与攻击逻辑 (Combat_Melee)
 	if (CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee && CombatTarget.IsValid())
 	{
 		float Dist = FVector::Dist2D(GetActorLocation(), CombatTarget->GetActorLocation());
@@ -609,7 +631,7 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 			SetActorRotation(FMath::RInterpTo(GetActorRotation(), TargetRot, DeltaTime, 10.0f));
 		}
 
-		// 1.1 Locomotion pursuit towards player
+		// 1.1 移动追击
 		if (!bIsNPCAttacking)
 		{
 			if (Dist > 140.0f)
@@ -628,12 +650,12 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 					NPCAttackTimer = 0.0f;
 					bDamageDeliveredThisSwing = false;
 					MeleeAttackCooldown = 1.35f;
-					UE_LOG(LogAIWorld, Log, TEXT("[NPC Combat] %s started melee slash swing!"), *NPCID.ToString());
+					UE_LOG(LogCW, Log, TEXT("[NPC Combat] %s 发动了近战劈砍！"), *NPCID.ToString());
 				}
 			}
 		}
 
-		// 1.2 Visual Melee Weapon Swing Animation
+		// 1.2 近战武器白盒挥砍插值表现
 		if (bIsNPCAttacking)
 		{
 			const float AttackDuration = 0.42f;
@@ -655,20 +677,20 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 				MeleeWeaponMesh->SetRelativeLocation(CurrentLoc);
 			}
 
-			// Deliver damage at the peak of the swing (Progress >= 0.45)
+			// 在劈砍中段 (Progress >= 0.45) 施加伤害判定
 			if (!bDamageDeliveredThisSwing && Progress >= 0.45f)
 			{
 				bDamageDeliveredThisSwing = true;
 				if (Dist <= 175.0f)
 				{
-					if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(CombatTarget.Get()))
+					if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(CombatTarget.Get()))
 					{
-						if (AAIWorldGameModeBase* GM = GetWorld()->GetAuthGameMode<AAIWorldGameModeBase>())
+						if (ACWGameModeBase* GM = GetWorld()->GetAuthGameMode<ACWGameModeBase>())
 						{
 							bool bKilled = false;
 							GM->WorldSimulation->ApplyDamage(NPCID, FName(TEXT("Player")), 12.0f, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), bKilled);
 							PlayerChar->ReceiveDamage(12.0f, this);
-							UE_LOG(LogAIWorld, Log, TEXT("[NPC Combat] Guard struck player with melee slash!"));
+							UE_LOG(LogCW, Log, TEXT("[NPC Combat] 守卫命中玩家，造成 12 点近战伤害！"));
 						}
 					}
 				}
@@ -685,7 +707,7 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 			}
 		}
 	}
-	// 2. Yield step-aside locomotion
+	// 2. 妥协放行位移表现 (Yield_OpenGate)
 	else if (CurrentBehaviorPackage == ENPCBehaviorPackage::Yield_OpenGate)
 	{
 		FVector YieldTarget = InitialSpawnLocation + FVector(0.f, 220.f, 0.f);
@@ -700,7 +722,7 @@ void AAIWorldNPCCharacter::Tick(float DeltaTime)
 	}
 }
 
-void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage)
+void ACWNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage)
 {
 	CurrentBehaviorPackage = NewPackage;
 
@@ -711,7 +733,7 @@ void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackag
 		bIsCombatActive = true;
 		if (MeleeWeaponMesh)
 		{
-			// Brandish weapon forward in offensive stance
+			// 前举武器进入战备迎击姿态
 			MeleeWeaponMesh->SetRelativeRotation(FRotator(75.f, 20.f, 0.f));
 			MeleeWeaponMesh->SetRelativeLocation(FVector(30.f, 25.f, 20.f));
 		}
@@ -723,7 +745,7 @@ void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackag
 				DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.15f, 0.15f));
 			}
 		}
-		UE_LOG(LogAIWorld, Warning, TEXT("[NPC ActionPackage] %s entered Combat_Melee stance!"), *NPCID.ToString());
+		UE_LOG(LogCW, Warning, TEXT("[NPC ActionPackage] %s 进入 Combat_Melee 迎击战斗状态！"), *NPCID.ToString());
 		break;
 	}
 	case ENPCBehaviorPackage::Yield_OpenGate:
@@ -732,7 +754,7 @@ void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackag
 		bIsCombatActive = false;
 		if (MeleeWeaponMesh)
 		{
-			// Lower weapon to side peacefully
+			// 放下兵刃垂于身侧
 			MeleeWeaponMesh->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
 			MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
 		}
@@ -745,7 +767,7 @@ void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackag
 			}
 		}
 
-		// Retract / open North Gate Barrier if present
+		// 收起/打开北门实体路障
 		if (UWorld* World = GetWorld())
 		{
 			for (TActorIterator<AActor> It(World); It; ++It)
@@ -754,22 +776,22 @@ void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackag
 				{
 					It->SetActorEnableCollision(false);
 					It->SetActorHiddenInGame(true);
-					UE_LOG(LogAIWorld, Display, TEXT("[NPC ActionPackage] North Gate Barrier retracted!"));
+					UE_LOG(LogCW, Display, TEXT("[NPC ActionPackage] 北门哨卡路障已收起开放！"));
 				}
 			}
 
 			if (APlayerController* PC = World->GetFirstPlayerController())
 			{
-				if (AAIWorldHUD* HUD = Cast<AAIWorldHUD>(PC->GetHUD()))
+				if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
 				{
 					HUD->ShowNotification(TEXT("【哨卡放行】北门守卫移步至路旁，哨卡大门已开启！"), FLinearColor(0.2f, 0.9f, 0.4f));
 				}
 			}
 
-			// If a gate guard yields, also instruct fellow gate sentries within 600 units to stand down and yield
-			for (TActorIterator<AAIWorldNPCCharacter> AllyIt(World); AllyIt; ++AllyIt)
+			// 关卡联动：若一名守卫妥协放行，600 单位内的同盟关卡哨兵一同解除警备
+			for (TActorIterator<ACWNPCCharacter> AllyIt(World); AllyIt; ++AllyIt)
 			{
-				AAIWorldNPCCharacter* OtherGuard = *AllyIt;
+				ACWNPCCharacter* OtherGuard = *AllyIt;
 				if (OtherGuard && OtherGuard != this && !OtherGuard->IsDead())
 				{
 					if (OtherGuard->SpecialStats && OtherGuard->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")))
@@ -785,10 +807,237 @@ void AAIWorldNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackag
 				}
 			}
 		}
-		UE_LOG(LogAIWorld, Display, TEXT("[NPC ActionPackage] %s transitioned to Yield_OpenGate!"), *NPCID.ToString());
+		UE_LOG(LogCW, Display, TEXT("[NPC ActionPackage] %s 状态机转换为 Yield_OpenGate！"), *NPCID.ToString());
 		break;
 	}
 	default:
 		break;
 	}
+}
+
+void ACWNPCCharacter::DrawPerceptionDebug(float DeltaTime)
+{
+	if (!bGlobalPerceptionVisualizerEnabled && !bShowPerceptionVisualizer)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	// 自动化基准测试与纯空跑模式跳过绘制，维持 0 开销
+	if (FParse::Param(FCommandLine::Get(), TEXT("aiwbench")) || FParse::Param(FCommandLine::Get(), TEXT("nullrhi")))
+	{
+		return;
+	}
+
+	if (bIsDead)
+	{
+		return;
+	}
+
+	const FVector ActorLoc = GetActorLocation();
+	const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 96.0f;
+	const FVector GroundOrigin = ActorLoc - FVector(0.f, 0.f, HalfHeight - 3.0f);
+	const FVector EyeLoc = ActorLoc + FVector(0.f, 0.f, 65.0f);
+	const FVector Forward = GetActorForwardVector();
+
+	const float SightDistance = PerceptionSightDistance;
+	const float FOVDegrees = 135.0f;
+	const float HalfFOVDeg = FOVDegrees * 0.5f; // 67.5 度
+	const float HearingRadius = PerceptionHearingRadius;
+
+	// 1. 确定感知扇区主色调
+	FColor VisionColor = FColor(0, 215, 230, 200); // 默认巡逻青色
+	if (CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee)
+	{
+		VisionColor = FColor(255, 45, 45, 240); // 战斗交锋红色
+	}
+	else if (CurrentBehaviorPackage == ENPCBehaviorPackage::Yield_OpenGate)
+	{
+		VisionColor = FColor(45, 220, 85, 200); // 妥协放行绿色
+	}
+
+	// 检查玩家是否处于视野内，若察知则将巡逻青色动态提升为戒备金黄色
+	APlayerController* PC = World->GetFirstPlayerController();
+	AActor* PlayerPawn = PC ? PC->GetPawn() : nullptr;
+	bool bPlayerInSight = false;
+	bool bPlayerInHearing = false;
+	bool bPlayerBlocked = false;
+	float DistToPlayer = 0.0f;
+
+	if (PlayerPawn && PlayerPawn != this)
+	{
+		const FVector PlayerChest = PlayerPawn->GetActorLocation() + FVector(0.f, 0.f, 50.0f);
+		DistToPlayer = FVector::Dist(EyeLoc, PlayerChest);
+
+		if (DistToPlayer <= SightDistance)
+		{
+			const FVector ToPlayer = (PlayerChest - EyeLoc).GetSafeNormal();
+			const float Dot = FVector::DotProduct(Forward, ToPlayer);
+			const float HalfFovCos = FMath::Cos(FMath::DegreesToRadians(HalfFOVDeg));
+			const bool bInFOV = (Dot >= HalfFovCos);
+			bPlayerInHearing = (DistToPlayer <= HearingRadius);
+
+			if (bInFOV || bPlayerInHearing)
+			{
+				FHitResult Hit;
+				FCollisionQueryParams TraceParams(TEXT("PerceptionVisTrace"), true, this);
+				TraceParams.AddIgnoredActor(PlayerPawn);
+				const bool bHitStatic = World->LineTraceSingleByChannel(Hit, EyeLoc, PlayerChest, ECC_WorldStatic, TraceParams);
+
+				if (!bHitStatic)
+				{
+					bPlayerInSight = true;
+				}
+				else
+				{
+					bPlayerBlocked = true;
+				}
+
+				// 绘制视线追踪动态射线
+				if (bPlayerInSight)
+				{
+					const FColor RayColor = bInFOV ? FColor(30, 255, 75, 255) : FColor(255, 215, 30, 255);
+					DrawDebugLine(World, EyeLoc, PlayerChest, RayColor, false, -1.0f, 0, 2.5f);
+					DrawDebugSphere(World, PlayerChest, 10.0f, 8, RayColor, false, -1.0f, 0, 1.5f);
+
+					const FVector Mid = (EyeLoc + PlayerChest) * 0.5f + FVector(0.f, 0.f, 25.0f);
+					const FString Label = bInFOV ?
+						FString::Printf(TEXT("【目标可见! 距:%.0fcm】"), DistToPlayer) :
+						FString::Printf(TEXT("【听觉察知! 距:%.0fcm】"), DistToPlayer);
+					DrawDebugString(World, Mid, Label, nullptr, RayColor, 0.0f, true, 0.95f);
+				}
+				else if (bPlayerBlocked)
+				{
+					// 视线遭到实体路障阻挡
+					DrawDebugLine(World, EyeLoc, Hit.ImpactPoint, FColor(255, 45, 45, 240), false, -1.0f, 0, 2.0f);
+					DrawDebugSphere(World, Hit.ImpactPoint, 9.0f, 8, FColor(255, 45, 45, 240), false, -1.0f, 0, 1.5f);
+					DrawDebugLine(World, Hit.ImpactPoint, PlayerChest, FColor(140, 40, 40, 120), false, -1.0f, 0, 1.0f);
+
+					DrawDebugString(World, Hit.ImpactPoint + FVector(0.f, 0.f, 20.0f),
+						TEXT("【视线受阻: 障碍物遮挡】"), nullptr, FColor(255, 60, 60), 0.0f, true, 0.9f);
+				}
+			}
+		}
+	}
+
+	if (CurrentBehaviorPackage == ENPCBehaviorPackage::Sentry_Idle && bPlayerInSight)
+	{
+		VisionColor = FColor(255, 185, 30, 230); // 戒备金黄色
+	}
+
+	// 2. 在地面绘制 135° 视锥扇区
+	const FVector LeftDir = FRotator(0.f, -HalfFOVDeg, 0.f).RotateVector(Forward);
+	const FVector RightDir = FRotator(0.f, HalfFOVDeg, 0.f).RotateVector(Forward);
+	const FVector LeftGround = GroundOrigin + LeftDir * SightDistance;
+	const FVector RightGround = GroundOrigin + RightDir * SightDistance;
+	const FVector CenterGround = GroundOrigin + Forward * SightDistance;
+
+	// 扇区边界射线
+	DrawDebugLine(World, GroundOrigin, LeftGround, VisionColor, false, -1.0f, 0, 2.2f);
+	DrawDebugLine(World, GroundOrigin, RightGround, VisionColor, false, -1.0f, 0, 2.2f);
+	DrawDebugLine(World, GroundOrigin, CenterGround, FColor(VisionColor.R, VisionColor.G, VisionColor.B, 110), false, -1.0f, 0, 1.0f);
+
+	// 扇形圆弧 (16 段细分)
+	const int32 ArcSegments = 16;
+	FVector PrevArcPt = LeftGround;
+	for (int32 i = 1; i <= ArcSegments; ++i)
+	{
+		const float Alpha = (float)i / (float)ArcSegments;
+		const float AngleDeg = -HalfFOVDeg + (Alpha * FOVDegrees);
+		const FVector Dir = FRotator(0.f, AngleDeg, 0.f).RotateVector(Forward);
+		const FVector NextArcPt = GroundOrigin + Dir * SightDistance;
+		DrawDebugLine(World, PrevArcPt, NextArcPt, VisionColor, false, -1.0f, 0, 2.0f);
+		PrevArcPt = NextArcPt;
+	}
+
+	// 3. 绘制 360° 听觉察知圈 (350cm ~ 3.5m)
+	const FColor HearingColor = FColor(255, 205, 45, 220); // 琥珀黄
+	const int32 CircleSegments = 24;
+	FVector PrevCirclePt = GroundOrigin + FVector(HearingRadius, 0.f, 0.f);
+	for (int32 i = 1; i <= CircleSegments; ++i)
+	{
+		const float Rad = (float)i / (float)CircleSegments * 2.0f * PI;
+		const FVector NextCirclePt = GroundOrigin + FVector(FMath::Cos(Rad) * HearingRadius, FMath::Sin(Rad) * HearingRadius, 0.f);
+		DrawDebugLine(World, PrevCirclePt, NextCirclePt, HearingColor, false, -1.0f, 0, 1.8f);
+		PrevCirclePt = NextCirclePt;
+	}
+
+	// 4. 守卫联防互保视线连线
+	const FString MyRole = SpecialStats ? SpecialStats->RoleName.ToString() : FString();
+	if (MyRole.Contains(TEXT("Guard")))
+	{
+		for (TActorIterator<ACWNPCCharacter> AllyIt(World); AllyIt; ++AllyIt)
+		{
+			ACWNPCCharacter* Ally = *AllyIt;
+			if (!Ally || Ally == this || Ally->bIsDead)
+			{
+				continue;
+			}
+
+			const FString AllyRole = Ally->SpecialStats ? Ally->SpecialStats->RoleName.ToString() : FString();
+			if (AllyRole.Contains(TEXT("Guard")) && this < Ally) // 每对守卫仅绘制一次
+			{
+				const FVector AllyEye = Ally->GetActorLocation() + FVector(0.f, 0.f, 65.0f);
+				const bool bCanSee = CanSeeActor(Ally) || Ally->CanSeeActor(this);
+				if (bCanSee)
+				{
+					DrawDebugLine(World, EyeLoc, AllyEye, FColor(75, 195, 255, 190), false, -1.0f, 0, 1.6f);
+					const FVector AllyMid = (EyeLoc + AllyEye) * 0.5f + FVector(0.f, 0.f, 15.0f);
+					DrawDebugString(World, AllyMid, TEXT("【守卫联防视线互保】"), nullptr, FColor(75, 195, 255), 0.0f, true, 0.85f);
+				}
+			}
+		}
+	}
+
+	// 5. 头顶 3D 状态看板 (Billboard)
+	const FVector OverheadLoc = ActorLoc + FVector(0.f, 0.f, HalfHeight + 35.0f);
+
+	FString PkgStr = TEXT("哨卡站岗 (Sentry)");
+	if (CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee)
+	{
+		PkgStr = TEXT("近战交锋 (Combat)");
+	}
+	else if (CurrentBehaviorPackage == ENPCBehaviorPackage::Yield_OpenGate)
+	{
+		PkgStr = TEXT("妥协放行 (Yield)");
+	}
+
+	const FString TraitStr = (SpecialStats && SpecialStats->Traits.Num() > 0) ?
+		SpecialStats->Traits.ToStringSimple() : TEXT("无");
+
+	const float CurHP = SpecialStats ? SpecialStats->CurrentHealth : 100.0f;
+	const float MaxHP = SpecialStats ? SpecialStats->GetMaxHealth() : 100.0f;
+
+	FString PlayerStatusStr = TEXT("在视锥范围外");
+	if (bPlayerInSight)
+	{
+		PlayerStatusStr = FString::Printf(TEXT("目标可见 (距离: %.0fcm)"), DistToPlayer);
+	}
+	else if (bPlayerBlocked)
+	{
+		PlayerStatusStr = FString::Printf(TEXT("视线被掩体阻挡 (距离: %.0fcm)"), DistToPlayer);
+	}
+	else if (bPlayerInHearing)
+	{
+		PlayerStatusStr = FString::Printf(TEXT("听觉范围内 (距离: %.0fcm)"), DistToPlayer);
+	}
+
+	const FString DebugHeader = FString::Printf(
+		TEXT("【%s】%s\n状态: %s | 生命: %.0f/%.0f\n感知: 视锥 135° (%.1fm) | 听觉 %.1fm\n玩家探测: %s\n特质: %s"),
+		*NPCID.ToString(),
+		*DisplayName.ToString(),
+		*PkgStr,
+		CurHP, MaxHP,
+		SightDistance / 100.0f,
+		HearingRadius / 100.0f,
+		*PlayerStatusStr,
+		*TraitStr
+	);
+
+	DrawDebugString(World, OverheadLoc, DebugHeader, nullptr, VisionColor, 0.0f, true, 0.95f);
 }

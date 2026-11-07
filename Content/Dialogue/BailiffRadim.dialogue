@@ -7,6 +7,7 @@
 :Greeting
 Speaker: 治安官·拉迪姆
 Emotion: CALM
+AttitudePrefix: （端坐在公案后，慢条斯理地合上手中的行省卷宗，目光威严地审视着你）
 Text: 我是本镇治安官拉迪姆。恪守城规，安分守己，治安官的佩剑只砍向作奸犯科之徒。你找我有什么公事？
 Tail: 如果你是来报案或者提供失窃线索的，我洗耳恭听。
   * 【打听悬赏】询问镇上的通缉令与近期悬赏任务
@@ -25,6 +26,7 @@ Tail: 如果你是来报案或者提供失窃线索的，我洗耳恭听。
 :BountyInquiry
 Speaker: 治安官·拉迪姆
 Emotion: CALM
+AttitudePrefix: （用羽毛笔轻叩着桌面，指了指身后墙上的通缉布告栏）
 Text: 目前镇内首要通缉的是盗窃案元凶，以及欠税不缴的无赖。另外，北门外的强盗团伙屡次骚扰商道，领主府已悬赏50金币缉拿匪首。
 Tail: 赏金虽丰厚，但也要有命花才行。
   * 我记下了，还有其他事情。
@@ -35,6 +37,7 @@ Tail: 赏金虽丰厚，但也要有命花才行。
 :TheftInvestigation
 Speaker: 治安官·拉迪姆
 Emotion: SUSPICIOUS
+AttitudePrefix: （双眼微眯，神色凝重地摘下单片眼镜，眼神中带着警诫）
 Text: 昨夜失窃的是领主家传的纯银烛台，刻有双头鹰纹章。若有人在镇内暗中兜售或持有赃物，立刻向我举报！窝藏与销赃同罪！
 Tail: 别以为藏在黑市角落就能瞒过卫队的眼睛。
   * 明白了，我会留意的。
@@ -45,15 +48,17 @@ Tail: 别以为藏在黑市角落就能瞒过卫队的眼睛。
 :PermitSuccess
 Speaker: 治安官·拉迪姆
 Emotion: CALM
+AttitudePrefix: （略作思忖，取出公文羊皮纸并郑重盖上朱红火漆印戳）
 Text: 看你言辞恳切、仪表堂堂，确实不像作奸犯科之辈。这是我的特别放行许可手谕，拿去给北门守卫看吧。
 Tail: 到了关外，一切小心。
-[event Act.Gate.Open]
+[event Act.Permit.Issued]
   * 多谢治安官大人！
     [goto end]
 
 :PermitFailed
 Speaker: 治安官·拉迪姆
 Emotion: ALERT
+AttitudePrefix: （猛地一拍公案，案上的墨水瓶险些震翻，脸色铁青）
 Text: 荒唐！戒严期间通行凭证岂可随意签发？你既无领主印信，又无公文批件，速速退去，否则以扰乱公堂治罪！
 Tail: 军令如山，休要多言。
   * 换个话题……

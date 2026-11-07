@@ -1,12 +1,12 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
-#include "AIWorldHUD.h"
-#include "AIWorldCharacter.h"
-#include "AIWorldLog.h"
-#include "AIWorldItemActor.h"
-#include "AIWorldNPCCharacter.h"
-#include "AIWorldInteractionComponent.h"
-#include "AIWorldGameModeBase.h"
+#include "Framework/CWHUD.h"
+#include "Character/CWCharacter.h"
+#include "Framework/CWLog.h"
+#include "Inventory/CWItemActor.h"
+#include "Character/CWNPCCharacter.h"
+#include "Components/CWInteractionComponent.h"
+#include "Framework/CWGameModeBase.h"
 #include "SpecialStatsComponent.h"
 #include "InteractionFlowDispatcher.h"
 #include "WorldSimulation.h"
@@ -17,11 +17,12 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 
-AAIWorldHUD::AAIWorldHUD()
+ACWHUD::ACWHUD()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bTickEvenWhenPaused = true;
 
+	// 顶部 8 方位罗盘几何尺寸设定
 	CompassWidth = 420.0f;
 	CompassHeight = 32.0f;
 	CompassTopOffset = 22.0f;
@@ -33,8 +34,9 @@ AAIWorldHUD::AAIWorldHUD()
 	bCloseButtonHovered = false;
 }
 
-void AAIWorldHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color)
+void ACWHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color)
 {
+	// 若已存在同名地标，更新其坐标与着色
 	for (FCompassPOI& POI : TrackedPOIs)
 	{
 		if (POI.Name == Name)
@@ -45,6 +47,7 @@ void AAIWorldHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor 
 		}
 	}
 
+	// 否则注册新地标
 	FCompassPOI NewPOI;
 	NewPOI.Name = Name;
 	NewPOI.WorldLocation = Location;
@@ -52,7 +55,7 @@ void AAIWorldHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor 
 	TrackedPOIs.Add(NewPOI);
 }
 
-bool AAIWorldHUD::CalculateCompassPosition(
+bool ACWHUD::CalculateCompassPosition(
 	float CenterX,
 	float BarWidth,
 	float HalfFOV,
@@ -60,18 +63,20 @@ bool AAIWorldHUD::CalculateCompassPosition(
 	float TargetYaw,
 	float& OutScreenX)
 {
+	// 计算摄像机朝向角与地标偏航角之间的标准化差值 [-180, 180]
 	float DeltaYaw = FRotator::NormalizeAxis(TargetYaw - CameraYaw);
 	if (FMath::Abs(DeltaYaw) > HalfFOV)
 	{
-		return false;
+		return false; // 超出罗盘半视场角，不渲染
 	}
 
-	const float NormalizedOffset = DeltaYaw / HalfFOV; // -1.0 ~ 1.0
+	// 映射到 [-1.0, 1.0] 空间并转换为屏幕像素坐标
+	const float NormalizedOffset = DeltaYaw / HalfFOV;
 	OutScreenX = CenterX + (NormalizedOffset * (BarWidth * 0.5f));
 	return true;
 }
 
-int32 AAIWorldHUD::DrawWrappedText(
+int32 ACWHUD::DrawWrappedText(
 	const FString& InText,
 	const FLinearColor& Color,
 	float StartX,
@@ -92,6 +97,7 @@ int32 AAIWorldHUD::DrawWrappedText(
 	float CurrentY = StartY;
 	int32 LineCount = 0;
 
+	// 逐段逐字贪心断行算法，完美兼容 CJK 宽字符与标点
 	for (const FString& Paragraph : SourceParagraphs)
 	{
 		if (Paragraph.IsEmpty())
@@ -132,7 +138,7 @@ int32 AAIWorldHUD::DrawWrappedText(
 	return LineCount;
 }
 
-void AAIWorldHUD::DrawHUD()
+void ACWHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
@@ -287,10 +293,11 @@ void AAIWorldHUD::DrawHUD()
 	}
 	else if (bIsInventoryActive)
 	{
-		// Update close button hover and item drop buttons hover
+		// Update close button hover and item drop/use buttons hover
 		float MouseX = 0.f, MouseY = 0.f;
 		bCloseButtonHovered = false;
 		HoveredDropItemIndex = -1;
+		HoveredUseItemIndex = -1;
 
 		if (PC && PC->GetMousePosition(MouseX, MouseY))
 		{
@@ -302,6 +309,15 @@ void AAIWorldHUD::DrawHUD()
 				if (InventoryDropButtonRects[i].bIsValid && InventoryDropButtonRects[i].IsInside(MousePos))
 				{
 					HoveredDropItemIndex = i;
+					break;
+				}
+			}
+
+			for (int32 i = 0; i < InventoryUseButtonRects.Num(); ++i)
+			{
+				if (InventoryUseButtonRects[i].bIsValid && InventoryUseButtonRects[i].IsInside(MousePos))
+				{
+					HoveredUseItemIndex = i;
 					break;
 				}
 			}
@@ -335,7 +351,7 @@ void AAIWorldHUD::DrawHUD()
 	DrawNotifications(CenterX, CompassTopOffset + CompassHeight + 16.0f);
 }
 
-void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc)
+void ACWHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc)
 {
 	const float BarLeft = CenterX - (CompassWidth * 0.5f);
 	const float BarRight = CenterX + (CompassWidth * 0.5f);
@@ -453,7 +469,7 @@ void AAIWorldHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, con
 	}
 }
 
-void AAIWorldHUD::DrawCrosshair(float CenterX, float CenterY)
+void ACWHUD::DrawCrosshair(float CenterX, float CenterY)
 {
 	const float Size = 6.0f;
 	const float Gap = 4.0f;
@@ -465,19 +481,19 @@ void AAIWorldHUD::DrawCrosshair(float CenterX, float CenterY)
 	DrawLine(CenterX, CenterY + Gap, CenterX, CenterY + Gap + Size, ReticleCol, 1.5f);
 }
 
-void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
+void ACWHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 {
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	if (!Pawn) { return; }
 
-	UAIWorldInteractionComponent* InteractComp = Pawn->FindComponentByClass<UAIWorldInteractionComponent>();
+	UCWInteractionComponent* InteractComp = Pawn->FindComponentByClass<UCWInteractionComponent>();
 	if (!InteractComp) { return; }
 
 	// 1. Focus on NPC
 	if (InteractComp->FocusedNPC)
 	{
-		AAIWorldNPCCharacter* NPC = InteractComp->FocusedNPC;
+		ACWNPCCharacter* NPC = InteractComp->FocusedNPC;
 		FVector2D ScreenPos = FVector2D::ZeroVector;
 		const bool bDead = NPC->IsDead();
 
@@ -487,7 +503,7 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 		{
 			if (UWorld* World = GetWorld())
 			{
-				if (AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>())
+				if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 				{
 					if (GM->WorldState)
 					{
@@ -559,7 +575,7 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 	// 2. Focus on Item
 	if (InteractComp->FocusedItem)
 	{
-		AAIWorldItemActor* Item = InteractComp->FocusedItem;
+		ACWItemActor* Item = InteractComp->FocusedItem;
 		FVector2D ScreenPos = FVector2D::ZeroVector;
 		if (PC->ProjectWorldLocationToScreen(Item->GetOverheadPromptLocation(), ScreenPos))
 		{
@@ -587,12 +603,12 @@ void AAIWorldHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 	}
 }
 
-void AAIWorldHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 {
 	const float LeftX = 24.0f;
-	const float BottomY = ScreenHeight - 146.0f;
-	const float CardW = 350.0f;
-	const float CardH = 122.0f;
+	const float CardW = 390.0f;
+	const float CardH = 142.0f;
+	const float BottomY = ScreenHeight - CardH - 24.0f;
 
 	// Dark semi-transparent card with subtle border
 	DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.82f), LeftX, BottomY, CardW, CardH);
@@ -608,9 +624,11 @@ void AAIWorldHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 	DrawText(TEXT("• [E] 拾取/交涉/搜刮尸体 | [Esc] 暂停系统菜单"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [Tab] 角色行囊 | [R] 搜刮全部/抛掷道具"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	CurrentY += 17.0f;
+	DrawText(TEXT("• [F3] 切换NPC视野与感知可视化 (视锥/听觉/射线)"), FLinearColor(0.2f, 0.85f, 1.0f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 }
 
-void AAIWorldHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
 {
 	const float CardW = 330.0f;
 	const float CardH = 135.0f;
@@ -639,7 +657,7 @@ void AAIWorldHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
 	FLinearColor HeldColor(0.7f, 0.75f, 0.8f);
 
 	UWorld* World = GetWorld();
-	if (AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr)
+	if (ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr)
 	{
 		if (GM->WorldState)
 		{
@@ -671,15 +689,42 @@ void AAIWorldHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
 	CurrentY += 18.0f;
 
 	DrawText(TEXT("• 操作提示: 准星对准守卫按 [E] 开启交涉"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), CardX + 12.0f, CurrentY, nullptr, 0.8f);
+
+	// Perception Debug Legend Card (when F3 visualizer is active)
+	if (ACWNPCCharacter::IsGlobalPerceptionVisualizerEnabled())
+	{
+		const float LegW = 330.0f;
+		const float LegH = 114.0f;
+		const float LegX = ScreenWidth - LegW - 24.0f;
+		const float LegY = CardY + CardH + 10.0f;
+
+		DrawRect(FLinearColor(0.015f, 0.03f, 0.055f, 0.88f), LegX, LegY, LegW, LegH);
+		DrawLine(LegX, LegY, LegX + LegW, LegY, FLinearColor(0.2f, 0.75f, 0.95f, 0.85f), 1.2f);
+		DrawLine(LegX, LegY, LegX, LegY + LegH, FLinearColor(0.2f, 0.75f, 0.95f, 0.85f), 1.2f);
+
+		float LegTextY = LegY + 8.0f;
+		DrawText(TEXT("◆ NPC感知可视化图例 [F3 开关]"), FLinearColor(0.25f, 0.88f, 1.0f, 1.0f), LegX + 10.0f, LegTextY, nullptr, 0.82f);
+		LegTextY += 18.0f;
+		DrawText(TEXT("• 青色扇区: 135° 视野视锥 (2500cm / 25米)"), FLinearColor(0.2f, 0.85f, 0.9f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
+		LegTextY += 16.0f;
+		DrawText(TEXT("• 黄色圆圈: 360° 近距听觉范围 (350cm / 3.5米)"), FLinearColor(1.0f, 0.85f, 0.2f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
+		LegTextY += 16.0f;
+		DrawText(TEXT("• 绿线: 目标在视野内 | 红线: 视线被掩体阻挡"), FLinearColor(0.4f, 1.0f, 0.5f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
+		LegTextY += 16.0f;
+		DrawText(TEXT("• 蓝线: 守卫同盟协同互保视线 (联防合围)"), FLinearColor(0.45f, 0.75f, 1.0f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
+		LegTextY += 16.0f;
+		DrawText(TEXT("• 金色/红色: 守卫受刺激警觉 / 拔剑迎战姿态"), FLinearColor(1.0f, 0.5f, 0.35f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
+	}
 }
 
-void AAIWorldHUD::OpenDialogue(AAIWorldNPCCharacter* InNPC)
+void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 {
 	bIsDialogueActive = true;
 	CurrentDialogueNPC = InNPC;
 	bHasNegotiationResult = false;
 	HoveredOptionIndex = -1;
 	bCloseButtonHovered = false;
+	DialogueScrollOffset = 0;
 
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
@@ -718,21 +763,24 @@ void AAIWorldHUD::OpenDialogue(AAIWorldNPCCharacter* InNPC)
 	}
 }
 
-void AAIWorldHUD::CloseDialogue()
+void ACWHUD::CloseDialogue()
 {
 	bIsDialogueActive = false;
 	CurrentDialogueNPC = nullptr;
 	bHasNegotiationResult = false;
 	HoveredOptionIndex = -1;
 	bCloseButtonHovered = false;
+	DialogueScrollOffset = 0;
 	DynamicOptionRects.Empty();
 	DynamicOptionEnabled.Empty();
 	DynamicOptionDisabledReasons.Empty();
+	DialogueScrollUpRect = FBox2D();
+	DialogueScrollDownRect = FBox2D();
 
 	LastUIClosedTime = FPlatformTime::Seconds();
 	if (APlayerController* MyPC = GetOwningPlayerController())
 	{
-		if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(MyPC->GetPawn()))
+		if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(MyPC->GetPawn()))
 		{
 			PlayerChar->NotifyUIClosed();
 		}
@@ -747,7 +795,32 @@ void AAIWorldHUD::CloseDialogue()
 	}
 }
 
-void AAIWorldHUD::HandleMouseClick()
+void ACWHUD::ScrollDialogueOptions(int32 Delta)
+{
+	if (!bIsDialogueActive || !CurrentDialogueNPC)
+	{
+		return;
+	}
+
+	TArray<FDialogueChoice> Choices;
+	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
+	{
+		Choices = CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+	}
+
+	const int32 TotalChoices = Choices.Num();
+	const int32 MaxVisible = FMath::Clamp(MaxVisibleDialogueChoices, 1, 4);
+	if (TotalChoices <= MaxVisible)
+	{
+		DialogueScrollOffset = 0;
+		return;
+	}
+
+	const int32 MaxScrollOffset = FMath::Max(0, TotalChoices - MaxVisible);
+	DialogueScrollOffset = FMath::Clamp(DialogueScrollOffset + Delta, 0, MaxScrollOffset);
+}
+
+void ACWHUD::HandleMouseClick()
 {
 	APlayerController* PC = GetOwningPlayerController();
 	if (!PC)
@@ -765,8 +838,8 @@ void AAIWorldHUD::HandleMouseClick()
 	// Case 1: Pause Menu is active
 	if (bIsPauseMenuActive)
 	{
-		UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this);
-		AAIWorldCharacter* PlayerChar = PC ? Cast<AAIWorldCharacter>(PC->GetPawn()) : nullptr;
+		UCWSaveManager* SaveMgr = UCWSaveManager::Get(this);
+		ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
 
 		if (PauseSubMenuMode == EPauseSubMenuMode::Main)
 		{
@@ -950,7 +1023,22 @@ void AAIWorldHUD::HandleMouseClick()
 			return;
 		}
 
-		// 2. Check Item Drop buttons
+		// 2. Check Item Use & Drop buttons
+		if (HoveredUseItemIndex >= 0)
+		{
+			UseInventoryItem(HoveredUseItemIndex);
+			return;
+		}
+
+		for (int32 i = 0; i < InventoryUseButtonRects.Num(); ++i)
+		{
+			if (InventoryUseButtonRects[i].bIsValid && InventoryUseButtonRects[i].IsInside(MousePos))
+			{
+				UseInventoryItem(i);
+				return;
+			}
+		}
+
 		if (HoveredDropItemIndex >= 0)
 		{
 			DropInventoryItem(HoveredDropItemIndex);
@@ -978,7 +1066,19 @@ void AAIWorldHUD::HandleMouseClick()
 			return;
 		}
 
-		// 2. Dynamic options check (1-based index)
+		// 2. Scroll Up/Down arrow button check
+		if (DialogueScrollUpRect.bIsValid && DialogueScrollUpRect.IsInside(MousePos))
+		{
+			ScrollDialogueOptions(-1);
+			return;
+		}
+		if (DialogueScrollDownRect.bIsValid && DialogueScrollDownRect.IsInside(MousePos))
+		{
+			ScrollDialogueOptions(1);
+			return;
+		}
+
+		// 3. Dynamic options check (1-based index)
 		for (int32 i = 0; i < DynamicOptionRects.Num(); ++i)
 		{
 			if (DynamicOptionRects[i].bIsValid && DynamicOptionRects[i].IsInside(MousePos))
@@ -1001,7 +1101,7 @@ void AAIWorldHUD::HandleMouseClick()
 	}
 }
 
-void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
+void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
 {
 	if (!bIsDialogueActive || !CurrentDialogueNPC)
 	{
@@ -1011,10 +1111,11 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 	// 1. Check if NPC has an active DialogueSession
 	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
-		int32 ChoiceIdx = OptionIndex - 1;
+		const int32 ChoiceIdx = DialogueScrollOffset + (OptionIndex - 1);
 		bool bOk = CurrentDialogueNPC->DialogueSession->ChooseOption(ChoiceIdx);
 		if (bOk)
 		{
+			DialogueScrollOffset = 0;
 			if (CurrentDialogueNPC->DialogueSession->bIsEnded)
 			{
 				CloseDialogue();
@@ -1047,7 +1148,7 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 		TargetChannel = EInteractionChannel::Channel3_EvidenceLeverage;
 
 		UWorld* World = GetWorld();
-		if (AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr)
+		if (ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr)
 		{
 			if (GM->WorldState)
 			{
@@ -1092,7 +1193,7 @@ void AAIWorldHUD::ExecuteChannelOption(int32 OptionIndex)
 	bHasNegotiationResult = true;
 }
 
-void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 {
 	if (!CurrentDialogueNPC)
 	{
@@ -1101,11 +1202,11 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 
 	const FDialogueNode* ActiveNode = CurrentDialogueNPC->DialogueSession ? CurrentDialogueNPC->DialogueSession->GetCurrentNode() : nullptr;
 
-	// Bottom-anchored dual-column console layout: leaves top 410px completely open for 3D characters & scene!
+	// Bottom-anchored dual-column console layout: leaves top 400px completely open for 3D characters & scene!
 	const float ModalW = FMath::Min(1120.0f, ScreenWidth - 60.0f);
-	const float ModalH = 296.0f;
+	const float ModalH = 340.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
-	const float ModalY = ScreenHeight - ModalH - 12.0f;
+	const float ModalY = ScreenHeight - ModalH - 16.0f;
 
 	// 1. Layered Frosted Glass / Shadow
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
@@ -1122,9 +1223,47 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 	DrawRect(FLinearColor(0.06f, 0.10f, 0.18f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
 	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, FLinearColor(0.25f, 0.6f, 0.9f, 0.8f), 1.5f);
 
-	// Avatar Badge & Title
+	// Avatar Badge & Dynamic Identity Parsing
+	FString BadgeChar = TEXT("民");
+	FString FactionName = TEXT("自由平民");
+	FString SpeakerJob = TEXT("平民");
+
+	const FString CharacterName = CurrentDialogueNPC ? CurrentDialogueNPC->DisplayName.ToString() : TEXT("未知角色");
+	const FString CharacterIDStr = CurrentDialogueNPC ? CurrentDialogueNPC->NPCID.ToString() : TEXT("");
+
+	if (CharacterName.Contains(TEXT("木工")) || CharacterName.Contains(TEXT("库尼什")) || CharacterIDStr.Contains(TEXT("Kunesh")))
+	{
+		BadgeChar = TEXT("工");
+		FactionName = TEXT("工坊平民");
+		SpeakerJob = TEXT("工坊木工");
+	}
+	else if (CharacterName.Contains(TEXT("守卫")) || CharacterName.Contains(TEXT("格雷格")) || CharacterName.Contains(TEXT("汉斯")) || CharacterIDStr.Contains(TEXT("Guard")))
+	{
+		BadgeChar = TEXT("卫");
+		FactionName = TEXT("守卫军团");
+		SpeakerJob = TEXT("当值哨卫");
+	}
+	else if (CharacterName.Contains(TEXT("治安官")) || CharacterName.Contains(TEXT("拉迪姆")) || CharacterIDStr.Contains(TEXT("Radim")))
+	{
+		BadgeChar = TEXT("官");
+		FactionName = TEXT("城镇执政司");
+		SpeakerJob = TEXT("当值治安官");
+	}
+	else if (CharacterName.Contains(TEXT("杂货")) || CharacterName.Contains(TEXT("阿廖娜")) || CharacterIDStr.Contains(TEXT("Alena")))
+	{
+		BadgeChar = TEXT("商");
+		FactionName = TEXT("集市商会");
+		SpeakerJob = TEXT("杂货掌柜");
+	}
+	else if (CharacterName.Contains(TEXT("黑市")) || CharacterName.Contains(TEXT("弗里茨")) || CharacterIDStr.Contains(TEXT("Fritz")))
+	{
+		BadgeChar = TEXT("市");
+		FactionName = TEXT("暗巷黑市");
+		SpeakerJob = TEXT("黑市掮客");
+	}
+
 	DrawRect(FLinearColor(0.12f, 0.35f, 0.75f, 0.9f), ModalX + 14.0f, ModalY + 6.0f, 22.0f, 22.0f);
-	DrawText(TEXT("卫"), FLinearColor::White, ModalX + 19.0f, ModalY + 9.0f, nullptr, 0.85f);
+	DrawText(BadgeChar, FLinearColor::White, ModalX + 19.0f, ModalY + 9.0f, nullptr, 0.85f);
 
 	FString DisplayTitle = ActiveNode && !ActiveNode->SpeakerName.IsEmpty() ? ActiveNode->SpeakerName.ToString() : CurrentDialogueNPC->DisplayName.ToString();
 	const FString TitleStr = FString::Printf(TEXT("【%s】"), *DisplayTitle);
@@ -1144,7 +1283,7 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		default: EmotionStr = TEXT("从容从理 (CALM)"); break;
 		}
 	}
-	const FString SubtitleStr = FString::Printf(TEXT("阵营: 守卫军团  |  当值姿态: %s"), *EmotionStr);
+	const FString SubtitleStr = FString::Printf(TEXT("阵营: %s  |  当值姿态: %s"), *FactionName, *EmotionStr);
 	DrawText(SubtitleStr, FLinearColor(0.6f, 0.85f, 1.0f, 0.9f), ModalX + 260.0f, ModalY + 11.0f, nullptr, 0.75f);
 
 	// Interactive Close Button [✕ 关闭]
@@ -1214,17 +1353,20 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 	}
 	else
 	{
-		BodyText = TEXT("北门哨卡守卫：“此地通往北境荒原，目前全城戒严。请出示合规通行凭据或特别手谕，否则禁止擅自放行。”");
+		BodyText = TEXT("此地通往北境荒原，目前全城戒严。请出示合规通行凭据或特别手谕，否则禁止擅自放行。");
 	}
 
+	const FString SpeakerHeader = FString::Printf(TEXT("%s (%s):"), *DisplayTitle, *SpeakerJob);
 	DrawRect(AccentBarCol, LeftColX, SpeechBoxY, 4.0f, SpeechBoxH);
-	DrawText(TEXT("格雷格 (当值哨卫):"), FLinearColor(0.4f, 0.8f, 1.0f, 0.9f), LeftColX + 12.0f, SpeechBoxY + 6.0f, nullptr, 0.75f);
+	DrawText(SpeakerHeader, FLinearColor(0.4f, 0.8f, 1.0f, 0.9f), LeftColX + 12.0f, SpeechBoxY + 6.0f, nullptr, 0.75f);
 	DrawWrappedText(BodyText, TextCol, LeftColX + 12.0f, SpeechBoxY + 24.0f, LeftColW - 24.0f, 18.0f, 0.85f);
 
-	// 3.2 Dynamic Strategy Option Cards
+	// 3.2 Dynamic Strategy Option Cards (with Scroll Box)
 	DynamicOptionRects.Empty();
 	DynamicOptionEnabled.Empty();
 	DynamicOptionDisabledReasons.Empty();
+	DialogueScrollUpRect = FBox2D();
+	DialogueScrollDownRect = FBox2D();
 
 	TArray<FDialogueChoice> Choices;
 	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
@@ -1241,22 +1383,44 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		Choices.Add(ExitChoice);
 	}
 
-	const float CardW = LeftColW;
-	const float CardH = (Choices.Num() <= 3) ? 44.0f : 35.0f;
-	const float CardGap = (Choices.Num() <= 3) ? 6.0f : 4.0f;
+	const int32 TotalChoices = Choices.Num();
+	const int32 MaxVisible = FMath::Clamp(MaxVisibleDialogueChoices, 1, 4);
+	const int32 MaxScrollOffset = FMath::Max(0, TotalChoices - MaxVisible);
+	DialogueScrollOffset = FMath::Clamp(DialogueScrollOffset, 0, MaxScrollOffset);
+
+	const bool bNeedScrollBar = (TotalChoices > MaxVisible);
+	const float ScrollBarW = 20.0f;
+	const float CardW = bNeedScrollBar ? (LeftColW - ScrollBarW - 8.0f) : LeftColW;
+	const float CardH = 38.0f;
+	const float CardGap = 5.0f;
 	const float CardsStartY = SpeechBoxY + SpeechBoxH + 8.0f;
 
-	for (int32 i = 0; i < Choices.Num(); ++i)
+	const int32 VisibleCount = FMath::Min(TotalChoices - DialogueScrollOffset, MaxVisible);
+
+	float MouseX = 0.0f;
+	float MouseY = 0.0f;
+	if (APlayerController* PC = GetOwningPlayerController())
 	{
-		const FDialogueChoice& Choice = Choices[i];
+		PC->GetMousePosition(MouseX, MouseY);
+	}
+
+	for (int32 SlotIdx = 0; SlotIdx < VisibleCount; ++SlotIdx)
+	{
+		const int32 ChoiceIdx = DialogueScrollOffset + SlotIdx;
+		if (!Choices.IsValidIndex(ChoiceIdx))
+		{
+			break;
+		}
+
+		const FDialogueChoice& Choice = Choices[ChoiceIdx];
 		const float CardX = LeftColX;
-		const float CardY = CardsStartY + (i * (CardH + CardGap));
+		const float CardY = CardsStartY + (SlotIdx * (CardH + CardGap));
 
 		FBox2D CardBox(FVector2D(CardX, CardY), FVector2D(CardX + CardW, CardY + CardH));
 		DynamicOptionRects.Add(CardBox);
-		if (i < 3)
+		if (SlotIdx < 3)
 		{
-			OptionRects[i] = CardBox;
+			OptionRects[SlotIdx] = CardBox;
 		}
 
 		FString DisabledReason;
@@ -1268,7 +1432,7 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		DynamicOptionEnabled.Add(bCanChoose);
 		DynamicOptionDisabledReasons.Add(DisabledReason);
 
-		const bool bHovered = (HoveredOptionIndex == (i + 1)) && bCanChoose;
+		const bool bHovered = (HoveredOptionIndex == (SlotIdx + 1)) && bCanChoose;
 		FLinearColor CardBg = bHovered ? FLinearColor(0.09f, 0.22f, 0.38f, 0.95f) : FLinearColor(0.045f, 0.075f, 0.125f, 0.85f);
 		FLinearColor CardBorder = bHovered ? FLinearColor(0.35f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.2f, 0.35f, 0.55f, 0.6f);
 
@@ -1289,22 +1453,22 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 			DrawRect(FLinearColor(0.3f, 0.85f, 1.0f), CardX, CardY, 5.0f, CardH);
 		}
 
-		// Hotkey badge [ 1 ]
+		// Hotkey badge [ 1 / 2 / 3 / 4 ] (基于当前可见槽位，方便直接按数字键触发)
 		const float BadgeW = 28.0f;
-		const float BadgeH = FMath::Min(CardH - 12.0f, 24.0f);
-		const float BadgeX = CardX + 10.0f;
+		const float BadgeH = 22.0f;
+		const float BadgeX = CardX + 8.0f;
 		const float BadgeY = CardY + (CardH - BadgeH) * 0.5f;
 		DrawRect(bCanChoose ? (bHovered ? FLinearColor(0.2f, 0.6f, 0.95f) : FLinearColor(0.12f, 0.18f, 0.28f)) : FLinearColor(0.08f, 0.09f, 0.12f), BadgeX, BadgeY, BadgeW, BadgeH);
-		DrawText(FString::Printf(TEXT("[%d]"), i + 1), bCanChoose ? (bHovered ? FLinearColor::White : FLinearColor(0.85f, 0.9f, 1.0f)) : FLinearColor(0.4f, 0.45f, 0.5f), BadgeX + 6.0f, BadgeY + 4.0f, nullptr, 0.8f);
+		DrawText(FString::Printf(TEXT("[%d]"), SlotIdx + 1), bCanChoose ? (bHovered ? FLinearColor::White : FLinearColor(0.85f, 0.9f, 1.0f)) : FLinearColor(0.4f, 0.45f, 0.5f), BadgeX + 6.0f, BadgeY + 3.0f, nullptr, 0.8f);
 
 		// Title Text
 		FLinearColor TitleCol = bCanChoose ? (bHovered ? FLinearColor(1.0f, 0.9f, 0.4f) : FLinearColor::White) : FLinearColor(0.5f, 0.55f, 0.6f);
-		DrawText(Choice.ChoiceText.ToString(), TitleCol, CardX + 46.0f, CardY + (CardH - 18.0f) * 0.5f, nullptr, (Choices.Num() <= 3) ? 0.88f : 0.8f);
+		DrawText(Choice.ChoiceText.ToString(), TitleCol, CardX + 44.0f, CardY + (CardH - 18.0f) * 0.5f, nullptr, 0.82f);
 
 		// Category Pill / Status Badge on Right
-		const float PillW = bCanChoose ? 92.0f : 150.0f;
+		const float PillW = bCanChoose ? 92.0f : 175.0f;
 		const float PillH = 20.0f;
-		const float PillX = CardX + CardW - PillW - 10.0f;
+		const float PillX = CardX + CardW - PillW - 8.0f;
 		const float PillY = CardY + (CardH - PillH) * 0.5f;
 
 		if (!bCanChoose)
@@ -1341,13 +1505,59 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		}
 	}
 
+	// 3.3 Scrollbar & Navigation Arrows
+	if (bNeedScrollBar)
+	{
+		const float TrackX = LeftColX + CardW + 6.0f;
+		const float TrackY = CardsStartY;
+		const float TrackW = ScrollBarW;
+		const float TrackTotalH = MaxVisible * CardH + (MaxVisible - 1) * CardGap;
+
+		// Up Arrow Button (▲)
+		const float ArrowH = 18.0f;
+		const float UpY = TrackY;
+		DialogueScrollUpRect = FBox2D(FVector2D(TrackX, UpY), FVector2D(TrackX + TrackW, UpY + ArrowH));
+		const bool bUpHovered = DialogueScrollUpRect.IsInside(FVector2D(MouseX, MouseY));
+		const bool bCanScrollUp = (DialogueScrollOffset > 0);
+		DrawRect(bUpHovered ? FLinearColor(0.18f, 0.35f, 0.6f, 0.95f) : FLinearColor(0.06f, 0.10f, 0.18f, 0.85f), TrackX, UpY, TrackW, ArrowH);
+		DrawLine(TrackX, UpY, TrackX + TrackW, UpY, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
+		DrawLine(TrackX, UpY + ArrowH, TrackX + TrackW, UpY + ArrowH, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
+		DrawText(TEXT("▲"), bCanScrollUp ? FLinearColor(0.6f, 0.9f, 1.0f) : FLinearColor(0.3f, 0.35f, 0.4f), TrackX + 4.0f, UpY + 2.0f, nullptr, 0.72f);
+
+		// Down Arrow Button (▼)
+		const float DownY = TrackY + TrackTotalH - ArrowH;
+		DialogueScrollDownRect = FBox2D(FVector2D(TrackX, DownY), FVector2D(TrackX + TrackW, DownY + ArrowH));
+		const bool bDownHovered = DialogueScrollDownRect.IsInside(FVector2D(MouseX, MouseY));
+		const bool bCanScrollDown = (DialogueScrollOffset < MaxScrollOffset);
+		DrawRect(bDownHovered ? FLinearColor(0.18f, 0.35f, 0.6f, 0.95f) : FLinearColor(0.06f, 0.10f, 0.18f, 0.85f), TrackX, DownY, TrackW, ArrowH);
+		DrawLine(TrackX, DownY, TrackX + TrackW, DownY, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
+		DrawLine(TrackX, DownY + ArrowH, TrackX + TrackW, DownY + ArrowH, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
+		DrawText(TEXT("▼"), bCanScrollDown ? FLinearColor(0.6f, 0.9f, 1.0f) : FLinearColor(0.3f, 0.35f, 0.4f), TrackX + 4.0f, DownY + 2.0f, nullptr, 0.72f);
+
+		// Middle Track & Draggable Thumb Indicator
+		const float MidTrackY = UpY + ArrowH + 2.0f;
+		const float MidTrackH = DownY - MidTrackY - 2.0f;
+		if (MidTrackH > 10.0f)
+		{
+			DrawRect(FLinearColor(0.03f, 0.05f, 0.08f, 0.7f), TrackX, MidTrackY, TrackW, MidTrackH);
+
+			const float ThumbH = FMath::Max(18.0f, (float)MaxVisible / (float)TotalChoices * MidTrackH);
+			const float ThumbTravel = MidTrackH - ThumbH;
+			const float ThumbOffsetRatio = MaxScrollOffset > 0 ? ((float)DialogueScrollOffset / (float)MaxScrollOffset) : 0.0f;
+			const float ThumbY = MidTrackY + (ThumbOffsetRatio * ThumbTravel);
+
+			DrawRect(FLinearColor(0.25f, 0.65f, 0.95f, 0.85f), TrackX + 2.0f, ThumbY, TrackW - 4.0f, ThumbH);
+			DrawLine(TrackX + 2.0f, ThumbY, TrackX + TrackW - 2.0f, ThumbY, FLinearColor(0.6f, 0.9f, 1.0f), 1.0f);
+		}
+	}
+
 	// ==============================================================
 	// 4. Right Column: Transparent Negotiation Dashboard & Inventory (Width: 436px)
 	// ==============================================================
 	const float RightColX = LeftColX + LeftColW + 16.0f;
 	const float RightColW = ModalW - LeftColW - 44.0f;
 	const float DashY = ModalY + 40.0f;
-	const float DashH = 222.0f;
+	const float DashH = 264.0f;
 
 	DrawRect(FLinearColor(0.015f, 0.025f, 0.045f, 0.95f), RightColX, DashY, RightColW, DashH);
 	DrawLine(RightColX, DashY, RightColX + RightColW, DashY, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
@@ -1372,7 +1582,7 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		FString HeldStr = TEXT("• 关键信物: 空 (可拾取地面短剑或烛台)");
 		FLinearColor HeldColor(0.65f, 0.7f, 0.75f);
 		UWorld* World = GetWorld();
-		if (AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr)
+		if (ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr)
 		{
 			if (GM->WorldState)
 			{
@@ -1448,12 +1658,12 @@ void AAIWorldHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHe
 		}
 	}
 
-	// 5. Footer Navigation Hint
-	DrawText(TEXT("• 点击卡片或按键 [1/2/3/4] 执行 | 选择离开或点击右上角 [✕ 关闭] 恢复自由移动"),
-		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
+	// 5. Footer Navigation Hint (With Scroll Tip, safely below option cards)
+	DrawText(TEXT("• 点击卡片或按键 [1/2/3/4] 执行 | 滚轮翻页 [滚轮/▲▼] | 选择离开或点击右上角 [✕ 关闭] 恢复自由移动"),
+		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 20.0f, nullptr, 0.75f);
 }
 
-void AAIWorldHUD::ToggleInventory()
+void ACWHUD::ToggleInventory()
 {
 	if (bIsInventoryActive)
 	{
@@ -1465,7 +1675,7 @@ void AAIWorldHUD::ToggleInventory()
 	}
 }
 
-void AAIWorldHUD::OpenInventory()
+void ACWHUD::OpenInventory()
 {
 	if (bIsDialogueActive)
 	{
@@ -1490,7 +1700,7 @@ void AAIWorldHUD::OpenInventory()
 	}
 }
 
-void AAIWorldHUD::DropInventoryItem(int32 ItemIndex)
+void ACWHUD::DropInventoryItem(int32 ItemIndex)
 {
 	UWorld* World = GetWorld();
 	if (!World)
@@ -1498,7 +1708,7 @@ void AAIWorldHUD::DropInventoryItem(int32 ItemIndex)
 		return;
 	}
 
-	AAIWorldGameModeBase* GM = World->GetAuthGameMode<AAIWorldGameModeBase>();
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
 	if (!GM || !GM->WorldState || !GM->WorldSimulation)
 	{
 		return;
@@ -1528,7 +1738,7 @@ void AAIWorldHUD::DropInventoryItem(int32 ItemIndex)
 	const bool bTransferred = GM->WorldSimulation->MoveItem(PlayerInvID, GroundContainerID, ItemID, 1, false, FName(TEXT("Player")));
 	if (!bTransferred)
 	{
-		UE_LOG(LogAIWorld, Warning, TEXT("[Inventory] MoveItem rejected dropping %s"), *ItemID.ToString());
+		UE_LOG(LogCW, Warning, TEXT("[Inventory] MoveItem rejected dropping %s"), *ItemID.ToString());
 		return;
 	}
 
@@ -1540,7 +1750,7 @@ void AAIWorldHUD::DropInventoryItem(int32 ItemIndex)
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	AAIWorldItemActor* DroppedActor = World->SpawnActor<AAIWorldItemActor>(AAIWorldItemActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SpawnParams);
+	ACWItemActor* DroppedActor = World->SpawnActor<ACWItemActor>(ACWItemActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SpawnParams);
 	if (DroppedActor)
 	{
 		DroppedActor->ItemUniqueId = ItemID;
@@ -1575,17 +1785,115 @@ void AAIWorldHUD::DropInventoryItem(int32 ItemIndex)
 		Stats->RecalculateCarryWeight(Inv->Stacks);
 	}
 
-	AAIWorldCharacter* AIChar = Cast<AAIWorldCharacter>(Pawn);
+	ACWCharacter* AIChar = Cast<ACWCharacter>(Pawn);
 	if (AIChar)
 	{
 		AIChar->UpdateMovementConstraints();
 	}
 
-	UE_LOG(LogAIWorld, Log, TEXT("[Inventory] Player dropped 1x %s into world at %s. New carry weight: %.1f kg"),
+	UE_LOG(LogCW, Log, TEXT("[Inventory] Player dropped 1x %s into world at %s. New carry weight: %.1f kg"),
 		*ItemID.ToString(), *SpawnLoc.ToString(), Stats ? Stats->CurrentCarryWeight : 0.f);
 }
 
-void AAIWorldHUD::CloseInventory()
+void ACWHUD::UseInventoryItem(int32 ItemIndex)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
+	if (!GM || !GM->WorldState || !GM->WorldSimulation)
+	{
+		return;
+	}
+
+	const FName PlayerInvID(TEXT("Player_Inventory"));
+	FItemStackContainer* Inv = GM->WorldState->Containers.Find(PlayerInvID);
+	if (!Inv || !Inv->Stacks.IsValidIndex(ItemIndex))
+	{
+		return;
+	}
+
+	const FItemStack StackToUse = Inv->Stacks[ItemIndex];
+	const FName ItemID = StackToUse.ItemID;
+
+	APlayerController* PC = GetOwningPlayerController();
+	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!Pawn)
+	{
+		return;
+	}
+
+	USpecialStatsComponent* Stats = Pawn->FindComponentByClass<USpecialStatsComponent>();
+	if (!Stats)
+	{
+		return;
+	}
+
+	// 1. Check consumable type and apply status effect
+	bool bConsumed = false;
+	FString ConsumedMsg;
+
+	if (ItemID == FName(TEXT("Item_Potion_Health")) || ItemID == FName(TEXT("item_potion_health")))
+	{
+		const float MaxHP = Stats->GetMaxHealth();
+		if (Stats->CurrentHealth >= MaxHP)
+		{
+			ShowNotification(TEXT("【使用提示】生命值已处于满值状态，无需饮用药水。"), FLinearColor(1.0f, 0.85f, 0.3f), 3.0f);
+			return;
+		}
+
+		const float HealAmount = 50.0f;
+		Stats->CurrentHealth = FMath::Clamp(Stats->CurrentHealth + HealAmount, 0.0f, MaxHP);
+		bConsumed = true;
+		ConsumedMsg = FString::Printf(TEXT("【药剂使用】饮用了金创药水，恢复了 %.0f 点生命值！(当前 HP: %.0f/%.0f)"), HealAmount, Stats->CurrentHealth, MaxHP);
+
+		AddFloatingDamage(HealAmount, true, Pawn->GetActorLocation() + FVector(0.f, 0.f, 40.0f));
+	}
+	else if (ItemID == FName(TEXT("Item_Ration")) || ItemID == FName(TEXT("item_ration")))
+	{
+		const float MaxAP = Stats->GetMaxActionPoints();
+		if (Stats->CurrentActionPoints >= MaxAP)
+		{
+			ShowNotification(TEXT("【使用提示】行动力处于充沛状态，无需进食。"), FLinearColor(1.0f, 0.85f, 0.3f), 3.0f);
+			return;
+		}
+
+		const float RestoreAmount = 40.0f;
+		Stats->CurrentActionPoints = FMath::Clamp(Stats->CurrentActionPoints + RestoreAmount, 0.0f, MaxAP);
+		bConsumed = true;
+		ConsumedMsg = FString::Printf(TEXT("【补给食用】食用了干粮便当，补充了 %.0f 点行动力！(当前 AP: %.0f/%.0f)"), RestoreAmount, Stats->CurrentActionPoints, MaxAP);
+	}
+	else
+	{
+		ShowNotification(FString::Printf(TEXT("【使用提示】%s 不是可直接消耗的物品。"), *ItemID.ToString()), FLinearColor(0.8f, 0.8f, 0.8f), 3.0f);
+		return;
+	}
+
+	if (bConsumed)
+	{
+		// Deduct 1 item stack from single-writer simulation
+		GM->WorldSimulation->RemoveItemStack(PlayerInvID, ItemID, 1);
+
+		// Recalculate carry weight
+		if (FItemStackContainer* UpdatedInv = GM->WorldState->Containers.Find(PlayerInvID))
+		{
+			Stats->RecalculateCarryWeight(UpdatedInv->Stacks);
+		}
+
+		if (ACWCharacter* AIChar = Cast<ACWCharacter>(Pawn))
+		{
+			AIChar->UpdateMovementConstraints();
+		}
+
+		ShowNotification(ConsumedMsg, FLinearColor(0.25f, 1.0f, 0.45f), 4.5f);
+		UE_LOG(LogCW, Log, TEXT("[Inventory] Player consumed 1x %s. %s"), *ItemID.ToString(), *ConsumedMsg);
+	}
+}
+
+void ACWHUD::CloseInventory()
 {
 	bIsInventoryActive = false;
 	bCloseButtonHovered = false;
@@ -1593,7 +1901,7 @@ void AAIWorldHUD::CloseInventory()
 	LastUIClosedTime = FPlatformTime::Seconds();
 	if (APlayerController* MyPC = GetOwningPlayerController())
 	{
-		if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(MyPC->GetPawn()))
+		if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(MyPC->GetPawn()))
 		{
 			PlayerChar->NotifyUIClosed();
 		}
@@ -1607,7 +1915,7 @@ void AAIWorldHUD::CloseInventory()
 	}
 }
 
-void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 {
 	const float ModalW = 940.0f;
 	const float ModalH = 520.0f;
@@ -1649,7 +1957,7 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 	USpecialStatsComponent* Stats = Pawn ? Pawn->FindComponentByClass<USpecialStatsComponent>() : nullptr;
 
 	UWorld* World = GetWorld();
-	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	FItemStackContainer* Inv = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
 
 	if (Stats && Inv)
@@ -1761,9 +2069,12 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 	ItemY += 24.0f;
 
 	InventoryDropButtonRects.Empty();
+	InventoryUseButtonRects.Empty();
 
 	if (Inv && Inv->Stacks.Num() > 0)
 	{
+		InventoryUseButtonRects.Init(FBox2D(), Inv->Stacks.Num());
+
 		for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
 		{
 			const FItemStack& Stack = Inv->Stacks[i];
@@ -1771,7 +2082,7 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 			const float RowX = RightX + 8.0f;
 			const float RowW = RightW - 16.0f;
 
-			const bool bItemHovered = (HoveredDropItemIndex == i);
+			const bool bItemHovered = (HoveredDropItemIndex == i || HoveredUseItemIndex == i);
 			const FLinearColor RowBgCol = bItemHovered ? FLinearColor(0.06f, 0.11f, 0.18f, 0.95f) : FLinearColor(0.04f, 0.07f, 0.12f, 0.85f);
 			DrawRect(RowBgCol, RowX, ItemY, RowW, RowH);
 
@@ -1785,6 +2096,11 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 			if (Stack.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { ItemNameStr = TEXT("古铜短剑"); }
 			else if (Stack.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { ItemNameStr = TEXT("领主银质烛台"); }
 			else if (Stack.ItemID == FName(TEXT("Item_Woodcutter_Axe"))) { ItemNameStr = TEXT("木工伐木斧"); }
+			else if (Stack.ItemID == FName(TEXT("Item_GoldCoin")) || Stack.ItemID == FName(TEXT("item_gold_coin"))) { ItemNameStr = TEXT("流通金币"); }
+			else if (Stack.ItemID == FName(TEXT("Item_Potion_Health")) || Stack.ItemID == FName(TEXT("item_potion_health"))) { ItemNameStr = TEXT("金创药水"); }
+			else if (Stack.ItemID == FName(TEXT("Item_Ration")) || Stack.ItemID == FName(TEXT("item_ration"))) { ItemNameStr = TEXT("干粮便当"); }
+			else if (Stack.ItemID == FName(TEXT("Item_PassagePermit"))) { ItemNameStr = TEXT("北门通行手谕"); }
+			else if (Stack.ItemID == FName(TEXT("Item_GateKey")) || Stack.ItemID == FName(TEXT("item_chest_key"))) { ItemNameStr = TEXT("哨卡/木箱钥匙"); }
 
 			const FString NameLabel = FString::Printf(TEXT("• %s  x%d"), *ItemNameStr, Stack.Count);
 			DrawText(NameLabel, FLinearColor::White, RowX + 8.0f, ItemY + 9.0f, nullptr, 0.85f);
@@ -1800,18 +2116,46 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 
 			InventoryDropButtonRects.Add(FBox2D(FVector2D(DropBtnX, DropBtnY), FVector2D(DropBtnX + DropBtnW, DropBtnY + DropBtnH)));
 
-			const FLinearColor DropBtnBgCol = bItemHovered ? FLinearColor(0.85f, 0.32f, 0.18f, 0.95f) : FLinearColor(0.18f, 0.28f, 0.42f, 0.85f);
+			const bool bDropHovered = (HoveredDropItemIndex == i);
+			const FLinearColor DropBtnBgCol = bDropHovered ? FLinearColor(0.85f, 0.32f, 0.18f, 0.95f) : FLinearColor(0.18f, 0.28f, 0.42f, 0.85f);
 			DrawRect(DropBtnBgCol, DropBtnX, DropBtnY, DropBtnW, DropBtnH);
 			DrawLine(DropBtnX, DropBtnY, DropBtnX + DropBtnW, DropBtnY, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
 			DrawLine(DropBtnX, DropBtnY + DropBtnH, DropBtnX + DropBtnW, DropBtnY + DropBtnH, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
 			DrawText(TEXT("丢弃"), FLinearColor::White, DropBtnX + 14.0f, DropBtnY + 5.0f, nullptr, 0.78f);
 
-			// Stolen Badge (to the left of the drop button)
+			float LeftAnchorX = DropBtnX;
+
+			// Interactive Use Button [使用] for consumables
+			const bool bIsConsumable = (Stack.ItemID == FName(TEXT("Item_Potion_Health")) ||
+				Stack.ItemID == FName(TEXT("item_potion_health")) ||
+				Stack.ItemID == FName(TEXT("Item_Ration")) ||
+				Stack.ItemID == FName(TEXT("item_ration")));
+
+			if (bIsConsumable)
+			{
+				const float UseBtnW = 56.0f;
+				const float UseBtnH = 24.0f;
+				const float UseBtnX = DropBtnX - UseBtnW - 6.0f;
+				const float UseBtnY = ItemY + 6.0f;
+
+				InventoryUseButtonRects[i] = FBox2D(FVector2D(UseBtnX, UseBtnY), FVector2D(UseBtnX + UseBtnW, UseBtnY + UseBtnH));
+
+				const bool bUseHovered = (HoveredUseItemIndex == i);
+				const FLinearColor UseBtnBgCol = bUseHovered ? FLinearColor(0.2f, 0.75f, 0.35f, 0.95f) : FLinearColor(0.12f, 0.45f, 0.22f, 0.85f);
+				DrawRect(UseBtnBgCol, UseBtnX, UseBtnY, UseBtnW, UseBtnH);
+				DrawLine(UseBtnX, UseBtnY, UseBtnX + UseBtnW, UseBtnY, FLinearColor(0.35f, 0.9f, 0.45f, 0.5f), 1.0f);
+				DrawLine(UseBtnX, UseBtnY + UseBtnH, UseBtnX + UseBtnW, UseBtnY + UseBtnH, FLinearColor(0.35f, 0.9f, 0.45f, 0.5f), 1.0f);
+				DrawText(TEXT("使用"), FLinearColor::White, UseBtnX + 14.0f, UseBtnY + 5.0f, nullptr, 0.78f);
+
+				LeftAnchorX = UseBtnX;
+			}
+
+			// Stolen Badge (to the left of the use/drop buttons)
 			if (Stack.bIsStolen)
 			{
 				const float BadgeW = 76.0f;
 				const float BadgeH = 22.0f;
-				const float BadgeX = DropBtnX - BadgeW - 10.0f;
+				const float BadgeX = LeftAnchorX - BadgeW - 8.0f;
 				const float BadgeY = ItemY + 7.0f;
 
 				DrawRect(FLinearColor(0.7f, 0.15f, 0.15f, 0.9f), BadgeX, BadgeY, BadgeW, BadgeH);
@@ -1832,7 +2176,7 @@ void AAIWorldHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHei
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
 }
 
-void AAIWorldHUD::AddFloatingDamage(float InDamage, bool bInCrit, const FVector& InWorldLoc)
+void ACWHUD::AddFloatingDamage(float InDamage, bool bInCrit, const FVector& InWorldLoc)
 {
 	FFloatingDamage NewDmg;
 	NewDmg.Damage = InDamage;
@@ -1842,7 +2186,7 @@ void AAIWorldHUD::AddFloatingDamage(float InDamage, bool bInCrit, const FVector&
 	ActiveFloatingDamages.Add(NewDmg);
 }
 
-void AAIWorldHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 {
 	if (HitMarkerTimer > 0.0f)
 	{
@@ -1851,7 +2195,7 @@ void AAIWorldHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(Pawn);
+	ACWCharacter* PlayerChar = Cast<ACWCharacter>(Pawn);
 	if (!PlayerChar || !PlayerChar->SpecialStats)
 	{
 		return;
@@ -1892,7 +2236,7 @@ void AAIWorldHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 	DrawText(APText, FLinearColor::White, BarLeft + 8.0f, APTop - 1.0f, nullptr, 0.68f);
 
 	// 2. Focused or Combat NPC Health Bar (Top Center, below Compass)
-	AAIWorldNPCCharacter* TargetNPC = CurrentDialogueNPC;
+	ACWNPCCharacter* TargetNPC = CurrentDialogueNPC;
 	if (!TargetNPC && PlayerChar->InteractionComponent)
 	{
 		TargetNPC = PlayerChar->InteractionComponent->FocusedNPC;
@@ -1942,9 +2286,9 @@ void AAIWorldHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 	}
 }
 
-void AAIWorldHUD::ShowNotification(const FString& Message, FLinearColor Color, float Duration)
+void ACWHUD::ShowNotification(const FString& Message, FLinearColor Color, float Duration)
 {
-	FHUDNotification Notif;
+	FCWHUDNotification Notif;
 	Notif.Message = Message;
 	Notif.Color = Color;
 	Notif.RemainingTime = Duration;
@@ -1957,7 +2301,7 @@ void AAIWorldHUD::ShowNotification(const FString& Message, FLinearColor Color, f
 	ActiveNotifications.Add(Notif);
 }
 
-void AAIWorldHUD::DrawNotifications(float CenterX, float TopY)
+void ACWHUD::DrawNotifications(float CenterX, float TopY)
 {
 	if (ActiveNotifications.Num() == 0 || !Canvas)
 	{
@@ -1969,7 +2313,7 @@ void AAIWorldHUD::DrawNotifications(float CenterX, float TopY)
 
 	for (int32 i = ActiveNotifications.Num() - 1; i >= 0; --i)
 	{
-		FHUDNotification& Notif = ActiveNotifications[i];
+		FCWHUDNotification& Notif = ActiveNotifications[i];
 		Notif.RemainingTime -= DeltaSeconds;
 
 		if (Notif.RemainingTime <= 0.0f)
@@ -1999,7 +2343,7 @@ void AAIWorldHUD::DrawNotifications(float CenterX, float TopY)
 	}
 }
 
-void AAIWorldHUD::OpenLooting(AAIWorldNPCCharacter* InNPC)
+void ACWHUD::OpenLooting(ACWNPCCharacter* InNPC)
 {
 	if (!InNPC) return;
 	bIsLootingActive = true;
@@ -2025,7 +2369,7 @@ void AAIWorldHUD::OpenLooting(AAIWorldNPCCharacter* InNPC)
 	}
 }
 
-void AAIWorldHUD::CloseLooting()
+void ACWHUD::CloseLooting()
 {
 	bIsLootingActive = false;
 	CurrentLootingNPC = nullptr;
@@ -2037,7 +2381,7 @@ void AAIWorldHUD::CloseLooting()
 	LastUIClosedTime = FPlatformTime::Seconds();
 	if (APlayerController* MyPC = GetOwningPlayerController())
 	{
-		if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(MyPC->GetPawn()))
+		if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(MyPC->GetPawn()))
 		{
 			PlayerChar->NotifyUIClosed();
 		}
@@ -2047,11 +2391,11 @@ void AAIWorldHUD::CloseLooting()
 	}
 }
 
-void AAIWorldHUD::LootItem(int32 ItemIndex)
+void ACWHUD::LootItem(int32 ItemIndex)
 {
 	if (!CurrentLootingNPC) return;
 	UWorld* World = GetWorld();
-	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	if (!GM || !GM->WorldSimulation || !GM->WorldState) return;
 
 	FName CorpseID = FName(*FString::Printf(TEXT("Corpse_%s"), *CurrentLootingNPC->NPCID.ToString()));
@@ -2082,7 +2426,7 @@ void AAIWorldHUD::LootItem(int32 ItemIndex)
 
 		if (APlayerController* PC = GetOwningPlayerController())
 		{
-			if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(PC->GetPawn()))
+			if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn()))
 			{
 				if (PlayerChar->SpecialStats)
 				{
@@ -2108,11 +2452,11 @@ void AAIWorldHUD::LootItem(int32 ItemIndex)
 	}
 }
 
-void AAIWorldHUD::LootAllItems()
+void ACWHUD::LootAllItems()
 {
 	if (!CurrentLootingNPC) return;
 	UWorld* World = GetWorld();
-	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	if (!GM || !GM->WorldSimulation || !GM->WorldState) return;
 
 	FName CorpseID = FName(*FString::Printf(TEXT("Corpse_%s"), *CurrentLootingNPC->NPCID.ToString()));
@@ -2143,7 +2487,7 @@ void AAIWorldHUD::LootAllItems()
 
 		if (APlayerController* PC = GetOwningPlayerController())
 		{
-			if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(PC->GetPawn()))
+			if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn()))
 			{
 				if (PlayerChar->SpecialStats)
 				{
@@ -2160,7 +2504,7 @@ void AAIWorldHUD::LootAllItems()
 	CloseLooting();
 }
 
-void AAIWorldHUD::DrawLootingModal(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawLootingModal(float ScreenWidth, float ScreenHeight)
 {
 	if (!CurrentLootingNPC) return;
 
@@ -2201,7 +2545,7 @@ void AAIWorldHUD::DrawLootingModal(float ScreenWidth, float ScreenHeight)
 
 	// Fetch Corpse Items
 	UWorld* World = GetWorld();
-	AAIWorldGameModeBase* GM = World ? World->GetAuthGameMode<AAIWorldGameModeBase>() : nullptr;
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	FName CorpseID = FName(*FString::Printf(TEXT("Corpse_%s"), *CurrentLootingNPC->NPCID.ToString()));
 	FItemStackContainer* CorpseCont = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(CorpseID) : nullptr;
 
@@ -2289,7 +2633,7 @@ void AAIWorldHUD::DrawLootingModal(float ScreenWidth, float ScreenHeight)
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + TakeAllW + 28.0f, ModalY + ModalH - 22.0f, nullptr, 0.75f);
 }
 
-void AAIWorldHUD::OpenPauseMenu()
+void ACWHUD::OpenPauseMenu()
 {
 	bIsPauseMenuActive = true;
 	PauseSubMenuMode = EPauseSubMenuMode::Main;
@@ -2312,7 +2656,7 @@ void AAIWorldHUD::OpenPauseMenu()
 	}
 }
 
-void AAIWorldHUD::ClosePauseMenu()
+void ACWHUD::ClosePauseMenu()
 {
 	bIsPauseMenuActive = false;
 	PauseSubMenuMode = EPauseSubMenuMode::Main;
@@ -2325,7 +2669,7 @@ void AAIWorldHUD::ClosePauseMenu()
 	LastUIClosedTime = FPlatformTime::Seconds();
 	if (APlayerController* MyPC = GetOwningPlayerController())
 	{
-		if (AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(MyPC->GetPawn()))
+		if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(MyPC->GetPawn()))
 		{
 			PlayerChar->NotifyUIClosed();
 		}
@@ -2335,7 +2679,7 @@ void AAIWorldHUD::ClosePauseMenu()
 	}
 }
 
-void AAIWorldHUD::TogglePauseMenu()
+void ACWHUD::TogglePauseMenu()
 {
 	if (bIsPauseMenuActive)
 	{
@@ -2354,32 +2698,32 @@ void AAIWorldHUD::TogglePauseMenu()
 	}
 }
 
-void AAIWorldHUD::OpenSaveGameBrowser()
+void ACWHUD::OpenSaveGameBrowser()
 {
 	PauseSubMenuMode = EPauseSubMenuMode::SaveGameBrowser;
 	RefreshSaveSlotList();
 }
 
-void AAIWorldHUD::OpenLoadGameBrowser()
+void ACWHUD::OpenLoadGameBrowser()
 {
 	PauseSubMenuMode = EPauseSubMenuMode::LoadGameBrowser;
 	RefreshSaveSlotList();
 }
 
-void AAIWorldHUD::BackToPauseMainMenu()
+void ACWHUD::BackToPauseMainMenu()
 {
 	PauseSubMenuMode = EPauseSubMenuMode::Main;
 }
 
-void AAIWorldHUD::RefreshSaveSlotList()
+void ACWHUD::RefreshSaveSlotList()
 {
-	if (UAIWorldSaveManager* SaveMgr = UAIWorldSaveManager::Get(this))
+	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
 	{
 		SaveMgr->EnumerateSaveSlots(CachedSaveSlots, true);
 	}
 }
 
-void AAIWorldHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
 {
 	// Fullscreen backdrop darkening mask
 	DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.78f), 0.f, 0.f, ScreenWidth, ScreenHeight);
@@ -2410,7 +2754,7 @@ void AAIWorldHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
 	// Player Status Briefing
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	AAIWorldCharacter* PlayerChar = Cast<AAIWorldCharacter>(Pawn);
+	ACWCharacter* PlayerChar = Cast<ACWCharacter>(Pawn);
 	float HP = 100.f, MaxHP = 100.f, AP = 83.f, MaxAP = 83.f, CurW = 0.f, MaxW = 150.f;
 	if (PlayerChar && PlayerChar->SpecialStats)
 	{
@@ -2467,7 +2811,7 @@ void AAIWorldHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.85f), MenuX + 24.0f, MenuY + MenuH - 22.0f, nullptr, 0.75f);
 }
 
-void AAIWorldHUD::DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight)
 {
 	DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.82f), 0.f, 0.f, ScreenWidth, ScreenHeight);
 
@@ -2520,7 +2864,7 @@ void AAIWorldHUD::DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight
 	const int32 DisplayCount = FMath::Min(CachedSaveSlots.Num(), 5);
 	for (int32 i = 0; i < DisplayCount; ++i)
 	{
-		const FAISaveSlotMetadata& Slot = CachedSaveSlots[i];
+		const FCWSaveSlotMetadata& Slot = CachedSaveSlots[i];
 		const float CardX = ModalX + 24.0f;
 		SaveSlotRowRects.Add(FBox2D(FVector2D(CardX, SlotY), FVector2D(CardX + CardW, SlotY + CardH)));
 
@@ -2592,7 +2936,7 @@ void AAIWorldHUD::DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight
 		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);
 }
 
-void AAIWorldHUD::DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight)
+void ACWHUD::DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight)
 {
 	DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.82f), 0.f, 0.f, ScreenWidth, ScreenHeight);
 
@@ -2630,7 +2974,7 @@ void AAIWorldHUD::DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight
 	const int32 DisplayCount = FMath::Min(CachedSaveSlots.Num(), 6);
 	for (int32 i = 0; i < DisplayCount; ++i)
 	{
-		const FAISaveSlotMetadata& Slot = CachedSaveSlots[i];
+		const FCWSaveSlotMetadata& Slot = CachedSaveSlots[i];
 		const float CardX = ModalX + 24.0f;
 		SaveSlotRowRects.Add(FBox2D(FVector2D(CardX, SlotY), FVector2D(CardX + CardW, SlotY + CardH)));
 

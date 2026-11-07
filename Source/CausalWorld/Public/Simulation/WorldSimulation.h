@@ -1,20 +1,26 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
-#include "AIWorldTypes.h"
+#include "Framework/CWTypes.h"
 #include "WorldSimulation.generated.h"
 
 class UWorldState;
 
+/** 世界事件派发动态多播委托签名 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWorldEventEmittedSignature, const FWorldEvent&, EmittedEvent);
 
 /**
  * UWorldSimulation
- * The SOLE AUTHORITATIVE SINGLE-WRITER for the world state.
- * Any mutation to items, facts, or attributes must go through this class.
+ * 世界仿真唯一的权威单写者（Authoritative Single-Writer）。
+ * 
+ * 架构契约：
+ * 1. 任何涉及物品流转、犯罪悬赏、生命扣减、世界事实沉淀与任务状态跃迁的写操作，
+ *    必须且只能通过本类提供的事务接口执行；
+ * 2. 严禁外部系统越过本类直写 UWorldState；
+ * 3. 每一个成功执行的事务均会向全局广播不可变 FWorldEvent 事件并登记入审计日志。
  */
 UCLASS(BlueprintType)
 class CAUSALWORLD_API UWorldSimulation : public UObject
@@ -24,51 +30,106 @@ class CAUSALWORLD_API UWorldSimulation : public UObject
 public:
 	UWorldSimulation();
 
+	/** 指向底层唯一的权威世界状态真理源实体 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Simulation")
 	UWorldState* AuthoritativeState;
 
+	/** 世界事件广播分发器 (供任务系统、UI 通知、NPC 行为树监听) */
 	UPROPERTY(BlueprintAssignable, Category = "Simulation|Events")
 	FOnWorldEventEmittedSignature OnWorldEventEmitted;
 
+	/** 初始化单写者并绑定权威状态实体 */
 	void Initialize(UWorldState* InState);
 
-	/** Single-writer transactional item transfer */
+	/**
+	 * 单写者原子物品转移事务
+	 * @param SourceContainerID  源容器 ID (如 "Ground", "Container_Chest", "Player_Inventory")
+	 * @param DestContainerID    目标容器 ID
+	 * @param ItemID             转移的物品 ID
+	 * @param Quantity           转移数量
+	 * @param bWitnessPresent    现场是否有守卫或目击者 (若为盗窃他人财物且有目击者，自动追加悬赏并广播犯罪事件)
+	 * @param ActorID            操作者实体 ID (如 "Player")
+	 * @return 转移成功返回 true；若源容器库存不足则回滚返回 false
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	bool MoveItem(FName SourceContainerID, FName DestContainerID, FName ItemID, int32 Quantity, bool bWitnessPresent = false, FName ActorID = NAME_None);
 
-	/** Add stack directly into a container */
+	/**
+	 * 向指定容器直接注入物品堆叠 (支持同属性堆叠合并)
+	 * @param ContainerID 目标容器 ID
+	 * @param NewStack    新增的物品堆叠数据
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	void AddItemStack(FName ContainerID, const FItemStack& NewStack);
 
-	/** Register global fact */
+	/**
+	 * 单写者原子物品消耗/移除事务
+	 * @param ContainerID 目标容器 ID (如 "Player_Inventory")
+	 * @param ItemID      消耗的物品 ID (如 "Item_Potion_Health")
+	 * @param Quantity    消耗数量
+	 * @return 成功消耗扣除返回 true；若余量不足则回滚返回 false
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
+	bool RemoveItemStack(FName ContainerID, FName ItemID, int32 Quantity);
+
+	/**
+	 * 向全局事实库注册一条新的既定因果事实
+	 * @param Fact 事实条目数据 (发射 Cat.Fact.WorldAction 事件)
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	void AddGlobalFact(const FSemanticEntry& Fact);
 
-	/** Add bounty to an entity */
+	/**
+	 * 为指定实体增加全域通缉悬赏金额
+	 * @param EntityID    受罚实体 ID (如 "Player")
+	 * @param BountyDelta 增加的悬赏金额
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	void AddBounty(FName EntityID, int32 BountyDelta);
 
-	/** Clear bounty on an entity (e.g. after paying fine to guard) */
+	/**
+	 * 撤销/清空指定实体的全域通缉悬赏 (如在黑市销赃成功或向守卫缴清罚金后)
+	 * @param EntityID 赦免实体 ID (如 "Player")
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	void ClearBounty(FName EntityID);
 
 	/**
-	 * Single-writer authoritative damage resolution.
-	 * Deducts health from target entity, emits Event.Combat.Hit,
-	 * records Crime Assault if victim is a citizen or guard, and emits Event.Combat.Death if killed.
+	 * 单写者权威伤害与生死裁决结算
+	 * @param AttackerID      攻击者 ID
+	 * @param TargetID        受创受害者 ID
+	 * @param DamageAmount    基础伤害数值
+	 * @param DamageTypeTag   伤害类型标签 (如 Damage.Type.Physical.Melee)
+	 * @param bOutKilled      [输出] 目标是否在此次攻击中被斩杀
+	 * @return 成功施加伤害返回 true
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Combat")
 	bool ApplyDamage(FName AttackerID, FName TargetID, float DamageAmount, FGameplayTag DamageTypeTag, bool& bOutKilled);
 
-	/** Export incremental world delta state to JSON string (Spec 2.5) */
+	/**
+	 * 将世界增量状态导出为 JSON 字符串 (供老滚式增量存档使用)
+	 * @param OutJsonString [输出] 序列化后的 JSON 文本
+	 * @return 导出成功返回 true
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Persistence")
 	bool ExportDeltaSave(FString& OutJsonString) const;
 
-	/** Restore world state from incremental delta JSON string (Spec 2.5) */
+	/**
+	 * 从 JSON 字符串增量还原世界状态 (供读档与场景重置使用)
+	 * @param InJsonString 输入的增量 JSON 文本
+	 * @return 恢复成功返回 true
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Persistence")
 	bool ImportDeltaSave(const FString& InJsonString);
 
-	/** Emit immutable world event */
+	/**
+	 * 发射不可变全局因果世界事件
+	 * @param EventTag     事件标签 (如 Act.Item.Transferred, Act.Gate.Open)
+	 * @param InstigatorID 发起者 ID
+	 * @param TargetID     受体 ID
+	 * @param PayloadJSON  附加结构化 JSON 负载字符串
+	 * @return 生成的不可变世界事件对象
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Events")
 	FWorldEvent EmitEvent(FGameplayTag EventTag, FName InstigatorID, FName TargetID, const FString& PayloadJSON = TEXT("{}"));
 };

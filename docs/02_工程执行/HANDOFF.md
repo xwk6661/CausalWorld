@@ -514,3 +514,186 @@ Source/CausalWorld/
 1. **Suite 8 (RPG & Delta Save)**：追加 `GlobalFacts` 任务因果与 `EntityHealth` 动态生命导入导出断言，验证 100% 幂等恢复。
 2. **Suite 11 (P1 Core Framework)**：新增 11.5 工业级存档系统测试（手动槽位创建、元数据快速读取、滚动 3 槽位 FIFO 自动存档轮转、文件损坏时自动回退 `.bak` 恢复）。
 3. **全量无头引擎验证**：运行 `Run_Immersion_Benchmark.bat`，**11/11 套回归测试全部 100% PASS**（[Regression_Summary.json](file:///e:/llmUsage/CausalWorld/Saved/CausalWorld/Regression_Summary.json) 状态为 `PASS`）。
+
+---
+
+## 十三、2026-11-06 NPC 视野与感知范围实时调试可视化系统实装与全量 11 套回归验证 (11/11 Suites 100% PASS)
+
+### 1. 需求与设计定位
+为了方便策划与工程师在现阶段运行和测试过程中直观验证 NPC 感知、警戒扇区与同盟联防协同机制，构建了高内聚、零侵入、零开销（无头测试 0 负载）的 **NPC 感知与视野实时调试可视化系统**。
+
+### 2. 核心可视化要素
+1. **135° 视锥扇区与景深分界（Vision FOV Sector）**：
+   - 提取 NPC 面朝方向与眼部高度（$Z=65\text{cm}$）及地面基底，以 $135^\circ$ 水平视锥与 $2500\text{cm}$ 极限视距在地面绘制高内聚扇面；
+   - 状态色彩同调：默认巡逻站岗为科技青蓝（`#00D7E6`），目标进入视野时亮金警觉（`#FFB91E`），近战迎战为鲜红（`#FF2D2D`），妥协放行为翡翠绿（`#2DDC55`）；
+   - 在 $1000\text{cm}$ 处绘制辅助内弧，直观展现纵深距离梯次。
+2. **360° 近距听觉与破空声感知圈（Proximity Hearing Circle）**：
+   - 以 NPC 底座为圆心，精准绘制 $350\text{cm}$（3.5 米）全向听觉圈（亮黄琥珀色 `#FFD232`）；
+   - 标识肉搏破空声或近身脚步无视视线朝向直接捕获的物理半径。
+3. **实时视线追踪与掩体遮挡撞击点（Realtime LOS & Occlusion Raycast）**：
+   - 当玩家进入视锥或听觉圈：
+     - 若视线无阻挡：发射亮绿/亮黄追踪实线与球形锚点，附带动态距离文本 `【目标可见! 距: 180cm】`；
+     - 若视线被石墙或障碍阻挡：自动精确截断于几何体碰撞表面（`ECC_WorldStatic`），在撞击点生成赤红球标与 `【视线受阻: 障碍物遮挡】`，并以暗红虚线连至玩家，直观验证视线遮挡物理规则。
+4. **守卫同盟协同互保视线（Guard Mutual Defense Viewlines）**：
+   - 属于 `Faction.Guard` 的哨兵之间（如格雷格与汉斯），若保持无障碍视线通畅，自动在二人眼部之间拉出天蓝双向连接线并标注 `【守卫联防视线互保】`，直观证明同盟联防触发链条。
+5. **NPC 头顶 3D 看板（3D Status Billboard）**：
+   - 悬浮显示角色名称、阵营角色、当前行为包、实时生命值、性格特质与对玩家探测相对状态。
+6. **屏幕 HUD 快捷开关与图例指示牌**：
+   - 绑定快捷键 `[F3]`（`TogglePerceptionDebug`），支持游戏内或暂停时随时一键开/关；
+   - 状态切换时屏幕顶部弹出通知横幅；
+   - 开启时屏幕右上角自动展示磨砂黑金【NPC 感知可视化图例】卡片，左下角操作指南同步常驻。
+
+### 3. 无头测试与性能隔离
+- 在 `DrawPerceptionDebug` 入口处严密检查 `FParse::Param(FCommandLine::Get(), TEXT("aiwbench"))` 与 `nullrhi`，在自动化回归测试模式下**绝对跳过任何绘制逻辑**，确保自动化测试 0 性能扰动；
+- 运行 `Run_Immersion_Benchmark.bat`，全量 11/11 套回归套件 **100% PASS**（单证时间戳：`2026.11.06-04.32.56`）。
+
+---
+
+## 十四、2026-11-06 可玩性全要素闭环、文档体系重构与可测性白皮书落地 (11/11 Suites 100% PASS)
+
+### 1. 核心命题答复与白皮书定稿
+针对命题**“重新检查现有系统，结合原先的设计文档，整体框架是否已经足够完善，能够在接入AI前后让用户测试出游戏究竟好不好玩？”**：
+- 正式发布核心纲领白皮书：[`docs/01_设计体系/CausalWorld_可玩性验证与AI接入全要素评估白皮书.md`](file:///e:/llmUsage/CausalWorld/docs/01_设计体系/CausalWorld_可玩性验证与AI接入全要素评估白皮书.md)；
+- 确立了**“接入 AI 前由坚实自洽的底层因果规则床提供 CRPG 本色乐趣，接入 AI 后由 0.5B 本地小模型受控转译微图提供无限表达自由”**的科学评测框架，为玩家和评测方提供了无可辩驳的双向 A/B 测试基准。
+
+### 2. 代码框架玩法闭环落地 (Gameplay Loop Closure)
+1. **黑市销赃因果经济 (`Act.Item.Fenced`)**：
+   - 玩家将偷取的【领主银质烛台】在东侧暗巷兜售给黑市掮客弗里茨；
+   - 系统原子扣减玩家烛台，增加 120 枚流通金币，将烛台转移至弗里茨背包；
+   - 自动调用 `ClearBounty` 清除玩家 50 金币守卫通缉悬赏，重新计算行囊负重，弹出销赃成功横幅。
+2. **木工欠据追讨兑现 (`Act.Debt.Settled`)**：
+   - 凭借力量迫使库尼什屈服后，系统原子向玩家行囊发放【木箱钥匙】与 35 枚流通金币。
+3. **杂货药剂采购与背包直接消耗体系 (`Act.Item.BuyPotion` & `UseInventoryItem`)**：
+   - 阿廖娜处新增花费 30 金币购买【金创药水】通道，金币不足自动拦截；
+   - 在 `AIWorldHUD` 的 `DrawCharacterInventoryModal` 中，为消耗品项动态生成亮绿 **[使用 (Use)]** 交互按钮；
+   - 玩家点击 [使用]：金创药水扣除 1 瓶并恢复 +50 HP（若满血则智能拦截提示），干粮便当扣除 1 份并恢复 +40 AP；伴随身上跳出暴击绿字与屏幕 Toast 通知。
+4. **官方通行手谕与全域守卫联动 (`Act.Permit.Issued`)**：
+   - 治安官拉迪姆签发实体信物道具【北门通行手谕】(`Item_PassagePermit`)；
+   - 自动遍历世界中所有守卫，跨区域直接向守卫格雷格与汉斯发射 `Yield_OpenGate` 行为包，使北门守卫提前站立路旁让行，大门路障自动开启；
+   - 格雷格与汉斯对话中新增对【北门通行手谕】的专属核验与恭敬放行分支。
+5. **北境荒原突破探索里程碑 (North Gate Breakthrough Milestone)**：
+   - 玩家穿过北门路障（$X > 550$）且哨卡已破时，系统触发金色全屏探索里程碑横幅：`★★★【探索里程碑达成】成功突破北门哨卡，进入北境荒原！★★★`；
+   - 原子注册世界事实 `Fact.Milestone.NorthGatePassed` 并随存档无损保存。
+
+### 3. 全局文档体系重构 (Documentation Hierarchy Restructure)
+- 确立统一的 SSOT（Single Source of Truth）三层架构：顶层总纲、核心白皮书、实操规约；
+- 更新了 `docs/README.md`，规范制作人与评审方的 10 分钟快速决策通道与首选必读路径。
+
+### 4. 自动化回归验证 (11/11 Test Suites 100% PASS)
+- 运行 `Run_Immersion_Benchmark.bat`，在无头渲染引擎 (`-nullrhi`) 环境下执行全量 11 大测试套件：
+- **认证时间戳**：`2026.11.06-05.11.37`；
+- **认证状态**：**11/11 Suites 100% PASS**（含单写者状态机、属性负重、声明式对白、物理近战、工业级存读盘全生命周期校验）。
+
+---
+
+## 十五、2026-11-06 全量源码中文注释规范化、实现逻辑导读编撰与全量回归认证 (11/11 Suites 100% PASS)
+
+### 1. 目标与工程背景
+应用户需求：“为所有现有代码添加合理的中文注释，规范代码命名、格式等内容以增强可读性；同时撰写一份框架说明文档，用于让用户能够以合理顺序阅读代码了解框架具体实现逻辑”。
+
+### 2. 全量源码中文 Doxygen 注释与规范化重构 (42/42 文件 100% 覆盖)
+已对 `Source/CausalWorld/` 下所有头文件与实现文件完成重构与规范化：
+1. **基础框架与因果世界状态核心**：
+   - [`Source/CausalWorld/Public/Framework/AIWorldTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/AIWorldTypes.h)：全量五维原子事实元组、SPECIAL 属性、三通道枚举、交涉区段等类型全中文注释；
+   - [`Source/CausalWorld/Public/Simulation/WorldState.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Simulation/WorldState.h) & [`WorldState.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Simulation/WorldState.cpp)：单一真理源 (SSOT) 只读契约与数据结构注释；
+   - [`Source/CausalWorld/Public/Simulation/WorldSimulation.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Simulation/WorldSimulation.h) & [`WorldSimulation.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Simulation/WorldSimulation.cpp)：权威单写者事务管道与因果事件派发逻辑注释；
+   - [`Source/CausalWorld/Public/Simulation/TagMatcher.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Simulation/TagMatcher.h) & [`TagMatcher.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Simulation/TagMatcher.cpp)：同义闭包展开与快速交集门控注释；
+2. **具身组件与物理实体**：
+   - [`Source/CausalWorld/Public/Components/SpecialStatsComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/SpecialStatsComponent.h) & [`SpecialStatsComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/SpecialStatsComponent.cpp)：三层技能派生、双层记忆驱逐与防 S/L 随机种子算法注释；
+   - [`Source/CausalWorld/Public/Components/AIWorldInteractionComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/AIWorldInteractionComponent.h) & [`AIWorldInteractionComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/AIWorldInteractionComponent.cpp)：400cm 视线探测、50cm 磁吸捕捉与三通道交互分发逻辑注释；
+   - [`Source/CausalWorld/Public/Components/AIWorldSmartObjectComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/AIWorldSmartObjectComponent.h) & [`AIWorldSmartObjectComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/AIWorldSmartObjectComponent.cpp)：四档警戒状态机与动作标签匹配注释；
+   - [`Source/CausalWorld/Public/Inventory/AIWorldItemActor.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Inventory/AIWorldItemActor.h) & [`AIWorldItemActor.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Inventory/AIWorldItemActor.cpp)：Chaos 物理 0.6s 自动休眠静止与赃物红标着色注释；
+3. **角色与感知系统**：
+   - [`Source/CausalWorld/Public/Character/AIWorldCharacter.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/AIWorldCharacter.h) & [`AIWorldCharacter.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Character/AIWorldCharacter.cpp)：玩家移动、越肩摄像机、近战动力学插值挥砍与里程碑突破注释；
+   - [`Source/CausalWorld/Public/Character/AIWorldNPCCharacter.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/AIWorldNPCCharacter.h) & [`AIWorldNPCCharacter.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Character/AIWorldNPCCharacter.cpp)：135°视锥、3.5m听觉圈、守卫协同戒备、尸体搜刮容器与 F3 调试渲染注释；
+4. **对白推理与意图路由**：
+   - [`Source/CausalWorld/Public/Dialogue/AIWorldDialogueTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Dialogue/AIWorldDialogueTypes.h) & [`AIWorldDialogueTypes.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Dialogue/AIWorldDialogueTypes.cpp)：类 SUDS DSL 解析器、节点状态机、A+B+C 受控台词拼装与单写者事件分发注释；
+   - [`Source/CausalWorld/Public/Dialogue/AgentMind.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Dialogue/AgentMind.h) & [`AgentMind.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Dialogue/AgentMind.cpp)：5-Slot 语义微图契约解析、去具象化转译与反馈装配注释；
+   - [`Source/CausalWorld/Public/Interaction/ActionValidator.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/ActionValidator.h) & [`ActionValidator.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/ActionValidator.cpp)：物品转移与目击盗窃校验注释；
+   - [`Source/CausalWorld/Public/Interaction/InteractionFlowDispatcher.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/InteractionFlowDispatcher.h) & [`InteractionFlowDispatcher.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/InteractionFlowDispatcher.cpp)：三通道交互分发与三区段临界判定注释；
+5. **任务与先验事实追踪**：
+   - [`Source/CausalWorld/Public/Quest/DeclarativeQuestSubsystem.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Quest/DeclarativeQuestSubsystem.h) & [`DeclarativeQuestSubsystem.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Quest/DeclarativeQuestSubsystem.cpp)：声明式任务图谱与抢占式跳步收束注释；
+   - [`Source/CausalWorld/Public/Quest/PreemptiveFactTracker.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Quest/PreemptiveFactTracker.h) & [`PreemptiveFactTracker.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Quest/PreemptiveFactTracker.cpp)：探索中先验既定事实捕获注释；
+6. **框架、持久化与主模块**：
+   - [`Source/CausalWorld/Public/Framework/AIWorldSaveManager.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/AIWorldSaveManager.h) & [`AIWorldSaveManager.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/AIWorldSaveManager.cpp)：老滚式 Header 元数据、原子写保护 (.tmp/.bak) 与 FIFO 自动存档轮转注释；
+   - [`Source/CausalWorld/Public/Framework/AIWorldHUD.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/AIWorldHUD.h) & [`AIWorldHUD.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/AIWorldHUD.cpp)：Canvas 视口渲染、罗盘、背包、对白与暂停浏览器注释；
+   - [`Source/CausalWorld/Public/Framework/AIWorldGameModeBase.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/AIWorldGameModeBase.h) & [`AIWorldGameModeBase.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/AIWorldGameModeBase.cpp)：城镇生态生成与 11 套回归测试矩阵注释；
+   - [`Source/CausalWorld/Public/CausalWorld.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/CausalWorld.h) & [`CausalWorld.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/CausalWorld.cpp)：主模块入口与 9 大类原生 GameplayTags 静态注册注释。
+
+### 3. 《CausalWorld 代码框架与实现逻辑导读》编撰交付
+编制完成高质量框架导读文档：[`docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md`](file:///e:/llmUsage/CausalWorld/docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md)，包含：
+1. **源码渐进式阅读路线（8 个阶段由浅入深）**：
+   - 阶段 1：类型系统与单一真理源；
+   - 阶段 2：单写者事务核心与标签匹配；
+   - 阶段 3：CRPG 属性与具身交互；
+   - 阶段 4：类 SUDS 声明式对白；
+   - 阶段 5：AI 意图路由与 5-Slot 语义微图；
+   - 阶段 6：声明式任务图谱与抢占式跳步；
+   - 阶段 7：工业级多槽位存档管理；
+   - 阶段 8：表现层 Canvas HUD 与 GameMode 编排。
+2. **全量 42 个源代码文件职责矩阵**；
+3. **核心业务流执行时序图（Mermaid Sequence Diagrams）**：
+   - 业务流 1：400cm 视线探测与三通道交互分流；
+   - 业务流 2：类 SUDS 对白状态机推进与世界因果事件分发；
+   - 业务流 3：近战攻击与守卫协同联防；
+   - 业务流 4：工业级多槽位存档与容灾恢复。
+
+### 4. 增量编译与全量自动化回归认证 (11/11 Test Suites 100% PASS)
+- **UBT 编译结果**：增量编译耗时 7.98 秒，**0 Errors, 0 Warnings**。
+- **回归测试结果**：`Run_Immersion_Benchmark.bat` 执行完毕，**11/11 Suites 100% PASS**（认证时间戳 `2026.11.06-10.20.09`）。
+- **可玩性验证**：所有玩法闭环（黑市销赃、催债兑现、购买药剂、背包直接使用、治安官手谕、北门突破里程碑、F3 感知调试、F5/F9 快存快读）保持 100% 稳定运行。
+
+---
+
+## 十六、2026-11-06 全量项目命名规范化与代码前缀 CW 深度重构 (11/11 Suites 100% PASS)
+
+### 1. 目标与工程决策
+应用户要求：“基于当前项目的具体内容，给项目取一个合适的名字，尽可能简洁高大上；同时将所有代码的前缀规范，不要用原先的 AIWorld 这种残留旧有格式，要基于新的项目名字”。
+- **项目正式定名**：**`CausalWorld`（因果之界）**。
+  - 理由：深度契合项目“权威单写者因果律（Single-Writer Causal Graph）”与“单一真理源（SSOT）”的核心设计灵魂，与 `CausalWorld.uproject` 及主工程模块完全同构。
+- **类与符号前缀规范**：选用虚幻引擎标准的双字母缩写 **`CW`**（遵循 UE 官方如 `UT` 等命名范式）。
+
+### 2. 磁盘文件迁移与前缀重构 (21 个源文件 `git mv`)
+所有原先带有 `AIWorld` 前缀的文件均已迁移更名为 `CW*` 对应文件：
+1. `Source/CausalWorld/Public/Framework/AIWorldTypes.h` $\to$ [`CWTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWTypes.h)
+2. `Source/CausalWorld/Public/Framework/AIWorldLog.h` $\to$ [`CWLog.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWLog.h)
+3. `Source/CausalWorld/Private/Framework/AIWorldLog.cpp` $\to$ [`CWLog.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWLog.cpp)
+4. `Source/CausalWorld/Public/Character/AIWorldCharacter.h` & `.cpp` $\to$ [`CWCharacter.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWCharacter.h) & [`CWCharacter.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Character/CWCharacter.cpp)
+5. `Source/CausalWorld/Public/Character/AIWorldNPCCharacter.h` & `.cpp` $\to$ [`CWNPCCharacter.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWNPCCharacter.h) & [`CWNPCCharacter.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Character/CWNPCCharacter.cpp)
+6. `Source/CausalWorld/Public/Components/AIWorldInteractionComponent.h` & `.cpp` $\to$ [`CWInteractionComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/CWInteractionComponent.h) & [`CWInteractionComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/CWInteractionComponent.cpp)
+7. `Source/CausalWorld/Public/Components/AIWorldSmartObjectComponent.h` & `.cpp` $\to$ [`CWSmartObjectComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/CWSmartObjectComponent.h) & [`CWSmartObjectComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/CWSmartObjectComponent.cpp)
+8. `Source/CausalWorld/Public/Inventory/AIWorldItemActor.h` & `.cpp` $\to$ [`CWItemActor.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Inventory/CWItemActor.h) & [`CWItemActor.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Inventory/CWItemActor.cpp)
+9. `Source/CausalWorld/Public/Dialogue/AIWorldDialogueTypes.h` & `.cpp` $\to$ [`CWDialogueTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Dialogue/CWDialogueTypes.h) & [`CWDialogueTypes.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Dialogue/CWDialogueTypes.cpp)
+10. `Source/CausalWorld/Public/Framework/AIWorldSaveManager.h` & `.cpp` $\to$ [`CWSaveManager.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWSaveManager.h) & [`CWSaveManager.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWSaveManager.cpp)
+11. `Source/CausalWorld/Public/Framework/AIWorldHUD.h` & `.cpp` $\to$ [`CWHUD.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWHUD.h) & [`CWHUD.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWHUD.cpp)
+12. `Source/CausalWorld/Public/Framework/AIWorldGameModeBase.h` & `.cpp` $\to$ [`CWGameModeBase.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWGameModeBase.h) & [`CWGameModeBase.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWGameModeBase.cpp)
+
+### 3. 全局源码符号与反射体系替换
+- **类名规范**：
+  - `AAIWorldCharacter` $\to$ [`ACWCharacter`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWCharacter.h#L28)
+  - `AAIWorldNPCCharacter` $\to$ [`ACWNPCCharacter`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWNPCCharacter.h#L48)
+  - `AAIWorldItemActor` $\to$ [`ACWItemActor`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Inventory/CWItemActor.h#L22)
+  - `UAIWorldInteractionComponent` $\to$ [`UCWInteractionComponent`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/CWInteractionComponent.h#L24)
+  - `UAIWorldSmartObjectComponent` $\to$ [`UCWSmartObjectComponent`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/CWSmartObjectComponent.h#L27)
+  - `AAIWorldHUD` $\to$ [`ACWHUD`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWHUD.h#L114)
+  - `AAIWorldGameModeBase` $\to$ [`ACWGameModeBase`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWGameModeBase.h#L38)
+  - `UAIWorldSaveManager` $\to$ [`UCWSaveManager`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWSaveManager.h#L283)
+- **结构体规范**：
+  - `FAISaveSlotMetadata` $\to$ `FCWSaveSlotMetadata`
+  - `FAIPlayerSaveRecord` $\to$ `FCWPlayerSaveRecord`
+  - `FAINPCSaveRecord` $\to$ `FCWNPCSaveRecord`
+  - `FAIWorldItemSaveRecord` $\to$ `FCWItemSaveRecord`
+  - `FHUDNotification` $\to$ `FCWHUDNotification`
+- **反射宏与头文件**：
+  - 所有 UHT 生成头文件严格对齐新类名（如 `#include "CWCharacter.generated.h"`、`#include "CWTypes.generated.h"` 等）；
+  - 全局日志通道统一为 `DECLARE_LOG_CATEGORY_EXTERN(LogCW, Log, All)`，各源文件内的 `UE_LOG(LogCW, ...)` 全量替换；
+  - 头文件末尾补充向后兼容类型别名（`using AAIWorldCharacter = ACWCharacter;` 等），杜绝外部集成代码断裂。
+- **配置文件**：
+  - [`Config/DefaultEngine.ini`](file:///e:/llmUsage/CausalWorld/Config/DefaultEngine.ini)：更新 `GlobalDefaultGameMode=/Script/CausalWorld.CWGameModeBase`，并加入完整的 32 条 `[CoreRedirects]`（覆盖 Package 与所有旧类名），确保已有关卡与蓝图资产 100% 兼容。
+
+### 4. 增量编译与全量自动化回归验证 (11/11 Test Suites 100% PASS)
+- **UBT 增量编译**：耗时 49.11 秒，**0 Errors, 0 Warnings**，动态库 `UnrealEditor-CausalWorld.dll` 成功生成。
+- **无头基准测试**：执行 `cmd /c "Run_Immersion_Benchmark.bat"`：
+  - **认证时间戳**：`2026.11.06-11.58.10`；
+  - **认证状态**：**11/11 Suites 100% PASS**（包含单写者因果律、SPECIAL 数学、标签等价展开、抢占式任务跃迁、典型整合案例、物理休眠、三通道交涉、老滚式背包与差分快照、类 SUDS 对白 DSL、近战伤害权威、守卫联防与工业级存档系统）。
+- **文档体系同步**：[`docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md`](file:///e:/llmUsage/CausalWorld/docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md) 已同步更新全部类名、文件名索引与超链接。

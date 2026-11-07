@@ -1,8 +1,8 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "PreemptiveFactTracker.h"
 #include "SpecialStatsComponent.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 
 UPreemptiveFactTracker::UPreemptiveFactTracker()
 {
@@ -27,6 +27,7 @@ FSemanticEntry UPreemptiveFactTracker::SynthesizeFact(
 	Fact.StackCount = 1;
 	Fact.LeveragePower = LeveragePower;
 
+	// 五维原子元组装配：分类、主体、动作、客体、修饰
 	Fact.AtomicTuple.CategoryTag = CategoryTag;
 	Fact.AtomicTuple.SubjectEntityID = SubjectID;
 	Fact.AtomicTuple.ActionOrEffectTag = ActionTag;
@@ -58,7 +59,7 @@ FSemanticEntry UPreemptiveFactTracker::CaptureTheftFact(
 	if (PlayerStats)
 	{
 		PlayerStats->AddSemanticPayload(TheftFact);
-		UE_LOG(LogAIWorld, Log, TEXT("[PreemptiveFactTracker] Captured theft fact: %s against %s"),
+		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 成功捕获并注册盗窃事实: %s (受害者: %s)"),
 			*FactID.ToString(), *OriginalOwnerID.ToString());
 	}
 
@@ -87,7 +88,7 @@ FSemanticEntry UPreemptiveFactTracker::CaptureEliminationFact(
 	if (PlayerStats)
 	{
 		PlayerStats->AddSemanticPayload(ElimFact);
-		UE_LOG(LogAIWorld, Log, TEXT("[PreemptiveFactTracker] Captured elimination fact: %s"), *FactID.ToString());
+		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 成功捕获并注册击杀事实: %s"), *FactID.ToString());
 	}
 
 	return ElimFact;
@@ -115,7 +116,7 @@ FSemanticEntry UPreemptiveFactTracker::CaptureBreakInFact(
 	if (PlayerStats)
 	{
 		PlayerStats->AddSemanticPayload(BreakInFact);
-		UE_LOG(LogAIWorld, Log, TEXT("[PreemptiveFactTracker] Captured break-in fact: %s"), *FactID.ToString());
+		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 成功捕获并注册潜入破解事实: %s"), *FactID.ToString());
 	}
 
 	return BreakInFact;

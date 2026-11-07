@@ -1,16 +1,20 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
-#include "AIWorldTypes.h"
+#include "Framework/CWTypes.h"
 #include "WorldState.generated.h"
 
 /**
  * UWorldState
- * Single source of truth for the world simulation.
- * Pure C++ runtime logic, decoupled from Actor/UMG presentation.
+ * 开放世界单一真理源 (Single Source of Truth, SSOT) 状态实体。
+ * 纯 C++ 运行时数据模型，与 Actor 表现层、UMG 视图层彻底解耦。
+ * 
+ * 架构契约：
+ * 1. 本类仅用于持久化与表达当前世界全量权威因果数据；
+ * 2. 外部业务逻辑严禁直接向本类成员写入数据，所有状态变更必须经由 UWorldSimulation 单写者执行。
  */
 UCLASS(BlueprintType)
 class CAUSALWORLD_API UWorldState : public UObject
@@ -20,54 +24,71 @@ class CAUSALWORLD_API UWorldState : public UObject
 public:
 	UWorldState();
 
-	/** Global savegame / world random seed for deterministic checks */
+	/** 全局存档/世界随机种子 (用于三区段谈判等确定性伪随机防 S/L 运算) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WorldState")
 	int64 SaveGameSeed = 0x123456789ABCDEF0LL;
 
-	/** Containers in the world: ContainerID -> ItemStacks */
+	/** 全图物理与逻辑容器账本：ContainerID (如 "Player_Inventory", "Ground") -> 物品堆叠列表 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, FItemStackContainer> Containers;
 
-	/** Global facts recorded in the world (e.g. "Fact_Camp_Cleared") */
+	/** 世界全局已确立事实库 (如 "Fact.Milestone.NorthGatePassed", "Fact_Camp_Cleared") */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, FSemanticEntry> GlobalFacts;
 
-	/** Active entity locations: EntityID -> LocationID */
+	/** 活动实体空间定位账本：EntityID -> LocationID / 区域标识 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, FName> EntityLocations;
 
-	/** Entity health tracking: EntityID -> CurrentHealth */
+	/** 实体权威动态生命值账本：EntityID -> CurrentHealth */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, float> EntityHealth;
 
-	/** Confirmed dead entities in world simulation */
+	/** 权威死亡名单集合 (记录世界仿真层中确认阵亡且未复活的实体 ID) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TSet<FName> DeadEntities;
 
+	/** 判断指定实体是否已死亡 */
 	bool IsEntityDead(FName EntityID) const { return DeadEntities.Contains(EntityID); }
+
+	/** 获取指定实体当前生命值 (若未记录则返回默认满血值) */
 	float GetEntityHealth(FName EntityID, float DefaultMaxHealth = 100.0f) const;
+
+	/** 设置实体生命值；若降至 0 以下自动登记入死亡名单 */
 	void SetEntityHealth(FName EntityID, float NewHealth);
+
+	/** 将实体直接标记为阵亡并清零生命值 */
 	void MarkEntityDead(FName EntityID);
 
-	/** Crime bounty ledger: EntityID -> BountyAmount */
+	/** 全域犯罪悬赏账本：EntityID -> 累计通缉悬赏金币金额 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, int32> BountyLedger;
 
-	/** Actor delta records (Player/NPC positions, rotations, deltas) */
+	/** 开放世界 Actor 增量位姿变动与拾取标记记录 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TArray<FActorDeltaRecord> ActorDeltas;
 
-	/** Immutable history of all emitted world events */
+	/** 不可变因果世界事件历史审计流水日志 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TArray<FWorldEvent> EventLog;
 
-	/** Monotonically increasing sequence ID */
+	/** 单调递增事件序列发生器 ID */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	int64 NextEventSeqID = 1;
 
-	// Helper query methods
+	// -----------------------------------------------------------------------
+	// 基础查询辅助函数
+	// -----------------------------------------------------------------------
+
+	/** 查询指定容器内是否持有指定数量的物品 */
 	bool HasItem(FName ContainerID, FName ItemID, int32 RequiredCount = 1) const;
+
+	/** 获取指定容器内某物品的累计持有总数 */
 	int32 GetItemCount(FName ContainerID, FName ItemID) const;
+
+	/** 查询全局世界事实库中是否包含指定事实条目 */
 	bool HasGlobalFact(FName FactID) const;
+
+	/** 重置清空世界所有运行时状态 (用于加载新游戏或测试固件复位) */
 	void ResetState();
 };

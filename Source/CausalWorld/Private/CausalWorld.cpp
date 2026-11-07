@@ -1,11 +1,16 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "CausalWorld.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 #include "GameplayTagsManager.h"
 
 #define LOCTEXT_NAMESPACE "FCausalWorldModule"
 
+/**
+ * @brief 注册因果世界核心原生 GameplayTags
+ *
+ * 包含 9 大类别标签集合，为整个因果推理、等价闭包展开与 5-Slot 语义微图提供底层标签支持。
+ */
 static void RegisterNativeTags()
 {
 	UGameplayTagsManager& Manager = UGameplayTagsManager::Get();
@@ -13,96 +18,99 @@ static void RegisterNativeTags()
 		Manager.AddNativeGameplayTag(FName(TagName), FString(UTF8_TO_TCHAR(Comment)));
 	};
 
-	// 1. Intents
-	AddTag("Intent.Accuse", "指认真凶");
-	AddTag("Intent.Confront", "当面对质");
-	AddTag("Intent.Substitute", "交付平替");
-	AddTag("Intent.Leverage", "把柄施压");
-	AddTag("Intent.Endorse", "请求背书");
+	// 1. 玩家交互意图标签 (Player Intents)
+	AddTag("Intent.Accuse", "指认真凶：直接出示决定性铁证锁定罪行");
+	AddTag("Intent.Confront", "当面对质：当面揭露疑点进行严正质询");
+	AddTag("Intent.Substitute", "交付平替：出示等价替代品完成契约兑现");
+	AddTag("Intent.Leverage", "把柄施压：利用关键事实或把柄迫使对方退让");
+	AddTag("Intent.Endorse", "请求背书：凭借信物或关系请求协助与通行许可");
 
-	// 2. Sufficiency
-	AddTag("Sufficiency.Decisive", "决定性完备");
-	AddTag("Sufficiency.Leverage", "强效支撑");
-	AddTag("Sufficiency.Partial", "局部关联");
-	AddTag("Sufficiency.Reject", "无关驳回");
+	// 2. 证据充分度分级 (Sufficiency Tiers)
+	AddTag("Sufficiency.Decisive", "决定性完备：足以直接达成契约跳转");
+	AddTag("Sufficiency.Leverage", "强效支撑：大幅降低判定难度");
+	AddTag("Sufficiency.Partial", "局部关联：线索不足需进一步补充证明");
+	AddTag("Sufficiency.Reject", "无关驳回：证据与事件完全无交集");
 
-	// 3. Relative Social Relations
-	AddTag("Rel.Self_Culprit", "凭证主体即当前交互NPC本人");
-	AddTag("Rel.Direct_Subordinate", "当前NPC为凭证主体的直属下级");
-	AddTag("Rel.Superior_Or_Judge", "当前NPC为凭证主体的上级或监察者");
-	AddTag("Rel.Hostile_Rival", "当前NPC与凭证主体处于敌对/竞争关系");
-	AddTag("Rel.Victim_Kin", "当前NPC为凭证受害者的亲属/盟友");
-	AddTag("Rel.Unrelated", "当前NPC与凭证主体无管辖或利害关系");
+	// 3. 相对社会身份与利害关系 (Relative Social Relations)
+	AddTag("Rel.Self_Culprit", "凭证主体即当前交互 NPC 本人");
+	AddTag("Rel.Direct_Subordinate", "当前 NPC 为凭证主体的直属下级");
+	AddTag("Rel.Superior_Or_Judge", "当前 NPC 为凭证主体的上级或监察裁决者");
+	AddTag("Rel.Hostile_Rival", "当前 NPC 与凭证主体处于敌对或竞争关系");
+	AddTag("Rel.Victim_Kin", "当前 NPC 为凭证受害者的亲属或盟友");
+	AddTag("Rel.Unrelated", "当前 NPC 与凭证主体无管辖或利害关系");
 
-	// 4. Emotions
+	// 4. 心理情绪状态标签 (NPC Emotions)
 	AddTag("Emotion.Calm", "平静");
 	AddTag("Emotion.Suspicious", "起疑");
-	AddTag("Emotion.Alert", "警告");
+	AddTag("Emotion.Alert", "警觉");
 	AddTag("Emotion.Panic", "惊恐");
 	AddTag("Emotion.Greed", "贪婪");
 	AddTag("Emotion.Rage", "暴怒");
 
-	// 5. Feedback Tags
-	AddTag("Feedback.DecisiveAccepted", "FB_01");
-	AddTag("Feedback.LeverageRequireCheck", "FB_02");
-	AddTag("Feedback.BlackmailCompromise", "FB_03");
-	AddTag("Feedback.WeakNeedProof", "FB_04");
-	AddTag("Feedback.ConfrontHostile", "FB_05");
-	AddTag("Feedback.WrongJurisdiction", "FB_WRONG_NPC");
+	// 5. 结构化反馈码 (Feedback Tags)
+	AddTag("Feedback.DecisiveAccepted", "FB_01：决定性采纳铁证");
+	AddTag("Feedback.LeverageRequireCheck", "FB_02：有说服力但需进一步检定");
+	AddTag("Feedback.BlackmailCompromise", "FB_03：受威慑或把柄胁迫妥协");
+	AddTag("Feedback.WeakNeedProof", "FB_04：证据链单薄需要补充物证");
+	AddTag("Feedback.ConfrontHostile", "FB_05：触犯敌对防线引发敌意");
+	AddTag("Feedback.WrongJurisdiction", "FB_WRONG_NPC：非主责 NPC 无法处理");
 
-	// 6. Slot 5 Reasons
-	AddTag("GapReason.None", "G:NONE");
-	AddTag("GapReason.MissIdentityLink", "G:MISS_IDENTITY_LINK");
-	AddTag("GapReason.MissLethalState", "G:MISS_LETHAL_STATE");
-	AddTag("GapReason.MissAuthSeal", "G:MISS_AUTH_SEAL");
-	AddTag("GapReason.RankFear", "G:REASON_RANK_FEAR");
-	AddTag("GapReason.SelfGuilt", "G:REASON_SELF_GUILT");
-	AddTag("GapReason.NoJurisdiction", "G:REASON_NO_JURISDICTION");
+	// 6. 证据链缺失原因 (Slot 5 Gap Reasons)
+	AddTag("GapReason.None", "G:NONE 无缺失");
+	AddTag("GapReason.MissIdentityLink", "G:MISS_IDENTITY_LINK 缺少身份关联合同");
+	AddTag("GapReason.MissLethalState", "G:MISS_LETHAL_STATE 缺少致命致死证明");
+	AddTag("GapReason.MissAuthSeal", "G:MISS_AUTH_SEAL 缺少官方盖章或亲笔签名");
+	AddTag("GapReason.RankFear", "G:REASON_RANK_FEAR 出于上级官阶恐惧退缩");
+	AddTag("GapReason.SelfGuilt", "G:REASON_SELF_GUILT 出于自身负罪感妥协");
+	AddTag("GapReason.NoJurisdiction", "G:REASON_NO_JURISDICTION 超出管辖职权范围");
 
-	// 7. Categories & Acts
-	AddTag("Cat.Doc.Contract", "合同契约");
-	AddTag("Cat.Doc.Ledger", "账目册页");
-	AddTag("Cat.Doc.Diary", "日记手稿");
-	AddTag("Cat.Gear.Personal_Unique", "独占贴身装备");
-	AddTag("Cat.Record.Finance", "财务流水");
-	AddTag("Cat.Clue.Testimony", "证人证言");
+	// 7. 物品类别与因果行为标签 (Categories & Acts)
+	AddTag("Cat.Doc.Contract", "合同契约公文");
+	AddTag("Cat.Doc.Ledger", "账目册页簿记");
+	AddTag("Cat.Doc.Diary", "日记随笔手稿");
+	AddTag("Cat.Gear.Personal_Unique", "独占独有贴身装备");
+	AddTag("Cat.Record.Finance", "财务流水记录");
+	AddTag("Cat.Clue.Testimony", "证人证言供词");
 	AddTag("Cat.Fact.WorldAction", "世界事实行动");
 
 	AddTag("Act.Crime.Trafficking", "人口贩运罪行");
 	AddTag("Act.Crime.Embezzle", "侵吞私匿公款");
-	AddTag("Act.Crime.Theft", "盗窃罪行");
+	AddTag("Act.Crime.Theft", "盗窃盗采罪行");
 	AddTag("Act.Combat.Eliminated", "武装击杀除名");
+	AddTag("Act.Combat.Hit", "近战普通击中");
+	AddTag("Act.Combat.AllyAssisted", "守卫同盟协同戒备");
 	AddTag("Act.Contact.HostileAgent", "私通敌对势力");
 	AddTag("Act.Income.Abnormal", "异常大额收入");
-	AddTag("Act.Plan.Record", "行动记录");
-	AddTag("Act.Item.Transferred", "物品转移");
+	AddTag("Act.Plan.Record", "行动计划记录");
+	AddTag("Act.Item.Transferred", "物品转移交接");
 
-	// 8. Mods & Status
+	// 8. 状态修饰词与验证标记 (Modifiers & Verification)
 	AddTag("Mod.Signed_Original", "亲笔签署原件");
 	AddTag("Mod.State_Bloodstained", "染有目标血迹");
-	AddTag("Mod.State_Intact", "完好无损");
+	AddTag("Mod.State_Intact", "完好无损状态");
 	AddTag("Mod.Unverified", "未经验证");
-	AddTag("Mod.Verified_Fact", "已核实事实");
-	AddTag("Mod.Forged", "伪造凭证");
+	AddTag("Mod.Verified_Fact", "已核实为真世界事实");
+	AddTag("Mod.Forged", "伪造仿造凭证");
 
-	// 9. Native Interactions & Traits
+	// 9. 原生交互工具与特质 (Native Tools & Traits)
 	AddTag("Tool.Pry", "撬锁破障工具");
 	AddTag("Consumable.Alcohol", "烈酒致醉物");
 	AddTag("Env.Isolated_Night", "深夜独处密闭环境");
 	AddTag("Trait.Craven", "怯懦畏怯特质");
 	AddTag("Trait.Greedy", "贪婪图财特质");
+	AddTag("Trait.Brave", "勇武强硬特质");
 	AddTag("Stance.Armed", "拔枪威慑姿态");
 }
 
 void FCausalWorldModule::StartupModule()
 {
 	RegisterNativeTags();
-	UE_LOG(LogAIWorld, Log, TEXT("[CausalWorld] Module initialized with native GameplayTags registered."));
+	UE_LOG(LogCW, Log, TEXT("[CausalWorld] 主模块已成功启动，原生 GameplayTags 已完成静态注册。"));
 }
 
 void FCausalWorldModule::ShutdownModule()
 {
-	UE_LOG(LogAIWorld, Log, TEXT("[CausalWorld] Module shutdown."));
+	UE_LOG(LogCW, Log, TEXT("[CausalWorld] 主模块已安全卸载。"));
 }
 
 #undef LOCTEXT_NAMESPACE

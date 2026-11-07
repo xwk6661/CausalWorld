@@ -1,7 +1,0 @@
-// Copyright AIWorld Project. All Rights Reserved.
-
-#pragma once
-
-#include "CoreMinimal.h"
-
-DECLARE_LOG_CATEGORY_EXTERN(LogAIWorld, Log, All);

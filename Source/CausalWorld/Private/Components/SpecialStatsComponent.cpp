@@ -1,8 +1,8 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "SpecialStatsComponent.h"
 #include "WorldState.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 
 USpecialStatsComponent::USpecialStatsComponent()
 {
@@ -12,6 +12,7 @@ USpecialStatsComponent::USpecialStatsComponent()
 
 int32 USpecialStatsComponent::GetDerivedSkill(FName SkillName) const
 {
+	// 1. 基础三层派生公式第一层：SPECIAL 裸值派生 (基线范围 14 ~ 50)
 	int32 BaseValue = 10;
 	if (SkillName == TEXT("Speech"))
 	{
@@ -42,12 +43,15 @@ int32 USpecialStatsComponent::GetDerivedSkill(FName SkillName) const
 		BaseValue = 10 + (Perception * 3) + (Intelligence * 1);
 	}
 
+	// 2. 第二层：升级分配技能点数
 	const int32* LevelUp = SkillLevelUpPoints.Find(SkillName);
 	int32 LevelUpVal = LevelUp ? *LevelUp : 0;
 
+	// 3. 第三层：装备/Buff 动态临时修正
 	const int32* Mod = SkillModifiers.Find(SkillName);
 	int32 ModVal = Mod ? *Mod : 0;
 
+	// 限制在 0 ~ 100 整数区间
 	return FMath::Clamp(BaseValue + LevelUpVal + ModVal, 0, 100);
 }
 
@@ -55,11 +59,11 @@ void USpecialStatsComponent::AddMemory(const FMemoryEntry& NewMemory)
 {
 	if (NewMemory.Severity >= 50)
 	{
-		// AnchorLedger (Max 2)
-		// If subject matches, update severity to max
+		// 严重度 >= 50: 记入底账 AnchorLedger (容量上限 2 条)
 		bool bFound = false;
 		for (FMemoryEntry& Existing : AnchorLedger)
 		{
+			// 若同主体已有恩怨，取严重度更高者覆盖
 			if (Existing.SubjectID == NewMemory.SubjectID)
 			{
 				if (NewMemory.Severity > Existing.Severity)
@@ -73,9 +77,9 @@ void USpecialStatsComponent::AddMemory(const FMemoryEntry& NewMemory)
 
 		if (!bFound)
 		{
+			// 槽位已满时，淘汰严重度最低的一条
 			if (AnchorLedger.Num() >= 2)
 			{
-				// Evict lowest severity, or oldest if equal
 				int32 LowestIdx = 0;
 				for (int32 i = 1; i < AnchorLedger.Num(); ++i)
 				{
@@ -91,7 +95,7 @@ void USpecialStatsComponent::AddMemory(const FMemoryEntry& NewMemory)
 	}
 	else
 	{
-		// RecentWindow (Max 3, FIFO)
+		// 严重度 < 50: 记入近期滑动窗 RecentWindow (容量上限 3 条，标准 FIFO 淘汰)
 		if (RecentWindow.Num() >= 3)
 		{
 			RecentWindow.RemoveAt(0);
@@ -102,6 +106,7 @@ void USpecialStatsComponent::AddMemory(const FMemoryEntry& NewMemory)
 
 void USpecialStatsComponent::ArchiveSettledMemories(FName QuestID, UWorldState* WorldState)
 {
+	// 任务结案时，将属于该任务的恩怨转化为全局因果事实，并从底账中移除
 	for (int32 i = AnchorLedger.Num() - 1; i >= 0; --i)
 	{
 		if (AnchorLedger[i].LinkedQuestID == QuestID)
@@ -138,6 +143,7 @@ void USpecialStatsComponent::AddSemanticPayload(const FSemanticEntry& Entry)
 
 uint64 USpecialStatsComponent::ComputeCheckSeed(int64 SaveGameSeed, const FGuid& InNPCGuid, FName QuestNodeID)
 {
+	// 采用 CityHash64 混合存盘种子、NPC GUID 与节点 ID，产生不可作弊的防 S/L 随机种子
 	uint64 GuidHash = CityHash64(reinterpret_cast<const char*>(&InNPCGuid), sizeof(FGuid));
 	FString NodeStr = QuestNodeID.ToString();
 	FTCHARToUTF8 Converter(*NodeStr);
@@ -161,7 +167,7 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 {
 	bOutTriggeredFloorProtection = false;
 
-	// Deduce Anchor deterrence
+	// 1. 统计底账中的严重恩怨威慑减益 (Severity >= 80 导致难度增加 +15)
 	int32 AnchorDeterrenceMod = 0;
 	for (const FMemoryEntry& Mem : AnchorLedger)
 	{
@@ -171,12 +177,13 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 		}
 	}
 
+	// 2. 最终交涉门槛 = 基础难度 + 性格修正 - 恩怨威慑 - 呈递物证加成
 	int32 FinalThreshold = BaseDifficulty + PersonalityMod - AnchorDeterrenceMod - LeveragePower;
 	int32 PlayerSkill = (OverridePlayerSkill >= 0) ? OverridePlayerSkill : GetSpeech();
 	int32 RawDelta = PlayerSkill - FinalThreshold;
 	OutDeltaNorm = RawDelta + BreakthroughMod;
 
-	// Check Leverage Floor Protection Guard: if difference is catastrophic (RawDelta < -20), degrade to PARTIAL
+	// 3. 把柄保底机制 (Floor Protection): 差值悬殊 (RawDelta < -20) 但玩家出示了有效把柄，避免彻底翻脸
 	if (RawDelta < -20 && LeveragePower > 0)
 	{
 		bOutTriggeredFloorProtection = true;
@@ -184,19 +191,19 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 		return false;
 	}
 
+	// 4. 三区段临界区间判定
 	if (OutDeltaNorm >= 0)
 	{
-		// Absolute Green Success (100%)
+		// 绝对绿区 (稳过 100%)
 		OutSuccessProbability = 1.0f;
 		return true;
 	}
 	else if (RawDelta >= -10)
 	{
-		// Stalemate critical band [-10, -1]
+		// 临界博弈带 [-10, -1]: 基础 50% + 差值修正 + 幸运加成，并经防 S/L 随机种子判定
 		float BaseP = 0.50f + (RawDelta * 0.04f) + (Luck * 0.05f);
 		OutSuccessProbability = FMath::Clamp(BaseP, 0.10f, 0.90f);
 
-		// Roll using anti-S/L seed
 		const FGuid& EffectiveGuid = OverrideNPCGuid.IsValid() ? OverrideNPCGuid : NPCGuid;
 		uint64 Seed = ComputeCheckSeed(SaveGameSeed, EffectiveGuid, QuestNodeID);
 		FRandomStream Rng(static_cast<int32>(Seed & 0x7FFFFFFF));
@@ -206,7 +213,7 @@ bool USpecialStatsComponent::EvaluateNegotiationCheck(
 	}
 	else
 	{
-		// Absolute failure zone
+		// 绝对红区 (稳败 0%)
 		OutSuccessProbability = 0.0f;
 		return false;
 	}
@@ -231,6 +238,7 @@ bool USpecialStatsComponent::AddXP(int32 Amount)
 
 	CurrentXP += Amount;
 	const int32 RequiredXP = CharacterLevel * 100;
+	// 满足升级门槛：等级提升并获得 5 点自由分配技能点
 	if (CurrentXP >= RequiredXP)
 	{
 		CurrentXP -= RequiredXP;

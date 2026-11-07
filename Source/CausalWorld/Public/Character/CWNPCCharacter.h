@@ -1,0 +1,270 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Framework/CWTypes.h"
+#include "CWNPCCharacter.generated.h"
+
+class USpecialStatsComponent;
+class UCWSmartObjectComponent;
+class UStaticMeshComponent;
+class UDialogueScriptAsset;
+class UDialogueSession;
+class UAnimMontage;
+
+/**
+ * @enum ENPCBehaviorPackage
+ * @brief NPC 响应式行为包枚举 (P1-4 UBTPackageDispatcher)
+ *
+ * 定义 NPC 当前的行为状态机分支，由因果事件或感知刺激驱动切换：
+ * - Sentry_Idle: 站岗巡逻，保持警戒注视与对话接待；
+ * - Combat_Melee: 近战迎击，向玩家发起移动追击与扇区近战挥砍；
+ * - Yield_OpenGate: 妥协放行，收起兵刃向侧方让步并收起路障；
+ * - Dead_Ragdoll: 阵亡倒地，生成老滚式搜刮容器 (Corpse Container)。
+ */
+UENUM(BlueprintType)
+enum class ENPCBehaviorPackage : uint8
+{
+	Sentry_Idle       UMETA(DisplayName = "哨卡站岗 (Sentry)"),
+	Combat_Melee      UMETA(DisplayName = "近战迎击 (Combat)"),
+	Yield_OpenGate    UMETA(DisplayName = "妥协放行 (Yield)"),
+	Dead_Ragdoll      UMETA(DisplayName = "阵亡 (Dead)")
+};
+
+/**
+ * @class ACWNPCCharacter
+ * @brief 具身 NPC 角色基类
+ *
+ * 承担因果世界中全要素智能体功能：
+ * 1. 属性特质：集成 USpecialStatsComponent（7 维 SPECIAL、心理特质标签如 Trait.Craven、抗性与生命）；
+ * 2. 空间感知：原生 135° 视锥 (25m)、360° 听觉圈 (3.5m) 与 WorldStatic 障碍物光线投射遮挡判定；
+ * 3. 守卫联防：遭遇攻击时向具有视线/听觉感知的同盟守卫广播警报，实现群体协同戒备；
+ * 4. 三通道对话：集成 UDialogueScriptAsset 与 UDialogueSession，驱动类 SUDS DSL 语法树；
+ * 5. 调试可视化：集成 F3 调试渲染，在视口中绘制 FOV 扇区、听觉环、视线射线与头顶 3D 状态看板。
+ */
+UCLASS()
+class CAUSALWORLD_API ACWNPCCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ACWNPCCharacter();
+
+	/** @brief 当前生效的行为包 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Behavior")
+	ENPCBehaviorPackage CurrentBehaviorPackage = ENPCBehaviorPackage::Sentry_Idle;
+
+	/** @brief 初始生成世界坐标（用于妥协放行或脱战时位移复位） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Behavior")
+	FVector InitialSpawnLocation = FVector::ZeroVector;
+
+	/** @brief 近战攻击冷却计时器（秒） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Behavior")
+	float MeleeAttackCooldown = 0.0f;
+
+	/** @brief 是否已达成妥协放行 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Behavior")
+	bool bHasYielded = false;
+
+	/**
+	 * @brief 调度切换 NPC 行为包（驱动状态机与姿态材质变换）
+	 * @param NewPackage 目标行为包
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Behavior")
+	void DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage);
+
+	/** @brief 白盒圆柱角色网格组件 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> AvatarMesh;
+
+	/** @brief 近战武器圆柱网格组件（白盒挥砍与战斗姿态表现） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
+
+	// ==========================================
+	// 战斗状态与近战 AI
+	// ==========================================
+
+	/** @brief 是否处于战斗激活状态 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	bool bIsCombatActive = false;
+
+	/** @brief 可选近战攻击动作蒙太奇 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	TObjectPtr<UAnimMontage> AttackMontage;
+
+	/** @brief 是否已阵亡 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	bool bIsDead = false;
+
+	/** @brief 当前锁定的战斗目标 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	TWeakObjectPtr<AActor> CombatTarget;
+
+	/** @brief 是否正处于近战挥砍动画周期中 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	bool bIsNPCAttacking = false;
+
+	/** @brief 近战攻击计时器 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	float NPCAttackTimer = 0.0f;
+
+	/** @brief 单次挥砍中是否已对玩家施加伤害 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	bool bDamageDeliveredThisSwing = false;
+
+	/** @brief 受创红闪计时器 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	float DamageFlashTimer = 0.0f;
+
+	/**
+	 * @brief 承受外部传入伤害：扣减生命值、触发红闪、广播袭警警报并转入战斗行为包
+	 * @param DamageAmount 伤害数值
+	 * @param Attacker 攻击者 Actor
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void ReceiveDamage(float DamageAmount, AActor* Attacker);
+
+	/** @brief 执行阵亡逻辑：禁用碰撞、转入横卧姿态并初始化尸体搜刮容器 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void Die();
+
+	/** @brief 复活 NPC 并恢复初始巡逻状态（用于测试回溯） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void Revive();
+
+	/** @brief 获取是否阵亡 */
+	UFUNCTION(BlueprintPure, Category = "CW|Combat")
+	bool IsDead() const { return bIsDead; }
+
+	// ==========================================
+	// 外观表现
+	// ==========================================
+
+	/** @brief NPC 初始默认基础着色（守卫深蓝、商人橙黄等） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Appearance")
+	FLinearColor AvatarBaseColor = FLinearColor(0.12f, 0.28f, 0.65f);
+
+	/** @brief 动态设定 NPC 外观着色 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Appearance")
+	void SetAvatarColor(FLinearColor NewColor);
+
+	// ==========================================
+	// 原生空间感知系统 (视锥 135° + 极限视距 8.5m + 听觉 3.5m + 遮挡判定)
+	// ==========================================
+
+	/** @brief NPC 默认警觉视距（850cm = 8.5m，适合城镇建筑与街区尺度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Perception")
+	float PerceptionSightDistance = 850.0f;
+
+	/** @brief NPC 听觉察知半径（350cm = 3.5m） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Perception")
+	float PerceptionHearingRadius = 350.0f;
+
+	/**
+	 * @brief 判定 NPC 能否感知指定世界坐标点（结合视锥角、极限视距与静态碰撞体遮挡）
+	 * @param TargetLocation 目标点世界坐标
+	 * @param MaxSightDistance 最大视距（默认 850cm = 8.5m）
+	 * @param FieldOfViewDegrees 视锥角（默认 135 度）
+	 * @param ExtraIgnoreActor 射线检测中额外忽略的 Actor
+	 * @return 若在视锥内且无遮挡（或在 3.5m 听觉圈内且无实心墙隔绝）则返回 true
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|Perception")
+	bool CanSeeLocation(const FVector& TargetLocation, float MaxSightDistance = 850.0f, float FieldOfViewDegrees = 135.0f, const AActor* ExtraIgnoreActor = nullptr) const;
+
+	/**
+	 * @brief 判定 NPC 能否感知指定 Actor（对目标胸口与头部同时发射双射线验证）
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|Perception")
+	bool CanSeeActor(const AActor* TargetActor, float MaxSightDistance = 850.0f, float FieldOfViewDegrees = 135.0f) const;
+
+	/**
+	 * @brief 当遭到攻击时，向视野或听觉范围内的友方守卫广播警报，实现协同防卫
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void NotifyNearbyAlliesOfAttack(AActor* Attacker);
+
+	// ==========================================
+	// 调试可视化 (F3 开关)
+	// ==========================================
+
+	/** @brief 全局感知可视化总开关（通过 F3 键切换） */
+	static bool bGlobalPerceptionVisualizerEnabled;
+
+	/** @brief 切换全局感知可视化 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PerceptionDebug")
+	static void ToggleGlobalPerceptionVisualizer();
+
+	/** @brief 获取当前全局感知可视化状态 */
+	UFUNCTION(BlueprintPure, Category = "CW|PerceptionDebug")
+	static bool IsGlobalPerceptionVisualizerEnabled() { return bGlobalPerceptionVisualizerEnabled; }
+
+	/** @brief 单体感知可视化细粒度开关 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|PerceptionDebug")
+	bool bShowPerceptionVisualizer = true;
+
+	/** @brief 绘制视锥扇区、听觉环、遮挡射线与状态 Billboard */
+	void DrawPerceptionDebug(float DeltaTime);
+
+	virtual void Tick(float DeltaTime) override;
+
+	// ==========================================
+	// 智能对象与对话系统挂载
+	// ==========================================
+
+	/** @brief SPECIAL 核心属性组件 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SPECIAL")
+	TObjectPtr<USpecialStatsComponent> SpecialStats;
+
+	/** @brief 智能对象组件（支持动作标签比对与交互槽位匹配） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SmartObject")
+	TObjectPtr<UCWSmartObjectComponent> SmartObject;
+
+	/** @brief 关联的对白脚本资源 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	TObjectPtr<UDialogueScriptAsset> DialogueScript;
+
+	/** @brief 活跃的对话会话运行实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	TObjectPtr<UDialogueSession> DialogueSession;
+
+	/** @brief 磁盘对白脚本相对路径（相对于 Content 目录） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
+	FString DialogueScriptRelativePath = TEXT("Dialogue/NorthGateGuard.dialogue");
+
+	/** @brief 当前对话激活的节点名（具有持久化记忆能力） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	FName CurrentDialogueNode = FName(TEXT("Greeting"));
+
+	/** @brief NPC 唯一标识符（如 Guard_Greg, Merchant_Alena） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")
+	FName NPCID = FName(TEXT("Guard_Greg"));
+
+	/** @brief 视口与 HUD 显示的本地化名称 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")
+	FText DisplayName;
+
+	/** @brief 基础交涉检定难度阈值（DC，默认 60） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")
+	int32 BaseNegotiationDifficulty = 60;
+
+	virtual void BeginPlay() override;
+
+	/** @brief 设置当前对话节点 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void SetCurrentDialogueNode(FName NewNode) { CurrentDialogueNode = NewNode; }
+
+	/** @brief 初始化并解析对白脚本资源 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void InitializeDialogue();
+
+	/** @brief 获取头顶交互菱形提示框与名牌的世界坐标 */
+	FVector GetOverheadPromptLocation() const;
+};
+
+// ==========================================
+// 向后兼容类型别名 (Deprecated Aliases)
+// ==========================================
+using AAIWorldNPCCharacter = ACWNPCCharacter;

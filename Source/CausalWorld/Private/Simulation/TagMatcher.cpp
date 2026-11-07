@@ -1,4 +1,4 @@
-// Copyright AIWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "TagMatcher.h"
 
@@ -10,7 +10,7 @@ void UTagMatcher::InitializeDefaultRules()
 {
 	EquivalenceRules.Empty();
 
-	// Default Equivalence Rule: Bloodstained personal item == target eliminated
+	// 注册默认等价规则：专属私人物品 + 沾染血迹 == 目标已被击杀消除 (Act.Combat.Eliminated)
 	FGameplayTagContainer BloodGear;
 	BloodGear.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Cat.Gear.Personal_Unique")));
 	BloodGear.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Mod.State_Bloodstained")));
@@ -28,8 +28,10 @@ void UTagMatcher::AddEquivalenceRule(const FGameplayTagContainer& InputTags, con
 FGameplayTagContainer UTagMatcher::ExpandTagsWithEquivalence(const FSemanticEntry& Payload) const
 {
 	FGameplayTagContainer Container;
+	// 1. 继承条目原生功能标签
 	Container.AppendTags(Payload.NativeFuncTags);
 
+	// 2. 融入 5 维原子元组中的细粒度标签
 	if (Payload.AtomicTuple.CategoryTag.IsValid())
 	{
 		Container.AddTag(Payload.AtomicTuple.CategoryTag);
@@ -43,7 +45,7 @@ FGameplayTagContainer UTagMatcher::ExpandTagsWithEquivalence(const FSemanticEntr
 		Container.AddTag(Payload.AtomicTuple.StateOrAuthTag);
 	}
 
-	// Apply Equivalence rules
+	// 3. 应用等价规则库进行闭包展开推导
 	for (const FEquivalenceRule& Rule : EquivalenceRules)
 	{
 		if (Container.HasAll(Rule.RequiredInputTags))
@@ -58,11 +60,13 @@ FGameplayTagContainer UTagMatcher::ExpandTagsWithEquivalence(const FSemanticEntr
 bool UTagMatcher::HasOverlap(const FSemanticEntry& Payload, const FGameplayTagContainer& TargetTags) const
 {
 	FGameplayTagContainer Expanded = ExpandTagsWithEquivalence(Payload);
+	// 只要存在任意交集标签即返回 true
 	return Expanded.HasAny(TargetTags);
 }
 
 bool UTagMatcher::MatchesRequirement(const FSemanticEntry& Payload, const FGameplayTag& RequiredTag) const
 {
 	FGameplayTagContainer Expanded = ExpandTagsWithEquivalence(Payload);
+	// 利用 GameplayTag 原生层级树判定（父标签可匹配子标签）
 	return Expanded.HasTag(RequiredTag);
 }

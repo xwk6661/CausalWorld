@@ -1,10 +1,10 @@
-// Copyright AIWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "AgentMind.h"
 #include "TagMatcher.h"
 #include "SpecialStatsComponent.h"
 #include "WorldState.h"
-#include "AIWorldLog.h"
+#include "Framework/CWLog.h"
 
 UAgentMind::UAgentMind()
 {
@@ -25,12 +25,14 @@ FString UAgentMind::AssembleMicrographDSL(
 	const TArray<FSemanticEntry>& Payloads,
 	const TArray<FQuestCandidateNode>& CandidateNodes)
 {
+	// 按照 TDD §3.2 规范组装去具象化上下文，将具体物品/人名抹去转换为标准化结构
 	FString DSL;
 	DSL += FString::Printf(TEXT("[QUEST_CTX]\nSTAGE: %s\n\n"), *QuestStage);
 	DSL += FString::Printf(TEXT("[NPC_PROFILE]\nROLE: %s\nGOAL: %s\n\n"), *NPCRole, *NPCGoal);
 	DSL += FString::Printf(TEXT("[MEMORY_FACTS]\nWORLD_FACT: %s\n\n"), *WorldFacts);
 	DSL += FString::Printf(TEXT("[PLAYER_PAYLOAD]\nINTENT: %s\nITEMS:\n"), *PlayerIntent.ToString());
 
+	// 序列化出示证据载荷：P1, P2 ...
 	for (int32 i = 0; i < Payloads.Num(); ++i)
 	{
 		const FSemanticEntry& P = Payloads[i];
@@ -45,6 +47,7 @@ FString UAgentMind::AssembleMicrographDSL(
 			*P.AtomicTuple.StateOrAuthTag.ToString());
 	}
 
+	// 序列化任务前置候选收束节点：N1, N2 ...
 	DSL += TEXT("\n[CANDIDATE_NODES]\n");
 	for (int32 i = 0; i < CandidateNodes.Num() && i < 3; ++i)
 	{
@@ -59,18 +62,19 @@ bool UAgentMind::Parse5SlotString(const FString& InStr, FRouterOutput& OutResult
 {
 	OutResult.Raw5SlotString = InStr;
 
-	// Extract [T:..]
-	int32 TStart = InStr.Find(TEXT("[T:"));
-	int32 MStart = InStr.Find(TEXT("[M:"));
-	int32 EStart = InStr.Find(TEXT("[E:"));
-	int32 FStart = InStr.Find(TEXT("[F:"));
-	int32 GStart = InStr.Find(TEXT("[G:"));
+	// 寻找 5 个基础槽位标识起始位置
+	const int32 TStart = InStr.Find(TEXT("[T:"));
+	const int32 MStart = InStr.Find(TEXT("[M:"));
+	const int32 EStart = InStr.Find(TEXT("[E:"));
+	const int32 FStart = InStr.Find(TEXT("[F:"));
+	const int32 GStart = InStr.Find(TEXT("[G:"));
 
 	if (TStart == INDEX_NONE || MStart == INDEX_NONE || EStart == INDEX_NONE || FStart == INDEX_NONE || GStart == INDEX_NONE)
 	{
 		return false;
 	}
 
+	// 提取中括号内部子串的辅助 Lambda
 	auto ExtractValue = [&InStr](int32 Pos, const FString& Prefix) -> FString {
 		int32 ValStart = Pos + Prefix.Len();
 		int32 EndBracket = InStr.Find(TEXT("]"), ESearchCase::IgnoreCase, ESearchDir::FromStart, ValStart);
@@ -81,22 +85,22 @@ bool UAgentMind::Parse5SlotString(const FString& InStr, FRouterOutput& OutResult
 		return FString();
 	};
 
-	FString TVal = ExtractValue(TStart, TEXT("[T:"));
-	FString MVal = ExtractValue(MStart, TEXT("[M:"));
-	FString EVal = ExtractValue(EStart, TEXT("[E:"));
-	FString FVal = ExtractValue(FStart, TEXT("[F:"));
-	FString GVal = ExtractValue(GStart, TEXT("[G:"));
+	const FString TVal = ExtractValue(TStart, TEXT("[T:"));
+	const FString MVal = ExtractValue(MStart, TEXT("[M:"));
+	const FString EVal = ExtractValue(EStart, TEXT("[E:"));
+	const FString FVal = ExtractValue(FStart, TEXT("[F:"));
+	const FString GVal = ExtractValue(GStart, TEXT("[G:"));
 
-	// Map T
+	// 1. 映射 [T:Tier] 判定分级
 	if (TVal == TEXT("DECISIVE")) OutResult.Tier = ETier::Decisive;
 	else if (TVal == TEXT("LEVERAGE")) OutResult.Tier = ETier::Leverage;
 	else if (TVal == TEXT("PARTIAL")) OutResult.Tier = ETier::Partial;
 	else OutResult.Tier = ETier::Reject;
 
-	// Map M
+	// 2. 映射 [M:MappedNode] 节点别名
 	OutResult.MappedNodeAlias = FName(*MVal);
 
-	// Map E
+	// 3. 映射 [E:Emotion] NPC 情绪状态
 	if (EVal == TEXT("RAGE")) OutResult.Emotion = EEmotion::Rage;
 	else if (EVal == TEXT("ALERT")) OutResult.Emotion = EEmotion::Alert;
 	else if (EVal == TEXT("SUSPICIOUS")) OutResult.Emotion = EEmotion::Suspicious;
@@ -104,7 +108,7 @@ bool UAgentMind::Parse5SlotString(const FString& InStr, FRouterOutput& OutResult
 	else if (EVal == TEXT("GREED")) OutResult.Emotion = EEmotion::Greed;
 	else OutResult.Emotion = EEmotion::Calm;
 
-	// Map F
+	// 4. 映射 [F:Feedback] 结构化反馈码
 	if (FVal == TEXT("FB_01")) OutResult.Feedback = EFeedback::FB_01;
 	else if (FVal == TEXT("FB_02")) OutResult.Feedback = EFeedback::FB_02;
 	else if (FVal == TEXT("FB_03")) OutResult.Feedback = EFeedback::FB_03;
@@ -112,7 +116,7 @@ bool UAgentMind::Parse5SlotString(const FString& InStr, FRouterOutput& OutResult
 	else if (FVal == TEXT("FB_05")) OutResult.Feedback = EFeedback::FB_05;
 	else OutResult.Feedback = EFeedback::FB_WRONG_NPC;
 
-	// Map G
+	// 5. 映射 [G:GapReason] 证据链缺失原因
 	if (GVal == TEXT("NONE")) OutResult.GapReason = EGapReason::None;
 	else if (GVal == TEXT("MISS_IDENTITY_LINK")) OutResult.GapReason = EGapReason::MissIdentityLink;
 	else if (GVal == TEXT("MISS_LETHAL_STATE")) OutResult.GapReason = EGapReason::MissLethalState;
@@ -133,13 +137,15 @@ FRouterOutput UAgentMind::RouteInteraction(
 {
 	FRouterOutput Result;
 
+	// 基础防御性检查：无候选节点或无载荷，直接 0 成本拒绝
 	if (Candidates.Num() == 0 || Payloads.Num() == 0)
 	{
 		Parse5SlotString(TEXT("[T:REJECT][M:STAY][E:CALM][F:FB_WRONG_NPC][G:REASON_NO_JURISDICTION]"), Result);
 		return Result;
 	}
 
-	// 1. TagMatcher overlap gate (0 AI cost)
+	// 1. TagMatcher 快速交集门控（0 AI 模型成本开销）
+	// 比对出示证据载荷与候选节点合同的标签闭包是否有重叠
 	bool bAnyOverlap = false;
 	for (const FSemanticEntry& Payload : Payloads)
 	{
@@ -165,21 +171,21 @@ FRouterOutput UAgentMind::RouteInteraction(
 		if (bAnyOverlap) break;
 	}
 
+	// 若完全无重合，立刻短路熔断拒绝，不产生任何 AI 消耗
 	if (!bAnyOverlap)
 	{
-		// Short-circuit reject (0 AI cost)
 		Parse5SlotString(TEXT("[T:REJECT][M:STAY][E:CALM][F:FB_WRONG_NPC][G:REASON_NO_JURISDICTION]"), Result);
 		Result.TargetNodeID = NAME_None;
 		return Result;
 	}
 
-	// 2. Deterministic Canonical Routing (Milestone M-0.5 Specification)
+	// 2. 基准确定性规范推演（遵循 M-0.5 Specification）
 	const FSemanticEntry& P1 = Payloads[0];
 	const FQuestCandidateNode& N1 = Candidates[0];
 	Result.TargetNodeID = N1.NodeID;
 
-	// Case 1: 《One for My Baby》 - Preemptive Jump
-	// Intent == Accuse, Contract Category Doc.Contract, Mod.Signed_Original -> DECISIVE
+	// 用例 1: 《One for My Baby》指控与抢占跳步
+	// 意图为 Accuse，出示签名原件 Mod.Signed_Original -> DECISIVE 决定性通过
 	if (PlayerIntent == FGameplayTag::RequestGameplayTag(TEXT("Intent.Accuse")))
 	{
 		if (P1.AtomicTuple.StateOrAuthTag == FGameplayTag::RequestGameplayTag(TEXT("Mod.Signed_Original")))
@@ -190,35 +196,36 @@ FRouterOutput UAgentMind::RouteInteraction(
 		}
 		else if (Payloads.Num() >= 2)
 		{
-			// Path B: Double circumstantial clues -> LEVERAGE + MISS_AUTH_SEAL
+			// 双重间接线索协同 -> LEVERAGE 强有说服力，但缺少盖章原件
 			Parse5SlotString(TEXT("[T:LEVERAGE][M:N1][E:SUSPICIOUS][F:FB_02][G:MISS_AUTH_SEAL]"), Result);
 			Result.TargetNodeID = N1.NodeID;
 			return Result;
 		}
 	}
 
-	// Case 2: Guard Embezzle Ledger - Leverage & Rank Fear
+	// 用例 2: 守卫贪腐账本施压 (Intent.Leverage)
 	if (PlayerIntent == FGameplayTag::RequestGameplayTag(TEXT("Intent.Leverage")))
 	{
 		if (P1.AtomicTuple.ActionOrEffectTag == FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Embezzle")))
 		{
+			// 涉及长官贪腐账本，守卫因官阶恐惧 (REASON_RANK_FEAR) 妥协放行
 			Parse5SlotString(TEXT("[T:LEVERAGE][M:N1][E:ALERT][F:FB_02][G:REASON_RANK_FEAR]"), Result);
 			Result.TargetNodeID = N1.NodeID;
 			return Result;
 		}
 	}
 
-	// Case 3: One-Eyed Hawke Bounty - Substitute
+	// 用例 3: 独眼霍克通缉赏金代用品出示 (Intent.Substitute)
 	if (PlayerIntent == FGameplayTag::RequestGameplayTag(TEXT("Intent.Substitute")))
 	{
-		// Substitute A: Bloodstained Gear -> DECISIVE
+		// 代用方案 A: 染血装备（Act.Combat.Eliminated 闭包命中） -> 决定性通过
 		if (TagMatcher && TagMatcher->MatchesRequirement(P1, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Eliminated"))))
 		{
 			Parse5SlotString(TEXT("[T:DECISIVE][M:N1][E:CALM][F:FB_01][G:NONE]"), Result);
 			Result.TargetNodeID = N1.NodeID;
 			return Result;
 		}
-		// Substitute B: Intact Diary -> PARTIAL + MISS_LETHAL_STATE
+		// 代用方案 B: 完好日记本（Mod.State_Intact） -> 证据链缺口：缺少致命死讯证明
 		if (P1.AtomicTuple.StateOrAuthTag == FGameplayTag::RequestGameplayTag(TEXT("Mod.State_Intact")))
 		{
 			Parse5SlotString(TEXT("[T:PARTIAL][M:STAY][E:SUSPICIOUS][F:FB_04][G:MISS_LETHAL_STATE]"), Result);
@@ -227,7 +234,7 @@ FRouterOutput UAgentMind::RouteInteraction(
 		}
 	}
 
-	// Default fallback
+	// 默认保底：线索不足，停驻原位
 	Parse5SlotString(TEXT("[T:PARTIAL][M:STAY][E:CALM][F:FB_04][G:MISS_IDENTITY_LINK]"), Result);
 	Result.TargetNodeID = NAME_None;
 	return Result;
@@ -239,33 +246,81 @@ FString UAgentMind::AssembleControlledFeedback(
 	const FQuestCandidateNode& TargetNode,
 	USpecialStatsComponent* NPCComp)
 {
-	// A: Attitude Prefix based on Emotion
+	// A 段：情绪姿态前缀
 	FString A_Prefix;
-	switch (AIOut.Emotion)
+	const FString RoleStr = NPCComp ? NPCComp->RoleName.ToString() : FString();
+
+	if (RoleStr.Contains(TEXT("Civilian")) || RoleStr.Contains(TEXT("木工")) || RoleStr.Contains(TEXT("工匠")))
 	{
-	case EEmotion::Rage:
-		A_Prefix = TEXT("（双目赤红，握紧狙击枪）");
-		break;
-	case EEmotion::Alert:
-		A_Prefix = TEXT("（手按在剑柄上，警惕地环顾四周）");
-		break;
-	case EEmotion::Suspicious:
-		A_Prefix = TEXT("（双眼微眯，反复审视着手中的物证）");
-		break;
-	case EEmotion::Panic:
-		A_Prefix = TEXT("（脸色煞白，冷汗顺着额角滑落）");
-		break;
-	default:
-		A_Prefix = TEXT("（神情平静地打量了你一眼）");
-		break;
+		switch (AIOut.Emotion)
+		{
+		case EEmotion::Rage:
+			A_Prefix = TEXT("（猛地抄起身旁的重型工具，暴跳如雷）");
+			break;
+		case EEmotion::Alert:
+			A_Prefix = TEXT("（砰地将木工工具顿在案前，粗声粗气）");
+			break;
+		case EEmotion::Suspicious:
+			A_Prefix = TEXT("（警惕地按住口袋，眼神心虚地飘忽不定）");
+			break;
+		case EEmotion::Panic:
+			A_Prefix = TEXT("（双腿发软一屁股坐在杂物堆上，连声告饶）");
+			break;
+		default:
+			A_Prefix = TEXT("（拍了拍身上的碎屑，漫不经心地打量着你）");
+			break;
+		}
+	}
+	else if (RoleStr.Contains(TEXT("Official")) || RoleStr.Contains(TEXT("治安官")))
+	{
+		switch (AIOut.Emotion)
+		{
+		case EEmotion::Rage:
+			A_Prefix = TEXT("（猛地一拍公案，脸色铁青地冷喝）");
+			break;
+		case EEmotion::Alert:
+			A_Prefix = TEXT("（端坐在公案后，神色威严地注视着你）");
+			break;
+		case EEmotion::Suspicious:
+			A_Prefix = TEXT("（慢条斯理地摘下单片眼镜擦拭，眼神锐利）");
+			break;
+		case EEmotion::Panic:
+			A_Prefix = TEXT("（仓惶遮掩桌上的秘密卷宗，额角冷汗直冒）");
+			break;
+		default:
+			A_Prefix = TEXT("（双手十指交叉置于案前，神态从容沉稳）");
+			break;
+		}
+	}
+	else
+	{
+		switch (AIOut.Emotion)
+		{
+		case EEmotion::Rage:
+			A_Prefix = TEXT("（利刃出鞘半寸，寒光逼人，厉声呵斥）");
+			break;
+		case EEmotion::Alert:
+			A_Prefix = TEXT("（手按在佩剑柄上，目光警惕地扫视四周）");
+			break;
+		case EEmotion::Suspicious:
+			A_Prefix = TEXT("（双眼微眯，反复审视着眼前的物证）");
+			break;
+		case EEmotion::Panic:
+			A_Prefix = TEXT("（倒吸一口凉气，仓皇按住头盔连连后退）");
+			break;
+		default:
+			A_Prefix = TEXT("（神情平静地打量了你一眼）");
+			break;
+		}
 	}
 
-	// B: Core Logical Response based on Feedback, GapReason, and Dual-Track PayloadForm (P1-5)
+	// B 段：核心事实台词（P1-5 双轨拼装：区分出示实体道具与陈述抽象事实）
 	FString B_Core;
-	FString ItemName = PrimaryPayload.DisplayName.ToString();
+	const FString ItemName = PrimaryPayload.DisplayName.ToString();
 	const bool bIsFact = (PrimaryPayload.PayloadType == EPayloadType::WorldFact) ||
 	                     (PrimaryPayload.PayloadForm == EPayloadForm::EventFact);
-	FString SubjectPrefix = bIsFact ?
+
+	const FString SubjectPrefix = bIsFact ?
 		FString::Printf(TEXT("你提到的【%s】"), *ItemName) :
 		FString::Printf(TEXT("你出示的这件【%s】"), *ItemName);
 
@@ -315,7 +370,7 @@ FString UAgentMind::AssembleControlledFeedback(
 		B_Core = TEXT("我听不明白你在说什么。");
 	}
 
-	// C: Tail Personality (with single-session cooldown)
+	// C 段：性格口吻短语（具有会话级抑制机制，单次对话不重复复读）
 	FString C_Tail;
 	if (NPCComp && !NPCComp->bPlayedTailInCurrentSession)
 	{
