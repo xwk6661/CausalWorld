@@ -92,6 +92,9 @@ void ACWNPCCharacter::BeginPlay()
 
 	InitializeDialogue();
 
+	// 初始化活体随身口袋容器 (Pocket_<NPCID>)，支持顺手牵羊窃取
+	InitializePocketContainer();
+
 	// 动态着色：初始化外观材质颜色
 	if (AvatarMesh)
 	{
@@ -150,9 +153,19 @@ bool ACWNPCCharacter::CanSeeLocation(const FVector& TargetLocation, float MaxSig
 	}
 
 	// 1. 近距离听觉半径免检定机制 (Proximity Hearing Exception):
-	// 在 350cm (~3.5m) 范围内，武器交锋动静直接通过声音察知（无需朝向角判定），
+	// 在 350cm (~3.5m) 范围内，正常站立行走的脚步声与交锋动静直接通过声音察知（无需朝向角判定），
 	// 只要没有完全隔绝声波的实体厚墙（ECC_WorldStatic 单线检测）。
-	if (Dist <= 350.0f)
+	// 但若目标处于潜行模式 (Stealth Mode)，脚步完全静音，只有贴身碰触 (<= 75cm) 才会暴露！
+	float EffectiveHearingRadius = 350.0f;
+	if (const ACWCharacter* Player = Cast<ACWCharacter>(ExtraIgnoreActor))
+	{
+		if (Player->IsInStealthMode())
+		{
+			EffectiveHearingRadius = 75.0f;
+		}
+	}
+
+	if (Dist <= EffectiveHearingRadius)
 	{
 		FHitResult SoundHit;
 		FCollisionQueryParams SoundParams(TEXT("NPCSoundTrace"), true, this);
@@ -202,16 +215,36 @@ bool ACWNPCCharacter::CanSeeActor(const AActor* TargetActor, float MaxSightDista
 		return false;
 	}
 
+	float EffectiveSightDistance = MaxSightDistance;
+	float ChestZOffset = 50.f;
+	float HeadZOffset = 85.f;
+
+	// 若目标为处于潜行状态的玩家：
+	if (const ACWCharacter* Player = Cast<ACWCharacter>(TargetActor))
+	{
+		if (Player->IsInStealthMode())
+		{
+			// 1. 蹲伏姿态高度压缩：胸口与头部采样高度降低
+			ChestZOffset = 30.f;
+			HeadZOffset = 55.f;
+
+			// 2. 玩家潜行技能对 NPC 视距的抑制效应：最高可削减 45% 视距
+			int32 SneakSkill = Player->SpecialStats ? Player->SpecialStats->GetSneak() : 30;
+			float Reduction = FMath::Clamp(static_cast<float>(SneakSkill) / 250.0f, 0.0f, 0.45f);
+			EffectiveSightDistance = MaxSightDistance * (1.0f - Reduction);
+		}
+	}
+
 	// 针对目标胸部发射视线光线
-	const FVector TargetChest = TargetActor->GetActorLocation() + FVector(0.f, 0.f, 50.f);
-	if (CanSeeLocation(TargetChest, MaxSightDistance, FieldOfViewDegrees, TargetActor))
+	const FVector TargetChest = TargetActor->GetActorLocation() + FVector(0.f, 0.f, ChestZOffset);
+	if (CanSeeLocation(TargetChest, EffectiveSightDistance, FieldOfViewDegrees, TargetActor))
 	{
 		return true;
 	}
 
 	// 针对目标头部发射辅助视线光线（防止矮墙掩体露头漏判）
-	const FVector TargetHead = TargetActor->GetActorLocation() + FVector(0.f, 0.f, 85.f);
-	if (CanSeeLocation(TargetHead, MaxSightDistance, FieldOfViewDegrees, TargetActor))
+	const FVector TargetHead = TargetActor->GetActorLocation() + FVector(0.f, 0.f, HeadZOffset);
+	if (CanSeeLocation(TargetHead, EffectiveSightDistance, FieldOfViewDegrees, TargetActor))
 	{
 		return true;
 	}
@@ -495,55 +528,147 @@ void ACWNPCCharacter::Die()
 				if (!GM->WorldState->Containers.Contains(CorpseContainerID))
 				{
 					FItemStackContainer CorpseContainer;
+					FName PocketID = GetPocketContainerID();
 
-					// 1. 守卫铁剑
-					FItemStack SwordStack;
-					SwordStack.ItemID = FName(TEXT("Item_IronSword"));
-					SwordStack.Count = 1;
-					SwordStack.UnitWeight = 4.5f;
-					SwordStack.UnitValue = 45;
-					SwordStack.bIsStolen = false;
-					SwordStack.OriginalOwnerID = NPCID;
-					CorpseContainer.Stacks.Add(SwordStack);
+					// 若活体随身口袋存在剩余物品，直接无损继承转移至尸体战利品容器中（避免物品凭空克隆）
+					if (FItemStackContainer* PocketContainer = GM->WorldState->Containers.Find(PocketID))
+					{
+						CorpseContainer.Stacks = PocketContainer->Stacks;
+						PocketContainer->Stacks.Empty();
+						UE_LOG(LogCW, Log, TEXT("[NPC Combat] 尸体搜刮容器从随身口袋继承 %d 堆叠战利品"), CorpseContainer.Stacks.Num());
+					}
+					else
+					{
+						// 保底初始化基础战利品
+						// 1. 守卫铁剑
+						FItemStack SwordStack;
+						SwordStack.ItemID = FName(TEXT("Item_IronSword"));
+						SwordStack.Count = 1;
+						SwordStack.UnitWeight = 4.5f;
+						SwordStack.UnitValue = 45;
+						SwordStack.bIsStolen = false;
+						SwordStack.OriginalOwnerID = NPCID;
+						CorpseContainer.Stacks.Add(SwordStack);
 
-					// 2. 北门哨卡通行钥匙
-					FItemStack KeyStack;
-					KeyStack.ItemID = FName(TEXT("Item_GateKey"));
-					KeyStack.Count = 1;
-					KeyStack.UnitWeight = 0.2f;
-					KeyStack.UnitValue = 100;
-					KeyStack.bIsStolen = false;
-					KeyStack.OriginalOwnerID = NPCID;
-					CorpseContainer.Stacks.Add(KeyStack);
+						// 2. 北门哨卡通行钥匙
+						FItemStack KeyStack;
+						KeyStack.ItemID = FName(TEXT("Item_GateKey"));
+						KeyStack.Count = 1;
+						KeyStack.UnitWeight = 0.2f;
+						KeyStack.UnitValue = 100;
+						KeyStack.bIsStolen = false;
+						KeyStack.OriginalOwnerID = NPCID;
+						CorpseContainer.Stacks.Add(KeyStack);
 
-					// 3. 金币
-					FItemStack GoldStack;
-					GoldStack.ItemID = FName(TEXT("Item_GoldCoin"));
-					GoldStack.Count = 35;
-					GoldStack.UnitWeight = 0.1f;
-					GoldStack.UnitValue = 35;
-					GoldStack.bIsStolen = false;
-					GoldStack.OriginalOwnerID = NPCID;
-					CorpseContainer.Stacks.Add(GoldStack);
+						// 3. 金币
+						FItemStack GoldStack;
+						GoldStack.ItemID = FName(TEXT("Item_GoldCoin"));
+						GoldStack.Count = 35;
+						GoldStack.UnitWeight = 0.1f;
+						GoldStack.UnitValue = 35;
+						GoldStack.bIsStolen = false;
+						GoldStack.OriginalOwnerID = NPCID;
+						CorpseContainer.Stacks.Add(GoldStack);
 
-					// 4. 守卫野战干粮
-					FItemStack RationStack;
-					RationStack.ItemID = FName(TEXT("Item_Ration"));
-					RationStack.Count = 2;
-					RationStack.UnitWeight = 0.8f;
-					RationStack.UnitValue = 10;
-					RationStack.bIsStolen = false;
-					RationStack.OriginalOwnerID = NPCID;
-					CorpseContainer.Stacks.Add(RationStack);
+						// 4. 守卫野战干粮
+						FItemStack RationStack;
+						RationStack.ItemID = FName(TEXT("Item_Ration"));
+						RationStack.Count = 2;
+						RationStack.UnitWeight = 0.8f;
+						RationStack.UnitValue = 10;
+						RationStack.bIsStolen = false;
+						RationStack.OriginalOwnerID = NPCID;
+						CorpseContainer.Stacks.Add(RationStack);
+					}
 
 					GM->WorldState->Containers.Add(CorpseContainerID, CorpseContainer);
-					UE_LOG(LogCW, Log, TEXT("[NPC Combat] 成功初始化尸体搜刮容器 %s (包含 4 样战利品)"), *CorpseContainerID.ToString());
+					UE_LOG(LogCW, Log, TEXT("[NPC Combat] 成功初始化尸体搜刮容器 %s"), *CorpseContainerID.ToString());
 				}
 			}
 		}
 	}
 
 	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] NPC %s 已阵亡！"), *NPCID.ToString());
+}
+
+FName ACWNPCCharacter::GetPocketContainerID() const
+{
+	return FName(*FString::Printf(TEXT("Pocket_%s"), *NPCID.ToString()));
+}
+
+void ACWNPCCharacter::InitializePocketContainer()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
+	if (!GM || !GM->WorldState)
+	{
+		return;
+	}
+
+	FName PocketID = GetPocketContainerID();
+	if (GM->WorldState->Containers.Contains(PocketID))
+	{
+		return; // 已经存在，保留现有进度
+	}
+
+	FItemStackContainer PocketContainer;
+	const FString IDStr = NPCID.ToString();
+
+	if (IDStr.Contains(TEXT("Greg")))
+	{
+		// 格雷格：关卡钥匙、军饷金币、精钢长剑与口粮
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GateKey")), 1, false, NPCID, 0.2f, 100));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 35, false, NPCID, 0.05f, 35));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_IronSword")), 1, false, NPCID, 4.5f, 45));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_Ration")), 2, false, NPCID, 0.8f, 10));
+	}
+	else if (IDStr.Contains(TEXT("Hans")))
+	{
+		// 汉斯：协防长剑、金币与口粮
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 30, false, NPCID, 0.05f, 30));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_IronSword")), 1, false, NPCID, 4.5f, 45));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_Ration")), 2, false, NPCID, 0.8f, 10));
+	}
+	else if (IDStr.Contains(TEXT("Radim")))
+	{
+		// 治安官拉迪姆：特别手谕、金币与公堂文书
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_PassagePermit")), 1, false, NPCID, 0.1f, 80));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 60, false, NPCID, 0.05f, 60));
+	}
+	else if (IDStr.Contains(TEXT("Kunesh")))
+	{
+		// 木工库尼什：木箱钥匙、金币与伐木斧
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_ChestKey")), 1, false, NPCID, 0.2f, 50));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 25, false, NPCID, 0.05f, 25));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_Woodcutter_Axe")), 1, false, NPCID, 3.2f, 25));
+	}
+	else if (IDStr.Contains(TEXT("Alena")))
+	{
+		// 杂货商阿廖娜：金创药水、草药与金币
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_Potion_Health")), 2, false, NPCID, 0.5f, 30));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 45, false, NPCID, 0.05f, 45));
+	}
+	else if (IDStr.Contains(TEXT("Fritz")))
+	{
+		// 黑市弗里茨：开锁工具包与大量黑钱
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_Lockpick_Kit")), 2, false, NPCID, 0.3f, 45));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 120, false, NPCID, 0.05f, 120));
+	}
+	else
+	{
+		// 通用保底口袋
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 20, false, NPCID, 0.05f, 20));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_Ration")), 1, false, NPCID, 0.8f, 10));
+	}
+
+	GM->WorldState->Containers.Add(PocketID, PocketContainer);
+	UE_LOG(LogCW, Log, TEXT("[Pickpocket] 成功初始化 %s 的随身口袋容器 %s (包含 %d 堆叠道具)"),
+		*NPCID.ToString(), *PocketID.ToString(), PocketContainer.Stacks.Num());
 }
 
 void ACWNPCCharacter::Revive()

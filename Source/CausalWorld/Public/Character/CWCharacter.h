@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Framework/CWTypes.h"
 #include "CWCharacter.generated.h"
 
 class USpringArmComponent;
@@ -131,6 +132,48 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	// ==========================================
+	// 潜行与姿态系统 (Stealth & Posture)
+	// ==========================================
+
+	/** @brief 是否处于潜行模式 (半蹲、降低脚步声、抑制 NPC 听觉与视距) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
+	bool bIsStealthMode = false;
+
+	/** @brief 当前潜行感知警戒状态 (隐匿 Hidden / 警觉 Caution / 暴露 Detected) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
+	EStealthState CurrentStealthState = EStealthState::Hidden;
+
+	/**
+	 * @brief 切换潜行与正常站立姿态模式 (按 [C] 或 [Left Control] 触发)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Stealth")
+	void ToggleStealthMode();
+
+	/**
+	 * @brief 显式设置潜行模式
+	 * @param bEnable 是否启用潜行
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Stealth")
+	void SetStealthMode(bool bEnable);
+
+	/**
+	 * @brief 获取当前是否处于潜行模式
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|Stealth")
+	bool IsInStealthMode() const { return bIsStealthMode; }
+
+	/**
+	 * @brief 获取当前潜行感知状态
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|Stealth")
+	EStealthState GetStealthState() const { return CurrentStealthState; }
+
+	/**
+	 * @brief 周期刷新周围 NPC 对玩家的感知状态 (驱动 HUD 潜行警戒眼准星)
+	 */
+	void UpdateStealthState(float DeltaTime);
 
 	// ==========================================
 	// 玩法机制与负重约束

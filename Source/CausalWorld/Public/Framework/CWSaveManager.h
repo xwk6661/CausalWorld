@@ -174,6 +174,10 @@ struct CAUSALWORLD_API FCWPlayerSaveRecord
 	/** @brief 装备与临时状态带来的技能修正表 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSave")
 	TMap<FName, int32> SkillModifiers;
+
+	/** @brief 是否处于潜行半蹲姿态 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSave")
+	bool bIsStealthMode = false;
 };
 
 /**

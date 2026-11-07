@@ -16,6 +16,7 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "GameplayTagContainer.h"
 
 ACWHUD::ACWHUD()
 {
@@ -258,6 +259,30 @@ void ACWHUD::DrawHUD()
 
 		DrawLootingModal(ScreenWidth, ScreenHeight);
 	}
+	else if (bIsPickpocketActive)
+	{
+		// Update Pickpocketing Hover State
+		float MouseX = 0.f, MouseY = 0.f;
+		HoveredStealItemIndex = -1;
+		bPickpocketCloseHovered = false;
+
+		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		{
+			const FVector2D MousePos(MouseX, MouseY);
+			bPickpocketCloseHovered = PickpocketCloseButtonRect.bIsValid && PickpocketCloseButtonRect.IsInside(MousePos);
+
+			for (int32 i = 0; i < PickpocketStealButtonRects.Num(); ++i)
+			{
+				if (PickpocketStealButtonRects[i].bIsValid && PickpocketStealButtonRects[i].IsInside(MousePos))
+				{
+					HoveredStealItemIndex = i;
+					break;
+				}
+			}
+		}
+
+		DrawPickpocketingModal(ScreenWidth, ScreenHeight);
+	}
 	else if (bIsDialogueActive)
 	{
 		// Update mouse hover states
@@ -333,6 +358,9 @@ void ACWHUD::DrawHUD()
 
 		// Draw Crosshair
 		DrawCrosshair(CenterX, CenterY);
+
+		// Draw Stealth Reticle (if in stealth)
+		DrawStealthReticle(CenterX, CenterY);
 
 		// Draw Interaction Prompts
 		DrawInteractionPrompt(CenterX, CenterY);
@@ -559,13 +587,24 @@ void ACWHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 		}
 		else
 		{
-			Prompt = FString::Printf(TEXT("[E] 对话 【%s】"), *NPC->DisplayName.ToString());
-			TextCol = FLinearColor(0.35f, 0.95f, 1.0f, 1.0f);
-			BorderCol = FLinearColor(0.2f, 0.8f, 1.0f, 0.8f);
+			ACWCharacter* PlayerChar = Cast<ACWCharacter>(Pawn);
+			const bool bStealthBehind = (PlayerChar && PlayerChar->IsInStealthMode() && InteractComp->IsBehindActor(NPC));
+			if (bStealthBehind)
+			{
+				Prompt = FString::Printf(TEXT("[E] 顺手牵羊 · 窃取 【%s】 (潜行搜扒)"), *NPC->DisplayName.ToString());
+				TextCol = FLinearColor(1.0f, 0.75f, 0.2f, 1.0f);
+				BorderCol = FLinearColor(1.0f, 0.65f, 0.1f, 0.9f);
+			}
+			else
+			{
+				Prompt = FString::Printf(TEXT("[E] 对话 【%s】"), *NPC->DisplayName.ToString());
+				TextCol = FLinearColor(0.35f, 0.95f, 1.0f, 1.0f);
+				BorderCol = FLinearColor(0.2f, 0.8f, 1.0f, 0.8f);
+			}
 		}
 
 		// Badge background for clean readability
-		const float BadgeW = 300.0f;
+		const float BadgeW = 350.0f;
 		DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.88f), CenterX - (BadgeW * 0.5f), CenterY + 24.0f, BadgeW, 26.0f);
 		DrawLine(CenterX - (BadgeW * 0.5f), CenterY + 50.0f, CenterX + (BadgeW * 0.5f), CenterY + 50.0f, BorderCol, 1.2f);
 		DrawText(Prompt, TextCol, CenterX - (BadgeW * 0.5f) + 16.0f, CenterY + 28.0f, nullptr, 1.0f);
@@ -607,7 +646,7 @@ void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 {
 	const float LeftX = 24.0f;
 	const float CardW = 390.0f;
-	const float CardH = 142.0f;
+	const float CardH = 158.0f;
 	const float BottomY = ScreenHeight - CardH - 24.0f;
 
 	// Dark semi-transparent card with subtle border
@@ -621,7 +660,9 @@ void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [W/A/S/D] 角色移动 | [鼠标] 环顾视口"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [E] 拾取/交涉/搜刮尸体 | [Esc] 暂停系统菜单"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("• [C / Ctrl] 切换潜行姿态 (半蹲消音 / 潜行搜扒)"), FLinearColor(0.4f, 0.85f, 0.95f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	CurrentY += 17.0f;
+	DrawText(TEXT("• [E] 拾取/交涉/搜刮尸体/扒窃 | [Esc] 暂停系统菜单"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [Tab] 角色行囊 | [R] 搜刮全部/抛掷道具"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
 	CurrentY += 17.0f;
@@ -1007,6 +1048,34 @@ void ACWHUD::HandleMouseClick()
 			if (LootItemButtonRects[i].bIsValid && LootItemButtonRects[i].IsInside(MousePos))
 			{
 				LootItem(i);
+				return;
+			}
+		}
+		return;
+	}
+
+	// Case 3: Pickpocketing is active
+	if (bIsPickpocketActive)
+	{
+		// 1. Close button check
+		if (bPickpocketCloseHovered || (PickpocketCloseButtonRect.bIsValid && PickpocketCloseButtonRect.IsInside(MousePos)))
+		{
+			ClosePickpocketing();
+			return;
+		}
+
+		// 2. Single Item steal check
+		if (HoveredStealItemIndex >= 0)
+		{
+			StealItem(HoveredStealItemIndex);
+			return;
+		}
+
+		for (int32 i = 0; i < PickpocketStealButtonRects.Num(); ++i)
+		{
+			if (PickpocketStealButtonRects[i].bIsValid && PickpocketStealButtonRects[i].IsInside(MousePos))
+			{
+				StealItem(i);
 				return;
 			}
 		}
@@ -3073,4 +3142,379 @@ void ACWHUD::DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight)
 
 	DrawText(TEXT("返 回 主 菜 单 (Back)"), bSaveBackToMenuHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White,
 		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);
+}
+
+// ==========================================
+// 潜行与顺手牵羊系统实现 (Stealth & Pickpocketing)
+// ==========================================
+
+void ACWHUD::OpenPickpocketing(ACWNPCCharacter* InNPC)
+{
+	if (!InNPC || InNPC->IsDead()) return;
+	bIsPickpocketActive = true;
+	CurrentPickpocketNPC = InNPC;
+	HoveredStealItemIndex = -1;
+	bPickpocketCloseHovered = false;
+
+	bIsDialogueActive = false;
+	bIsInventoryActive = false;
+	bIsLootingActive = false;
+	bIsPauseMenuActive = false;
+
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->bShowMouseCursor = true;
+		PC->bEnableClickEvents = true;
+		PC->bEnableMouseOverEvents = true;
+
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		PC->SetInputMode(InputMode);
+	}
+}
+
+void ACWHUD::ClosePickpocketing()
+{
+	bIsPickpocketActive = false;
+	CurrentPickpocketNPC = nullptr;
+	HoveredStealItemIndex = -1;
+	bPickpocketCloseHovered = false;
+	PickpocketStealButtonRects.Empty();
+	PickpocketSuccessChances.Empty();
+
+	LastUIClosedTime = FPlatformTime::Seconds();
+	if (APlayerController* MyPC = GetOwningPlayerController())
+	{
+		if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(MyPC->GetPawn()))
+		{
+			PlayerChar->NotifyUIClosed();
+		}
+		MyPC->bShowMouseCursor = false;
+		FInputModeGameOnly InputMode;
+		MyPC->SetInputMode(InputMode);
+	}
+}
+
+void ACWHUD::StealItem(int32 ItemIndex)
+{
+	if (!CurrentPickpocketNPC || CurrentPickpocketNPC->IsDead()) return;
+
+	UWorld* World = GetWorld();
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	if (!GM || !GM->WorldSimulation || !GM->WorldState) return;
+
+	APlayerController* PC = GetOwningPlayerController();
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!PlayerChar) return;
+
+	const FName PocketID = CurrentPickpocketNPC->GetPocketContainerID();
+	FItemStackContainer* PocketCont = GM->WorldState->Containers.Find(PocketID);
+	if (!PocketCont || !PocketCont->Stacks.IsValidIndex(ItemIndex)) return;
+
+	const FItemStack TargetStack = PocketCont->Stacks[ItemIndex];
+	if (TargetStack.Count <= 0) return;
+
+	// SPECIAL stats evaluation
+	const int32 PlayerAGI = PlayerChar->SpecialStats ? PlayerChar->SpecialStats->Agility : 5;
+	const int32 PlayerSleight = PlayerChar->SpecialStats ? PlayerChar->SpecialStats->GetSleight() : 15;
+	const int32 TargetPER = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->Perception : 5;
+	const int32 TargetOBS = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->GetObservation() : 10;
+	const float ItemWeight = TargetStack.UnitWeight * TargetStack.Count;
+	const int32 ItemValue = TargetStack.UnitValue * TargetStack.Count;
+
+	const float SuccessChance = USpecialStatsComponent::EvaluatePickpocketSuccessChance(
+		PlayerSleight, PlayerAGI, TargetPER, TargetOBS, ItemWeight, ItemValue
+	);
+
+	const float Roll = FMath::FRandRange(0.0f, 100.0f);
+	const bool bSuccess = (Roll <= SuccessChance);
+
+	FString ItemName = TargetStack.ItemID.ToString();
+	if (TargetStack.ItemID == FName(TEXT("Item_IronSword"))) { ItemName = TEXT("精钢直剑"); }
+	else if (TargetStack.ItemID == FName(TEXT("Item_GateKey"))) { ItemName = TEXT("关卡手谕钥匙"); }
+	else if (TargetStack.ItemID == FName(TEXT("Item_GoldCoin"))) { ItemName = TEXT("领地金币"); }
+	else if (TargetStack.ItemID == FName(TEXT("Item_Ration"))) { ItemName = TEXT("士兵干粮配给"); }
+	else if (TargetStack.ItemID == FName(TEXT("Item_HealthPotion"))) { ItemName = TEXT("强效金创药水"); }
+
+	if (bSuccess)
+	{
+		// 1. Move item from pocket to player inventory atomically
+		bool bOk = GM->WorldSimulation->MoveItem(
+			PocketID,
+			FName(TEXT("Player_Inventory")),
+			TargetStack.ItemID,
+			TargetStack.Count,
+			false,
+			FName(TEXT("Player"))
+		);
+
+		if (bOk)
+		{
+			// 2. Award stealth experience
+			if (PlayerChar->SpecialStats)
+			{
+				PlayerChar->SpecialStats->AddXP(25);
+				if (FItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+				{
+					PlayerChar->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
+				}
+				PlayerChar->UpdateMovementConstraints();
+			}
+
+			ShowNotification(
+				FString::Printf(TEXT("【顺手牵羊成功】神不知鬼不觉窃取 %s x%d！(成功率: %.0f%% | +25 潜行经验)"),
+					*ItemName, TargetStack.Count, SuccessChance),
+				FLinearColor(0.25f, 1.0f, 0.45f)
+			);
+
+			// Check if target pocket is emptied
+			int32 RemainingCount = 0;
+			for (const FItemStack& Stk : PocketCont->Stacks)
+			{
+				if (Stk.Count > 0) RemainingCount++;
+			}
+			if (RemainingCount == 0)
+			{
+				ShowNotification(TEXT("【搜扒一空】目标衣兜与随身口袋已空！"), FLinearColor(0.35f, 0.95f, 1.0f));
+				ClosePickpocketing();
+			}
+		}
+	}
+	else
+	{
+		// FAILURE: Caught red-handed!
+		ACWNPCCharacter* CaughtNPC = CurrentPickpocketNPC;
+		ClosePickpocketing();
+
+		// Force exit stealth
+		PlayerChar->SetStealthMode(false);
+
+		// Show notification
+		ShowNotification(
+			FString::Printf(TEXT("【扒窃失败 · 当场抓获】%s 察觉了你的偷窃企图！(悬赏 +100)"), *CaughtNPC->DisplayName.ToString()),
+			FLinearColor(1.0f, 0.2f, 0.2f)
+		);
+
+		// Turn NPC towards player
+		FVector Dir = PlayerChar->GetActorLocation() - CaughtNPC->GetActorLocation();
+		Dir.Z = 0.0f;
+		if (!Dir.IsNearlyZero())
+		{
+			CaughtNPC->SetActorRotation(Dir.Rotation());
+		}
+
+		// Accrue crime bounty in simulation
+		GM->WorldSimulation->AddBounty(FName(TEXT("Player")), 100);
+		GM->WorldSimulation->EmitEvent(
+			FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Pickpocket"), false),
+			FName(TEXT("Player")),
+			CaughtNPC->NPCID
+		);
+
+		// Transition NPC to melee combat & rage emotion
+		CaughtNPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
+		CaughtNPC->CombatTarget = PlayerChar;
+		if (CaughtNPC->SpecialStats)
+		{
+			CaughtNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
+		}
+
+		// Broadcast alert to nearby town guards
+		CaughtNPC->NotifyNearbyAlliesOfAttack(PlayerChar);
+	}
+}
+
+void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
+{
+	if (!CurrentPickpocketNPC || CurrentPickpocketNPC->IsDead()) return;
+
+	const float ModalW = 580.0f;
+	const float ModalH = 460.0f;
+	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
+	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
+
+	// Backdrop shadow & body
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+
+	// Borders (Stealth Slate-Indigo)
+	const FLinearColor IndigoBorder(0.35f, 0.65f, 1.0f, 0.92f);
+	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, IndigoBorder, 2.0f);
+	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, IndigoBorder, 2.0f);
+	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, IndigoBorder, 2.0f);
+	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, IndigoBorder, 2.0f);
+
+	// Header Banner
+	const float HeaderH = 42.0f;
+	DrawRect(FLinearColor(0.06f, 0.09f, 0.16f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, IndigoBorder, 1.5f);
+
+	DrawText(FString::Printf(TEXT("【顺手牵羊 · 窃取目标: %s】"), *CurrentPickpocketNPC->DisplayName.ToString()),
+		FLinearColor(1.0f, 0.88f, 0.35f), ModalX + 18.0f, ModalY + 11.0f, nullptr, 1.05f);
+
+	// Close Button [✕ 放弃 (Esc)]
+	const float CloseW = 100.0f;
+	const float CloseH = 26.0f;
+	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
+	const float CloseY = ModalY + 8.0f;
+	PickpocketCloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
+
+	const FLinearColor CloseBgCol = bPickpocketCloseHovered ? FLinearColor(0.85f, 0.2f, 0.2f, 0.95f) : FLinearColor(0.15f, 0.22f, 0.32f, 0.85f);
+	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
+	DrawText(TEXT("✕ 放弃 [E/Esc]"), FLinearColor::White, CloseX + 8.0f, CloseY + 5.0f, nullptr, 0.75f);
+
+	// Stats Comparison Subheader
+	APlayerController* PC = GetOwningPlayerController();
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	const int32 PlayerAGI = PlayerChar && PlayerChar->SpecialStats ? PlayerChar->SpecialStats->Agility : 5;
+	const int32 PlayerSleight = PlayerChar && PlayerChar->SpecialStats ? PlayerChar->SpecialStats->GetSleight() : 15;
+	const int32 TargetPER = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->Perception : 5;
+	const int32 TargetOBS = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->GetObservation() : 10;
+
+	const float SubheaderY = ModalY + HeaderH + 4.0f;
+	const float SubheaderH = 28.0f;
+	DrawRect(FLinearColor(0.04f, 0.06f, 0.10f, 0.90f), ModalX + 16.0f, SubheaderY, ModalW - 32.0f, SubheaderH);
+
+	const FString StatsSummary = FString::Printf(
+		TEXT("◆ 盗者身手: 敏捷 %d / 巧手 %d   VS   目标警觉: 感知 %d / 观察 %d"),
+		PlayerAGI, PlayerSleight, TargetPER, TargetOBS
+	);
+	DrawText(StatsSummary, FLinearColor(0.45f, 0.85f, 1.0f, 0.95f), ModalX + 26.0f, SubheaderY + 6.0f, nullptr, 0.80f);
+
+	// Fetch Target Pocket Items
+	UWorld* World = GetWorld();
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	const FName PocketID = CurrentPickpocketNPC->GetPocketContainerID();
+	FItemStackContainer* PocketCont = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(PocketID) : nullptr;
+
+	PickpocketStealButtonRects.Empty();
+	PickpocketSuccessChances.Empty();
+
+	float ItemY = SubheaderY + SubheaderH + 8.0f;
+	int32 ValidStackCount = 0;
+
+	if (PocketCont && PocketCont->Stacks.Num() > 0)
+	{
+		for (int32 i = 0; i < PocketCont->Stacks.Num(); ++i)
+		{
+			const FItemStack& Stack = PocketCont->Stacks[i];
+			if (Stack.Count <= 0) continue;
+			ValidStackCount++;
+
+			const float RowH = 44.0f;
+			const float RowX = ModalX + 16.0f;
+			const float RowW = ModalW - 32.0f;
+
+			const bool bItemHovered = (HoveredStealItemIndex == i);
+			const FLinearColor RowBgCol = bItemHovered ? FLinearColor(0.12f, 0.16f, 0.25f, 0.95f) : FLinearColor(0.04f, 0.06f, 0.10f, 0.85f);
+			DrawRect(RowBgCol, RowX, ItemY, RowW, RowH);
+
+			if (bItemHovered)
+			{
+				DrawLine(RowX, ItemY, RowX + RowW, ItemY, IndigoBorder, 1.2f);
+				DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, IndigoBorder, 1.2f);
+			}
+
+			FString ItemNameStr = Stack.ItemID.ToString();
+			if (Stack.ItemID == FName(TEXT("Item_IronSword"))) { ItemNameStr = TEXT("精钢直剑 (近战长兵)"); }
+			else if (Stack.ItemID == FName(TEXT("Item_GateKey"))) { ItemNameStr = TEXT("关卡手谕钥匙 (通关凭据)"); }
+			else if (Stack.ItemID == FName(TEXT("Item_GoldCoin"))) { ItemNameStr = TEXT("领地军饷金币 (通用货币)"); }
+			else if (Stack.ItemID == FName(TEXT("Item_Ration"))) { ItemNameStr = TEXT("士兵野战干粮 (口粮配给)"); }
+			else if (Stack.ItemID == FName(TEXT("Item_HealthPotion"))) { ItemNameStr = TEXT("强效金创药水 (急救药品)"); }
+
+			const FString NameLabel = FString::Printf(TEXT("• %s   x%d"), *ItemNameStr, Stack.Count);
+			DrawText(NameLabel, bItemHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White, RowX + 12.0f, ItemY + 12.0f, nullptr, 0.88f);
+
+			const float StackWeight = Stack.UnitWeight * Stack.Count;
+			const int32 StackValue = Stack.UnitValue * Stack.Count;
+			const float Chance = USpecialStatsComponent::EvaluatePickpocketSuccessChance(
+				PlayerSleight, PlayerAGI, TargetPER, TargetOBS, StackWeight, StackValue
+			);
+			PickpocketSuccessChances.Add(Chance);
+
+			const FString DetailLabel = FString::Printf(TEXT("%.1f kg  |  %d 金币"), StackWeight, static_cast<int32>(StackValue));
+			DrawText(DetailLabel, FLinearColor(0.75f, 0.8f, 0.9f), RowX + 270.0f, ItemY + 13.0f, nullptr, 0.78f);
+
+			// Chance Color
+			FLinearColor ChanceCol = FLinearColor(0.3f, 0.95f, 0.4f);
+			if (Chance < 50.0f) { ChanceCol = FLinearColor(1.0f, 0.35f, 0.35f); }
+			else if (Chance < 75.0f) { ChanceCol = FLinearColor(1.0f, 0.85f, 0.25f); }
+
+			// Steal Button [ 窃取 XX% ]
+			const float StealBtnW = 100.0f;
+			const float StealBtnH = 28.0f;
+			const float StealBtnX = RowX + RowW - StealBtnW - 8.0f;
+			const float StealBtnY = ItemY + 8.0f;
+
+			PickpocketStealButtonRects.Add(FBox2D(FVector2D(StealBtnX, StealBtnY), FVector2D(StealBtnX + StealBtnW, StealBtnY + StealBtnH)));
+
+			const FLinearColor StealBtnBg = bItemHovered ? FLinearColor(0.2f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.12f, 0.20f, 0.32f, 0.85f);
+			DrawRect(StealBtnBg, StealBtnX, StealBtnY, StealBtnW, StealBtnH);
+			DrawLine(StealBtnX, StealBtnY, StealBtnX + StealBtnW, StealBtnY, ChanceCol, 1.2f);
+			DrawLine(StealBtnX, StealBtnY + StealBtnH, StealBtnX + StealBtnW, StealBtnY + StealBtnH, ChanceCol, 1.2f);
+			DrawLine(StealBtnX, StealBtnY, StealBtnX, StealBtnY + StealBtnH, ChanceCol, 1.2f);
+			DrawLine(StealBtnX + StealBtnW, StealBtnY, StealBtnX + StealBtnW, StealBtnY + StealBtnH, ChanceCol, 1.2f);
+
+			DrawText(FString::Printf(TEXT("窃取 (%.0f%%)"), Chance), ChanceCol, StealBtnX + 12.0f, StealBtnY + 6.0f, nullptr, 0.80f);
+
+			ItemY += RowH + 6.0f;
+		}
+	}
+
+	if (ValidStackCount == 0)
+	{
+		DrawText(TEXT("(目标衣物口袋已空，未发现任何可扒窃财物)"),
+			FLinearColor(0.65f, 0.65f, 0.7f), ModalX + 24.0f, ItemY + 30.0f, nullptr, 0.88f);
+	}
+
+	// Bottom Risk Warning Banner
+	const float WarningH = 46.0f;
+	const float WarningY = ModalY + ModalH - WarningH - 10.0f;
+	DrawRect(FLinearColor(0.08f, 0.03f, 0.03f, 0.92f), ModalX + 16.0f, WarningY, ModalW - 32.0f, WarningH);
+	DrawLine(ModalX + 16.0f, WarningY, ModalX + ModalW - 16.0f, WarningY, FLinearColor(0.85f, 0.3f, 0.2f, 0.7f), 1.0f);
+
+	DrawText(TEXT("! 风险警示: 若顺手牵羊失败被目标当场抓获，将立即追加 +100 悬赏金并引发现场近战追捕！"),
+		FLinearColor(1.0f, 0.45f, 0.4f, 0.95f), ModalX + 24.0f, WarningY + 6.0f, nullptr, 0.75f);
+	DrawText(TEXT("• 点击右侧 [窃取] 开始行窃 · 按 [Esc / E] 放弃退出"),
+		FLinearColor(0.5f, 0.75f, 0.95f, 0.9f), ModalX + 24.0f, WarningY + 24.0f, nullptr, 0.75f);
+}
+
+void ACWHUD::DrawStealthReticle(float CenterX, float CenterY)
+{
+	APlayerController* PC = GetOwningPlayerController();
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!PlayerChar || !PlayerChar->IsInStealthMode()) return;
+
+	const EStealthState StealthState = PlayerChar->GetStealthState();
+
+	FString ReticleLabel = TEXT("[ · ] 完全隐蔽 (HIDDEN)");
+	FLinearColor ReticleCol = FLinearColor(0.25f, 1.0f, 0.55f, 0.95f);
+
+	switch (StealthState)
+	{
+	case EStealthState::Hidden:
+		ReticleLabel = TEXT("[ · ] 完全隐蔽 (HIDDEN)");
+		ReticleCol = FLinearColor(0.25f, 1.0f, 0.55f, 0.95f);
+		break;
+	case EStealthState::Caution:
+		ReticleLabel = TEXT("[ (·) ] 警觉察知 (CAUTION)");
+		ReticleCol = FLinearColor(1.0f, 0.85f, 0.25f, 0.95f);
+		break;
+	case EStealthState::Detected:
+		ReticleLabel = TEXT("[ <·> ] 暴露曝光 (DETECTED)");
+		ReticleCol = FLinearColor(1.0f, 0.25f, 0.25f, 1.0f);
+		break;
+	}
+
+	const float BadgeW = 180.0f;
+	const float BadgeH = 22.0f;
+	const float BadgeX = CenterX - (BadgeW * 0.5f);
+	const float BadgeY = CenterY - 48.0f;
+
+	// Dark semi-transparent pill badge
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.82f), BadgeX, BadgeY, BadgeW, BadgeH);
+	DrawLine(BadgeX, BadgeY + BadgeH, BadgeX + BadgeW, BadgeY + BadgeH, ReticleCol, 1.2f);
+
+	DrawText(ReticleLabel, ReticleCol, BadgeX + 16.0f, BadgeY + 4.0f, nullptr, 0.78f);
 }

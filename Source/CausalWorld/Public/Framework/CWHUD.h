@@ -283,6 +283,34 @@ public:
 	void LootAllItems();
 
 	// ==========================================
+	// 活体顺手牵羊面板状态 (Pickpocketing Modal)
+	// ==========================================
+
+	/** @brief 活体顺手牵羊/扒窃面板是否处于激活状态 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Pickpocket")
+	bool bIsPickpocketActive = false;
+
+	/** @brief 当前正在扒窃的生者 NPC 实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Pickpocket")
+	TObjectPtr<ACWNPCCharacter> CurrentPickpocketNPC = nullptr;
+
+	/** @brief 打开对指定生者的顺手牵羊界面 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void OpenPickpocketing(ACWNPCCharacter* InNPC);
+
+	/** @brief 关闭顺手牵羊界面 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void ClosePickpocketing();
+
+	/** @brief 获取顺手牵羊界面是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|Pickpocket")
+	bool IsPickpocketOpen() const { return bIsPickpocketActive; }
+
+	/** @brief 执行顺手牵羊偷窃指定槽位的道具 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void StealItem(int32 ItemIndex);
+
+	// ==========================================
 	// 暂停菜单与存档浏览器状态
 	// ==========================================
 
@@ -328,7 +356,7 @@ public:
 
 	/** @brief 判定是否开启了任意模态窗口（用于移动与输入阻断） */
 	UFUNCTION(BlueprintPure, Category = "CW|HUD")
-	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsLootingActive || bIsPauseMenuActive; }
+	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive; }
 
 	// ==========================================
 	// 战斗反馈与通知横幅
@@ -376,11 +404,20 @@ private:
 	void DrawPauseMenuModal(float ScreenWidth, float ScreenHeight);
 	void DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight);
 	void DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight);
+	void DrawPickpocketingModal(float ScreenWidth, float ScreenHeight);
+	void DrawStealthReticle(float CenterX, float CenterY);
 	void DrawCombatHUD(float ScreenWidth, float ScreenHeight);
 	void DrawNotifications(float CenterX, float TopY);
 
 	float HitMarkerTimer = 0.0f;
 	TArray<FFloatingDamage> ActiveFloatingDamages;
+
+	// 顺手牵羊交互命中包围盒
+	TArray<FBox2D> PickpocketStealButtonRects;
+	TArray<float> PickpocketSuccessChances;
+	int32 HoveredStealItemIndex = -1;
+	FBox2D PickpocketCloseButtonRect;
+	bool bPickpocketCloseHovered = false;
 
 	// 鼠标交互命中区域包围盒
 	FBox2D OptionRects[3];

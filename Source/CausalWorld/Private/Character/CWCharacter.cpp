@@ -171,6 +171,10 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ACWCharacter::OnTogglePerceptionDebug).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::F9, IE_Pressed, this, &ACWCharacter::QuickLoadGame).bExecuteWhenPaused = true;
 
+	// 潜行模式按键绑定 (C / Left Control)
+	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &ACWCharacter::ToggleStealthMode);
+	PlayerInputComponent->BindKey(EKeys::LeftControl, IE_Pressed, this, &ACWCharacter::ToggleStealthMode);
+
 	// 鼠标左键：挥砍攻击与 UI 点击判定
 	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &ACWCharacter::OnLeftClick);
 }
@@ -245,6 +249,12 @@ void ACWCharacter::OnInteract()
 	// 若当前有模态 UI 开启，按 [E] 优先关闭对应模态窗口
 	if (AIHUD)
 	{
+		if (AIHUD->IsPickpocketOpen())
+		{
+			AIHUD->ClosePickpocketing();
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed pickpocket modal."));
+			return;
+		}
 		if (AIHUD->IsLootingOpen())
 		{
 			AIHUD->CloseLooting();
@@ -329,7 +339,12 @@ void ACWCharacter::OnKeyEscape()
 	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD)
 	{
-		if (AIHUD->IsLootingOpen())
+		if (AIHUD->IsPickpocketOpen())
+		{
+			AIHUD->ClosePickpocketing();
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed pickpocket modal."));
+		}
+		else if (AIHUD->IsLootingOpen())
 		{
 			AIHUD->CloseLooting();
 			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed looting modal."));
@@ -387,6 +402,115 @@ void ACWCharacter::OnToggleInventory()
 	}
 }
 
+void ACWCharacter::ToggleStealthMode()
+{
+	if (IsInputBlockedForUI()) return;
+	SetStealthMode(!bIsStealthMode);
+}
+
+void ACWCharacter::SetStealthMode(bool bEnable)
+{
+	if (bIsStealthMode == bEnable)
+	{
+		return;
+	}
+
+	bIsStealthMode = bEnable;
+
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		if (bIsStealthMode)
+		{
+			// 潜行半蹲姿态：胶囊体半高从 96cm 压缩至 56cm
+			Capsule->SetCapsuleHalfHeight(56.0f, true);
+			if (AvatarMesh)
+			{
+				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -40.f));
+				AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.12f));
+			}
+			if (MeleeWeaponMesh)
+			{
+				MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -25.f));
+			}
+		}
+		else
+		{
+			// 恢复正常站立姿态
+			Capsule->SetCapsuleHalfHeight(96.0f, true);
+			if (AvatarMesh)
+			{
+				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
+				AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
+			}
+			if (MeleeWeaponMesh)
+			{
+				MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
+			}
+		}
+	}
+
+	UpdateMovementConstraints();
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD)
+	{
+		if (bIsStealthMode)
+		{
+			AIHUD->ShowNotification(TEXT("【姿态切换】进入潜行模式 (脚步无声，隐匿感知生效)"), FLinearColor(0.2f, 0.85f, 0.95f), 2.0f);
+		}
+		else
+		{
+			AIHUD->ShowNotification(TEXT("【姿态切换】恢复站立行走"), FLinearColor(0.8f, 0.8f, 0.8f), 1.5f);
+		}
+	}
+
+	UE_LOG(LogCW, Log, TEXT("[Player] 潜行状态变动: %s"), bIsStealthMode ? TEXT("ENABLED") : TEXT("DISABLED"));
+}
+
+void ACWCharacter::UpdateStealthState(float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	EStealthState HighestState = EStealthState::Hidden;
+
+	// 遍历场景中所有存活 NPC，取最高感知警戒级别
+	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	{
+		ACWNPCCharacter* NPC = *It;
+		if (!NPC || NPC->IsDead())
+		{
+			continue;
+		}
+
+		// 判定是否有存活 NPC 能够直视玩家
+		if (NPC->CanSeeActor(this))
+		{
+			HighestState = EStealthState::Detected;
+			break;
+		}
+
+		// 检查警戒状态：若有 NPC 处于战斗或警觉状态且在较近范围内
+		const float Dist = FVector::Dist(GetActorLocation(), NPC->GetActorLocation());
+		if (Dist < NPC->PerceptionHearingRadius * 1.6f)
+		{
+			if (NPC->CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee)
+			{
+				if (HighestState < EStealthState::Caution)
+				{
+					HighestState = EStealthState::Caution;
+				}
+			}
+		}
+	}
+
+	CurrentStealthState = HighestState;
+}
+
 void ACWCharacter::UpdateMovementConstraints()
 {
 	if (!SpecialStats || !GetCharacterMovement())
@@ -394,18 +518,19 @@ void ACWCharacter::UpdateMovementConstraints()
 		return;
 	}
 
-	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减至 160，禁用跳跃
+	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减，禁用跳跃
 	if (SpecialStats->IsOverencumbered())
 	{
-		GetCharacterMovement()->MaxWalkSpeed = 160.0f;
+		GetCharacterMovement()->MaxWalkSpeed = bIsStealthMode ? 100.0f : 160.0f;
 		GetCharacterMovement()->JumpZVelocity = 0.0f;
-		UE_LOG(LogCW, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed limited to 160, Jump disabled)"),
+		UE_LOG(LogCW, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed limited, Jump disabled)"),
 			SpecialStats->CurrentCarryWeight, SpecialStats->GetMaxCarryWeight());
 	}
 	else
 	{
-		GetCharacterMovement()->MaxWalkSpeed = 500.0f;
-		GetCharacterMovement()->JumpZVelocity = 500.0f;
+		// 潜行时移速降至 220（慢步潜行），避免跳跃以保隐匿
+		GetCharacterMovement()->MaxWalkSpeed = bIsStealthMode ? 220.0f : 500.0f;
+		GetCharacterMovement()->JumpZVelocity = bIsStealthMode ? 0.0f : 500.0f;
 	}
 }
 
@@ -530,6 +655,9 @@ void ACWCharacter::Tick(float DeltaTime)
 	{
 		SpecialStats->RegenerateActionPoints(DeltaTime, 12.0f);
 	}
+
+	// 1.05 潜行感知警戒状态刷新 (驱动 HUD 潜行警戒准星)
+	UpdateStealthState(DeltaTime);
 
 	// 1.1 受创材质红闪恢复倒计时
 	if (DamageFlashTimer > 0.0f)

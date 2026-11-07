@@ -1,4 +1,4 @@
-﻿// Copyright CausalWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #pragma once
 
@@ -227,6 +227,27 @@ public:
 	int32 GetSleight() const { return GetDerivedSkill(TEXT("Sleight")); }
 	int32 GetMelee() const { return GetDerivedSkill(TEXT("Melee")); }
 	int32 GetObservation() const { return GetDerivedSkill(TEXT("Observation")); }
+
+	/**
+	 * @brief 顺手牵羊/活体扒窃成功概率数学模型 (CRPG / D&D 对抗公式)
+	 * @param PlayerSleight     玩家顺手牵羊/妙手技能 (0~100)
+	 * @param PlayerAgility     玩家敏捷属性 (1~10)
+	 * @param TargetPerception  目标 NPC 感知属性 (1~10)
+	 * @param TargetObservation 目标 NPC 观察力技能 (0~100)
+	 * @param ItemWeight        目标物品重量 (kg，越重越易被察觉惊动)
+	 * @param ItemValue         目标物品价值 (金币，贵重物品随身看护更严密)
+	 * @param bTargetAsleep     目标是否处于沉睡/昏迷状态 (大幅增加成功率)
+	 * @return 最终顺手牵羊成功概率百分比 (5% ~ 95% 保护区间)
+	 */
+	UFUNCTION(BlueprintPure, Category = "SPECIAL|Skills")
+	static float EvaluatePickpocketSuccessChance(
+		int32 PlayerSleight,
+		int32 PlayerAgility,
+		int32 TargetPerception,
+		int32 TargetObservation,
+		float ItemWeight,
+		int32 ItemValue,
+		bool bTargetAsleep = false);
 
 	/** 向双层记忆系统中录入一条新事件 */
 	UFUNCTION(BlueprintCallable, Category = "Memory")

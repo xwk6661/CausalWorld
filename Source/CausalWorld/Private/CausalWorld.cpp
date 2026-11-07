@@ -76,9 +76,11 @@ static void RegisterNativeTags()
 	AddTag("Act.Crime.Trafficking", "人口贩运罪行");
 	AddTag("Act.Crime.Embezzle", "侵吞私匿公款");
 	AddTag("Act.Crime.Theft", "盗窃盗采罪行");
+	AddTag("Act.Crime.Pickpocket", "顺手牵羊活体扒窃罪行");
 	AddTag("Act.Combat.Eliminated", "武装击杀除名");
 	AddTag("Act.Combat.Hit", "近战普通击中");
 	AddTag("Act.Combat.AllyAssisted", "守卫同盟协同戒备");
+	AddTag("State.Stealth", "角色潜行潜伏状态");
 	AddTag("Act.Contact.HostileAgent", "私通敌对势力");
 	AddTag("Act.Income.Abnormal", "异常大额收入");
 	AddTag("Act.Plan.Record", "行动计划记录");

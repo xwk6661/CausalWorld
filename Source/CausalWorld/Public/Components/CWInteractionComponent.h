@@ -1,4 +1,4 @@
-﻿// Copyright CausalWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #pragma once
 
@@ -94,6 +94,13 @@ public:
 	/** 与指定 NPC 直接交互 (呼出对白会话或遗体搜刮) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")
 	bool InteractWithNPC(ACWNPCCharacter* NPCActor);
+
+	/**
+	 * @brief 判定玩家是否处于目标 Actor 的背身/侧后方视线盲区 (Dot < 0.2f)
+	 * 用于顺手牵羊/背刺等潜行交互的前提位置校验
+	 */
+	UFUNCTION(BlueprintPure, Category = "CW|Stealth")
+	bool IsBehindActor(const AActor* TargetActor) const;
 
 	/** 获取单写者仿真器指针 */
 	UWorldSimulation* ResolveWorldSimulation() const;

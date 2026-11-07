@@ -1,4 +1,4 @@
-﻿// Copyright CausalWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #pragma once
 
@@ -82,7 +82,7 @@ public:
 	void SetupPlayableDemoScene();
 
 private:
-	// 11 套端到端自动化回归基准测试套件
+	// 12 套端到端自动化回归基准测试套件
 	bool RunSuite_SimulationAuthority();
 	bool RunSuite_SpecialStatsAndMath();
 	bool RunSuite_TagMatcherAndEquivalence();
@@ -94,6 +94,7 @@ private:
 	bool RunSuite_DeclarativeDialogueAndSegmentedFeedback();
 	bool RunSuite_CombatFrameworkAndDamageAuthority();
 	bool RunSuite_P1CoreFrameworkAndMechanics();
+	bool RunSuite_StealthAndPickpocketingMechanics();
 };
 
 // ==========================================

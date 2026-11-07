@@ -1,4 +1,4 @@
-﻿// Copyright CausalWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Framework/CWSaveManager.h"
 #include "Framework/CWGameModeBase.h"
@@ -333,6 +333,8 @@ bool UCWSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveType, c
 			PlayerRec.SkillModifiers = PlayerChar->SpecialStats->SkillModifiers;
 		}
 
+		PlayerRec.bIsStealthMode = PlayerChar->IsInStealthMode();
+
 		// 同步更新 WorldState 中 Player_Pawn 的位移增量快照
 		FActorDeltaRecord PawnDelta;
 		PawnDelta.ActorPersistentID = FName(TEXT("Player_Pawn"));
@@ -465,6 +467,8 @@ bool UCWSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveType, c
 	PlayerObj->SetNumberField(TEXT("CurrentHealth"), PlayerRec.CurrentHealth);
 	PlayerObj->SetNumberField(TEXT("CurrentActionPoints"), PlayerRec.CurrentActionPoints);
 	PlayerObj->SetNumberField(TEXT("CurrentCarryWeight"), PlayerRec.CurrentCarryWeight);
+
+	PlayerObj->SetBoolField(TEXT("bIsStealthMode"), PlayerRec.bIsStealthMode);
 
 	TSharedRef<FJsonObject> SkillUpObj = MakeShared<FJsonObject>();
 	for (const auto& Pair : PlayerRec.SkillLevelUpPoints)
@@ -762,6 +766,11 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 							PlayerChar->SpecialStats->SkillModifiers.Add(FName(*Pair.Key), static_cast<int32>(Pair.Value->AsNumber()));
 						}
 					}
+
+					if ((*PlayerJson)->HasField(TEXT("bIsStealthMode")))
+					{
+						PlayerChar->SetStealthMode((*PlayerJson)->GetBoolField(TEXT("bIsStealthMode")));
+					}
 				}
 			}
 		}
@@ -782,11 +791,14 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 			}
 		}
 
-		// 复位角色网格姿态与着色
+		// 复位角色网格姿态与着色 (若处于潜行模式则保持半蹲偏移)
 		if (PlayerChar->AvatarMesh)
 		{
-			PlayerChar->AvatarMesh->SetRelativeLocation(FVector::ZeroVector);
-			PlayerChar->AvatarMesh->SetRelativeRotation(FRotator::ZeroRotator);
+			if (!PlayerChar->IsInStealthMode())
+			{
+				PlayerChar->AvatarMesh->SetRelativeLocation(FVector::ZeroVector);
+				PlayerChar->AvatarMesh->SetRelativeRotation(FRotator::ZeroRotator);
+			}
 			if (UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(PlayerChar->AvatarMesh->GetMaterial(0)))
 			{
 				DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));

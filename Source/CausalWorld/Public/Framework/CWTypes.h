@@ -57,6 +57,24 @@ enum class EEmotion : uint8
 };
 
 /**
+ * @enum EStealthState
+ * @brief 玩家潜行感知警戒状态 (Skyrim-style Stealth Eye Awareness State)
+ * 用于驱动 HUD 潜行准星指示器、NPC 空间察知几何与顺手牵羊交互分流。
+ */
+UENUM(BlueprintType)
+enum class EStealthState : uint8
+{
+	/** 隐匿状态：未被任何活跃 NPC 目击，处于安全潜行中，偷窃不触发悬赏 */
+	Hidden      UMETA(DisplayName = "HIDDEN - 隐匿"),
+
+	/** 警觉状态：附近有 NPC 处于搜索警戒或察觉到异常动静 */
+	Caution     UMETA(DisplayName = "CAUTION - 警觉"),
+
+	/** 暴露状态：已被至少一名存活 NPC 直视或暴露于视线内，偷窃必被当场捕获 */
+	Detected    UMETA(DisplayName = "DETECTED - 暴露")
+};
+
+/**
  * 槽位 4：[F] 反馈语义范畴 (Feedback semantic categories)
  * 定义 NPC 对当前交互结果所采取的行动意图与策略反馈。
  */

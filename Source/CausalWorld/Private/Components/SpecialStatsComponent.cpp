@@ -1,4 +1,4 @@
-﻿// Copyright CausalWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "SpecialStatsComponent.h"
 #include "WorldState.h"
@@ -247,4 +247,38 @@ bool USpecialStatsComponent::AddXP(int32 Amount)
 		return true;
 	}
 	return false;
+}
+
+float USpecialStatsComponent::EvaluatePickpocketSuccessChance(
+	int32 PlayerSleight,
+	int32 PlayerAgility,
+	int32 TargetPerception,
+	int32 TargetObservation,
+	float ItemWeight,
+	int32 ItemValue,
+	bool bTargetAsleep)
+{
+	// 基础成功概率：45%
+	float Chance = 45.0f;
+
+	// 玩家增益项：敏捷 (每点+3%) + 顺手牵羊/妙手技能 (每点+0.5%)
+	Chance += (static_cast<float>(PlayerAgility) * 3.0f);
+	Chance += (static_cast<float>(PlayerSleight) * 0.5f);
+
+	// 目标阻抗项：目标感知 (每点-4%) + 目标观察技能 (每点-0.25%)
+	Chance -= (static_cast<float>(TargetPerception) * 4.0f);
+	Chance -= (static_cast<float>(TargetObservation) * 0.25f);
+
+	// 道具物理阻抗项：单重阻抗 (每公斤-6%) + 贵重度警惕性阻抗 (每金币-0.05%)
+	Chance -= (ItemWeight * 6.0f);
+	Chance -= (static_cast<float>(ItemValue) * 0.05f);
+
+	// 异常状态加成：沉睡或昏厥状态加成 +30%
+	if (bTargetAsleep)
+	{
+		Chance += 30.0f;
+	}
+
+	// 经典 CRPG / D&D 规则保护区间：保留 5% 绝对失手率与 5% 奇迹成功率 (5% ~ 95%)
+	return FMath::Clamp(Chance, 5.0f, 95.0f);
 }

@@ -1,4 +1,4 @@
-﻿// Copyright CausalWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Components/CWInteractionComponent.h"
 #include "Inventory/CWItemActor.h"
@@ -314,16 +314,20 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 	UWorldSimulation* Sim = ResolveWorldSimulation();
 	if (Sim)
 	{
-		// 检测 800cm 半径内是否有 NPC 目击此拾取动作
+		// 严密空间视线目击判定：遍历所有存活 NPC，仅当其实际具有无遮挡视线看到玩家时才判定为目击
 		bool bWitness = false;
 		if (UWorld* World = GetWorld())
 		{
 			for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
 			{
-				if (GetOwner() && FVector::Dist(GetOwner()->GetActorLocation(), (*It)->GetActorLocation()) < 800.0f)
+				ACWNPCCharacter* NPC = *It;
+				if (NPC && !NPC->IsDead() && GetOwner())
 				{
-					bWitness = true;
-					break;
+					if (NPC->CanSeeActor(GetOwner()))
+					{
+						bWitness = true;
+						break;
+					}
 				}
 			}
 		}
@@ -340,6 +344,32 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 		if (!bTransferred)
 		{
 			UE_LOG(LogCW, Warning, TEXT("[Interaction] 单写者拒绝转移物品: %s"), *ItemActor->ItemUniqueId.ToString());
+		}
+
+		// 屏幕 HUD 反馈通知
+		if (APawn* OwnerPawn = Cast<APawn>(GetOwner()))
+		{
+			if (APlayerController* PC = Cast<APlayerController>(OwnerPawn->GetController()))
+			{
+				if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
+				{
+					if (ItemActor->bIsStolen || ItemActor->OriginalOwnerID != FName(TEXT("Player")))
+					{
+						if (bWitness)
+						{
+							AIHUD->ShowNotification(
+								FString::Printf(TEXT("【盗窃目击！】守卫发现了你的窃取行径，通缉悬赏 +50！")),
+								FLinearColor(1.0f, 0.2f, 0.2f), 3.5f);
+						}
+						else
+						{
+							AIHUD->ShowNotification(
+								FString::Printf(TEXT("【潜行暗取】你在无人察觉下悄悄顺走了【%s】！"), *ItemActor->DisplayName.ToString()),
+								FLinearColor(0.2f, 0.9f, 0.5f), 3.0f);
+						}
+					}
+				}
+			}
 		}
 
 		// 重新统计玩家行囊负重并更新移动速度/跳跃约束
@@ -375,6 +405,21 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 	return true;
 }
 
+bool UCWInteractionComponent::IsBehindActor(const AActor* TargetActor) const
+{
+	if (!TargetActor || !GetOwner())
+	{
+		return false;
+	}
+
+	const FVector TargetForward = TargetActor->GetActorForwardVector().GetSafeNormal2D();
+	const FVector ToPlayer = (GetOwner()->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D();
+
+	// 点积 < 0.2f 判定玩家处于目标侧面或正后方盲区 (视线夹角 > 78 度)
+	const float Dot = FVector::DotProduct(TargetForward, ToPlayer);
+	return Dot < 0.2f;
+}
+
 bool UCWInteractionComponent::InteractWithNPC(ACWNPCCharacter* NPCActor)
 {
 	if (!NPCActor)
@@ -392,19 +437,32 @@ bool UCWInteractionComponent::InteractWithNPC(ACWNPCCharacter* NPCActor)
 	{
 		if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 		{
-			// 智能分流：若 NPC 已阵亡，呼出遗体搜刮面板；若存活，开启对白博弈会话
+			// 1. 若 NPC 已阵亡，呼出老滚式遗体搜刮面板
 			if (NPCActor->IsDead())
 			{
 				AIHUD->OpenLooting(NPCActor);
 				UE_LOG(LogCW, Log, TEXT("[Interaction] 开启遗体搜刮面板: %s"), *NPCActor->DisplayName.ToString());
 				return true;
 			}
-			else
+
+			// 2. 若玩家处于潜行模式，且处于 NPC 背身盲区或未被直视，呼出顺手牵羊活体扒窃面板
+			ACWCharacter* PlayerChar = Cast<ACWCharacter>(OwnerPawn);
+			const bool bInStealth = PlayerChar && PlayerChar->IsInStealthMode();
+			const bool bIsBehind = IsBehindActor(NPCActor);
+			const bool bCanNPCSeePlayer = NPCActor->CanSeeActor(OwnerPawn);
+
+			if (bInStealth && (bIsBehind || !bCanNPCSeePlayer))
 			{
-				AIHUD->OpenDialogue(NPCActor);
-				UE_LOG(LogCW, Log, TEXT("[Interaction] 开启对白交互会话: %s"), *NPCActor->DisplayName.ToString());
+				AIHUD->OpenPickpocketing(NPCActor);
+				UE_LOG(LogCW, Log, TEXT("[Interaction] 潜行盲区触发顺手牵羊: %s (背身: %d, 可视: %d)"),
+					*NPCActor->DisplayName.ToString(), bIsBehind ? 1 : 0, bCanNPCSeePlayer ? 1 : 0);
 				return true;
 			}
+
+			// 3. 正常正面交互：开启类 SUDS 声明式对白会话
+			AIHUD->OpenDialogue(NPCActor);
+			UE_LOG(LogCW, Log, TEXT("[Interaction] 开启对白交互会话: %s"), *NPCActor->DisplayName.ToString());
+			return true;
 		}
 	}
 

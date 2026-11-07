@@ -262,6 +262,18 @@ public:
 
 	/** @brief 获取头顶交互菱形提示框与名牌的世界坐标 */
 	FVector GetOverheadPromptLocation() const;
+
+	// ==========================================
+	// 活体随身口袋与顺手牵羊 (Pickpocketing)
+	// ==========================================
+
+	/** @brief 获取当前 NPC 活体随身口袋容器标识 (默认 Pocket_<NPCID>) */
+	UFUNCTION(BlueprintPure, Category = "CW|Pickpocket")
+	FName GetPocketContainerID() const;
+
+	/** @brief 初始化 NPC 随身携带的可扒窃道具口袋容器 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void InitializePocketContainer();
 };
 
 // ==========================================
