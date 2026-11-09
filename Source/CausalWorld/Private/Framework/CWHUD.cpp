@@ -672,6 +672,8 @@ void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [鼠标右键 按住] 举盾防御 (免伤85%) | [F] 完美招架弹反"), FLinearColor(0.3f, 0.85f, 1.0f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
+	DrawText(TEXT("• [V] 武器专属战技 (Weapon Art) | [Z] 切换武器库"), FLinearColor(1.0f, 0.65f, 0.2f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
+	CurrentY += 17.0f;
 	DrawText(TEXT("• [空格 Space / Alt] 战术翻滚闪避 (0.35s 无敌帧)"), FLinearColor(0.3f, 1.0f, 0.9f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [W/A/S/D] 角色移动 (锁定下八向平移) | [C] 潜行绕背扒窃"), FLinearColor(0.85f, 0.88f, 0.92f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);

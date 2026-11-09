@@ -12,6 +12,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnStaminaChanged, float, CurrentSt
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPoiseChanged, float, CurrentPoise, float, MaxPoise);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPrecisionHitLanded, const FCWPrecisionHitResult&, HitResult);
 
+class UCWWeaponDataAsset;
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponEquippedSignature, UCWWeaponDataAsset*, WeaponData);
+
 /**
  * 类魂高扩展性战斗组件 (Souls-like Combat Component)
  * 职责：精力与韧性管理、动作状态机、连招步进、输入缓冲、精准打击处理与受创卡肉反馈
@@ -44,6 +47,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
 	FOnPrecisionHitLanded OnPrecisionHitLanded;
+
+	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
+	FOnWeaponEquippedSignature OnWeaponEquipped;
 
 	UFUNCTION(BlueprintCallable, Category = "Combat|State")
 	void SetCombatState(ECWCombatActionState NewState);
@@ -132,6 +138,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|Action")
 	bool RequestRiposte(AActor* Target);
 
+	/** 触发武器专属黑魂3式战技 (Weapon Art) */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Action")
+	bool RequestWeaponArt();
+
+	/** 动态装备/切换武器数据资产 (解耦动作表、数值与网格体) */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Weapon")
+	bool EquipWeapon(UCWWeaponDataAsset* NewWeapon);
+
+	UFUNCTION(BlueprintPure, Category = "Combat|Weapon")
+	UCWWeaponDataAsset* GetCurrentWeapon() const { return CurrentWeapon; }
+
 	/** 打开连招输入接纳窗口 */
 	UFUNCTION(BlueprintCallable, Category = "Combat|Window")
 	void OpenComboWindow();
@@ -162,6 +179,17 @@ public:
 	// -------------------------------------------------------------------------
 	// 配置表与连招定义
 	// -------------------------------------------------------------------------
+	// -------------------------------------------------------------------------
+	// 解耦武器数据资产 (Decoupled Weapon Data Assets)
+	// -------------------------------------------------------------------------
+	/** 默认初始装备的武器数据资产 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Weapon")
+	TObjectPtr<UCWWeaponDataAsset> DefaultWeapon;
+
+	/** 当前正在生效的武器数据资产 (SSOT 武器源) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat|Weapon")
+	TObjectPtr<UCWWeaponDataAsset> CurrentWeapon;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	TArray<FCWAttackData> LightAttackCombo;
 

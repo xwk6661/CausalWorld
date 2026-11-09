@@ -105,6 +105,10 @@ ACWCharacter::ACWCharacter()
 	MeleeWeaponMesh->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.95f));
 
 	// 10. 类魂战斗组件 (CombatComponent)
+	EquippedWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EquippedWeaponMesh"));
+	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r_socket")));
+	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 
 	// 11. 目标锁定镜头组件 (TargetingComponent)
@@ -141,6 +145,15 @@ void ACWCharacter::BeginPlay()
 	}
 
 	// 武器网格体动态着色：亮银金属色
+	if (CombatComponent)
+	{
+		CombatComponent->OnWeaponEquipped.AddDynamic(this, &ACWCharacter::HandleWeaponEquipped);
+		if (AvailableWeapons.Num() > 0 && AvailableWeapons.IsValidIndex(0))
+		{
+			CombatComponent->EquipWeapon(AvailableWeapons[0]);
+		}
+	}
+
 	if (MeleeWeaponMesh)
 	{
 		UMaterialInstanceDynamic* WepMat = MeleeWeaponMesh->CreateAndSetMaterialInstanceDynamic(0);
@@ -210,6 +223,8 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACWCharacter::OnDodgeRoll);
 	PlayerInputComponent->BindKey(EKeys::LeftAlt, IE_Pressed, this, &ACWCharacter::OnDodgeRoll);
 	PlayerInputComponent->BindKey(EKeys::X, IE_Pressed, this, &ACWCharacter::OnHeavyAttack);
+	PlayerInputComponent->BindKey(EKeys::V, IE_Pressed, this, &ACWCharacter::OnWeaponArt);
+	PlayerInputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ACWCharacter::OnSwapWeapon);
 }
 
 void ACWCharacter::MoveForward(float Value)
@@ -1100,6 +1115,10 @@ void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 
 USceneComponent* ACWCharacter::GetWeaponMeshComponent() const
 {
+	if (EquippedWeaponMesh && EquippedWeaponMesh->GetStaticMesh())
+	{
+		return EquippedWeaponMesh;
+	}
 	return MeleeWeaponMesh;
 }
 
@@ -1222,5 +1241,68 @@ void ACWCharacter::OnTogglePerceptionDebug()
 				);
 			}
 		}
+	}
+}
+
+
+void ACWCharacter::OnWeaponArt()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (CombatComponent)
+	{
+		if (CombatComponent->RequestWeaponArt())
+		{
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+			{
+				HUD->ShowNotification(TEXT("【武器战技】触发武器专属战技 (Weapon Art)"), FLinearColor(1.0f, 0.65f, 0.15f), 1.8f);
+			}
+		}
+	}
+}
+
+void ACWCharacter::OnSwapWeapon()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (AvailableWeapons.Num() > 1 && CombatComponent)
+	{
+		CurrentWeaponIndex = (CurrentWeaponIndex + 1) % AvailableWeapons.Num();
+		if (AvailableWeapons.IsValidIndex(CurrentWeaponIndex))
+		{
+			CombatComponent->EquipWeapon(AvailableWeapons[CurrentWeaponIndex]);
+		}
+	}
+}
+
+void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
+{
+	if (!WeaponData) return;
+
+	if (EquippedWeaponMesh)
+	{
+		if (WeaponData->WeaponMesh)
+		{
+			EquippedWeaponMesh->SetStaticMesh(WeaponData->WeaponMesh);
+			EquippedWeaponMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponData->AttachSocketName);
+			EquippedWeaponMesh->SetRelativeLocation(WeaponData->RelativeLocation);
+			EquippedWeaponMesh->SetRelativeRotation(WeaponData->RelativeRotation);
+			EquippedWeaponMesh->SetRelativeScale3D(WeaponData->RelativeScale);
+			EquippedWeaponMesh->SetVisibility(true);
+		}
+		else
+		{
+			EquippedWeaponMesh->SetVisibility(false);
+		}
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+	{
+		FString Msg = FString::Printf(TEXT("【更换武器】%s (轻击连招: %d 段)"),
+			*WeaponData->DisplayName.ToString(),
+			WeaponData->LightAttackCombo.Num());
+		HUD->ShowNotification(Msg, FLinearColor(0.2f, 0.85f, 1.0f), 2.0f);
 	}
 }

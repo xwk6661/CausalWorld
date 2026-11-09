@@ -43,6 +43,7 @@ enum class ECWAttackType : uint8
 	HeavyCharged UMETA(DisplayName = "蓄力重击"),
 	DodgeAttack UMETA(DisplayName = "翻滚突刺攻击"),
 	RunningAttack UMETA(DisplayName = "冲刺追击"),
+	WeaponArt UMETA(DisplayName = "武器战技/特技"),
 	Riposte UMETA(DisplayName = "处决重击")
 };
 

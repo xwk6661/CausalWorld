@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "Framework/CWTypes.h"
 #include "Combat/ICWCombatEntityInterface.h"
+#include "Combat/CWWeaponDataAsset.h"
 #include "CWCharacter.generated.h"
 
 class USpringArmComponent;
@@ -62,6 +63,18 @@ public:
 	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
 
 	/** @brief 类魂战斗核心组件：精力/韧性、连招输入缓冲、精准扫掠判定与受创卡肉 */
+	/** @brief 独立解耦的武器网格体组件 (附着在角色右手手部骨骼插槽) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	TObjectPtr<UStaticMeshComponent> EquippedWeaponMesh;
+
+	/** @brief 可切换武器库 (黑魂式武器轮换) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	TArray<TObjectPtr<UCWWeaponDataAsset>> AvailableWeapons;
+
+	/** @brief 当前装备武器在库中的索引 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	int32 CurrentWeaponIndex = 0;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
 	TObjectPtr<UCWCombatComponent> CombatComponent;
 
@@ -262,6 +275,11 @@ protected:
 	void OnParry();
 	void OnDodgeRoll();
 	void OnToggleLockOn();
+	void OnWeaponArt();
+	void OnSwapWeapon();
+
+	UFUNCTION()
+	void HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData);
 
 	// 对话通道数字键快捷选择
 	void OnKeyOne();

@@ -2,6 +2,7 @@
 
 #include "Framework/CWGameModeBase.h"
 #include "Combat/CWCombatComponent.h"
+#include "Combat/CWWeaponDataAsset.h"
 #include "Combat/CWTargetingComponent.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Simulation/WorldState.h"
@@ -3228,8 +3229,24 @@ bool ACWGameModeBase::RunSuite_SoulsCombatAndPrecisionTrace()
 			return false;
 		}
 
+		// 14.1B 验证解耦武器数据资产装备与招式表热切换
+		UCWWeaponDataAsset* TestWeapon = NewObject<UCWWeaponDataAsset>();
+		TestWeapon->WeaponID = FName(TEXT("Test_Greatsword"));
+		FCWAttackData GsLight;
+		GsLight.AttackName = TEXT("GS_Swing_1");
+		GsLight.StaminaCost = 25.0f;
+		TestWeapon->LightAttackCombo.Add(GsLight);
+
+		CombatComp->EquipWeapon(TestWeapon);
+		if (CombatComp->GetCurrentWeapon() != TestWeapon || CombatComp->LightAttackCombo.Num() != 1)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.1 Failed: EquipWeapon should override moveset and assign CurrentWeapon!"));
+			TestPawn->Destroy();
+			return false;
+		}
+
 		TestPawn->Destroy();
-		UE_LOG(LogCW, Display, TEXT("  ✔ 14.1 Combat State Machine & Stamina Depletion Verified."));
+		UE_LOG(LogCW, Display, TEXT("  ✔ 14.1 Combat State Machine, Stamina & Decoupled Weapon Assets Verified."));
 	}
 
 	// 14.2 输入预输入缓冲池 (Input Buffering Queue)

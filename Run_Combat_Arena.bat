@@ -1,0 +1,35 @@
+@echo off
+setlocal
+echo ================================================================
+echo   CausalWorld 独立类魂战斗训练竞技场 (Combat Arena Sandbox)
+echo   启动独立专属测试视口 (1280x720) - 专用战斗关卡: L_CombatArena
+echo ================================================================
+echo 【黑魂式武器解耦与招式表控制指南】:
+echo   [鼠标左键]      轻攻击连招 (Light Attack Combo: 2~3 段平滑连击衔接)
+echo   [X 键]          重攻击蓄力劈砍 (Heavy Attack: 高额破防与削韧)
+echo   [V 键]          黑魂3式专属战技 (Weapon Art: 专属霸体突进/回旋战技)
+echo   [Z 键]          更换主手武器 (Swap Weapon: 动态切换直剑/特大剑等招式表)
+echo   [鼠标右键 按住] 举盾防御 (Block: 免伤85%%，受击抵扣精力槽)
+echo   [F 键]          完美弹反/招架 (Parry: 反震敌人兵刃并造成重度削韧)
+echo   [空格 / Alt]    战术翻滚闪避 (Dodge Roll: 0.35s 无敌帧)
+echo   [Q / 鼠标中键]  目标锁定 (Lock-On: 镜头自适应对准前锋敌人，八向平移)
+echo.
+echo 【系统与角色操作】:
+echo   [W/A/S/D] 角色移动控制 (锁定状态下为环绕敌人的八向平移)
+echo   [C/Ctrl]  切换潜行姿态
+echo   [E]       与假人/守卫交互
+echo   [Tab/I]   开启角色属性与随身行囊面板
+echo   [Esc]     系统暂停菜单
+echo   [F3]      切换NPC视野与感知范围可视化
+echo ================================================================
+
+set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+set "PROJECT_PATH=%~dp0CausalWorld.uproject"
+
+if not exist "%ENGINE_CMD%" (
+    echo [ERROR] UnrealEditor-Cmd.exe not found at %ENGINE_CMD%
+    pause
+    exit /b 1
+)
+
+"%ENGINE_CMD%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log

@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Combat/CWCombatComponent.h"
+#include "Combat/CWWeaponDataAsset.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Simulation/WorldSimulation.h"
 #include "Framework/CWGameModeBase.h"
@@ -34,13 +35,8 @@ UCWCombatComponent::UCWCombatComponent()
 	bIsParryWindowOpen = false;
 	bIsIFrameActive = false;
 	bIsHyperArmorActive = false;
-}
 
-void UCWCombatComponent::BeginPlay()
-{
-	Super::BeginPlay();
-
-	// 如果没有外部配置连招，填充三段开箱即用的默认类魂参数
+	// 默认填充三段开箱即用的类魂轻击连招与重击参数
 	if (LightAttackCombo.Num() == 0)
 	{
 		FCWAttackData Light1;
@@ -80,6 +76,16 @@ void UCWCombatComponent::BeginPlay()
 	RiposteAttack.StaminaCost = 10.0f;
 	RiposteAttack.BaseDamage = 110.0f;
 	RiposteAttack.PoiseDamage = 100.0f;
+}
+
+void UCWCombatComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (DefaultWeapon)
+	{
+		EquipWeapon(DefaultWeapon);
+	}
 }
 
 void UCWCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -245,20 +251,27 @@ void UCWCombatComponent::ResetPoise()
 
 bool UCWCombatComponent::RequestLightAttack()
 {
+	const TArray<FCWAttackData>& ActiveCombo = (CurrentWeapon && CurrentWeapon->LightAttackCombo.Num() > 0) ?
+		CurrentWeapon->LightAttackCombo : LightAttackCombo;
+
+	if (ActiveCombo.Num() == 0)
+	{
+		return false;
+	}
+
 	if (CanPerformAttack())
 	{
-		const int32 Index = FMath::Clamp(CurrentComboIndex, 0, LightAttackCombo.Num() - 1);
-		if (LightAttackCombo.IsValidIndex(Index))
+		const int32 Index = FMath::Clamp(CurrentComboIndex, 0, ActiveCombo.Num() - 1);
+		if (ActiveCombo.IsValidIndex(Index))
 		{
-			ExecuteAttack(LightAttackCombo[Index]);
-			CurrentComboIndex = (CurrentComboIndex + 1) % LightAttackCombo.Num();
+			ExecuteAttack(ActiveCombo[Index]);
+			CurrentComboIndex = (CurrentComboIndex + 1) % ActiveCombo.Num();
 			ComboResetTimer = 0.0f;
 			return true;
 		}
 	}
 	else if (CurrentCombatState == ECWCombatActionState::ActiveDamage || CurrentCombatState == ECWCombatActionState::Windup)
 	{
-		// 缓冲预输入
 		BufferedAttack = ECWAttackType::Light1;
 		BufferTimer = MaxBufferTime;
 	}
@@ -268,9 +281,12 @@ bool UCWCombatComponent::RequestLightAttack()
 
 bool UCWCombatComponent::RequestHeavyAttack()
 {
-	if (CanPerformAttack() && CurrentStamina >= HeavyAttack.StaminaCost)
+	const FCWAttackData& Heavy = (CurrentWeapon && CurrentWeapon->HeavyAttack.Montage) ?
+		CurrentWeapon->HeavyAttack : HeavyAttack;
+
+	if (CanPerformAttack() && CurrentStamina >= Heavy.StaminaCost)
 	{
-		ExecuteAttack(HeavyAttack);
+		ExecuteAttack(Heavy);
 		CurrentComboIndex = 0;
 		return true;
 	}
@@ -280,6 +296,59 @@ bool UCWCombatComponent::RequestHeavyAttack()
 		BufferTimer = MaxBufferTime;
 	}
 	return false;
+}
+
+bool UCWCombatComponent::RequestWeaponArt()
+{
+	if (!CurrentWeapon || !CurrentWeapon->WeaponArt.Montage)
+	{
+		return false;
+	}
+
+	const FCWAttackData& Art = CurrentWeapon->WeaponArt;
+	if (CanPerformAttack() && CurrentStamina >= Art.StaminaCost)
+	{
+		ExecuteAttack(Art);
+		CurrentComboIndex = 0;
+		return true;
+	}
+	else if (CurrentCombatState == ECWCombatActionState::ActiveDamage || CurrentCombatState == ECWCombatActionState::Windup)
+	{
+		BufferedAttack = ECWAttackType::WeaponArt;
+		BufferTimer = MaxBufferTime;
+	}
+	return false;
+}
+
+bool UCWCombatComponent::EquipWeapon(UCWWeaponDataAsset* NewWeapon)
+{
+	if (!NewWeapon)
+	{
+		return false;
+	}
+
+	CurrentWeapon = NewWeapon;
+	CurrentComboIndex = 0;
+
+	if (NewWeapon->LightAttackCombo.Num() > 0)
+	{
+		LightAttackCombo = NewWeapon->LightAttackCombo;
+	}
+	if (NewWeapon->HeavyAttack.Montage)
+	{
+		HeavyAttack = NewWeapon->HeavyAttack;
+	}
+	if (NewWeapon->DodgeAttack.Montage)
+	{
+		DodgeAttack = NewWeapon->DodgeAttack;
+	}
+	if (NewWeapon->RiposteAttack.Montage)
+	{
+		RiposteAttack = NewWeapon->RiposteAttack;
+	}
+
+	OnWeaponEquipped.Broadcast(NewWeapon);
+	return true;
 }
 
 bool UCWCombatComponent::RequestDodge(const FVector& Direction)
@@ -497,7 +566,10 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 			{
 				Result.bBlocked = true;
 				// 防御成功：消耗精力与少量韧性，受害者承担极低削减伤害
-				const float BlockStaminaCost = Damage * 0.75f;
+				float DamageReduction = VictimCombat->CurrentWeapon ? VictimCombat->CurrentWeapon->BlockDamageReduction : 0.85f;
+				float StaminaMult = VictimCombat->CurrentWeapon ? VictimCombat->CurrentWeapon->BlockStaminaCostMultiplier : 0.75f;
+
+				const float BlockStaminaCost = Damage * StaminaMult;
 				if (!VictimCombat->ConsumeStamina(BlockStaminaCost))
 				{
 					// 防御精力耗尽：破防崩架势！
@@ -506,7 +578,7 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 				}
 				else
 				{
-					Result.DamageDealt = Damage * 0.15f; // 85% 伤害减免
+					Result.DamageDealt = Damage * (1.0f - DamageReduction);
 					VictimCombat->ApplyPoiseDamage(PoiseDamage * 0.2f, Attacker);
 				}
 
