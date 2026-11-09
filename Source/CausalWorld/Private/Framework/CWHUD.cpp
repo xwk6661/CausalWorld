@@ -2,6 +2,8 @@
 
 #include "Framework/CWHUD.h"
 #include "Character/CWCharacter.h"
+#include "Combat/CWCombatComponent.h"
+#include "Combat/CWTargetingComponent.h"
 #include "Framework/CWLog.h"
 #include "Inventory/CWItemActor.h"
 #include "Character/CWNPCCharacter.h"
@@ -653,28 +655,28 @@ void ACWHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 {
 	const float LeftX = 24.0f;
-	const float CardW = 390.0f;
-	const float CardH = 158.0f;
+	const float CardW = 425.0f;
+	const float CardH = 194.0f;
 	const float BottomY = ScreenHeight - CardH - 24.0f;
 
 	// Dark semi-transparent card with subtle border
-	DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.82f), LeftX, BottomY, CardW, CardH);
-	DrawLine(LeftX, BottomY, LeftX + CardW, BottomY, FLinearColor(0.2f, 0.5f, 0.8f, 0.7f), 1.0f);
+	DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.88f), LeftX, BottomY, CardW, CardH);
+	DrawLine(LeftX, BottomY, LeftX + CardW, BottomY, FLinearColor(0.9f, 0.7f, 0.25f, 0.85f), 1.5f);
 
 	float CurrentY = BottomY + 8.0f;
-	DrawText(TEXT("操作指南"), FLinearColor(1.0f, 0.85f, 0.35f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.85f);
-	CurrentY += 18.0f;
-	DrawText(TEXT("• [鼠标左键] 挥击近战武器 (白模圆柱斩击)"), FLinearColor(1.0f, 0.45f, 0.4f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("◆ 类魂战斗操作指南 (Souls-Like Combat)"), FLinearColor(1.0f, 0.85f, 0.35f, 1.0f), LeftX + 12.0f, CurrentY, nullptr, 0.90f);
+	CurrentY += 20.0f;
+	DrawText(TEXT("• [Q / 鼠标中键] 类魂锁定敌对目标 | 鼠标左右微滑切锁"), FLinearColor(1.0f, 0.75f, 0.25f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [W/A/S/D] 角色移动 | [鼠标] 环顾视口"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("• [鼠标左键] 轻攻击连招 (三段) | [X] 重攻击蓄力劈砍"), FLinearColor(0.35f, 1.0f, 0.6f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [C / Ctrl] 切换潜行姿态 (半蹲消音 / 潜行搜扒)"), FLinearColor(0.4f, 0.85f, 0.95f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("• [鼠标右键 按住] 举盾防御 (免伤85%) | [F] 完美招架弹反"), FLinearColor(0.3f, 0.85f, 1.0f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [E] 拾取/交涉/搜刮尸体/扒窃 | [Esc] 暂停系统菜单"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("• [空格 Space / Alt] 战术翻滚闪避 (0.35s 无敌帧)"), FLinearColor(0.3f, 1.0f, 0.9f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [Tab] 角色行囊 | [R] 搜刮全部/抛掷道具"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("• [W/A/S/D] 角色移动 (锁定下八向平移) | [C] 潜行绕背扒窃"), FLinearColor(0.85f, 0.88f, 0.92f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [F3] 切换NPC视野与感知可视化 (视锥/听觉/射线)"), FLinearColor(0.2f, 0.85f, 1.0f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.75f);
+	DrawText(TEXT("• [E] 拾取/对白交涉 | [Tab] SPECIAL行囊 | [Esc] 暂停菜单"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 }
 
 void ACWHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
@@ -2298,12 +2300,12 @@ void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 	const float AP = Stats->CurrentActionPoints;
 	const float MaxAP = Stats->GetMaxActionPoints();
 
-	// 1. Player Status Bars (Bottom-Left, above Controls Card)
+	// 1. Player Status Bars (Bottom-Left, positioned cleanly above controls card)
 	const float BarLeft = 24.0f;
-	const float BarTop = ScreenHeight - 198.0f;
-	const float BarWidth = 260.0f;
-	const float HPBarHeight = 15.0f;
-	const float APBarHeight = 11.0f;
+	const float BarTop = ScreenHeight - 292.0f;
+	const float BarWidth = 280.0f;
+	const float HPBarHeight = 13.0f;
+	const float StatBarHeight = 10.0f;
 
 	// HP Bar Frame & Fill
 	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, BarTop, BarWidth, HPBarHeight);
@@ -2311,20 +2313,87 @@ void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 	DrawRect(FLinearColor(0.85f, 0.15f, 0.15f, 0.9f), BarLeft, BarTop, BarWidth * HPPercent, HPBarHeight);
 	DrawLine(BarLeft, BarTop, BarLeft + BarWidth, BarTop, FLinearColor(1.0f, 0.3f, 0.3f, 0.6f), 1.0f);
 	DrawLine(BarLeft, BarTop + HPBarHeight, BarLeft + BarWidth, BarTop + HPBarHeight, FLinearColor(1.0f, 0.3f, 0.3f, 0.6f), 1.0f);
-
-	FString HPText = FString::Printf(TEXT("生命值: %d / %d"), FMath::RoundToInt(HP), FMath::RoundToInt(MaxHP));
-	DrawText(HPText, FLinearColor::White, BarLeft + 8.0f, BarTop + 1.0f, nullptr, 0.72f);
+	DrawText(FString::Printf(TEXT("生命值: %d / %d"), FMath::RoundToInt(HP), FMath::RoundToInt(MaxHP)), FLinearColor::White, BarLeft + 8.0f, BarTop + 0.0f, nullptr, 0.70f);
 
 	// AP Bar Frame & Fill
 	const float APTop = BarTop + HPBarHeight + 3.0f;
-	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, APTop, BarWidth, APBarHeight);
+	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, APTop, BarWidth, StatBarHeight);
 	float APPercent = FMath::Clamp(AP / FMath::Max(1.0f, MaxAP), 0.0f, 1.0f);
-	DrawRect(FLinearColor(0.18f, 0.78f, 0.35f, 0.9f), BarLeft, APTop, BarWidth * APPercent, APBarHeight);
-	DrawLine(BarLeft, APTop, BarLeft + BarWidth, APTop, FLinearColor(0.3f, 1.0f, 0.5f, 0.6f), 1.0f);
-	DrawLine(BarLeft, APTop + APBarHeight, BarLeft + BarWidth, APTop + APBarHeight, FLinearColor(0.3f, 1.0f, 0.5f, 0.6f), 1.0f);
+	DrawRect(FLinearColor(0.18f, 0.78f, 0.35f, 0.9f), BarLeft, APTop, BarWidth * APPercent, StatBarHeight);
+	DrawText(FString::Printf(TEXT("行动点(AP): %d / %d"), FMath::RoundToInt(AP), FMath::RoundToInt(MaxAP)), FLinearColor::White, BarLeft + 8.0f, APTop - 1.0f, nullptr, 0.65f);
 
-	FString APText = FString::Printf(TEXT("耐力值: %d / %d"), FMath::RoundToInt(AP), FMath::RoundToInt(MaxAP));
-	DrawText(APText, FLinearColor::White, BarLeft + 8.0f, APTop - 1.0f, nullptr, 0.68f);
+	// Souls Stamina Bar (精力槽)
+	float CurrentStamina = 100.0f, MaxStam = 100.0f;
+	float CurrentPoise = 100.0f, MaxPoiseVal = 100.0f;
+	ECWCombatActionState CombatState = ECWCombatActionState::Idle;
+	if (PlayerChar->CombatComponent)
+	{
+		CurrentStamina = PlayerChar->CombatComponent->CurrentStamina;
+		MaxStam = PlayerChar->CombatComponent->MaxStamina;
+		CurrentPoise = PlayerChar->CombatComponent->CurrentPoise;
+		MaxPoiseVal = PlayerChar->CombatComponent->MaxPoise;
+		CombatState = PlayerChar->CombatComponent->CurrentCombatState;
+	}
+
+	const float StamTop = APTop + StatBarHeight + 3.0f;
+	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, StamTop, BarWidth, StatBarHeight);
+	float StamPct = FMath::Clamp(CurrentStamina / FMath::Max(1.0f, MaxStam), 0.0f, 1.0f);
+	DrawRect(FLinearColor(0.15f, 0.75f, 0.25f, 0.95f), BarLeft, StamTop, BarWidth * StamPct, StatBarHeight);
+	DrawText(FString::Printf(TEXT("精力值: %d / %d"), FMath::RoundToInt(CurrentStamina), FMath::RoundToInt(MaxStam)), FLinearColor::White, BarLeft + 8.0f, StamTop - 1.0f, nullptr, 0.65f);
+
+	// Souls Poise Bar (架势条/韧性)
+	const float PoiseTop = StamTop + StatBarHeight + 3.0f;
+	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, PoiseTop, BarWidth, StatBarHeight);
+	float PoisePct = FMath::Clamp(CurrentPoise / FMath::Max(1.0f, MaxPoiseVal), 0.0f, 1.0f);
+	FLinearColor PoiseFill = (CurrentPoise <= 25.0f) ? FLinearColor(1.0f, 0.25f, 0.2f, 0.95f) : FLinearColor(0.95f, 0.75f, 0.2f, 0.9f);
+	DrawRect(PoiseFill, BarLeft, PoiseTop, BarWidth * PoisePct, StatBarHeight);
+	DrawText(FString::Printf(TEXT("架势韧性: %d / %d"), FMath::RoundToInt(CurrentPoise), FMath::RoundToInt(MaxPoiseVal)), FLinearColor::White, BarLeft + 8.0f, PoiseTop - 1.0f, nullptr, 0.65f);
+
+	// Combat State Badge
+	FString StateBadge = TEXT("【常态 空闲】");
+	FLinearColor StateCol(0.5f, 0.85f, 0.5f);
+	switch (CombatState)
+	{
+	case ECWCombatActionState::Windup:
+		StateBadge = TEXT("【攻击 抬手蓄力】");
+		StateCol = FLinearColor(1.0f, 0.75f, 0.2f);
+		break;
+	case ECWCombatActionState::ActiveDamage:
+		StateBadge = TEXT("【劈砍 判定激活中】");
+		StateCol = FLinearColor(1.0f, 0.25f, 0.25f);
+		break;
+	case ECWCombatActionState::Recovery:
+		StateBadge = TEXT("【后摇 恢复中】");
+		StateCol = FLinearColor(0.7f, 0.7f, 0.4f);
+		break;
+	case ECWCombatActionState::Blocking:
+		StateBadge = TEXT("【举盾 防御姿态 (免伤85%)】");
+		StateCol = FLinearColor(0.2f, 0.65f, 1.0f);
+		break;
+	case ECWCombatActionState::Parrying:
+		StateBadge = TEXT("【完美弹反 招架帧生效中！】");
+		StateCol = FLinearColor(1.0f, 0.85f, 0.1f);
+		break;
+	case ECWCombatActionState::Dodge:
+		StateBadge = TEXT("【翻滚闪避 无敌帧生效中！】");
+		StateCol = FLinearColor(0.3f, 1.0f, 0.9f);
+		break;
+	case ECWCombatActionState::Staggered:
+		StateBadge = TEXT("【受创 轻度硬直】");
+		StateCol = FLinearColor(0.95f, 0.45f, 0.45f);
+		break;
+	case ECWCombatActionState::PoiseBroken:
+		StateBadge = TEXT("【架势崩溃 破防虚弱大硬直！】");
+		StateCol = FLinearColor(1.0f, 0.15f, 0.15f);
+		break;
+	case ECWCombatActionState::Deflected:
+		StateBadge = TEXT("【弹刀 被弹反反冲僵直！】");
+		StateCol = FLinearColor(1.0f, 0.5f, 0.15f);
+		break;
+	default:
+		break;
+	}
+	DrawText(StateBadge, StateCol, BarLeft + BarWidth + 12.0f, StamTop - 4.0f, nullptr, 0.80f);
 
 	// 2. Focused or Combat NPC Health Bar (Top Center, below Compass)
 	ACWNPCCharacter* TargetNPC = CurrentDialogueNPC;
@@ -2351,6 +2420,38 @@ void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 		FString NameStr = TargetNPC->DisplayName.IsEmpty() ? TargetNPC->NPCID.ToString() : TargetNPC->DisplayName.ToString();
 		FString NPCText = FString::Printf(TEXT("%s [%d/%d]"), *NameStr, FMath::RoundToInt(NPCHP), FMath::RoundToInt(NPCMaxHP));
 		DrawText(NPCText, FLinearColor(1.0f, 0.95f, 0.85f, 1.0f), EnemyBarLeft + 10.0f, EnemyBarTop + 1.0f, nullptr, 0.75f);
+
+		// Enemy Poise Bar (架势韧性条)
+		if (TargetNPC->CombatComponent)
+		{
+			const float EnemyPoiseTop = EnemyBarTop + EnemyBarHeight + 2.0f;
+			const float EnemyPoiseH = 5.0f;
+			DrawRect(FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), EnemyBarLeft, EnemyPoiseTop, EnemyBarWidth, EnemyPoiseH);
+			float NPCEnPoise = TargetNPC->CombatComponent->CurrentPoise;
+			float NPCMaxPoise = TargetNPC->CombatComponent->MaxPoise;
+			float EnPoisePct = FMath::Clamp(NPCEnPoise / FMath::Max(1.0f, NPCMaxPoise), 0.0f, 1.0f);
+			DrawRect(FLinearColor(1.0f, 0.75f, 0.2f, 0.9f), EnemyBarLeft, EnemyPoiseTop, EnemyBarWidth * EnPoisePct, EnemyPoiseH);
+		}
+	}
+
+	// 2.5 Souls Lock-On Diamond Reticle in World Space
+	if (PlayerChar->TargetingComponent && PlayerChar->TargetingComponent->IsLockedOn())
+	{
+		if (AActor* LockedActor = PlayerChar->TargetingComponent->GetLockedTarget())
+		{
+			FVector TargetAimLoc = LockedActor->GetActorLocation() + FVector(0.f, 0.f, 40.f);
+			FVector2D ScreenPos;
+			if (PC && PC->ProjectWorldLocationToScreen(TargetAimLoc, ScreenPos))
+			{
+				const float LockSize = 12.0f;
+				const FLinearColor LockGold(1.0f, 0.85f, 0.2f, 0.95f);
+				DrawLine(ScreenPos.X - LockSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - LockSize, LockGold, 2.0f);
+				DrawLine(ScreenPos.X, ScreenPos.Y - LockSize, ScreenPos.X + LockSize, ScreenPos.Y, LockGold, 2.0f);
+				DrawLine(ScreenPos.X + LockSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + LockSize, LockGold, 2.0f);
+				DrawLine(ScreenPos.X, ScreenPos.Y + LockSize, ScreenPos.X - LockSize, ScreenPos.Y, LockGold, 2.0f);
+				DrawText(TEXT("◆ 锁定"), LockGold, ScreenPos.X - 18.0f, ScreenPos.Y - LockSize - 15.0f, nullptr, 0.72f);
+			}
+		}
 	}
 
 	// 3. Floating Damage Numbers

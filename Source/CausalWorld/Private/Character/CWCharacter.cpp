@@ -601,6 +601,11 @@ void ACWCharacter::OnStartBlock()
 	{
 		CombatComponent->RequestBlock(true);
 	}
+	if (MeleeWeaponMesh)
+	{
+		MeleeWeaponMesh->SetRelativeLocation(FVector(15.f, 18.f, 8.f));
+		MeleeWeaponMesh->SetRelativeRotation(FRotator(10.f, 85.f, 40.f));
+	}
 }
 
 void ACWCharacter::OnStopBlock()
@@ -608,6 +613,11 @@ void ACWCharacter::OnStopBlock()
 	if (CombatComponent)
 	{
 		CombatComponent->RequestBlock(false);
+	}
+	if (MeleeWeaponMesh)
+	{
+		MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
+		MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
 	}
 }
 
@@ -619,6 +629,11 @@ void ACWCharacter::OnParry()
 	{
 		if (CombatComponent->RequestParry())
 		{
+			if (MeleeWeaponMesh)
+			{
+				MeleeWeaponMesh->SetRelativeLocation(FVector(32.f, 10.f, 12.f));
+				MeleeWeaponMesh->SetRelativeRotation(FRotator(10.f, 40.f, 15.f));
+			}
 			APlayerController* PC = Cast<APlayerController>(GetController());
 			if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
 			{
@@ -641,6 +656,7 @@ void ACWCharacter::OnDodgeRoll()
 		}
 		if (CombatComponent->RequestDodge(DodgeDir))
 		{
+			LaunchCharacter(DodgeDir.GetSafeNormal() * 850.0f, true, false);
 			APlayerController* PC = Cast<APlayerController>(GetController());
 			if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
 			{
