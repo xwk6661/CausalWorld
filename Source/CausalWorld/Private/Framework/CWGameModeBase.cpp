@@ -41,7 +41,15 @@ ACWGameModeBase::ACWGameModeBase()
 	QuestSubsystem = nullptr;
 	AgentMind = nullptr;
 
-	DefaultPawnClass = ACWCharacter::StaticClass();
+	static ConstructorHelpers::FClassFinder<APawn> PlayerPawnBPClass(TEXT("/Game/Blueprints/BP_AIWorldCharacter"));
+	if (PlayerPawnBPClass.Class != nullptr)
+	{
+		DefaultPawnClass = PlayerPawnBPClass.Class;
+	}
+	else
+	{
+		DefaultPawnClass = ACWCharacter::StaticClass();
+	}
 	HUDClass = ACWHUD::StaticClass();
 }
 
@@ -1084,6 +1092,7 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		SpawnParams);
 	if (GateBarrier && GateBarrier->GetStaticMeshComponent())
 	{
+		GateBarrier->SetMobility(EComponentMobility::Movable);
 		GateBarrier->Tags.Add(FName(TEXT("NorthGateBarrier")));
 		UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 		if (CubeMesh)

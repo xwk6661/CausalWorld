@@ -115,6 +115,21 @@ void ACWCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 自动骨骼模型适配：若挂载了真实角色模型 (如 Paladin)，自动隐藏白模圆柱体与外挂圆柱武器
+	if (GetMesh() && GetMesh()->GetSkeletalMeshAsset())
+	{
+		if (AvatarMesh)
+		{
+			AvatarMesh->SetVisibility(false);
+			AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+		if (MeleeWeaponMesh)
+		{
+			MeleeWeaponMesh->SetVisibility(false);
+			MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
+
 	// 动态着色：玩家角色默认设定为科技蓝 (0.2, 0.5, 0.85)
 	if (AvatarMesh)
 	{

@@ -168,6 +168,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	FCWAttackData HeavyAttack;
 
+	/** 翻滚闪避动作蒙太奇 (Dodge Roll Montage) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimMontage> DodgeMontage;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	FCWAttackData DodgeAttack;
 

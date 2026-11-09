@@ -299,6 +299,10 @@ bool UCWCombatComponent::RequestDodge(const FVector& Direction)
 	// 冲刺与物理位移
 	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 	{
+		if (DodgeMontage)
+		{
+			Char->PlayAnimMontage(DodgeMontage);
+		}
 		FVector DodgeDir = Direction.GetSafeNormal2D();
 		if (DodgeDir.IsNearlyZero())
 		{
