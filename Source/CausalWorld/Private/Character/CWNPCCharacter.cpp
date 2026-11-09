@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWNPCCharacter.h"
+#include "Combat/CWCombatComponent.h"
 #include "EngineUtils.h"
 #include "Character/CWCharacter.h"
 #include "Framework/CWGameModeBase.h"
@@ -85,6 +86,9 @@ ACWNPCCharacter::ACWNPCCharacter()
 
 	DisplayName = FText::FromString(TEXT("北门哨卡守卫·格雷格"));
 	BaseNegotiationDifficulty = 60;
+
+	// 6. 类魂战斗组件 (CombatComponent)
+	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 }
 
 void ACWNPCCharacter::BeginPlay()
@@ -436,11 +440,54 @@ FVector ACWNPCCharacter::GetOverheadPromptLocation() const
 	return GetActorLocation() + FVector(0.f, 0.f, 115.f);
 }
 
+FVector ACWNPCCharacter::GetLockOnTargetLocation() const
+{
+	return GetActorLocation() + FVector(0.f, 0.f, 45.f);
+}
+
+void ACWNPCCharacter::OnPoiseBreak(AActor* Attacker)
+{
+	UE_LOG(LogCW, Log, TEXT("[NPC %s] Poise broken by %s!"), *NPCID.ToString(), Attacker ? *Attacker->GetName() : TEXT("None"));
+	if (AvatarMesh)
+	{
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.45f, 0.1f));
+		}
+	}
+}
+
+void ACWNPCCharacter::OnParrySuccess(AActor* Attacker)
+{
+	UE_LOG(LogCW, Log, TEXT("[NPC %s] Parried attack from %s!"), *NPCID.ToString(), Attacker ? *Attacker->GetName() : TEXT("None"));
+}
+
+void ACWNPCCharacter::OnDeflected(const FVector& HitPoint, const FVector& HitNormal)
+{
+	UE_LOG(LogCW, Log, TEXT("[NPC %s] Attack deflected at %s!"), *NPCID.ToString(), *HitPoint.ToString());
+}
+
+bool ACWNPCCharacter::IsInvulnerable() const
+{
+	return CombatComponent && CombatComponent->bIsIFrameActive;
+}
+
 void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 {
 	if (bIsDead)
 	{
 		return;
+	}
+
+	if (IsInvulnerable())
+	{
+		return;
+	}
+
+	if (CombatComponent)
+	{
+		CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
 	}
 
 	if (SpecialStats)

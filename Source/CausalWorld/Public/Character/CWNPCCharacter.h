@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "Framework/CWTypes.h"
 #include "AI/CWAIPackageTypes.h"
+#include "Combat/ICWCombatEntityInterface.h"
 #include "CWNPCCharacter.generated.h"
 
 class USpecialStatsComponent;
@@ -16,6 +17,7 @@ class UDialogueSession;
 class UAnimMontage;
 class UCWNPCAIDataAsset;
 class ACWAIController;
+class UCWCombatComponent;
 
 /**
  * @enum ENPCBehaviorPackage
@@ -48,12 +50,28 @@ enum class ENPCBehaviorPackage : uint8
  * 5. 调试可视化：集成 F3 调试渲染，在视口中绘制 FOV 扇区、听觉环、视线射线与头顶 3D 状态看板。
  */
 UCLASS()
-class CAUSALWORLD_API ACWNPCCharacter : public ACharacter
+class CAUSALWORLD_API ACWNPCCharacter : public ACharacter, public ICWCombatEntityInterface
 {
 	GENERATED_BODY()
 
 public:
 	ACWNPCCharacter();
+
+	/** @brief 类魂战斗组件：负责精力、架势韧性条、攻击前摇与精准判定响应 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	TObjectPtr<UCWCombatComponent> CombatComponent;
+
+	// ==========================================
+	// ICWCombatEntityInterface 契约实现
+	// ==========================================
+	virtual UCWCombatComponent* GetCombatComponent() const override { return CombatComponent; }
+	virtual USceneComponent* GetWeaponMeshComponent() const override { return MeleeWeaponMesh; }
+	virtual bool CanBeLockedOn() const override { return !IsDead(); }
+	virtual FVector GetLockOnTargetLocation() const override;
+	virtual void OnPoiseBreak(AActor* Attacker) override;
+	virtual void OnParrySuccess(AActor* Attacker) override;
+	virtual void OnDeflected(const FVector& HitPoint, const FVector& HitNormal) override;
+	virtual bool IsInvulnerable() const override;
 
 	/** @brief 当前生效的行为包 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Behavior")

@@ -1,6 +1,8 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWCharacter.h"
+#include "Combat/CWCombatComponent.h"
+#include "Combat/CWTargetingComponent.h"
 #include "Framework/CWSaveManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -101,6 +103,12 @@ ACWCharacter::ACWCharacter()
 	MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
 	MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
 	MeleeWeaponMesh->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.95f));
+
+	// 10. 类魂战斗组件 (CombatComponent)
+	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
+
+	// 11. 目标锁定镜头组件 (TargetingComponent)
+	TargetingComponent = CreateDefaultSubobject<UCWTargetingComponent>(TEXT("TargetingComponent"));
 }
 
 void ACWCharacter::BeginPlay()
@@ -177,6 +185,16 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 
 	// 鼠标左键：挥砍攻击与 UI 点击判定
 	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &ACWCharacter::OnLeftClick);
+
+	// 类魂战斗核心按键
+	PlayerInputComponent->BindKey(EKeys::Q, IE_Pressed, this, &ACWCharacter::OnToggleLockOn);
+	PlayerInputComponent->BindKey(EKeys::MiddleMouseButton, IE_Pressed, this, &ACWCharacter::OnToggleLockOn);
+	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ACWCharacter::OnStartBlock);
+	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ACWCharacter::OnStopBlock);
+	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &ACWCharacter::OnParry);
+	PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACWCharacter::OnDodgeRoll);
+	PlayerInputComponent->BindKey(EKeys::LeftAlt, IE_Pressed, this, &ACWCharacter::OnDodgeRoll);
+	PlayerInputComponent->BindKey(EKeys::X, IE_Pressed, this, &ACWCharacter::OnHeavyAttack);
 }
 
 void ACWCharacter::MoveForward(float Value)
@@ -550,7 +568,109 @@ void ACWCharacter::OnLeftClick()
 		return;
 	}
 
+	OnLightAttack();
+}
+
+void ACWCharacter::OnLightAttack()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (CombatComponent)
+	{
+		CombatComponent->RequestLightAttack();
+	}
 	StartMeleeAttack();
+}
+
+void ACWCharacter::OnHeavyAttack()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (CombatComponent)
+	{
+		CombatComponent->RequestHeavyAttack();
+	}
+	StartMeleeAttack();
+}
+
+void ACWCharacter::OnStartBlock()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (CombatComponent)
+	{
+		CombatComponent->RequestBlock(true);
+	}
+}
+
+void ACWCharacter::OnStopBlock()
+{
+	if (CombatComponent)
+	{
+		CombatComponent->RequestBlock(false);
+	}
+}
+
+void ACWCharacter::OnParry()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (CombatComponent)
+	{
+		if (CombatComponent->RequestParry())
+		{
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+			{
+				HUD->ShowNotification(TEXT("【招架】启动精准弹反姿态 (Parrying)"), FLinearColor(1.0f, 0.85f, 0.2f), 1.2f);
+			}
+		}
+	}
+}
+
+void ACWCharacter::OnDodgeRoll()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (CombatComponent)
+	{
+		FVector DodgeDir = GetLastMovementInputVector();
+		if (DodgeDir.IsNearlyZero())
+		{
+			DodgeDir = GetActorForwardVector();
+		}
+		if (CombatComponent->RequestDodge(DodgeDir))
+		{
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+			{
+				HUD->ShowNotification(TEXT("【翻滚】触发无敌帧闪避 (Dodge Roll)"), FLinearColor(0.3f, 0.95f, 0.6f), 1.0f);
+			}
+		}
+	}
+}
+
+void ACWCharacter::OnToggleLockOn()
+{
+	if (IsInputBlockedForUI()) return;
+
+	if (TargetingComponent)
+	{
+		TargetingComponent->ToggleLockOn();
+		APlayerController* PC = Cast<APlayerController>(GetController());
+		if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+		{
+			if (TargetingComponent->IsLockedOn())
+			{
+				AActor* Target = TargetingComponent->GetLockedTarget();
+				HUD->ShowNotification(FString::Printf(TEXT("【锁定镜头】目标：%s"), *Target->GetName()), FLinearColor(1.0f, 0.45f, 0.15f), 1.5f);
+			}
+			else
+			{
+				HUD->ShowNotification(TEXT("【解除锁定】恢复自由越肩视角"), FLinearColor(0.7f, 0.7f, 0.7f), 1.2f);
+			}
+		}
+	}
 }
 
 void ACWCharacter::OnDropItem()
@@ -711,21 +831,24 @@ void ACWCharacter::Tick(float DeltaTime)
 			CurrentRot = FMath::Lerp(WindupRot, SlashPeakRot, SubAlpha);
 			CurrentScale = FVector(0.16f, 0.16f, 1.25f); // 动力学动量拉伸
 
-			// 在挥击峰值时段 (Alpha >= 0.35) 触发前向球体扫描判定 (SweepMultiByChannel)
-			if (!bHitAppliedThisSwing && Alpha >= 0.35f)
+			// 在挥击判定活跃区间 (Alpha >= 0.30) 执行多点物理骨骼切削扫掠 (Precision Blade Sweep)
+			if (!bHitAppliedThisSwing && Alpha >= 0.30f)
 			{
 				bHitAppliedThisSwing = true;
 
 				UWorld* World = GetWorld();
-				if (World)
+				if (World && MeleeWeaponMesh)
 				{
-					FVector Start = GetActorLocation() + (GetActorForwardVector() * 30.0f) + FVector(0.f, 0.f, 20.0f);
-					FVector End = Start + (GetActorForwardVector() * 160.0f);
-					FCollisionShape SphereShape = FCollisionShape::MakeSphere(70.0f);
+					const FVector BladeBase = MeleeWeaponMesh->GetComponentLocation();
+					const FVector BladeTip = BladeBase + (MeleeWeaponMesh->GetForwardVector() * 85.0f);
+					const FVector BladeMid = (BladeBase + BladeTip) * 0.5f;
 
+					FCollisionShape SphereShape = FCollisionShape::MakeSphere(22.0f);
 					TArray<FHitResult> Hits;
-					FCollisionQueryParams TraceParams(TEXT("MeleeSlashSweep"), false, this);
-					if (World->SweepMultiByChannel(Hits, Start, End, FQuat::Identity, ECC_Pawn, SphereShape, TraceParams))
+					FCollisionQueryParams TraceParams(TEXT("MeleePrecisionBladeSweep"), false, this);
+
+					// 沿刀刃中轴进行物理扫掠
+					if (World->SweepMultiByChannel(Hits, BladeBase, BladeTip, FQuat::Identity, ECC_Pawn, SphereShape, TraceParams))
 					{
 						for (const FHitResult& Hit : Hits)
 						{
@@ -734,26 +857,31 @@ void ACWCharacter::Tick(float DeltaTime)
 								if (!TargetNPC->IsDead())
 								{
 									// 依据力量与幸运派生伤害与暴击
-									float BaseDMG = SpecialStats ? SpecialStats->GetMeleeDamage() : 18.0f;
+									float BaseDMG = SpecialStats ? SpecialStats->GetMeleeDamage() : 25.0f;
 									bool bCrit = SpecialStats && (FMath::FRandRange(0.f, 100.f) < SpecialStats->GetCriticalChance());
 									float FinalDMG = bCrit ? (BaseDMG * 1.75f) : BaseDMG;
+									float PoiseDMG = 35.0f;
 
-									// 权威因果写出口：分发 Act.Combat.Hit 事件
-									ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
-									bool bKilled = false;
-									if (GM && GM->WorldSimulation)
+									if (CombatComponent)
 									{
-										GM->WorldSimulation->ApplyDamage(
-											FName(TEXT("Player")),
-											TargetNPC->NPCID,
-											FinalDMG,
-											FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false),
-											bKilled
-										);
+										CombatComponent->ProcessPrecisionHit(Hit, GetActorForwardVector(), FinalDMG, PoiseDMG);
 									}
-
-									// NPC 承受伤害
-									TargetNPC->ReceiveDamage(FinalDMG, this);
+									else
+									{
+										ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
+										bool bKilled = false;
+										if (GM && GM->WorldSimulation)
+										{
+											GM->WorldSimulation->ApplyDamage(
+												FName(TEXT("Player")),
+												TargetNPC->NPCID,
+												FinalDMG,
+												FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false),
+												bKilled
+											);
+										}
+										TargetNPC->ReceiveDamage(FinalDMG, this);
+									}
 
 									// 物理击退冲量
 									FVector KnockDir = (TargetNPC->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
@@ -766,12 +894,12 @@ void ACWCharacter::Tick(float DeltaTime)
 										if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 										{
 											AIHUD->ShowHitMarker();
-											AIHUD->AddFloatingDamage(FinalDMG, bCrit, TargetNPC->GetActorLocation() + FVector(0.f, 0.f, 80.f));
+											AIHUD->AddFloatingDamage(FinalDMG, bCrit, Hit.ImpactPoint);
 										}
 									}
 
-									UE_LOG(LogCW, Log, TEXT("[Combat] Player cylinder slash hit %s for %.1f damage (Crit=%s, TargetDead=%s)"),
-										*TargetNPC->NPCID.ToString(), FinalDMG, bCrit ? TEXT("True") : TEXT("False"), bKilled ? TEXT("True") : TEXT("False"));
+									UE_LOG(LogCW, Log, TEXT("[Combat] Precision blade sweep hit %s for %.1f damage at %s (Crit=%s)"),
+										*TargetNPC->NPCID.ToString(), FinalDMG, *Hit.ImpactPoint.ToString(), bCrit ? TEXT("True") : TEXT("False"));
 									break;
 								}
 							}
@@ -839,6 +967,51 @@ void ACWCharacter::StartMeleeAttack()
 
 void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 {
+	// 1. 无敌帧闪避免疫 (I-Frames)
+	if (IsInvulnerable())
+	{
+		UE_LOG(LogCW, Log, TEXT("[Player] Damage avoided via I-Frame!"));
+		return;
+	}
+
+	// 2. 类魂防御与弹反判定
+	if (CombatComponent)
+	{
+		if (CombatComponent->bIsParryWindowOpen)
+		{
+			OnParrySuccess(Attacker);
+			if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(Attacker))
+			{
+				Entity->OnDeflected(GetActorLocation(), GetActorForwardVector());
+				if (UCWCombatComponent* AtkCombat = Attacker->FindComponentByClass<UCWCombatComponent>())
+				{
+					AtkCombat->ApplyPoiseDamage(100.0f, this);
+				}
+			}
+			return;
+		}
+
+		if (CombatComponent->CurrentCombatState == ECWCombatActionState::Blocking)
+		{
+			const float StaminaCost = DamageAmount * 0.75f;
+			if (CombatComponent->ConsumeStamina(StaminaCost))
+			{
+				DamageAmount *= 0.15f; // 85% 伤害减免
+				CombatComponent->TriggerHitStop(0.06f, 0.08f);
+			}
+			else
+			{
+				// 防御精力打崩：架势破防！
+				CombatComponent->ApplyPoiseDamage(100.0f, Attacker);
+				OnPoiseBreak(Attacker);
+			}
+		}
+		else
+		{
+			CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
+		}
+	}
+
 	if (SpecialStats)
 	{
 		SpecialStats->TakeDamage(DamageAmount);
@@ -892,6 +1065,51 @@ void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 			}
 		}
 	}
+}
+
+USceneComponent* ACWCharacter::GetWeaponMeshComponent() const
+{
+	return MeleeWeaponMesh;
+}
+
+bool ACWCharacter::IsInvulnerable() const
+{
+	return CombatComponent && CombatComponent->bIsIFrameActive;
+}
+
+void ACWCharacter::OnParrySuccess(AActor* Attacker)
+{
+	UE_LOG(LogCW, Log, TEXT("[Player] Parry SUCCESS against attacker %s!"), Attacker ? *Attacker->GetName() : TEXT("None"));
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->ShowNotification(TEXT("★★★【精准弹反成功 (PARRY)】目标架势崩溃！可按 [X] 强力处决！★★★"), FLinearColor(1.0f, 0.85f, 0.1f), 2.0f);
+	}
+}
+
+void ACWCharacter::OnPoiseBreak(AActor* Attacker)
+{
+	UE_LOG(LogCW, Warning, TEXT("[Player] Poise broken by %s!"), Attacker ? *Attacker->GetName() : TEXT("None"));
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->ShowNotification(TEXT("【架势崩溃】韧性被打崩，陷入重度失衡硬直！"), FLinearColor(1.0f, 0.2f, 0.2f), 2.0f);
+	}
+}
+
+void ACWCharacter::OnDeflected(const FVector& HitPoint, const FVector& HitNormal)
+{
+	UE_LOG(LogCW, Log, TEXT("[Player] Melee attack deflected!"));
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->ShowNotification(TEXT("【弹刀】武器砍中坚固防御，陷入反冲僵直！"), FLinearColor(1.0f, 0.5f, 0.2f), 1.5f);
+	}
+}
+
+FVector ACWCharacter::GetLockOnTargetLocation() const
+{
+	return GetActorLocation() + FVector(0.f, 0.f, 40.f);
 }
 
 void ACWCharacter::QuickSaveGame()

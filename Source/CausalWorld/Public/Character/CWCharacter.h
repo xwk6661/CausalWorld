@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Framework/CWTypes.h"
+#include "Combat/ICWCombatEntityInterface.h"
 #include "CWCharacter.generated.h"
 
 class USpringArmComponent;
@@ -13,6 +14,8 @@ class UCWInteractionComponent;
 class USpecialStatsComponent;
 class UStaticMeshComponent;
 class UAnimMontage;
+class UCWCombatComponent;
+class UCWTargetingComponent;
 
 /**
  * @class ACWCharacter
@@ -23,10 +26,11 @@ class UAnimMontage;
  * 2. 交互分流：挂载 UCWInteractionComponent 负责 400cm 射线探测、50cm 磁吸对齐与三通道交互分流；
  * 3. 属性与特质：挂载 USpecialStatsComponent 提供 7 维 SPECIAL 核心属性、动态负重、耐力 (AP) 消耗与战斗推导；
  * 4. 表现层：胶囊体代理配合白盒圆柱武器网格 (MeleeWeaponMesh)，支持轻量化程序化挥击与动作蒙太奇插槽；
- * 5. 全要素闭环：响应世界里程碑、背包使用、快捷保存与感知调试开关。
+ * 5. 全要素闭环：响应世界里程碑、背包使用、快捷保存与感知调试开关；
+ * 6. 类魂战斗底座：挂载 UCWCombatComponent 与 UCWTargetingComponent，实现精力/韧性、精准判定扫掠与目标锁定。
  */
 UCLASS()
-class CAUSALWORLD_API ACWCharacter : public ACharacter
+class CAUSALWORLD_API ACWCharacter : public ACharacter, public ICWCombatEntityInterface
 {
 	GENERATED_BODY()
 
@@ -56,6 +60,25 @@ public:
 	/** @brief 近战武器代理圆柱网格体（用于白盒挥砍轨迹表现与动力学拉伸） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
+
+	/** @brief 类魂战斗核心组件：精力/韧性、连招输入缓冲、精准扫掠判定与受创卡肉 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	TObjectPtr<UCWCombatComponent> CombatComponent;
+
+	/** @brief 类魂锁定镜头组件：目标锁定、八向移动对齐与左右扫视切锁 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	TObjectPtr<UCWTargetingComponent> TargetingComponent;
+
+	// ==========================================
+	// ICWCombatEntityInterface 契约实现
+	// ==========================================
+	virtual UCWCombatComponent* GetCombatComponent() const override { return CombatComponent; }
+	virtual USceneComponent* GetWeaponMeshComponent() const override;
+	virtual bool IsInvulnerable() const override;
+	virtual void OnParrySuccess(AActor* Attacker) override;
+	virtual void OnPoiseBreak(AActor* Attacker) override;
+	virtual void OnDeflected(const FVector& HitPoint, const FVector& HitNormal) override;
+	virtual FVector GetLockOnTargetLocation() const override;
 
 	// ==========================================
 	// 战斗状态与近战打击系统
@@ -230,6 +253,15 @@ protected:
 	void OnInteract();
 	void OnDropItem();
 	void OnToggleInventory();
+
+	// 类魂战斗核心按键
+	void OnLightAttack();
+	void OnHeavyAttack();
+	void OnStartBlock();
+	void OnStopBlock();
+	void OnParry();
+	void OnDodgeRoll();
+	void OnToggleLockOn();
 
 	// 对话通道数字键快捷选择
 	void OnKeyOne();

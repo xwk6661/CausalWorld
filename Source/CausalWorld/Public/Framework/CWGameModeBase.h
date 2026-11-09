@@ -96,6 +96,7 @@ private:
 	bool RunSuite_P1CoreFrameworkAndMechanics();
 	bool RunSuite_StealthAndPickpocketingMechanics();
 	bool RunSuite_GenericBehaviorTreeAIFramework();
+	bool RunSuite_SoulsCombatAndPrecisionTrace();
 };
 
 // ==========================================

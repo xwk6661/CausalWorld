@@ -20,7 +20,8 @@ public class CausalWorld : ModuleRules
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Quest"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Simulation"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Interaction"),
-			System.IO.Path.Combine(ModuleDirectory, "Public", "AI")
+			System.IO.Path.Combine(ModuleDirectory, "Public", "AI"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Combat")
 		});
 
 		PrivateIncludePaths.AddRange(new string[]

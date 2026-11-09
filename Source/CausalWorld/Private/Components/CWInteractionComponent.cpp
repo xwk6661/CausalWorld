@@ -9,6 +9,7 @@
 #include "Framework/CWGameModeBase.h"
 #include "Framework/CWLog.h"
 #include "WorldSimulation.h"
+#include "Simulation/WorldState.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
