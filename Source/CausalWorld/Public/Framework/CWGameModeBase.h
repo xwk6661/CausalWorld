@@ -74,6 +74,12 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Demo")
 	void SetupPlayableDemoScene();
+
+	/**
+	 * @brief 动态初始化搭建独立战斗竞技场（纯净单地面、单敌人、单玩家）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void SetupCombatArenaScene();
 };
 
 // ==========================================

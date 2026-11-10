@@ -45,16 +45,35 @@ ACWGameModeBase::ACWGameModeBase()
 	SaveManager = nullptr;
 	BenchmarkRunner = nullptr;
 
-	static ConstructorHelpers::FClassFinder<APawn> PlayerPawnBPClass(TEXT("/Game/Blueprints/BP_AIWorldCharacter"));
-	if (PlayerPawnBPClass.Class != nullptr)
+	// 优先使用标准化 BP_CWCharacter，若未加载则回退到 BP_AIWorldCharacter 或 C++ 原生类
+	static ConstructorHelpers::FClassFinder<APawn> CWCharacterBPClass(TEXT("/Game/Blueprints/BP_CWCharacter"));
+	if (CWCharacterBPClass.Class != nullptr)
 	{
-		DefaultPawnClass = PlayerPawnBPClass.Class;
+		DefaultPawnClass = CWCharacterBPClass.Class;
 	}
 	else
 	{
-		DefaultPawnClass = ACWCharacter::StaticClass();
+		static ConstructorHelpers::FClassFinder<APawn> PlayerPawnBPClass(TEXT("/Game/Blueprints/BP_AIWorldCharacter"));
+		if (PlayerPawnBPClass.Class != nullptr)
+		{
+			DefaultPawnClass = PlayerPawnBPClass.Class;
+		}
+		else
+		{
+			DefaultPawnClass = ACWCharacter::StaticClass();
+		}
 	}
-	HUDClass = ACWHUD::StaticClass();
+
+	// 优先使用标准化 BP_CWHUD，若未加载则回退到原生 C++ CWHUD
+	static ConstructorHelpers::FClassFinder<AHUD> CWHUDBPClass(TEXT("/Game/Blueprints/BP_CWHUD"));
+	if (CWHUDBPClass.Class != nullptr)
+	{
+		HUDClass = CWHUDBPClass.Class;
+	}
+	else
+	{
+		HUDClass = ACWHUD::StaticClass();
+	}
 }
 
 void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -114,7 +133,16 @@ void ACWGameModeBase::StartPlay()
 	}
 	else
 	{
-		SetupPlayableDemoScene();
+		FString MapName = GetWorld() ? GetWorld()->GetMapName() : TEXT("");
+		MapName.RemoveFromStart(GetWorld()->StreamingLevelsPrefix);
+		if (MapName.Contains(TEXT("CombatArena")) || MapName.Contains(TEXT("Lvl_Combat")))
+		{
+			SetupCombatArenaScene();
+		}
+		else
+		{
+			SetupPlayableDemoScene();
+		}
 	}
 }
 
@@ -664,4 +692,87 @@ void ACWGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 		BenchmarkRunner->Initialize(this);
 	}
 	BenchmarkRunner->RunHeadlessBenchmark(Scenario);
+}
+
+void ACWGameModeBase::SetupCombatArenaScene()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	UE_LOG(LogCW, Log, TEXT("[CombatArena] 初始化纯净独立战斗角斗场场景..."));
+
+	// 1. 获取玩家角色
+	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+
+	// 2. 寻找或动态初始化唯一的角斗场敌人
+	ACWNPCCharacter* ArenaEnemy = nullptr;
+	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	{
+		ArenaEnemy = *It;
+		break;
+	}
+
+	// 3. 如果关卡中没有预置 NPC，则在玩家正前方 600cm 处动态生成一个
+	if (!ArenaEnemy)
+	{
+		FVector SpawnLocation(0.f, 400.f, 108.f);
+		FRotator SpawnRotation(0.f, -90.f, 0.f);
+		if (PlayerPawn)
+		{
+			SpawnLocation = PlayerPawn->GetActorLocation() + PlayerPawn->GetActorForwardVector() * 600.0f;
+			SpawnRotation = (-PlayerPawn->GetActorForwardVector()).Rotation();
+		}
+
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+		UClass* EnemyClass = ACWNPCCharacter::StaticClass();
+		UClass* BPEnemyClass = StaticLoadClass(ACWNPCCharacter::StaticClass(), nullptr, TEXT("/Game/Blueprints/BP_CWNPCCharacter.BP_CWNPCCharacter_C"));
+		if (BPEnemyClass)
+		{
+			EnemyClass = BPEnemyClass;
+		}
+
+		ArenaEnemy = World->SpawnActor<ACWNPCCharacter>(EnemyClass, SpawnLocation, SpawnRotation, SpawnParams);
+	}
+
+	if (ArenaEnemy)
+	{
+		ArenaEnemy->NPCID = FName(TEXT("Arena_Enemy"));
+		ArenaEnemy->DisplayName = FText::FromString(TEXT("角斗试炼傀儡"));
+
+		// 确保武器与战斗配置就绪
+		UCWCombatComponent* CombatComp = ArenaEnemy->GetCombatComponent();
+		if (CombatComp)
+		{
+			if (!CombatComp->DefaultWeapon)
+			{
+				UCWWeaponDataAsset* DefaultWeaponDA = Cast<UCWWeaponDataAsset>(
+					StaticLoadObject(UCWWeaponDataAsset::StaticClass(), nullptr, TEXT("/Game/Combat/DA_MannyCombat.DA_MannyCombat")));
+				if (DefaultWeaponDA)
+				{
+					CombatComp->DefaultWeapon = DefaultWeaponDA;
+					CombatComp->EquipWeapon(DefaultWeaponDA);
+				}
+			}
+
+		}
+
+		// 挂载或配置 AI 战斗迎击
+		if (ACWAIController* AICon = ArenaEnemy->GetCWAIController())
+		{
+			if (PlayerPawn)
+			{
+				AICon->TriggerHostileCombat(PlayerPawn);
+			}
+		}
+
+		UE_LOG(LogCW, Log, TEXT("[CombatArena] 角斗场唯一敌人就绪: %s, 目标: %s"), 
+			*ArenaEnemy->GetName(), PlayerPawn ? *PlayerPawn->GetName() : TEXT("None"));
+	}
+
+	UE_LOG(LogCW, Log, TEXT("[CombatArena] 纯净战斗场景装配完毕 (1 地面, 1 玩家, 1 敌人)！"));
 }
