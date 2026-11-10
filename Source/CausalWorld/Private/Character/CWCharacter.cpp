@@ -24,6 +24,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
 
 ACWCharacter::ACWCharacter()
 {
@@ -114,6 +115,32 @@ ACWCharacter::ACWCharacter()
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
 
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
+
+	// 默认闪避动画：官方 MM_Dash（蓝图未显式覆盖时生效）
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash"));
+	if (DashFinder.Succeeded() && CombatComponent && !CombatComponent->DodgeAnimSequence)
+	{
+		CombatComponent->DodgeAnimSequence = DashFinder.Object;
+	}
+
+	// 默认格挡/招架姿态动画（占位资产：待专属盾牌/招架动画就绪后可在蓝图中覆盖）
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> ComboAnimFinder(
+		TEXT("/Game/Variant_Combat/Anims/AM_ComboAttack.AM_ComboAttack"));
+	if (ComboAnimFinder.Succeeded() && CombatComponent && !CombatComponent->ParryMontage)
+	{
+		CombatComponent->ParryMontage = ComboAnimFinder.Object;
+		CombatComponent->ParrySectionName = FName(TEXT("Attack_02"));
+		CombatComponent->ParryPlayRate = 1.6f;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedAnimFinder(
+		TEXT("/Game/Variant_Combat/Anims/AM_ChargedAttack.AM_ChargedAttack"));
+	if (ChargedAnimFinder.Succeeded() && CombatComponent && !CombatComponent->BlockMontage)
+	{
+		CombatComponent->BlockMontage = ChargedAnimFinder.Object;
+		CombatComponent->BlockPoseTime = 0.25f;
+	}
 
 	// 11. 目标锁定镜头组件 (TargetingComponent)
 	TargetingComponent = CreateDefaultSubobject<UCWTargetingComponent>(TEXT("TargetingComponent"));
@@ -1127,6 +1154,19 @@ USceneComponent* ACWCharacter::GetWeaponMeshComponent() const
 bool ACWCharacter::IsInvulnerable() const
 {
 	return CombatComponent && CombatComponent->bIsIFrameActive;
+}
+
+void ACWCharacter::OnAttackHitLanded(const FCWPrecisionHitResult& HitInfo)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->ShowHitMarker();
+		if (HitInfo.DamageDealt > 0.0f)
+		{
+			HUD->AddFloatingDamage(HitInfo.DamageDealt, false, HitInfo.HitLocation);
+		}
+	}
 }
 
 void ACWCharacter::OnParrySuccess(AActor* Attacker)

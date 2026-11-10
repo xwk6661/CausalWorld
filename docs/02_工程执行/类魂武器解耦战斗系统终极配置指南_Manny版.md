@@ -96,7 +96,26 @@ stateDiagram-v2
 
 ---
 
-## 三、 验证运行
+## 三、 当前工程默认动作装配与判定回退（2026-11-10）
+
+为避免“有状态无动画/有动画无伤害”，C++ 已提供开箱即用的默认装配，蓝图可随时覆盖：
+
+| 能力 | 默认资产 | 说明 |
+| :--- | :--- | :--- |
+| 轻击 / 重击 | `DA_MannyCombat` → `AM_ComboAttack` / `AM_ChargedAttack` | 数据资产驱动，连招自动分段 |
+| 翻滚闪避 | `MM_Dash`（AnimSequence） | 通过 `PlaySlotAnimationAsDynamicMontage` 播放，0.35s 无敌帧 |
+| 举盾格挡 | `AM_ChargedAttack` 定格 0.25s | 占位防御姿态，`BlockMontage` / `BlockPoseTime` 可覆盖 |
+| 精准弹反 | `AM_ComboAttack` 的 `Attack_02` 段（1.6x） | 占位招架动作，`ParryMontage` / `ParrySectionName` / `ParryPlayRate` 可覆盖 |
+| NPC 外观 | `SKM_Manny_Simple` + `ABP_Unarmed` | 与玩家统一骨骼动画管线，自动隐藏白盒圆柱 |
+| NPC 攻击 | `AM_ComboAttack` 的 `Attack_01` 段 | `AttackSectionName` 可配置，伤害在段长 45% 处结算 |
+| NPC 阵亡 | `MM_Death_Front_01` | `DeathAnimSequence` 可覆盖 |
+
+**伤害判定回退**：项目蒙太奇默认不含 `AnimNotifyState_CWWeaponTrace`。出招时 C++ 会检测该通知：
+- 存在 → 由通知在指定帧驱动刀刃多锚点扫掠；
+- 不存在 → 在动作 45% 处自动执行同一套原生扫掠，确保攻击必定有判定。
+如需精确到帧，直接在蒙太奇中追加 `CWWeaponTrace` 通知即可，无需改代码。
+
+## 四、 验证运行
 
 直接双击运行：
 ```text

@@ -1,4 +1,4 @@
-﻿# CausalWorld 源码框架与实现逻辑架构导读
+﻿﻿# CausalWorld 源码框架与实现逻辑架构导读
 
 > **文档性质**：CausalWorld 源码级工程导读与实现逻辑全景解析（Source Code Walkthrough & Architectural Guide）  
 > **适用对象**：UE C++ 架构师、游戏逻辑开发、AI 算法工程师、系统策划与代码评审人员  
@@ -70,7 +70,7 @@
 
 ## 二、源码推荐阅读路线总览 (Progressive Reading Pathway)
 
-为了避免在 42 个源码文件中迷失方向，建议按照由**底层基础 $\to$ 核心物理 $\to$ 逻辑仿真 $\to$ 交互对白 $\to$ UI与存档**的顺序列进阅读：
+为了避免在 49 个源码文件中迷失方向，建议按照由**底层基础 $\to$ 核心物理 $\to$ 逻辑仿真 $\to$ 交互对白 $\to$ UI与存档**的顺序列进阅读：
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -172,14 +172,14 @@
 - **定位**：玩家控制的角色 Pawn 类。
 - **核心功能**：
   - 第三人称移动控制与过载移动约束同步（`UpdateMovementConstraints`）；
-  - 基于动作物理圆柱体轨迹（Moving Cylinder Sweep）的挥剑近战攻击（`StartMeleeAttack`）；
+  - 类魂战斗组件驱动的武器扫掠近战（`UCWCombatComponent` + `CWWeaponDataAsset`，支持连招/重击/弹反/翻滚）；旧白盒圆柱挥砍（`StartMeleeAttack`）仅保留为无骨骼/无蒙太奇时的回退路径；
   - 受创闪红着色、AP 自然回复与受击硬直；
   - 探索里程碑检测：当玩家踏过北门路障（$X > 550$）且哨卡已开时，触发全屏金色里程碑大横幅并持久化事实。
 
 ### 5.3 [`CWNPCCharacter.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWNPCCharacter.h) / [`CWNPCCharacter.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Character/CWNPCCharacter.cpp)
 - **定位**：具备完整空间几何感知、行为包调度与战斗反抗能力的城镇 NPC。
 - **核心空间感知与联防机制**：
-  - **135° 视锥几何**：正前方 135° 水平扇区，探测距离 2500cm，深度 1000cm；
+  - **135° 视锥几何**：正前方 135° 水平扇区，基础探测距离 850cm（8.5m）；
   - **3.5m 贴身全向听觉圈**：半径 350cm，捕捉非潜行剧烈位移；
   - **视线碰撞线追踪 (Raycast LOS)**：向玩家眼部发射追踪射线，遇到静态掩体（`ECC_WorldStatic`）自动阻断并定位阻挡撞击点；
   - **守卫视线联防协同**：同属于 `Faction.Guard` 的哨兵（如格雷格与汉斯）若保持无遮挡视线相通，一旦一方遇袭，另一方立刻收到广播拔剑迎击（0 AI 开销）；
@@ -278,8 +278,15 @@
     4. 原子重命名覆盖目标文件；
     5. 若存档被异常截断或断电损坏，加载时自动无缝从 `.bak` 镜像修复并还原！
 
-### 10.2 [`CWHUD.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWHUD.h) / [`CWHUD.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWHUD.cpp)
-- **定位**：全功能**磨砂黑金风格 Canvas HUD**。
+### 10.2 [`CWHUD.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWHUD.h) / `CWHUD*.cpp`
+- **定位**：全功能**磨砂黑金风格 Canvas HUD**（类接口集中在 `CWHUD.h`，实现按模态拆分）。
+- **实现文件拆分**：
+  - `CWHUD.cpp`：构造函数、`DrawHUD` 主循环、罗盘坐标计算、鼠标点击路由与文本换行；
+  - `CWHUD_Situation.cpp`：罗盘、准星、交互提示、情境卡片、战斗 HUD、通知与潜行警戒准星；
+  - `CWHUD_Dialogue.cpp`：对话模态、三通道选项与顺手牵羊模态；
+  - `CWHUD_Inventory.cpp`：角色属性/行囊面板、丢弃与使用；
+  - `CWHUD_Looting.cpp`：遗体搜刮面板与 Take All；
+  - `CWHUD_PauseMenu.cpp`：暂停菜单与存/读档浏览器。
 - **集成的四大模态与系统功能**：
   - **420px 8 航向罗盘**：屏幕正上方，实时投影全镇 6 名 NPC 与目标方位的角标及高度差指示；
   - **准星与交互提示**：动态反馈拾取、对白博弈、遗体搜刮与距离；
@@ -291,11 +298,14 @@
   - **NPC 视野调试图例卡片 (`[F3]`)**：显示视锥、听觉环、遮挡射线与同盟联防指示。
 
 ### 10.3 [`CWGameModeBase.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWGameModeBase.h) / [`CWGameModeBase.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWGameModeBase.cpp)
-- **定位**：游戏世界初始化中心、生态实体生成器与**14 套自动化回归基准测试执行器**。
+- **定位**：游戏世界初始化中心、生态实体生成器与基准测试转交入口。
 - **核心职能**：
   - 生成 6 大城镇生态角色（守卫格雷格、守卫汉斯、治安官拉迪姆、木匠库尼什、杂货商阿廖娜、黑市弗里茨）；
   - 铺设路障机关、地面物理散落道具（匕首、烛台、伐木斧）；
-  - 响应 `-aiwbench` 命令行参数，在无头模式（`-nullrhi`）下完整执行 14 大测试套件并导出认证证书。
+  - `RunHeadlessBenchmark` 懒加载 [`UCWBenchmarkRunner`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWBenchmarkRunner.h) 并把 `-aiwbench` 场景转交执行。
+- **基准执行器（`CWBenchmarkRunner.h/cpp`）**：
+  - 14 套 `RunSuite_*` 测试实现与 `Regression_Summary.json` / `SEAL_BENCHMARK_CERT.txt` 写出；
+  - 通过 `Initialize(ACWGameModeBase*)` 镜像 `WorldState`/`WorldSimulation`/`TagMatcher`/`QuestSubsystem`/`AgentMind`/`SaveManager` 指针，不参与运行时玩法逻辑。
 
 ---
 

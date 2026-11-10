@@ -54,21 +54,21 @@ CausalWorld 客户端严格遵循 **“逻辑模拟与渲染表现完全物理�
 ```text
 Source/CausalWorld/
 ├── Public/                          ← 【公有 API 与契约声明层】
-│   ├── Framework/                   (AIWorldGameModeBase.h, AIWorldHUD.h, AIWorldLog.h, AIWorldSaveManager.h, AIWorldTypes.h)
-│   ├── Character/                   (AIWorldCharacter.h, AIWorldNPCCharacter.h)
-│   ├── Components/                  (AIWorldInteractionComponent.h, AIWorldSmartObjectComponent.h, SpecialStatsComponent.h)
-│   ├── Inventory/                   (AIWorldItemActor.h)
-│   ├── Dialogue/                    (AIWorldDialogueTypes.h, AgentMind.h)
+│   ├── Framework/                   (CWGameModeBase.h, CWHUD.h, CWLog.h, CWSaveManager.h, CWTypes.h)
+│   ├── Character/                   (CWCharacter.h, CWNPCCharacter.h)
+│   ├── Components/                  (CWInteractionComponent.h, CWSmartObjectComponent.h, SpecialStatsComponent.h)
+│   ├── Inventory/                   (CWItemActor.h)
+│   ├── Dialogue/                    (CWDialogueTypes.h, AgentMind.h)
 │   ├── Quest/                       (DeclarativeQuestSubsystem.h, PreemptiveFactTracker.h)
 │   ├── Simulation/                  (WorldSimulation.h, WorldState.h, TagMatcher.h)
 │   ├── Interaction/                 (InteractionFlowDispatcher.h, ActionValidator.h)
 │   └── CausalWorld.h
 ├── Private/                         ← 【私有实现层】(逻辑与渲染解耦实现)
-│   ├── Framework/                   (AIWorldGameModeBase.cpp, AIWorldHUD.cpp, AIWorldLog.cpp, AIWorldSaveManager.cpp)
-│   ├── Character/                   (AIWorldCharacter.cpp, AIWorldNPCCharacter.cpp)
-│   ├── Components/                  (AIWorldInteractionComponent.cpp, AIWorldSmartObjectComponent.cpp, SpecialStatsComponent.cpp)
-│   ├── Inventory/                   (AIWorldItemActor.cpp)
-│   ├── Dialogue/                    (AIWorldDialogueTypes.cpp, AgentMind.cpp)
+│   ├── Framework/                   (CWGameModeBase.cpp, CWHUD.cpp, CWLog.cpp, CWSaveManager.cpp)
+│   ├── Character/                   (CWCharacter.cpp, CWNPCCharacter.cpp)
+│   ├── Components/                  (CWInteractionComponent.cpp, CWSmartObjectComponent.cpp, SpecialStatsComponent.cpp)
+│   ├── Inventory/                   (CWItemActor.cpp)
+│   ├── Dialogue/                    (CWDialogueTypes.cpp, AgentMind.cpp)
 │   ├── Quest/                       (DeclarativeQuestSubsystem.cpp, PreemptiveFactTracker.cpp)
 │   ├── Simulation/                  (WorldSimulation.cpp, WorldState.cpp, TagMatcher.cpp)
 │   ├── Interaction/                 (InteractionFlowDispatcher.cpp, ActionValidator.cpp)
@@ -150,7 +150,7 @@ sequenceDiagram
 传统物理掉落常因海量杂物持续物理碰撞消耗高达 40% 的 CPU 帧时间。本工程实装带有自适应休眠保护的物品实体：
 
 ```cpp
-void AAIWorldItemActor::OnComponentHit(
+void ACWItemActor::OnComponentHit(
     UPrimitiveComponent* HitComp, AActor* OtherActor,
     UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit) 
 {
@@ -160,16 +160,16 @@ void AAIWorldItemActor::OnComponentHit(
     }
 
     // 设置 0.6 秒静止检测窗口
-    GetWorldTimerManager().SetTimer(SleepTimerHandle, this, &AAIWorldItemActor::PutPhysicalItemToSleep, 0.6f, false);
+    GetWorldTimerManager().SetTimer(SleepTimerHandle, this, &ACWItemActor::PutPhysicalItemToSleep, 0.6f, false);
 }
 
-void AAIWorldItemActor::PutPhysicalItemToSleep() {
+void ACWItemActor::PutPhysicalItemToSleep() {
     if (UPrimitiveComponent* RootPrim = Cast<UPrimitiveComponent>(GetRootComponent())) {
         // 关闭物理模拟并强制进入休眠
         RootPrim->PutRigidBodyToSleep();
         RootPrim->SetSimulatePhysics(false);
         RootPrim->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-        UE_LOG(LogAIWorld, Verbose, TEXT("Item %s safely put to sleep."), *GetName());
+        UE_LOG(LogCW, Verbose, TEXT("Item %s safely put to sleep."), *GetName());
     }
 }
 ```
@@ -189,7 +189,7 @@ void AAIWorldItemActor::PutPhysicalItemToSleep() {
 ## 2.3 屏幕正上方全向 8 航向罗盘 HUD 投影
 
 ```cpp
-void UAIWorldCompassHUD::UpdateCompass(float PlayerYaw, const FVector& PlayerLocation, const FVector& TargetLocation) {
+void ACWHUD::UpdateCompass(float PlayerYaw, const FVector& PlayerLocation, const FVector& TargetLocation) {
     // 1. 计算玩家面向与目标方向的相对偏角
     FVector ToTarget = (TargetLocation - PlayerLocation).GetSafeNormal2D();
     FRotator TargetRot = ToTarget.Rotation();
@@ -231,13 +231,13 @@ void UAIWorldCompassHUD::UpdateCompass(float PlayerYaw, const FVector& PlayerLoc
 
 ## 2.5 上古卷轴式工业化多槽位持久化存档系统 (Industrial Multi-Slot Save Architecture)
 
-针对早期单一 `QuickSave.json` 覆盖损坏风险及数据泄漏痛点，本工程全面吸纳《上古卷轴5：天际》工业化标准，实装独立的存档管理中枢 `UAIWorldSaveManager`：
+针对早期单一 `QuickSave.json` 覆盖损坏风险及数据泄漏痛点，本工程全面吸纳《上古卷轴5：天际》工业化标准，实装独立的存档管理中枢 `UCWSaveManager`：
 
-### 1. 独立轻量元数据标头体系 (`FAISaveSlotMetadata`)
+### 1. 独立轻量元数据标头体系 (`FCWSaveSlotMetadata`)
 在存档持久化 JSON 文件头部嵌入轻量标头，支持仅解析 Header 块实现**毫秒级全量存档槽位扫描与排序**，杜绝遍历全量庞大世界状态带来的 UI 顿挫：
 ```cpp
 USTRUCT(BlueprintType)
-struct FAISaveSlotMetadata {
+struct FCWSaveSlotMetadata {
     GENERATED_BODY()
 
     UPROPERTY()
@@ -278,12 +278,12 @@ struct FAISaveSlotMetadata {
   $$\text{AutoSave\_01} \longrightarrow \text{AutoSave\_02} \longrightarrow \text{AutoSave\_03} \longrightarrow \text{AutoSave\_01 (覆盖最旧)}$$
   当触发区域切换、任务关键节点或进入危险区域时自动触发轮换写入，确保玩家拥有多个安全历史锚点可供追溯。
 
-### 3. 零状态泄漏的全量深层持久化 (`FAISaveGamePayload`)
+### 3. 零状态泄漏的全量深层持久化 (`FCWSaveGamePayload`)
 彻底杜绝死活状态丢失与数值硬编码，持久化数据涵盖 5 大维度：
 1. **玩家层数据**：物理位置、朝向姿态、移动模式、7 项 SPECIAL 属性、角色等级、累计经验、未分配技能点、生命耐力绝对值与背包负重；
 2. **世界因果层数据**：`WorldSimulation` 全量容器状态、物品所有权与赃物标记、阵营赏金账本、任务先置事实集合 `GlobalFacts`（如 `Act.Gate.Open`）与全场景动态实体生命值映射 `EntityHealth`；
 3. **全图 NPC 实体层数据**：所有场景 NPC 的全局唯一 GUID、实时三维坐标与航向旋转、当前生命值、生死布尔、当前行为包标识（`Sentry_Idle`/`Combat_Melee`/`Yield_OpenGate`）、外部对白节点记忆（`CurrentDialogueNode`）以及个性服饰色彩；
-4. **场景道具与机关状态**：所有地面物理掉落物实体 `AAIWorldItemActor` 的位置/刚体休眠状态，北门城防路障机关（`BP_GateBarrier`）的退缩开启状态；
+4. **场景道具与机关状态**：所有地面物理掉落物实体 `ACWItemActor` 的位置/刚体休眠状态，北门城防路障机关（`BP_GateBarrier`）的退缩开启状态；
 5. **死亡名单与遗体容器**：永久收录 `DeadEntities`，确保重读档案时已阵亡敌人 100% 维持遗体搜刮状态，生还敌人 100% 维持站岗巡逻状态。
 
 ### 4. 工业级原子防损写入与 `.bak` 镜像容错恢复
@@ -319,9 +319,9 @@ $$\text{DetectionScore} = \text{BaseVisibility} \times \text{DistanceFalloff} \t
 flowchart TD
     DSL["Content/Dialogue/*.dialogue 纯文本脚本 DSL"] -->|LoadFromFile| ScriptAsset["UDialogueScriptAsset 静态图节点"]
     ScriptAsset -->|StartSession| Session["UDialogueSession 运行时状态机"]
-    Session -->|OnNodeChanged| HUD["AIWorldHUD 动态计算卡片布局并自适应刷新"]
+    Session -->|OnNodeChanged| HUD["CWHUD 动态计算卡片布局并自适应刷新"]
     Session -->|DispatchEvent| Sim["UWorldSimulation 权威触发开门/任务推进"]
-    NPC["AAIWorldNPCCharacter"] <-->|记忆状态保持| Session
+    NPC["ACWNPCCharacter"] <-->|记忆状态保持| Session
 ```
 
 ### 1. 外部纯文本脚本 DSL 规范
@@ -347,7 +347,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 
 1. **随身物品丢弃与 3D 实体生成**：
    - 玩家在背包界面点击 `[丢弃]` 或移动中按下快捷键 `[R]` 时，调用单写者事务 `WorldSimulation->MoveItem(Player_Inventory, Ground, ItemID, 1)`；
-   - 在玩家视线前生成 `AAIWorldItemActor`，施加微弱前向与向上的物理冲量落地，并触发 0.6s 自适应休眠；
+   - 在玩家视线前生成 `ACWItemActor`，施加微弱前向与向上的物理冲量落地，并触发 0.6s 自适应休眠；
 2. **负重超载与惩罚模型**：
    - $\text{MaxCarryWeight} = 120 + \text{Strength} \times 15$；
    - 超载时角色移速被强行限制至 150 units/s，跳跃能力完全禁用，背包 HUD 顶部进度条呈猩红高亮报警；
@@ -406,7 +406,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 针对复杂的弹窗层叠与点击余波误伤痛点，工程建立了统一模态栈与防穿透防护网：
 
 1. **四模态互斥状态机**：
-   - 统一由 `AIWorldHUD` 集中管控四大互斥模态：`Dialogue`（对话）、`Inventory`（背包）、`Looting`（搜刮）、`PauseMenu`（暂停菜单）；
+   - 统一由 `CWHUD` 集中管控四大互斥模态：`Dialogue`（对话）、`Inventory`（背包）、`Looting`（搜刮）、`PauseMenu`（暂停菜单）；
    - 打开任何一个模态时，其余模态自动强制关闭，杜绝视觉与交互打架；
 2. **0.25 秒防穿透时间锁 (Anti-Penetration Debounce)**：
    - 关闭任何模态时，统一记录时间戳 `LastUIClosedTimestamp = FPlatformTime::Seconds()`；
@@ -423,20 +423,20 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 在开放世界 RPG 中，守门守卫若在同僚遇袭时毫无反应，会瞬间破坏战斗沉浸感。工程实装了纯底层 C++ 驱动的同盟受袭协同联防机制（完全规避行为树高频轮询的 CPU 开销）：
 
 1. **同盟受袭告警广播 (Aggro Assistance Broadcast)**：
-   - 当任一守卫角色（如 `Guard_Captain` 或 `Guard_Watchman`）遭受玩家近战武器打击（`ReceiveDamage`）或被击杀时，被击中的受害者立即向周围物理空间广播联防警报事件；
+   - 当任一守卫角色（`Guard_Greg` / `Guard_Hans`）遭受玩家近战武器打击（`ReceiveDamage`）或被击杀时，被击中的受害者立即向周围物理空间广播联防警报事件；
    - 告警携带受害者指针、攻击者指针（玩家）以及事故发生的世界坐标。
 2. **多因子物理感知门槛 (Dual-Factor Perception)**：
-   - 周围具有守卫同盟身份（`Faction == Faction_TownGuard`）的角色收到广播后，执行两级感知校验：
+   - 周围具有守卫同盟身份（`Faction.Guard`）的角色收到广播后，执行感知校验：
      1. **视线穿透感知 (Line of Sight)**：
-        - 侦测视距：$1800\text{ cm}$，视锥角 $120^\circ$；
-        - 使用 `LineTraceSingleByChannel(ECC_Visibility)` 验证同盟守卫双眼到案发地点之间是否存在场景建筑或静态遮挡；
+        - 侦测视距：$850\text{ cm}$（8.5m），视锥角 $135^\circ$；
+        - 使用 `LineTraceSingleByChannel(ECC_WorldStatic)` 验证同盟守卫双眼到受害者/攻击者之间是否存在场景建筑或静态遮挡；
         - 若视线通畅（无遮挡），守卫判定为“目击行凶”，立即拔刀介入战斗；
-     2. **近距离听觉感知 (Auditory Alert)**：
-        - 侦测半径：$800\text{ cm}$ 全向无阻碍感知；
-        - 若在 $800\text{ cm}$ 范围内发生兵刃碰撞或哀嚎，即使背对或存在矮墙遮挡，守卫也能凭借声音定位感知受袭并转向警戒。
+     2. **听觉感知 (Auditory Perception)**：
+        - 日常感知听觉半径 $350\text{ cm}$（潜行压制至 $75\text{ cm}$）；
+        - 当前**同盟联防以视线判定为准**，听觉用于 NPC 自身起疑/侦查行为包，不直接触发跨守卫合围。
 3. **确定性状态协同与战术合围**：
    - 响应联防的守卫立即将仇恨目标切换为攻击者（玩家），当前行为包自动升格为 `Combat_Melee`；
-   - 守卫同时向目标拔足飞奔、形成战术合围，攻击玩家直至威胁解除或玩家脱战。
+   - 守卫同时向目标拔足飞奔、形成战术合围，攻击玩家直至威胁解除或玩家脱战；世界侧同步记录 `Act.Combat.AllyAssisted` 与 `Act.Crime.Assault`。
 
 ---
 
@@ -464,7 +464,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | `attackpath` | 物理攻击伤害计算、死亡状态跃迁与先置事实广播 | 目标阵亡并自动向任务系统发射 `Act.Combat.Eliminated` 事实 |
 | `rpg_inventory_deltasave` | SPECIAL 负重生存、物理丢弃、盗窃赏金账本、因果事实与动态生命导出导入 | Suite 8 全量校验通过，全状态 100% 幂等复原 |
 | `declarative_dialogue_suds`| 外部 .dialogue 脚本加载、A+B+C 融合、状态机跃迁与记忆演进 | Suite 9 全量校验通过，节点推进与记忆保持完备 |
-| `combat_damage_authority` | 移动圆柱斩击、单写者伤害扣减、暴击率与受击击退硬直 | Suite 10 全量校验通过，伤害原子计算与死亡触发完备 |
+| `combat_damage_authority` | 近战伤害权威、单写者伤害扣减、暴击率与受击击退硬直 | Suite 10 全量校验通过，伤害原子计算与死亡触发完备 |
 | `p1_core_mechanics` | 工业级多槽位存档、标头快速解析、FIFO自动轮替、.bak容错回滚、双轨对话与行为包调度 | Suite 11 全量校验通过，P1 阶段核心因果链路全部闭环 |
 | `stealth_perception_theft` | 潜行胶囊压缩、听觉衰减、偷窃判定与悬赏金累加 | Suite 12 全速校验通过：感知三层穿透与犯罪权威 |
 | `generic_ai_packages` | 行为树日程 Packages 轮换、警戒与仇恨移交 | Suite 13 全速校验通过：上古卷轴式生态闭环 |
@@ -483,7 +483,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | **Suite 7** | `ThreeChannelNegotiation` | 三通道博弈路由、临界博弈与底线保护软降级 | **100% PASS** |
 | **Suite 8** | `RPGInventoryAndDeltaSave` | SPECIAL 负重移动惩罚、单写者物理丢弃、盗窃目击赏金、GlobalFacts与生命持久化 | **100% PASS** |
 | **Suite 9** | `DeclarativeDialogueAndSegmentedFeedback` | 类 SUDS 外部脚本 DSL 解析、条件可见性、状态机刷新、NPC 记忆演进 | **100% PASS** |
-| **Suite 10** | `CombatFrameworkAndDamageAuthority` | 白模近战圆柱斩击、单写者生命判定、击退位移、暴击概率与阵亡状态机 | **100% PASS** |
+| **Suite 10** | `CombatFrameworkAndDamageAuthority` | 近战伤害权威、单写者生命判定、击退位移、暴击概率与阵亡状态机 | **100% PASS** |
 | **Suite 11** | `P1CoreFrameworkAndMechanics` | 多槽位SaveManager、标头快速解析、FIFO轮换、.bak容错恢复、双轨交涉与NPC行为包 | **100% PASS** |
 | **Suite 12** | `StealthPerceptionAndTheft` | 潜行姿态HalfHeight压缩、NPC听觉衰减与近距离触觉、视线阻挡判定、摸包概率梯度与销赃悬赏 | **100% PASS** |
 | **Suite 13** | `GenericAIAndBehaviorPackages` | 上古卷轴式昼夜日程 Packages、行为树黑板驱动、仇恨追踪与视线警戒巡逻、单写者交接 | **100% PASS** |
@@ -541,4 +541,38 @@ Saved/CausalWorld/
    - 在 `echo` 打印日志中若包含 `&`（例如 `Routing & Negotiation`），必须在 cmd 脚本中转义为 `^&`，防止被当作命令拼接符执行导致报错。
 
 ---
+## 3.5 EngineWire MCP 编辑器自动化桥接（UE 5.6）
+
+为支持 AI 智能体直接操作编辑器（关卡、蓝图、资产、PIE 验证与截图），工程接入 **EngineWire 0.6.0**（外部插件，UE 5.0–5.8）：
+
+1. **插件挂载**：
+   - 插件源码位于本地 `E:\llmUsage\Unreal_mcp\plugins\EngineWire`；
+   - `CausalWorld.uproject` 通过 `AdditionalPluginDirectories` 引用，并在 `Plugins` 中启用 `EngineWire`；
+   - **必须同时启用** `MovieRenderPipeline` 与 `MoviePipelineMaskRenderPass`：EngineWire 静态导入其模块，缺失会导致 `UnrealEditor-EngineWire.dll` 加载失败（GetLastError=126）。
+2. **UE 5.6 兼容补丁**：`EngineWireGameFeaturesModule.cpp` 需包含 `GameFeaturePluginOperationResult.h`（5.6 中 `FResult` 仅有前置声明）。
+3. **服务与鉴权**：
+   - 编辑器启动后自动在 `http://127.0.0.1:3000/mcp` 提供 Streamable HTTP MCP；
+   - 能力令牌写入 `Saved/MCP/capability-token`，请求需携带 `X-MCP-Capability-Token` 头；
+   - 同时保留 `127.0.0.1:8090/8091` WebSocket 兼容桥。
+4. **Trae 客户端配置（实测 Trae CN 3.4.17）**：
+   - **实际生效路径**：`%APPDATA%\Trae CN\User\mcp.json`（全局用户级）；工程内 `.trae/mcp.json` 保留同一份配置作为版本化备份，但该版本的工作区级配置未被自动加载。
+   - 使用 stdio 代理，`node` 必须写绝对路径（Trae 启动进程的 PATH 与终端可能不同）：
+   ```json
+   {
+     "mcpServers": {
+       "unreal-engine": {
+         "command": "D:\\Program Files\\Nodejs\\node.exe",
+         "args": ["E:\\llmUsage\\Unreal_mcp\\dist\\cli.js"],
+         "env": {
+           "UE_PROJECT_PATH": "e:/llmUsage/CausalWorld",
+           "UNREAL_MCP_URL": "http://127.0.0.1:3000/mcp"
+         }
+       }
+     }
+   }
+   ```
+   - 配置保存后 Trae 会热加载并启动服务（日志：`MCPClient#start ... Got tools: unreal`）；**已存在的对话会话不会注入新工具**，需新开会话才能直接调用 `unreal` 工具。
+
+---
+
 *(规约完结 · 本文为 CausalWorld 客户端底层实现与工程质量保证的最高准则)*

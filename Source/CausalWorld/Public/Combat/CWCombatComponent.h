@@ -200,6 +200,46 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	TObjectPtr<UAnimMontage> DodgeMontage;
 
+	/** 招架/弹反动作蒙太奇（可选，未配置时使用纯时间窗口） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimMontage> ParryMontage;
+
+	/** 招架蒙太奇使用的 Section 名（为空则从头播放） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	FName ParrySectionName = NAME_None;
+
+	/** 招架蒙太奇播放速率 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	float ParryPlayRate = 1.4f;
+
+	/** 格挡姿态蒙太奇（可选，进入格挡时定位到 BlockPoseTime 并暂停保持架势） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimMontage> BlockMontage;
+
+	/** 格挡蒙太奇使用的 Section 名 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	FName BlockSectionName = NAME_None;
+
+	/** 格挡姿态定格时间点（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	float BlockPoseTime = 0.2f;
+
+	/** 弹反有效判定窗口时长（秒），窗口外仅保持架势 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	float ParryWindowDuration = 0.25f;
+
+	/** 未受击时招架架势自动收招时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	float ParryRecoveryTime = 0.45f;
+
+	/** 普通受创硬直恢复时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	float StaggerRecoveryTime = 0.45f;
+
+	/** 处决动作完成后双方恢复时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	float RiposteRecoveryTime = 1.1f;
+
 	/** 翻滚闪避基础动画序列 (若无蒙太奇可直接指定 MM_Dash 等序列) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	TObjectPtr<UAnimSequenceBase> DodgeAnimSequence;
@@ -241,11 +281,41 @@ private:
 	FTimerHandle ComboWindowTimerHandle;
 	FTimerHandle DodgeTimerHandle;
 	FTimerHandle IFrameTimerHandle;
+	FTimerHandle ParryWindowTimerHandle;
+	FTimerHandle ParryRecoveryTimerHandle;
+	FTimerHandle StaggerRecoveryTimerHandle;
+	FTimerHandle RiposteRecoveryTimerHandle;
+	FTimerHandle FallbackHitTimerHandle;
+	FTimerHandle FallbackRecoveryTimerHandle;
 	void RestoreTimeDilation();
+
+	/** 当前攻击的运行时数据快照（供无 AnimNotify 蒙太奇的原生判定回退使用） */
+	FCWAttackData PendingAttackData;
+
+	/** 处决目标弱引用（用于处决结束后恢复双方状态） */
+	TWeakObjectPtr<AActor> RiposteTarget;
+
+	/** 状态自动恢复（招架/硬直/处决/判定回退） */
+	void RecoverFromParry();
+	void RecoverFromStagger();
+	void RecoverFromRiposte();
+	void RecoverFromActiveDamage();
+
+	/** 停止格挡/招架姿态蒙太奇 */
+	void StopBlockMontage();
+	void StopParryMontage();
+
+	/** 无 CWWeaponTrace AnimNotify 时的原生刀锋扫掠判定回退 */
+	bool MontageHasWeaponTraceNotify(const UAnimMontage* Montage) const;
+	void ExecuteFallbackHitWindow();
+	void PerformNativeWeaponSweep(float Damage, float PoiseDamage);
+
+	/** 统一受创结算：单写者账本 + 实体生命/AI 反馈 */
+	void CommitDamage(AActor* Victim, AActor* Attacker, float Damage, float PoiseDamage);
 
 	// 连招超时自动重置
 	float ComboResetTimer = 0.0f;
 	const float MaxComboResetDelay = 0.9f;
 
-	void ExecuteAttack(const FCWAttackData& AttackData);
+	bool ExecuteAttack(const FCWAttackData& AttackData);
 };

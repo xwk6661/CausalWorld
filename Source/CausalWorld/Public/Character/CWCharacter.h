@@ -88,6 +88,7 @@ public:
 	virtual UCWCombatComponent* GetCombatComponent() const override { return CombatComponent; }
 	virtual USceneComponent* GetWeaponMeshComponent() const override;
 	virtual bool IsInvulnerable() const override;
+	virtual void OnAttackHitLanded(const FCWPrecisionHitResult& HitInfo) override;
 	virtual void OnParrySuccess(AActor* Attacker) override;
 	virtual void OnPoiseBreak(AActor* Attacker) override;
 	virtual void OnDeflected(const FVector& HitPoint, const FVector& HitNormal) override;

@@ -3,11 +3,18 @@
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "Combat/ICWCombatEntityInterface.h"
+#include "Character/CWNPCCharacter.h"
+#include "Character/CWCharacter.h"
 #include "Simulation/WorldSimulation.h"
 #include "Framework/CWGameModeBase.h"
 #include "GameplayTagContainer.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "CollisionQueryParams.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -161,6 +168,17 @@ void UCWCombatComponent::SetCombatState(ECWCombatActionState NewState)
 	bIsParryWindowOpen = (NewState == ECWCombatActionState::Parrying);
 	bIsIFrameActive = (NewState == ECWCombatActionState::Dodge);
 
+	// 离开格挡/招架状态时同步收招，避免姿态蒙太奇残留
+	if (OldState == ECWCombatActionState::Blocking && NewState != ECWCombatActionState::Blocking)
+	{
+		StopBlockMontage();
+	}
+	if (OldState == ECWCombatActionState::Parrying && NewState != ECWCombatActionState::Parrying)
+	{
+		bIsParryWindowOpen = false;
+		StopParryMontage();
+	}
+
 	OnCombatStateChanged.Broadcast(OldState, NewState);
 }
 
@@ -225,6 +243,10 @@ void UCWCombatComponent::ApplyPoiseDamage(float PoiseDamage, AActor* Attacker)
 	if (CurrentPoise <= 0.0f)
 	{
 		// 韧性打崩：架势破防！
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(StaggerRecoveryTimerHandle);
+		}
 		SetCombatState(ECWCombatActionState::PoiseBroken);
 		PoiseBrokenTimer = PoiseBrokenDuration;
 
@@ -236,8 +258,13 @@ void UCWCombatComponent::ApplyPoiseDamage(float PoiseDamage, AActor* Attacker)
 	}
 	else if (!bIsHyperArmorActive && CurrentCombatState != ECWCombatActionState::Blocking && CurrentCombatState != ECWCombatActionState::Deflected)
 	{
-		// 普通削韧轻微受创硬直
+		// 普通削韧轻微受创硬直（限时自动恢复，避免状态死锁导致无法继续操作）
 		SetCombatState(ECWCombatActionState::Staggered);
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(StaggerRecoveryTimerHandle);
+			World->GetTimerManager().SetTimer(StaggerRecoveryTimerHandle, this, &UCWCombatComponent::RecoverFromStagger, StaggerRecoveryTime, false);
+		}
 	}
 }
 
@@ -276,7 +303,10 @@ bool UCWCombatComponent::RequestLightAttack()
 			AttackToExecute.MontageSectionName = AttackToExecute.Montage->CompositeSections[SecIdx].SectionName;
 		}
 
-		ExecuteAttack(AttackToExecute);
+		if (!ExecuteAttack(AttackToExecute))
+		{
+			return false;
+		}
 		CurrentComboIndex = (CurrentComboIndex + 1) % TotalSteps;
 		ComboResetTimer = 0.0f;
 		return true;
@@ -295,11 +325,14 @@ bool UCWCombatComponent::RequestHeavyAttack()
 	const FCWAttackData& Heavy = (CurrentWeapon && CurrentWeapon->HeavyAttack.Montage) ?
 		CurrentWeapon->HeavyAttack : HeavyAttack;
 
-	if (CanPerformAttack() && CurrentStamina >= Heavy.StaminaCost)
+	if (CanPerformAttack())
 	{
-		ExecuteAttack(Heavy);
-		CurrentComboIndex = 0;
-		return true;
+		if (ExecuteAttack(Heavy))
+		{
+			CurrentComboIndex = 0;
+			return true;
+		}
+		return false;
 	}
 	else if (CurrentCombatState == ECWCombatActionState::ActiveDamage || CurrentCombatState == ECWCombatActionState::Windup)
 	{
@@ -317,11 +350,14 @@ bool UCWCombatComponent::RequestWeaponArt()
 	}
 
 	const FCWAttackData& Art = CurrentWeapon->WeaponArt;
-	if (CanPerformAttack() && CurrentStamina >= Art.StaminaCost)
+	if (CanPerformAttack())
 	{
-		ExecuteAttack(Art);
-		CurrentComboIndex = 0;
-		return true;
+		if (ExecuteAttack(Art))
+		{
+			CurrentComboIndex = 0;
+			return true;
+		}
+		return false;
 	}
 	else if (CurrentCombatState == ECWCombatActionState::ActiveDamage || CurrentCombatState == ECWCombatActionState::Windup)
 	{
@@ -439,6 +475,24 @@ void UCWCombatComponent::RequestBlock(bool bEnable)
 		if (CanBlock())
 		{
 			SetCombatState(ECWCombatActionState::Blocking);
+
+			// 格挡姿态：播放蒙太奇并定格在防御姿势（未配置则仅保留状态）
+			if (BlockMontage)
+			{
+				if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+				{
+					Char->PlayAnimMontage(BlockMontage, 1.0f, BlockSectionName);
+					if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+					{
+						if (!BlockSectionName.IsNone())
+						{
+							AnimInst->Montage_SetNextSection(BlockSectionName, NAME_None, BlockMontage);
+						}
+						AnimInst->Montage_SetPosition(BlockMontage, FMath::Max(0.0f, BlockPoseTime));
+						AnimInst->Montage_Pause(BlockMontage);
+					}
+				}
+			}
 		}
 	}
 	else if (CurrentCombatState == ECWCombatActionState::Blocking)
@@ -460,6 +514,35 @@ bool UCWCombatComponent::RequestParry()
 	}
 
 	SetCombatState(ECWCombatActionState::Parrying);
+
+	// 可选招架动画：未配置蒙太奇时仅使用时间窗口
+	if (ParryMontage)
+	{
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			Char->PlayAnimMontage(ParryMontage, ParryPlayRate, ParrySectionName);
+			if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+			{
+				if (!ParrySectionName.IsNone())
+				{
+					AnimInst->Montage_SetNextSection(ParrySectionName, NAME_None, ParryMontage);
+				}
+			}
+		}
+	}
+
+	// 弹反有效窗口与架势收招均为限时，避免 Parrying 状态永久锁死
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ParryWindowTimerHandle);
+		World->GetTimerManager().SetTimer(ParryWindowTimerHandle, [this]()
+		{
+			bIsParryWindowOpen = false;
+		}, FMath::Max(0.05f, ParryWindowDuration), false);
+
+		World->GetTimerManager().ClearTimer(ParryRecoveryTimerHandle);
+		World->GetTimerManager().SetTimer(ParryRecoveryTimerHandle, this, &UCWCombatComponent::RecoverFromParry, FMath::Max(ParryWindowDuration, ParryRecoveryTime), false);
+	}
 	return true;
 }
 
@@ -470,9 +553,15 @@ bool UCWCombatComponent::RequestRiposte(AActor* Target)
 		return false;
 	}
 
-	// 目标必须处于破防状态
+	// 目标必须处于破防状态，且位于近身处决距离内
 	UCWCombatComponent* TargetCombat = Target->FindComponentByClass<UCWCombatComponent>();
 	if (!TargetCombat || TargetCombat->CurrentCombatState != ECWCombatActionState::PoiseBroken)
+	{
+		return false;
+	}
+
+	AActor* OwnerActor = GetOwner();
+	if (OwnerActor && FVector::Dist2D(OwnerActor->GetActorLocation(), Target->GetActorLocation()) > 350.0f)
 	{
 		return false;
 	}
@@ -480,14 +569,16 @@ bool UCWCombatComponent::RequestRiposte(AActor* Target)
 	ConsumeStamina(RiposteAttack.StaminaCost);
 	SetCombatState(ECWCombatActionState::Executing);
 	TargetCombat->SetCombatState(ECWCombatActionState::Executing);
+	RiposteTarget = Target;
 
-	// 处决直接造成极高伤害并清算
-	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+	// 处决直接结算：假命中没有 Actor 句柄，不能复用扫掠判定
+	CommitDamage(Target, OwnerActor, RiposteAttack.BaseDamage, RiposteAttack.PoiseDamage);
+	TriggerHitStop(0.12f, 0.05f);
+
+	if (UWorld* World = GetWorld())
 	{
-		FHitResult FakeHit;
-		FakeHit.ImpactPoint = Target->GetActorLocation();
-		FakeHit.ImpactNormal = (Char->GetActorLocation() - Target->GetActorLocation()).GetSafeNormal();
-		ProcessPrecisionHit(FakeHit, Char->GetActorForwardVector(), RiposteAttack.BaseDamage, RiposteAttack.PoiseDamage);
+		World->GetTimerManager().ClearTimer(RiposteRecoveryTimerHandle);
+		World->GetTimerManager().SetTimer(RiposteRecoveryTimerHandle, this, &UCWCombatComponent::RecoverFromRiposte, RiposteRecoveryTime, false);
 	}
 
 	return true;
@@ -509,6 +600,12 @@ void UCWCombatComponent::OpenComboWindow()
 		BufferedAttack = ECWAttackType::None;
 		BufferTimer = 0.0f;
 		RequestHeavyAttack();
+	}
+	else if (BufferedAttack == ECWAttackType::WeaponArt)
+	{
+		BufferedAttack = ECWAttackType::None;
+		BufferTimer = 0.0f;
+		RequestWeaponArt();
 	}
 }
 
@@ -534,15 +631,36 @@ void UCWCombatComponent::EndCurrentCombatAction()
 		BufferTimer = 0.0f;
 		RequestHeavyAttack();
 	}
+	else if (BufferedAttack == ECWAttackType::WeaponArt)
+	{
+		BufferedAttack = ECWAttackType::None;
+		BufferTimer = 0.0f;
+		RequestWeaponArt();
+	}
 }
 
-void UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
+bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 {
-	ConsumeStamina(AttackData.StaminaCost);
+	// 精力不足直接拒绝出招，杜绝“零消耗挥空”与数值失效
+	if (!ConsumeStamina(AttackData.StaminaCost))
+	{
+		return false;
+	}
+
 	bIsHyperArmorActive = AttackData.bHasHyperArmor;
 	SetCombatState(ECWCombatActionState::Windup);
+	PendingAttackData = AttackData;
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CombatActionEndTimerHandle);
+		World->GetTimerManager().ClearTimer(ComboWindowTimerHandle);
+		World->GetTimerManager().ClearTimer(FallbackHitTimerHandle);
+		World->GetTimerManager().ClearTimer(FallbackRecoveryTimerHandle);
+	}
 
 	float MontageLength = 0.5f;
+	bool bNeedsNativeFallback = true;
 
 	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 	{
@@ -550,11 +668,17 @@ void UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 
 		if (AttackData.Montage)
 		{
+			// 仅当蒙太奇自身携带 CWWeaponTrace 通知时才由通知驱动判定，否则启用原生扫掠回退
+			bNeedsNativeFallback = !MontageHasWeaponTraceNotify(AttackData.Montage);
+
 			bool bJumped = false;
 			if (AnimInst && AnimInst->Montage_IsPlaying(AttackData.Montage) && !AttackData.MontageSectionName.IsNone())
 			{
 				AnimInst->Montage_JumpToSection(AttackData.MontageSectionName, AttackData.Montage);
+				// 仅播放当前段并在段末停止，避免一次点击顺播完整三连段
+				AnimInst->Montage_SetNextSection(AttackData.MontageSectionName, NAME_None, AttackData.Montage);
 				bJumped = true;
+
 				const int32 SecIdx = AttackData.Montage->GetSectionIndex(AttackData.MontageSectionName);
 				if (SecIdx != INDEX_NONE)
 				{
@@ -565,6 +689,10 @@ void UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 			if (!bJumped)
 			{
 				MontageLength = Char->PlayAnimMontage(AttackData.Montage, AttackData.AttackSpeedMultiplier, AttackData.MontageSectionName);
+				if (AnimInst && !AttackData.MontageSectionName.IsNone())
+				{
+					AnimInst->Montage_SetNextSection(AttackData.MontageSectionName, NAME_None, AttackData.Montage);
+				}
 			}
 		}
 		else if (AttackData.AnimSequence)
@@ -595,12 +723,17 @@ void UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 
 	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(ComboWindowTimerHandle);
 		World->GetTimerManager().SetTimer(ComboWindowTimerHandle, this, &UCWCombatComponent::OpenComboWindow, ActualDuration * 0.30f, false);
-
-		World->GetTimerManager().ClearTimer(CombatActionEndTimerHandle);
 		World->GetTimerManager().SetTimer(CombatActionEndTimerHandle, this, &UCWCombatComponent::EndCurrentCombatAction, ActualDuration, false);
+
+		if (bNeedsNativeFallback)
+		{
+			// 无 CWWeaponTrace 通知时，在动作 45% 处开启原生刀锋扫掠判定窗口
+			World->GetTimerManager().SetTimer(FallbackHitTimerHandle, this, &UCWCombatComponent::ExecuteFallbackHitWindow, ActualDuration * 0.45f, false);
+		}
 	}
+
+	return true;
 }
 
 void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const FVector& SwingDirection, float Damage, float PoiseDamage)
@@ -648,6 +781,9 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 					TriggerDeflection(SweepHit.ImpactPoint, SweepHit.ImpactNormal);
 				}
 
+				// 弹反成功后防守方立即收招，避免长时间停留在 Parrying 姿态
+				VictimCombat->RecoverFromParry();
+
 				if (ICWCombatEntityInterface* VictimEntity = Cast<ICWCombatEntityInterface>(Victim))
 				{
 					VictimEntity->OnParrySuccess(Attacker);
@@ -672,14 +808,16 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 				const float BlockStaminaCost = Damage * StaminaMult;
 				if (!VictimCombat->ConsumeStamina(BlockStaminaCost))
 				{
-					// 防御精力耗尽：破防崩架势！
+					// 防御精力耗尽：破防崩架势并承受全额伤害
 					VictimCombat->ApplyPoiseDamage(100.0f, Attacker);
 					Result.bPoiseBroken = true;
+					CommitDamage(Victim, Attacker, Damage, PoiseDamage);
 				}
 				else
 				{
 					Result.DamageDealt = Damage * (1.0f - DamageReduction);
-					VictimCombat->ApplyPoiseDamage(PoiseDamage * 0.2f, Attacker);
+					// 减免后的残余伤害必须真实结算，而非免伤
+					CommitDamage(Victim, Attacker, Result.DamageDealt, PoiseDamage * 0.2f);
 				}
 
 				TriggerHitStop(0.06f, 0.08f);
@@ -687,27 +825,10 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 				return;
 			}
 		}
-
-		// 4. 实打实劈砍命中：施加韧性伤害
-		VictimCombat->ApplyPoiseDamage(PoiseDamage, Attacker);
 	}
 
-	// 5. 权威单写者结算生命扣减 (WorldSimulation)
-	if (UWorld* World = GetWorld())
-	{
-		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
-		{
-			if (GM->WorldSimulation)
-			{
-				bool bKilled = false;
-				GM->WorldSimulation->ApplyDamage(Attacker ? Attacker->GetFName() : NAME_None,
-					Victim->GetFName(),
-					Result.DamageDealt,
-					FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
-					bKilled);
-			}
-		}
-	}
+	// 4. 命中结算：单写者生命账本 + NPC 实体生命/AI 反馈
+	CommitDamage(Victim, Attacker, Result.DamageDealt, PoiseDamage);
 
 	// 6. 卡肉顿帧反馈 (0.08s 顿帧)
 	TriggerHitStop(0.08f, 0.05f);
@@ -758,5 +879,259 @@ void UCWCombatComponent::TriggerDeflection(const FVector& ImpactPoint, const FVe
 				SetCombatState(ECWCombatActionState::Idle);
 			}
 		}, 0.65f, false);
+	}
+}
+
+// =============================================================================
+// 状态自动恢复与原生判定回退
+// =============================================================================
+
+void UCWCombatComponent::RecoverFromParry()
+{
+	bIsParryWindowOpen = false;
+	if (CurrentCombatState == ECWCombatActionState::Parrying)
+	{
+		SetCombatState(ECWCombatActionState::Idle);
+	}
+	StopParryMontage();
+}
+
+void UCWCombatComponent::RecoverFromStagger()
+{
+	if (CurrentCombatState == ECWCombatActionState::Staggered)
+	{
+		SetCombatState(ECWCombatActionState::Idle);
+	}
+}
+
+void UCWCombatComponent::RecoverFromRiposte()
+{
+	if (CurrentCombatState == ECWCombatActionState::Executing)
+	{
+		SetCombatState(ECWCombatActionState::Idle);
+	}
+
+	if (AActor* Target = RiposteTarget.Get())
+	{
+		if (UCWCombatComponent* TargetCombat = Target->FindComponentByClass<UCWCombatComponent>())
+		{
+			if (TargetCombat->CurrentCombatState == ECWCombatActionState::Executing)
+			{
+				TargetCombat->SetCombatState(ECWCombatActionState::Idle);
+			}
+		}
+	}
+	RiposteTarget = nullptr;
+}
+
+void UCWCombatComponent::RecoverFromActiveDamage()
+{
+	if (CurrentCombatState == ECWCombatActionState::ActiveDamage)
+	{
+		SetCombatState(ECWCombatActionState::Recovery);
+	}
+}
+
+bool UCWCombatComponent::MontageHasWeaponTraceNotify(const UAnimMontage* Montage) const
+{
+	if (!Montage)
+	{
+		return false;
+	}
+
+	for (const FAnimNotifyEvent& Notify : Montage->Notifies)
+	{
+		if (Notify.NotifyStateClass && Notify.NotifyStateClass->GetClass()->GetName().Contains(TEXT("CWWeaponTrace")))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void UCWCombatComponent::ExecuteFallbackHitWindow()
+{
+	if (CurrentCombatState != ECWCombatActionState::Windup)
+	{
+		return;
+	}
+
+	SetCombatState(ECWCombatActionState::ActiveDamage);
+	PerformNativeWeaponSweep(PendingAttackData.BaseDamage, PendingAttackData.PoiseDamage);
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(FallbackRecoveryTimerHandle);
+		World->GetTimerManager().SetTimer(FallbackRecoveryTimerHandle, this, &UCWCombatComponent::RecoverFromActiveDamage, 0.12f, false);
+	}
+}
+
+void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamage)
+{
+	AActor* OwnerActor = GetOwner();
+	UWorld* World = GetWorld();
+	if (!OwnerActor || !World)
+	{
+		return;
+	}
+
+	// 获取武器网格体与判定插槽（与 AnimNotifyState 使用同一契约）
+	USceneComponent* WeaponComp = nullptr;
+	TArray<FName> ActiveSockets;
+	if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(OwnerActor))
+	{
+		WeaponComp = Entity->GetWeaponMeshComponent();
+		ActiveSockets = Entity->GetWeaponTraceSockets();
+	}
+	if (!WeaponComp)
+	{
+		WeaponComp = OwnerActor->GetRootComponent();
+	}
+	if (!WeaponComp)
+	{
+		return;
+	}
+
+	TArray<FVector> Points;
+	for (const FName& SocketName : ActiveSockets)
+	{
+		if (WeaponComp->DoesSocketExist(SocketName))
+		{
+			Points.Add(WeaponComp->GetSocketLocation(SocketName));
+		}
+	}
+
+	// 静态网格体无插槽时，沿武器朝向自适应采样（与通知回退保持一致）
+	if (Points.Num() < 2)
+	{
+		const FVector Base = WeaponComp->GetComponentLocation();
+		const FVector Forward = WeaponComp->GetForwardVector();
+		Points = { Base, Base + Forward * 45.0f, Base + Forward * 90.0f };
+	}
+
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CWNativeWeaponSweep), true, OwnerActor);
+	QueryParams.AddIgnoredActor(OwnerActor);
+
+	TSet<AActor*> HitActors;
+	const FVector SwingDirection = OwnerActor->GetActorForwardVector();
+
+	auto TraceSegment = [&](const FVector& Start, const FVector& End)
+	{
+		TArray<FHitResult> Hits;
+		World->SweepMultiByChannel(
+			Hits,
+			Start,
+			End,
+			FQuat::Identity,
+			ECC_Pawn,
+			FCollisionShape::MakeSphere(7.0f),
+			QueryParams
+		);
+
+		for (const FHitResult& Hit : Hits)
+		{
+			AActor* Victim = Hit.GetActor();
+			if (!Victim || Victim == OwnerActor || HitActors.Contains(Victim))
+			{
+				continue;
+			}
+			HitActors.Add(Victim);
+			ProcessPrecisionHit(Hit, SwingDirection, Damage, PoiseDamage);
+		}
+	};
+
+	// 1. 三段刀身位置的点扫掠
+	for (const FVector& Point : Points)
+	{
+		TraceSegment(Point, Point);
+	}
+
+	// 2. 相邻锚点之间的连线扫掠，防止极薄刀锋在采样间隙穿透
+	for (int32 i = 0; i < Points.Num() - 1; ++i)
+	{
+		TraceSegment(Points[i], Points[i + 1]);
+	}
+}
+
+void UCWCombatComponent::StopBlockMontage()
+{
+	if (!BlockMontage)
+	{
+		return;
+	}
+	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+	{
+		if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+		{
+			AnimInst->Montage_Stop(0.12f, BlockMontage);
+		}
+	}
+}
+
+void UCWCombatComponent::StopParryMontage()
+{
+	if (!ParryMontage)
+	{
+		return;
+	}
+	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+	{
+		if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+		{
+			AnimInst->Montage_Stop(0.12f, ParryMontage);
+		}
+	}
+}
+
+void UCWCombatComponent::CommitDamage(AActor* Victim, AActor* Attacker, float Damage, float PoiseDamage)
+{
+	if (!Victim || Damage <= 0.0f)
+	{
+		return;
+	}
+
+	// 权威实体 ID 映射：玩家固定为 Player，NPC 使用稳定 NPCID（而非瞬态 ActorName）
+	FName AttackerID = Attacker ? Attacker->GetFName() : NAME_None;
+	if (Cast<ACWCharacter>(Attacker))
+	{
+		AttackerID = FName(TEXT("Player"));
+	}
+	else if (ACWNPCCharacter* AttackerNPC = Cast<ACWNPCCharacter>(Attacker))
+	{
+		AttackerID = AttackerNPC->NPCID;
+	}
+
+	FName VictimID = Victim->GetFName();
+	if (ACWNPCCharacter* VictimNPC = Cast<ACWNPCCharacter>(Victim))
+	{
+		VictimID = VictimNPC->NPCID;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation)
+			{
+				bool bKilled = false;
+				GM->WorldSimulation->ApplyDamage(
+					AttackerID,
+					VictimID,
+					Damage,
+					FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
+					bKilled
+				);
+			}
+		}
+	}
+
+	// 实体层受创：NPC 走统一 ReceiveDamage（生命/AI/死亡/尸体），其他战斗实体仅结算韧性
+	if (ACWNPCCharacter* VictimNPC = Cast<ACWNPCCharacter>(Victim))
+	{
+		VictimNPC->ReceiveDamage(Damage, Attacker, PoiseDamage);
+	}
+	else if (UCWCombatComponent* VictimCombat = Victim->FindComponentByClass<UCWCombatComponent>())
+	{
+		VictimCombat->ApplyPoiseDamage(PoiseDamage, Attacker);
 	}
 }

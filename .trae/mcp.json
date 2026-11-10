@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "unreal-engine": {
+      "command": "D:\\Program Files\\Nodejs\\node.exe",
+      "args": [
+        "E:\\llmUsage\\Unreal_mcp\\dist\\cli.js"
+      ],
+      "env": {
+        "UE_PROJECT_PATH": "e:/llmUsage/CausalWorld",
+        "UNREAL_MCP_URL": "http://127.0.0.1:3000/mcp",
+        "LOG_LEVEL": "info"
+      }
+    }
+  }
+}

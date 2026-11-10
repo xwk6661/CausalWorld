@@ -15,6 +15,7 @@ class UStaticMeshComponent;
 class UDialogueScriptAsset;
 class UDialogueSession;
 class UAnimMontage;
+class UAnimSequenceBase;
 class UCWNPCAIDataAsset;
 class ACWAIController;
 class UCWCombatComponent;
@@ -44,8 +45,8 @@ enum class ENPCBehaviorPackage : uint8
  *
  * 承担因果世界中全要素智能体功能：
  * 1. 属性特质：集成 USpecialStatsComponent（7 维 SPECIAL、心理特质标签如 Trait.Craven、抗性与生命）；
- * 2. 空间感知：原生 135° 视锥 (25m)、360° 听觉圈 (3.5m) 与 WorldStatic 障碍物光线投射遮挡判定；
- * 3. 守卫联防：遭遇攻击时向具有视线/听觉感知的同盟守卫广播警报，实现群体协同戒备；
+ * 2. 空间感知：原生 135° 视锥 (8.5m)、360° 听觉圈 (3.5m) 与 WorldStatic 障碍物光线投射遮挡判定；
+ * 3. 守卫联防：遭遇攻击时向具有视线感知的同盟守卫广播警报，实现群体协同戒备；
  * 4. 三通道对话：集成 UDialogueScriptAsset 与 UDialogueSession，驱动类 SUDS DSL 语法树；
  * 5. 调试可视化：集成 F3 调试渲染，在视口中绘制 FOV 扇区、听觉环、视线射线与头顶 3D 状态看板。
  */
@@ -136,9 +137,29 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
 	bool bDamageDeliveredThisSwing = false;
 
+	/** @brief 攻击蒙太奇使用的 Section 名 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Animation")
+	FName AttackSectionName = FName(TEXT("Attack_01"));
+
+	/** @brief 阵亡倒地动画序列（默认 MM_Death_Front_01） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Animation")
+	TObjectPtr<UAnimSequenceBase> DeathAnimSequence;
+
+	/** @brief 受击硬直动画序列（默认 MM_HitReact_Front_Lgt_01） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Animation")
+	TObjectPtr<UAnimSequenceBase> HitReactAnimSequence;
+
 	/** @brief 受创红闪计时器 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
 	float DamageFlashTimer = 0.0f;
+
+	/** @brief 是否已启用官方 Manny 骨骼动画表现 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Animation")
+	bool bUseSkeletalAnimation = false;
+
+	/** @brief 本次攻击动画总时长与伤害判定时刻（秒） */
+	float NPCAttackDuration = 0.42f;
+	float NPCAttackDamageTime = 0.19f;
 
 	/**
 	 * @brief 承受外部传入伤害：扣减生命值、触发红闪、广播袭警警报并转入战斗行为包
@@ -146,7 +167,7 @@ public:
 	 * @param Attacker 攻击者 Actor
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
-	void ReceiveDamage(float DamageAmount, AActor* Attacker);
+	void ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride = -1.0f);
 
 	/** @brief 触发近战攻击挥砍表现与判定 (由 AIController 或动作系统调用) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")

@@ -2,6 +2,8 @@
 
 > **更新时间**：2026-11-10｜**当前阶段**：**P1 阶段滑板切片闭环 + 类魂武器解耦战斗引擎：城镇 6 大 NPC 生态、守卫联防协同机制、多槽位存档系统、官方 Manny 原生运动与 14 套全量自动化回归验证 100% PASS**。W6 三件套已产出（`reports/W6_{eval_report,ablation_report,go_no_go}.md`）：教师口径五门禁 4 PASS + 唯一硬失败 `HW-OOD-00093`（0.077%）；go_no_go 判定**有条件 No-Go**（三项前置：硬失败清零 / KV cache 图重导出复测 / 门禁五补测）。teacher_gold 覆盖层已核验（SEAL rev5，1,100 条）。**完整文档体系已打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（设计五稿 + 实验报告 W1–W6 + HANDOFF + 关键证据，含 README 索引；无密钥无权重）。后续动作＝go_no_go 三项前置条件（见 §一.14）
 > **用途**：任何新会话/新执行方接手前先读完本文档；所有进度状态以本文为准（每完成一个批次/里程碑后更新）。
+> **历史章节口径**：§一 ~ §二十 为按时序记录的历史执行日志，其中出现的旧文件/类名（如 `AIWorld*`、`AAIWorld*`）与旧套件数（11/11）均为**当时状态**，不代表当前代码；现行名称、14 套件与 MCP 状态以 §十六、§二十一及根 `README.md` 为准。
+> **当前 MCP 状态**：UE 侧 EngineWire 已就绪并验证可用；Trae 侧需全局 `%APPDATA%\Trae CN\User\mcp.json` 才生效，已有对话会话不注入工具。后续将由其他 Agent 重新配置，重配要点见 §二十一.2。
 > **父文档**：`../05_评估稿/验证方案_05B模型实验大纲.md`（v1.3，实验设计权威）；本文只记**执行进度**与**操作规程**。
 
 ---
@@ -874,7 +876,7 @@ Source/CausalWorld/
 
 ---
 
-## 十一、2026-11-09 ~ 2026-11-10 执行记录：类魂武器解耦战斗引擎、Manny 原生运动管线与 14 套全量基准闭环
+## 二十、2026-11-09 ~ 2026-11-10 执行记录：类魂武器解耦战斗引擎、Manny 原生运动管线与 14 套全量基准闭环
 
 ### 1. 核心需求与背景
 用户提出将旧白盒圆柱斩击大幅改造为工业级完善、带动作动画的**类魂（Souls-like）战斗模式**。同时要求：
@@ -932,5 +934,66 @@ Source/CausalWorld/
 - **全量基准认证结果**：
   - 执行 `Run_Immersion_Benchmark.bat`，全部 14 大测试套件 **14/14 PASS (100%)**！
   - UnrealBuildTool 编译零错误零警告，生成最新 `UnrealEditor-CausalWorld.dll`。
+
+---
+
+## 二十一、2026-11-10 执行记录：架构减重、EngineWire MCP 接入与类魂战斗缺陷修复
+
+### 1. 架构减重（GameMode / HUD 拆分）
+- **基准执行器拆分**：新增 [`CWBenchmarkRunner.h`](../../Source/CausalWorld/Public/Framework/CWBenchmarkRunner.h) / [`CWBenchmarkRunner.cpp`](../../Source/CausalWorld/Private/Framework/CWBenchmarkRunner.cpp)，将 14 套 `RunSuite_*` 与 Summary/Cert 产物写出整体迁出；[`CWGameModeBase.cpp`](../../Source/CausalWorld/Private/Framework/CWGameModeBase.cpp) 由 **3414 行降至 664 行**，仅保留世界初始化、NPC 生态生成与转交调用；`UCWBenchmarkRunner` 以 `UObject` 形式持有 GameMode 子系统镜像指针并通过 Outer 解析 `GetWorld()`。
+- **HUD 按模态拆分**：`CWHUD.cpp` 由 **3645 行降至 699 行**，按职责拆分出 5 个实现文件（类接口与头文件零改动）：
+  - `CWHUD_Situation.cpp`：罗盘/准星/交互提示/战斗 HUD/通知/潜行准星；
+  - `CWHUD_Dialogue.cpp`：对话与顺手牵羊模态；
+  - `CWHUD_Inventory.cpp`：角色属性/行囊模态；
+  - `CWHUD_Looting.cpp`：遗体搜刮模态；
+  - `CWHUD_PauseMenu.cpp`：暂停菜单与存读档浏览器。
+- 拆分后 UBT 编译 0 错误，无头基准 **14/14 PASS**（2026-11-10 11:09）。
+
+### 2. EngineWire MCP（UE 编辑器自动化桥）接入
+- 采用本地仓库 `E:\llmUsage\Unreal_mcp` 的 **EngineWire 0.6.0**（支持 UE 5.0–5.8），通过 `CausalWorld.uproject` 的 `AdditionalPluginDirectories` 外部挂载，避免插件源码复制进工程。
+- **UE 5.6 兼容修复**：`EngineWireGameFeaturesModule.cpp` 补充 `#include "GameFeaturePluginOperationResult.h"`（5.6 中 `FResult` 仅前置声明）。
+- **运行期依赖**：EngineWire 静态导入 Movie Render Pipeline 系列模块，需在 `.uproject` 启用 `MovieRenderPipeline` 与 `MoviePipelineMaskRenderPass`，否则插件 DLL 加载失败（GetLastError=126）。
+- **Trae 项目级配置**：新增 `.trae/mcp.json`，以 stdio 代理 `node E:/llmUsage/Unreal_mcp/dist/cli.js` 连接 `http://127.0.0.1:3000/mcp`，`UE_PROJECT_PATH` 指向本工程。
+- **实际生效配置（Trae CN 3.4.17 实测）**：工作区级 `.trae/mcp.json` 未被自动加载，需写入全局 `%APPDATA%\Trae CN\User\mcp.json`；`node` 使用绝对路径 `D:\Program Files\Nodejs\node.exe`。写入后 Trae 热加载成功（日志 `Got tools: unreal`），但**已有对话会话不会注入新工具**，需新开会话。
+- **端到端验证**：`unreal` 工具 `control_actor.list` 成功读取 `L_Town` 关卡 94 个 Actor（返回前 20 条）。
+- **交接给其他 Agent 的重配要点**：
+  1. 保留 `.uproject` 的 `AdditionalPluginDirectories`、`EngineWire`、`MovieRenderPipeline`、`MoviePipelineMaskRenderPass` 四项，缺一插件 DLL 无法加载；
+  2. Trae 配置写入全局 `%APPDATA%\Trae CN\User\mcp.json`，`command` 使用绝对 `node.exe` 路径；工程 `.trae/mcp.json` 仅作备份；
+  3. 不要把 `Saved/MCP/capability-token` 或任何令牌写入仓库；
+  4. 配置变更后必须**新开对话会话**，用 `control_actor.list` 或「列出当前关卡 Actor」验证。
+- **验证**：编辑器启动后自动生成 `Saved/MCP/capability-token`（64 位），日志确认 `Native MCP server started on http://127.0.0.1:3000/mcp`；携带令牌的 `initialize` 请求返回 **HTTP 200**。Trae 侧需重载窗口/新会话后生效。
+
+### 3. 类魂战斗与动画处理根因修复
+实测排查确认以下确定性缺陷（均在 C++ 层修复，无需改资产）：
+1. **攻击零伤害**：`AM_ComboAttack` / `AM_ChargedAttack` 资产内不含项目自定义 `AnimNotifyState_CWWeaponTrace`，导致扫掠判定从未触发。→ 新增 **原生判定回退**：出招时检测蒙太奇是否携带该通知，缺失则在动作 45% 处自动执行刀锋多锚点扫掠（与通知同一武器/插槽契约）。
+2. **新战斗打不死 NPC**：`ProcessPrecisionHit` 只写 `WorldSimulation` 生命账本，未调用 NPC 的 `ReceiveDamage`，导致 SpecialStats、AI 仇恨、死亡与尸体容器全部不触发。→ 新增 `CommitDamage` 统一出口：单写者账本 + `ACWNPCCharacter::ReceiveDamage`（含稳定 `NPCID` 映射），并给 `ReceiveDamage` 增加削韧值重载参数。
+3. **状态死锁**：`Parrying`、`Staggered`、`Executing` 均无超时恢复，一次弹反/受击/处决后角色永久失去操作。→ 增加招架窗口与收招、受创硬直、处决双方恢复的限时器。
+4. **处决空挥**：`RequestRiposte` 构造的 `FHitResult` 无 Actor 句柄，`ProcessPrecisionHit` 直接 return。→ 处决改为直接 `CommitDamage` 结算，并增加 350cm 距离门槛。
+5. **格挡免伤 100%**：格挡分支在结算伤害前 return。→ 减免后的残余伤害真实入账；精力耗尽则承受全额伤害并破防。
+6. **精力门槛失效**：`CanPerformAttack` 仅校验 10 点，ExecuteAttack 忽略 `ConsumeStamina` 返回值。→ 改为出招时按招式实际消耗校验，不足直接拒绝。
+7. **连招顺播**：分段蒙太奇未在段末截断，一次输入会播放完整三连。→ `PlayAnimMontage` / `Montage_JumpToSection` 后调用 `Montage_SetNextSection(Section, None)`。
+8. **战技预输入丢失**：缓冲池只消费 Light/Heavy。→ 补全 WeaponArt 消费。
+9. **打击反馈缺失**：新战斗路径无命中准星与浮动伤害。→ `ACWCharacter::OnAttackHitLanded` 接入 HUD。
+
+- **验证**：编译 0 错误，无头回归 **14/14 PASS**（2026-11-10 11:27）。
+
+### 4. NPC 表现层升级为官方 Manny 骨骼动画
+- `ACWNPCCharacter` 构造函数默认加载 `SKM_Manny_Simple` 与 `ABP_Unarmed`，统一玩家/NPC 骨骼动画管线；骨骼模式自动隐藏白盒圆柱与圆柱武器。
+- 近战攻击改为播放 `AM_ComboAttack` 的 `Attack_01` 段，并在段长 45% 处施加伤害；动作结束回归待机，取代旧圆柱程序化挥砍。
+- 阵亡改为播放 `MM_Death_Front_01` 动态蒙太奇并停止移动/禁用碰撞，保留尸体战利品容器逻辑。
+- 玩家翻滚默认装配官方 `MM_Dash`（蓝图未覆盖时生效），修复 `[空格]` 无动画的问题。
+- **验证**：编译 0 错误，无头回归 **14/14 PASS**（2026-11-10 12:05）；可玩场景无头启动无错误。
+
+### 5. 尚未闭环的战斗表现层（待决策）
+- **武器轮换内容缺失**：`AvailableWeapons` 仅配置 `DA_MannyCombat`（徒手、`WeaponMesh=None`），`[Z]` 换武器无第二个资产可切；`WeaponArt` / `RiposteAttack` 蒙太奇未配置，`[V]` 战技与处决无专属动作。
+- **格挡/弹反无专属动画资产**：C++ 已提供 `ParryMontage`/`BlockMontage` 属性、弹反窗口与收招计时；当前使用**占位动画**（格挡定格 `AM_ChargedAttack` 0.25s、招架播放 `AM_ComboAttack` 的 `Attack_02` 段 1.6x），待专属盾牌/招架动画就绪后在蓝图中覆盖。
+- 上述两项需新增动画与数据资产；MCP（EngineWire）已就绪，可在编辑器内直接创建/挂接资产。
+
+### 6. 文档一致性收口与工作区清理（2026-11-10）
+- **数值口径统一**：将文档中残留的旧感知参数统一为当前代码值——视锥 $135^\circ$、基础视距 $850\text{ cm}$、听觉 $350\text{ cm}$（潜行 $75\text{ cm}$）；HUD `[F3]` 图例同步。
+- **NPC 口径统一**：6 大 NPC 实际名单统一为格雷格/汉斯/拉迪姆/库尼什/阿廖娜/弗里茨；移除“独立外观配色”旧描述，明确当前统一 Manny 骨骼外观、差异化材质待补。
+- **功能边界标注**：根 README、类魂配置指南与第三方指南明确标注 `[Z]` 第二武器、`[V]` 战技、格挡/弹反为占位/待资产状态，避免与实机不符。
+- **历史章节声明**：HANDOFF §一~§二十 增加“历史状态”口径声明，旧类名与 11/11 套件数不再视为现行。
+- **清理**：删除旧 `AIWorld` 编译产物（`AIWorldEditor.target`、`UnrealEditor-AIWorld.dll/.pdb`）、`Saved/AIWorld` 旧目录、`Saved/Logs/AIWorld.log` 与历史日志备份。
 
 

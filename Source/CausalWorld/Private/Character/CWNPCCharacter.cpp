@@ -10,6 +10,12 @@
 #include "WorldState.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
+#include "Engine/SkeletalMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SpecialStatsComponent.h"
@@ -89,12 +95,65 @@ ACWNPCCharacter::ACWNPCCharacter()
 
 	// 6. 类魂战斗组件 (CombatComponent)
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
+
+	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
+		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedAnimBPFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> AttackMontageFinder(
+		TEXT("/Game/Variant_Combat/Anims/AM_ComboAttack.AM_ComboAttack"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> DeathAnimFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+
+	if (MannyMeshFinder.Succeeded())
+	{
+		GetMesh()->SetSkeletalMeshAsset(MannyMeshFinder.Object);
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+		GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UnarmedAnimBPFinder.Succeeded())
+		{
+			GetMesh()->SetAnimInstanceClass(UnarmedAnimBPFinder.Class);
+		}
+		bUseSkeletalAnimation = true;
+	}
+
+	if (AttackMontageFinder.Succeeded())
+	{
+		AttackMontage = AttackMontageFinder.Object;
+	}
+	if (DeathAnimFinder.Succeeded())
+	{
+		DeathAnimSequence = DeathAnimFinder.Object;
+	}
+	if (HitReactFinder.Succeeded())
+	{
+		HitReactAnimSequence = HitReactFinder.Object;
+	}
 }
 
 void ACWNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	InitialSpawnLocation = GetActorLocation();
+
+	// 骨骼动画模式下隐藏白盒圆柱与圆柱武器，避免双重外观
+	if (bUseSkeletalAnimation)
+	{
+		if (AvatarMesh)
+		{
+			AvatarMesh->SetVisibility(false);
+			AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+		if (MeleeWeaponMesh)
+		{
+			MeleeWeaponMesh->SetVisibility(false);
+			MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
 
 	InitializeDialogue();
 
@@ -473,7 +532,7 @@ bool ACWNPCCharacter::IsInvulnerable() const
 	return CombatComponent && CombatComponent->bIsIFrameActive;
 }
 
-void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
+void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride)
 {
 	if (bIsDead)
 	{
@@ -487,7 +546,8 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 
 	if (CombatComponent)
 	{
-		CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
+		// 招式数据可显式提供削韧值；未提供时沿用旧口径（伤害 × 1.2）
+		CombatComponent->ApplyPoiseDamage(PoiseDamageOverride >= 0.0f ? PoiseDamageOverride : DamageAmount * 1.2f, Attacker);
 	}
 
 	if (SpecialStats)
@@ -504,6 +564,16 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		{
 			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.12f, 0.12f));
 		}
+	}
+
+	// 骨骼动画受击反馈：非攻击中播放短促受击硬直
+	if (bUseSkeletalAnimation && !bIsNPCAttacking && GetMesh() && GetMesh()->GetAnimInstance() && HitReactAnimSequence)
+	{
+		GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
+			HitReactAnimSequence,
+			FName(TEXT("DefaultSlot")),
+			0.04f, 0.08f, 1.0f
+		);
 	}
 
 	// 被击中受挫微后仰
@@ -581,6 +651,26 @@ bool ACWNPCCharacter::TriggerMeleeAttack(AActor* TargetActor)
 	NPCAttackTimer = 0.0f;
 	bDamageDeliveredThisSwing = false;
 	CombatTarget = TargetActor;
+
+	// 骨骼动画模式：播放攻击蒙太奇指定段，并按段长安排伤害判定时刻
+	if (bUseSkeletalAnimation && AttackMontage && GetMesh() && GetMesh()->GetAnimInstance())
+	{
+		UAnimInstance* AnimInst = GetMesh()->GetAnimInstance();
+		const int32 SectionIndex = AttackMontage->GetSectionIndex(AttackSectionName);
+		const float SectionLength = (SectionIndex != INDEX_NONE) ? AttackMontage->GetSectionLength(SectionIndex) : 0.0f;
+
+		PlayAnimMontage(AttackMontage, 1.0f, AttackSectionName);
+		AnimInst->Montage_SetNextSection(AttackSectionName, NAME_None, AttackMontage);
+
+		NPCAttackDuration = (SectionLength > 0.05f) ? SectionLength : 0.6f;
+		NPCAttackDamageTime = NPCAttackDuration * 0.45f;
+	}
+	else
+	{
+		NPCAttackDuration = 0.42f;
+		NPCAttackDamageTime = 0.19f;
+	}
+
 	return true;
 }
 
@@ -592,6 +682,24 @@ void ACWNPCCharacter::Die()
 	NPCAttackTimer = 0.0f;
 	CurrentBehaviorPackage = ENPCBehaviorPackage::Dead_Ragdoll;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+
+	// 骨骼动画模式：播放阵亡倒地动画并停止移动
+	if (bUseSkeletalAnimation)
+	{
+		if (GetMesh() && GetMesh()->GetAnimInstance() && DeathAnimSequence)
+		{
+			GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
+				DeathAnimSequence,
+				FName(TEXT("DefaultSlot")),
+				0.08f, 0.08f, 1.0f
+			);
+		}
+		if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+		{
+			MoveComp->StopMovementImmediately();
+			MoveComp->DisableMovement();
+		}
+	}
 
 	// 表现层：倒卧于地并褪色成沉寂灰黑
 	if (AvatarMesh)
@@ -840,30 +948,31 @@ void ACWNPCCharacter::Tick(float DeltaTime)
 		}
 	}
 
-	// 1. 近战武器挥砍表现与伤害判定（表现层：受 AIController 或保底逻辑驱动）
+	// 1. 近战攻击表现与伤害判定（骨骼动画由蒙太奇驱动，白盒模式回退到圆柱挥砍）
 	if (bIsNPCAttacking)
 	{
-		const float AttackDuration = 0.42f;
 		NPCAttackTimer += DeltaTime;
-		float Progress = FMath::Clamp(NPCAttackTimer / AttackDuration, 0.0f, 1.0f);
-		float SwingAlpha = FMath::Sin(Progress * PI);
 
-		const FRotator RestRot(75.f, 20.f, 0.f);
-		const FRotator SlashRot(-25.f, -40.f, 65.f);
-		FRotator CurrentRot = FMath::Lerp(RestRot, SlashRot, SwingAlpha);
-
-		const FVector RestLoc(30.f, 25.f, 20.f);
-		const FVector SlashLoc(55.f, 10.f, -5.f);
-		FVector CurrentLoc = FMath::Lerp(RestLoc, SlashLoc, SwingAlpha);
-
-		if (MeleeWeaponMesh)
+		if (!bUseSkeletalAnimation)
 		{
-			MeleeWeaponMesh->SetRelativeRotation(CurrentRot);
-			MeleeWeaponMesh->SetRelativeLocation(CurrentLoc);
+			const float LegacyDuration = 0.42f;
+			const float Progress = FMath::Clamp(NPCAttackTimer / LegacyDuration, 0.0f, 1.0f);
+			const float SwingAlpha = FMath::Sin(Progress * PI);
+
+			const FRotator RestRot(75.f, 20.f, 0.f);
+			const FRotator SlashRot(-25.f, -40.f, 65.f);
+			const FVector RestLoc(30.f, 25.f, 20.f);
+			const FVector SlashLoc(55.f, 10.f, -5.f);
+
+			if (MeleeWeaponMesh)
+			{
+				MeleeWeaponMesh->SetRelativeRotation(FMath::Lerp(RestRot, SlashRot, SwingAlpha));
+				MeleeWeaponMesh->SetRelativeLocation(FMath::Lerp(RestLoc, SlashLoc, SwingAlpha));
+			}
 		}
 
-		// 在劈砍中段 (Progress >= 0.45) 施加伤害判定
-		if (!bDamageDeliveredThisSwing && Progress >= 0.45f)
+		// 在动画伤害判定时刻施加一次命中
+		if (!bDamageDeliveredThisSwing && NPCAttackTimer >= NPCAttackDamageTime)
 		{
 			bDamageDeliveredThisSwing = true;
 			float Dist = CombatTarget.IsValid() ? FVector::Dist2D(GetActorLocation(), CombatTarget->GetActorLocation()) : 999.0f;
@@ -882,13 +991,13 @@ void ACWNPCCharacter::Tick(float DeltaTime)
 			}
 		}
 
-		if (Progress >= 1.0f)
+		if (NPCAttackTimer >= NPCAttackDuration)
 		{
 			bIsNPCAttacking = false;
-			if (MeleeWeaponMesh)
+			if (!bUseSkeletalAnimation && MeleeWeaponMesh)
 			{
-				MeleeWeaponMesh->SetRelativeRotation(RestRot);
-				MeleeWeaponMesh->SetRelativeLocation(RestLoc);
+				MeleeWeaponMesh->SetRelativeRotation(FRotator(75.f, 20.f, 0.f));
+				MeleeWeaponMesh->SetRelativeLocation(FVector(30.f, 25.f, 20.f));
 			}
 		}
 	}
