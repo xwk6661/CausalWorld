@@ -135,7 +135,7 @@ void ACWGameModeBase::StartPlay()
 	{
 		FString MapName = GetWorld() ? GetWorld()->GetMapName() : TEXT("");
 		MapName.RemoveFromStart(GetWorld()->StreamingLevelsPrefix);
-		if (MapName.Contains(TEXT("CombatArena")) || MapName.Contains(TEXT("Lvl_Combat")))
+		if (MapName.Contains(TEXT("CombatArena")))
 		{
 			SetupCombatArenaScene();
 		}
