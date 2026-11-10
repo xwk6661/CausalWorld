@@ -7,6 +7,7 @@
 #include "CWCombatTypes.generated.h"
 
 class UAnimMontage;
+class UAnimSequenceBase;
 class UParticleSystem;
 class USoundBase;
 
@@ -63,6 +64,12 @@ struct CAUSALWORLD_API FCWAttackData
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
 	TObjectPtr<UAnimMontage> Montage = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category =  Combat)
+	TObjectPtr<UAnimSequenceBase> AnimSequence = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Combat)
+	FName MontageSectionName = NAME_None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
 	float StaminaCost = 20.0f;

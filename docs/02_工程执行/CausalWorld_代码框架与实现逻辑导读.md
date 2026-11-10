@@ -291,11 +291,11 @@
   - **NPC 视野调试图例卡片 (`[F3]`)**：显示视锥、听觉环、遮挡射线与同盟联防指示。
 
 ### 10.3 [`CWGameModeBase.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWGameModeBase.h) / [`CWGameModeBase.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWGameModeBase.cpp)
-- **定位**：游戏世界初始化中心、生态实体生成器与**11 套自动化回归基准测试执行器**。
+- **定位**：游戏世界初始化中心、生态实体生成器与**14 套自动化回归基准测试执行器**。
 - **核心职能**：
   - 生成 6 大城镇生态角色（守卫格雷格、守卫汉斯、治安官拉迪姆、木匠库尼什、杂货商阿廖娜、黑市弗里茨）；
   - 铺设路障机关、地面物理散落道具（匕首、烛台、伐木斧）；
-  - 响应 `-aiwbench` 命令行参数，在无头模式（`-nullrhi`）下完整执行 11 大测试套件并导出认证证书。
+  - 响应 `-aiwbench` 命令行参数，在无头模式（`-nullrhi`）下完整执行 14 大测试套件并导出认证证书。
 
 ---
 

@@ -2,7 +2,7 @@
 setlocal
 echo ================================================================
 echo   CausalWorld P1 Core Framework ^& Three-Channel Routing Benchmark
-echo   Executing 13 Test Suites under Headless Engine (-nullrhi)
+echo   Executing 14 Test Suites under Headless Engine (-nullrhi)
 echo ================================================================
 
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"

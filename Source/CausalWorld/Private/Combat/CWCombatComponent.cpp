@@ -168,7 +168,7 @@ bool UCWCombatComponent::CanPerformAttack() const
 {
 	if (CurrentCombatState == ECWCombatActionState::Idle ||
 		CurrentCombatState == ECWCombatActionState::Recovery ||
-		(CurrentCombatState == ECWCombatActionState::ActiveDamage && bIsComboWindowOpen))
+		bIsComboWindowOpen)
 	{
 		return CurrentStamina >= 10.0f;
 	}
@@ -261,14 +261,25 @@ bool UCWCombatComponent::RequestLightAttack()
 
 	if (CanPerformAttack())
 	{
-		const int32 Index = FMath::Clamp(CurrentComboIndex, 0, ActiveCombo.Num() - 1);
-		if (ActiveCombo.IsValidIndex(Index))
+		int32 TotalSteps = ActiveCombo.Num();
+		if (TotalSteps == 1 && ActiveCombo[0].Montage && ActiveCombo[0].Montage->CompositeSections.Num() > 1)
 		{
-			ExecuteAttack(ActiveCombo[Index]);
-			CurrentComboIndex = (CurrentComboIndex + 1) % ActiveCombo.Num();
-			ComboResetTimer = 0.0f;
-			return true;
+			TotalSteps = ActiveCombo[0].Montage->CompositeSections.Num();
 		}
+
+		const int32 DataIndex = FMath::Clamp(CurrentComboIndex, 0, ActiveCombo.Num() - 1);
+		FCWAttackData AttackToExecute = ActiveCombo[DataIndex];
+
+		if (AttackToExecute.Montage && AttackToExecute.Montage->CompositeSections.Num() > 1 && AttackToExecute.MontageSectionName.IsNone())
+		{
+			const int32 SecIdx = FMath::Clamp(CurrentComboIndex, 0, AttackToExecute.Montage->CompositeSections.Num() - 1);
+			AttackToExecute.MontageSectionName = AttackToExecute.Montage->CompositeSections[SecIdx].SectionName;
+		}
+
+		ExecuteAttack(AttackToExecute);
+		CurrentComboIndex = (CurrentComboIndex + 1) % TotalSteps;
+		ComboResetTimer = 0.0f;
+		return true;
 	}
 	else if (CurrentCombatState == ECWCombatActionState::ActiveDamage || CurrentCombatState == ECWCombatActionState::Windup)
 	{
@@ -365,19 +376,57 @@ bool UCWCombatComponent::RequestDodge(const FVector& Direction)
 
 	SetCombatState(ECWCombatActionState::Dodge);
 
+	float DodgeDuration = 0.55f;
+
 	// 冲刺与物理位移
 	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 	{
 		if (DodgeMontage)
 		{
-			Char->PlayAnimMontage(DodgeMontage);
+			float Length = Char->PlayAnimMontage(DodgeMontage);
+			if (Length > 0.0f) DodgeDuration = Length;
 		}
+		else if (DodgeAnimSequence)
+		{
+			if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+			{
+				UAnimMontage* DynMontage = AnimInst->PlaySlotAnimationAsDynamicMontage(
+					DodgeAnimSequence,
+					FName(TEXT("DefaultSlot")),
+					0.15f, 0.15f, 1.0f
+				);
+				if (DynMontage)
+				{
+					DodgeDuration = DynMontage->GetPlayLength();
+				}
+			}
+		}
+
 		FVector DodgeDir = Direction.GetSafeNormal2D();
 		if (DodgeDir.IsNearlyZero())
 		{
 			DodgeDir = Char->GetActorForwardVector();
 		}
 		Char->LaunchCharacter(DodgeDir * 750.0f + FVector(0.f, 0.f, 50.f), true, false);
+	}
+
+	bIsIFrameActive = true;
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(IFrameTimerHandle);
+		World->GetTimerManager().SetTimer(IFrameTimerHandle, [this]()
+		{
+			bIsIFrameActive = false;
+		}, FMath::Min(0.35f, DodgeDuration * 0.7f), false);
+
+		World->GetTimerManager().ClearTimer(DodgeTimerHandle);
+		World->GetTimerManager().SetTimer(DodgeTimerHandle, [this]()
+		{
+			if (CurrentCombatState == ECWCombatActionState::Dodge)
+			{
+				SetCombatState(ECWCombatActionState::Idle);
+			}
+		}, DodgeDuration, false);
 	}
 
 	return true;
@@ -493,13 +542,64 @@ void UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 	bIsHyperArmorActive = AttackData.bHasHyperArmor;
 	SetCombatState(ECWCombatActionState::Windup);
 
-	// 播放蒙太奇 (如果已挂载动画资产)
-	if (AttackData.Montage)
+	float MontageLength = 0.5f;
+
+	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 	{
-		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr;
+
+		if (AttackData.Montage)
 		{
-			Char->PlayAnimMontage(AttackData.Montage, AttackData.AttackSpeedMultiplier);
+			bool bJumped = false;
+			if (AnimInst && AnimInst->Montage_IsPlaying(AttackData.Montage) && !AttackData.MontageSectionName.IsNone())
+			{
+				AnimInst->Montage_JumpToSection(AttackData.MontageSectionName, AttackData.Montage);
+				bJumped = true;
+				const int32 SecIdx = AttackData.Montage->GetSectionIndex(AttackData.MontageSectionName);
+				if (SecIdx != INDEX_NONE)
+				{
+					MontageLength = AttackData.Montage->GetSectionLength(SecIdx);
+				}
+			}
+
+			if (!bJumped)
+			{
+				MontageLength = Char->PlayAnimMontage(AttackData.Montage, AttackData.AttackSpeedMultiplier, AttackData.MontageSectionName);
+			}
 		}
+		else if (AttackData.AnimSequence)
+		{
+			if (AnimInst)
+			{
+				UAnimMontage* DynMontage = AnimInst->PlaySlotAnimationAsDynamicMontage(
+					AttackData.AnimSequence,
+					FName(TEXT("DefaultSlot")),
+					0.12f, 0.12f,
+					AttackData.AttackSpeedMultiplier
+				);
+				if (DynMontage)
+				{
+					MontageLength = DynMontage->GetPlayLength();
+				}
+			}
+		}
+	}
+
+	if (MontageLength <= 0.0f)
+	{
+		MontageLength = 0.55f;
+	}
+
+	const float SpeedMult = FMath::Max(AttackData.AttackSpeedMultiplier, 0.1f);
+	const float ActualDuration = MontageLength / SpeedMult;
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ComboWindowTimerHandle);
+		World->GetTimerManager().SetTimer(ComboWindowTimerHandle, this, &UCWCombatComponent::OpenComboWindow, ActualDuration * 0.30f, false);
+
+		World->GetTimerManager().ClearTimer(CombatActionEndTimerHandle);
+		World->GetTimerManager().SetTimer(CombatActionEndTimerHandle, this, &UCWCombatComponent::EndCurrentCombatAction, ActualDuration, false);
 	}
 }
 

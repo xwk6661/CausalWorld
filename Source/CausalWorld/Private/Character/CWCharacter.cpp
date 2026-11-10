@@ -109,6 +109,10 @@ ACWCharacter::ACWCharacter()
 	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r_socket")));
 	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	// 规范骨骼网格体初始相对坐标与朝向 (绕 Z 轴顺时针偏转 90 度，与胶囊体正面 X 轴保持完全一致)
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 
 	// 11. 目标锁定镜头组件 (TargetingComponent)
@@ -609,7 +613,6 @@ void ACWCharacter::OnLightAttack()
 	{
 		CombatComponent->RequestLightAttack();
 	}
-	StartMeleeAttack();
 }
 
 void ACWCharacter::OnHeavyAttack()
@@ -620,7 +623,6 @@ void ACWCharacter::OnHeavyAttack()
 	{
 		CombatComponent->RequestHeavyAttack();
 	}
-	StartMeleeAttack();
 }
 
 void ACWCharacter::OnStartBlock()
@@ -1285,7 +1287,12 @@ void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 		if (WeaponData->WeaponMesh)
 		{
 			EquippedWeaponMesh->SetStaticMesh(WeaponData->WeaponMesh);
-			EquippedWeaponMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponData->AttachSocketName);
+			FName SocketToUse = WeaponData->AttachSocketName;
+			if (GetMesh() && !SocketToUse.IsNone() && !GetMesh()->DoesSocketExist(SocketToUse))
+			{
+				SocketToUse = FName(TEXT("hand_r"));
+			}
+			EquippedWeaponMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketToUse);
 			EquippedWeaponMesh->SetRelativeLocation(WeaponData->RelativeLocation);
 			EquippedWeaponMesh->SetRelativeRotation(WeaponData->RelativeRotation);
 			EquippedWeaponMesh->SetRelativeScale3D(WeaponData->RelativeScale);

@@ -466,8 +466,11 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | `declarative_dialogue_suds`| 外部 .dialogue 脚本加载、A+B+C 融合、状态机跃迁与记忆演进 | Suite 9 全量校验通过，节点推进与记忆保持完备 |
 | `combat_damage_authority` | 移动圆柱斩击、单写者伤害扣减、暴击率与受击击退硬直 | Suite 10 全量校验通过，伤害原子计算与死亡触发完备 |
 | `p1_core_mechanics` | 工业级多槽位存档、标头快速解析、FIFO自动轮替、.bak容错回滚、双轨对话与行为包调度 | Suite 11 全量校验通过，P1 阶段核心因果链路全部闭环 |
+| `stealth_perception_theft` | 潜行胶囊压缩、听觉衰减、偷窃判定与悬赏金累加 | Suite 12 全速校验通过：感知三层穿透与犯罪权威 |
+| `generic_ai_packages` | 行为树日程 Packages 轮换、警戒与仇恨移交 | Suite 13 全速校验通过：上古卷轴式生态闭环 |
+| `souls_combat_precision_trace` | 武器解耦连击分支、耐力与韧性削减、翻滚无敌帧 | Suite 14 全速校验通过：高精度武器盒体扫掠与单写者伤害 |
 
-### 全量 11 大无头自动化测试套件矩阵（Suite 1 ~ 11）
+### 全量 14 大无头自动化测试套件矩阵（Suite 1 ~ 14）
 
 | 套件编号 | 套件名称 (Suite Name) | 核心检验能力 | 状态 |
 | :--- | :--- | :--- | :--- |
@@ -482,6 +485,9 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | **Suite 9** | `DeclarativeDialogueAndSegmentedFeedback` | 类 SUDS 外部脚本 DSL 解析、条件可见性、状态机刷新、NPC 记忆演进 | **100% PASS** |
 | **Suite 10** | `CombatFrameworkAndDamageAuthority` | 白模近战圆柱斩击、单写者生命判定、击退位移、暴击概率与阵亡状态机 | **100% PASS** |
 | **Suite 11** | `P1CoreFrameworkAndMechanics` | 多槽位SaveManager、标头快速解析、FIFO轮换、.bak容错恢复、双轨交涉与NPC行为包 | **100% PASS** |
+| **Suite 12** | `StealthPerceptionAndTheft` | 潜行姿态HalfHeight压缩、NPC听觉衰减与近距离触觉、视线阻挡判定、摸包概率梯度与销赃悬赏 | **100% PASS** |
+| **Suite 13** | `GenericAIAndBehaviorPackages` | 上古卷轴式昼夜日程 Packages、行为树黑板驱动、仇恨追踪与视线警戒巡逻、单写者交接 | **100% PASS** |
+| **Suite 14** | `SoulsCombatAndPrecisionTrace` | 解耦武器动作、动态 Combo Section 连击分支、耐力/韧性削减、翻滚无敌帧与高精度盒体扫掠判定 | **100% PASS** |
 
 ---
 

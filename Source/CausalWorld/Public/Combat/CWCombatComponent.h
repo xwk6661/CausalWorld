@@ -200,6 +200,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	TObjectPtr<UAnimMontage> DodgeMontage;
 
+	/** 翻滚闪避基础动画序列 (若无蒙太奇可直接指定 MM_Dash 等序列) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimSequenceBase> DodgeAnimSequence;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	FCWAttackData DodgeAttack;
 
@@ -233,6 +237,10 @@ private:
 
 	// 卡肉定时器句柄
 	FTimerHandle HitStopTimerHandle;
+	FTimerHandle CombatActionEndTimerHandle;
+	FTimerHandle ComboWindowTimerHandle;
+	FTimerHandle DodgeTimerHandle;
+	FTimerHandle IFrameTimerHandle;
 	void RestoreTimeDilation();
 
 	// 连招超时自动重置

@@ -1,6 +1,6 @@
 # HANDOFF — 0.5B 语义路由器 POC 执行进度与交接文档
 
-> **更新时间**：2026-11-05｜**当前阶段**：**P1 阶段滑板切片闭环：城镇 6 大 NPC 生态、守卫联防协同机制、上古卷轴式工业化多槽位存档系统与全量 11 套自动化回归验证 100% PASS**。W6 三件套已产出（`reports/W6_{eval_report,ablation_report,go_no_go}.md`）：教师口径五门禁 4 PASS + 唯一硬失败 `HW-OOD-00093`（0.077%）；go_no_go 判定**有条件 No-Go**（三项前置：硬失败清零 / KV cache 图重导出复测 / 门禁五补测）。teacher_gold 覆盖层已核验（SEAL rev5，1,100 条）。**完整文档体系已打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（设计五稿 + 实验报告 W1–W6 + HANDOFF + 关键证据，含 README 索引；无密钥无权重）。后续动作＝go_no_go 三项前置条件（见 §一.14）
+> **更新时间**：2026-11-10｜**当前阶段**：**P1 阶段滑板切片闭环 + 类魂武器解耦战斗引擎：城镇 6 大 NPC 生态、守卫联防协同机制、多槽位存档系统、官方 Manny 原生运动与 14 套全量自动化回归验证 100% PASS**。W6 三件套已产出（`reports/W6_{eval_report,ablation_report,go_no_go}.md`）：教师口径五门禁 4 PASS + 唯一硬失败 `HW-OOD-00093`（0.077%）；go_no_go 判定**有条件 No-Go**（三项前置：硬失败清零 / KV cache 图重导出复测 / 门禁五补测）。teacher_gold 覆盖层已核验（SEAL rev5，1,100 条）。**完整文档体系已打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（设计五稿 + 实验报告 W1–W6 + HANDOFF + 关键证据，含 README 索引；无密钥无权重）。后续动作＝go_no_go 三项前置条件（见 §一.14）
 > **用途**：任何新会话/新执行方接手前先读完本文档；所有进度状态以本文为准（每完成一个批次/里程碑后更新）。
 > **父文档**：`../05_评估稿/验证方案_05B模型实验大纲.md`（v1.3，实验设计权威）；本文只记**执行进度**与**操作规程**。
 
@@ -871,5 +871,66 @@ Source/CausalWorld/
 - **全量无头回归验证结果**：
   - 执行 `Run_Immersion_Benchmark.bat`，全部 13 大测试套件 **13/13 PASS (100%)**！
   - 编译零错误、零警告，AI Token 消耗为 0。
+
+---
+
+## 十一、2026-11-09 ~ 2026-11-10 执行记录：类魂武器解耦战斗引擎、Manny 原生运动管线与 14 套全量基准闭环
+
+### 1. 核心需求与背景
+用户提出将旧白盒圆柱斩击大幅改造为工业级完善、带动作动画的**类魂（Souls-like）战斗模式**。同时要求：
+- 武器与角色模型彻底解耦（仿黑暗之魂/艾尔登法环体系，换武器即换招式表）；
+- 抛弃绑死剑盾道具的不可拆分旧资产，切换至本地 UE5 官方纯净初始小人 Manny；
+- 支持 2~3 段轻击顺畅连招、蓄力重击、武器战技、翻滚无敌帧、精准格挡与弹反；
+- 配备专属战斗竞技场沙盒关卡；
+- 自动化测试与工程规范 100% 达标。
+
+### 2. 核心架构重构与施工明细
+
+#### ① 武器数据资产与招式解耦架构（`UCWWeaponDataAsset`）
+- 新建 [`Source/CausalWorld/Public/Combat/CWWeaponDataAsset.h`](../../Source/CausalWorld/Public/Combat/CWWeaponDataAsset.h)：
+  - 定义 `WeaponID`、`DisplayName`、`WeaponMesh`（独立 StaticMesh）；
+  - 定义 `AttachSocketName`（右手挂载骨骼/插槽）、`TraceSockets`（精准判定起止插槽）；
+  - 数据驱动包含：`LightAttackCombo`（轻击连招数组）、`HeavyAttack`（蓄力重击）、`WeaponArt`（黑魂3式专属战技）、`DodgeAttack`、`RiposteAttack`；
+  - 数据驱动防御数值：`BlockDamageReduction`（如 85% 免伤）、`BlockStaminaCostMultiplier`。
+- 在 [`UCWCombatComponent`](../../Source/CausalWorld/Public/Combat/CWCombatComponent.h) 中引入 `EquipWeapon(UCWWeaponDataAsset* NewWeapon)`：
+  - 角色蓝图无需再手动配置复杂枚举数组，仅需指定 `DefaultWeapon = DA_MannyCombat` 即可动态热插拔全部动作与数值；
+  - 提供 `OnWeaponEquipped` 动态多播委托，HUD 实时感知武器切换。
+
+#### ② 切换至本地 UE5 官方纯净 Manny 原生运动与战斗资产
+- 从本地引擎 `D:\UnrealEngine\UE_5.6\Templates\` 无损提取官方资产，零网络依赖：
+  - 纯净网格体：`Content/Characters/Mannequins/Meshes/SKM_Manny_Simple.uasset` 与女性小人 `SKM_Quinn_Simple.uasset`；
+  - 官方骨骼：`SK_Mannequin.uasset`；
+  - 完整运动体系：`BS_Idle_Walk_Run.uasset`、`ABP_Unarmed.uasset`、`MM_Dash.uasset`；
+  - 连招与重击蒙太奇：`Content/Variant_Combat/Anims/AM_ComboAttack.uasset`（3 连击拳招）与 `AM_ChargedAttack.uasset`（蓄力重击）。
+
+#### ③ 连招状态机、智能 Section 跳转与自适应定时器
+- **解决蒙太奇多分段跳转缺陷**：
+  - 针对 `AM_ComboAttack` 内置的 `Attack_01`（右直拳）、`Attack_02`（左勾拳）、`Attack_03`（重拳终结），底层自动识别分段总数；
+  - 连续点击时调用 `AnimInstance->Montage_JumpToSection`，解决因蒙太奇已在播放导致被引擎静默吞键的顽疾，实现无缝连击打断与推进；
+  - 针对无蒙太奇的基础动画序列，新增 `PlaySlotAnimationAsDynamicMontage` 动态播放通道（如 `MM_Dash`）。
+- **30% 进度连招窗口与预输入缓冲池（Input Buffering）**：
+  - 挥击进行至 30% 时自动开启 `OpenComboWindow`，并自动消化在动作中段被按下的连招输入；
+  - 引入动作自适应计时器 `CombatActionEndTimerHandle` 与闪避计时器 `DodgeTimerHandle`，动作结束后自动平滑回归 `Idle`，杜绝卡死在 `Windup` 或 `Dodge` 的历史暗礁。
+
+#### ④ 角色模型朝向自适应对齐
+- 针对虚幻官方骨骼网格体默认面向 +Y 导致角色奔跑向右斜偏 90 度的坐标系规则：
+  - 在 [`ACWCharacter`](../../Source/CausalWorld/Private/Character/CWCharacter.cpp) 构造函数与 `BeginPlay` 中强制增加自适应对齐：`Rotation.Yaw = -90.0f`，`Location.Z = -90.0f`；
+  - 保证角色八向移动与奔跑动画朝向 100% 笔直精准。
+
+#### ⑤ 专属测试关卡与启动脚本
+- 新建独立战斗关卡：[`Content/Maps/L_CombatArena.umap`](../../Content/Maps/L_CombatArena.umap)；
+- 产出极速独立测试批处理：[`Run_Combat_Arena.bat`](../../Run_Combat_Arena.bat)（1280x720 独立窗口，带完整 HUD 精力条、韧性条、锁定指示与按键指南）。
+
+### 3. 全量自动化基准认证（Suite 14）
+- 新增回归测试套件 **Suite 14（`SoulsCombatAndPrecisionTrace`）**：
+  - 验证 `UCWWeaponDataAsset` 武器数据资产创建与动态换装；
+  - 验证轻击连段步进（Combo Chaining 0 -> 1 -> 2 -> 0）与重击切换；
+  - 验证举盾防御免伤结算与受击扣减精力；
+  - 验证精准弹反判定窗口与破防韧性打击；
+  - 验证翻滚闪避无敌帧（I-Frame）时效；
+  - 验证摄像机目标锁定（Lock-On）与环绕平移模式。
+- **全量基准认证结果**：
+  - 执行 `Run_Immersion_Benchmark.bat`，全部 14 大测试套件 **14/14 PASS (100%)**！
+  - UnrealBuildTool 编译零错误零警告，生成最新 `UnrealEditor-CausalWorld.dll`。
 
 
