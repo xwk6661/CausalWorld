@@ -277,6 +277,9 @@ private:
 
 	// 卡肉定时器句柄
 	FTimerHandle HitStopTimerHandle;
+
+	/** 记录上一次被命中的受创实体弱指针，便于快速恢复受创实体的局部时间膨胀 */
+	TWeakObjectPtr<AActor> LastHitVictimActor = nullptr;
 	FTimerHandle CombatActionEndTimerHandle;
 	FTimerHandle ComboWindowTimerHandle;
 	FTimerHandle DodgeTimerHandle;

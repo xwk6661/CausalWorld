@@ -110,9 +110,14 @@ ACWCharacter::ACWCharacter()
 	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r_socket")));
 	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// 规范骨骼网格体初始相对坐标与朝向 (绕 Z 轴顺时针偏转 90 度，与胶囊体正面 X 轴保持完全一致)
+	// 规范骨骼网格体初始相对坐标与朝向，开启精准物理查询碰撞
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	GetMesh()->SetCollisionObjectType(ECC_Pawn);
+	GetMesh()->SetCollisionResponseToAllChannels(ECR_Ignore);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 
@@ -1144,11 +1149,12 @@ void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 
 USceneComponent* ACWCharacter::GetWeaponMeshComponent() const
 {
-	if (EquippedWeaponMesh && EquippedWeaponMesh->GetStaticMesh())
+	// 无论是否挂载武器 StaticMesh，EquippedWeaponMesh 均依附在 hand_r_socket 掌心，确保挥拳/持械攻击扫掠均来自右手真实位置
+	if (EquippedWeaponMesh)
 	{
 		return EquippedWeaponMesh;
 	}
-	return MeleeWeaponMesh;
+	return GetMesh();
 }
 
 bool ACWCharacter::IsInvulnerable() const

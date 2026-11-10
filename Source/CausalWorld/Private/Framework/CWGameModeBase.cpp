@@ -761,17 +761,15 @@ void ACWGameModeBase::SetupCombatArenaScene()
 
 		}
 
-		// 挂载或配置 AI 战斗迎击
+		// 配置为纯木桩受击训练假人（不主动攻击、不逃跑、原地驻留吸收攻击）
+		ArenaEnemy->bIsTrainingDummy = true;
 		if (ACWAIController* AICon = ArenaEnemy->GetCWAIController())
 		{
-			if (PlayerPawn)
-			{
-				AICon->TriggerHostileCombat(PlayerPawn);
-			}
+			AICon->StopMovement();
 		}
 
-		UE_LOG(LogCW, Log, TEXT("[CombatArena] 角斗场唯一敌人就绪: %s, 目标: %s"), 
-			*ArenaEnemy->GetName(), PlayerPawn ? *PlayerPawn->GetName() : TEXT("None"));
+		UE_LOG(LogCW, Log, TEXT("[CombatArena] 角斗场木桩训练假人就绪: %s (静止站立待命)"), 
+			*ArenaEnemy->GetName());
 	}
 
 	UE_LOG(LogCW, Log, TEXT("[CombatArena] 纯净战斗场景装配完毕 (1 地面, 1 玩家, 1 敌人)！"));

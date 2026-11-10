@@ -138,6 +138,19 @@ void UAnimNotifyState_CWWeaponTrace::NotifyTick(USkeletalMeshComponent* MeshComp
 					continue;
 				}
 
+				// 精准物理判定校验：过滤虚空边缘假命中
+				if (ACharacter* VictimChar = Cast<ACharacter>(Victim))
+				{
+					USkeletalMeshComponent* VictimMesh = VictimChar->GetMesh();
+					FVector CoreLoc = (VictimMesh && VictimMesh->DoesSocketExist(FName(TEXT("spine_03"))))
+						? VictimMesh->GetSocketLocation(FName(TEXT("spine_03")))
+						: VictimChar->GetActorLocation();
+					if (FVector::Dist2D(Hit.ImpactPoint, CoreLoc) > 60.0f)
+					{
+						continue;
+					}
+				}
+
 				// 去重：本次挥砍每个目标只命中一次
 				if (HitActorsPtr->Contains(Victim))
 				{
@@ -229,14 +242,14 @@ TArray<FVector> UAnimNotifyState_CWWeaponTrace::SampleSocketLocations(USceneComp
 		}
 	}
 
-	// 如果武器网格体没有挂载真实骨骼插槽，沿其朝向分布 3 个采样点，确保白盒或静态网格也能获得精准骨骼切削判定
+	// 沿武器/拳部朝向分布 3 个采样点，覆盖真实拳风/刀身切削面
 	if (Locations.Num() == 0)
 	{
 		const FVector Base = WeaponComp->GetComponentLocation();
 		const FVector Fwd = WeaponComp->GetForwardVector();
 		Locations.Add(Base);
-		Locations.Add(Base + Fwd * 45.0f);
-		Locations.Add(Base + Fwd * 90.0f);
+		Locations.Add(Base + Fwd * 20.0f);
+		Locations.Add(Base + Fwd * 40.0f);
 	}
 
 	return Locations;

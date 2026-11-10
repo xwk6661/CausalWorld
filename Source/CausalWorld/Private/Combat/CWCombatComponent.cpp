@@ -830,8 +830,45 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 	// 4. 命中结算：单写者生命账本 + NPC 实体生命/AI 反馈
 	CommitDamage(Victim, Attacker, Result.DamageDealt, PoiseDamage);
 
-	// 6. 卡肉顿帧反馈 (0.08s 顿帧)
-	TriggerHitStop(0.08f, 0.05f);
+	LastHitVictimActor = Victim;
+
+	// 5. 局部真实卡肉顿帧反馈 (0.06s 极速微顿，紧实打击手感)
+	TriggerHitStop(0.06f, 0.05f);
+
+	// 6. 命中镜头震动冲击感 (Camera Shake)
+	if (Attacker)
+	{
+		if (APawn* AttackerPawn = Cast<APawn>(Attacker))
+		{
+			if (APlayerController* PC = Cast<APlayerController>(AttackerPawn->GetController()))
+			{
+				static UClass* ShakeClass = StaticLoadClass(UCameraShakeBase::StaticClass(), nullptr,
+					TEXT("/Game/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy.BP_CameraShake_Hit_Enemy_C"));
+				if (ShakeClass)
+				{
+					PC->ClientStartCameraShake(ShakeClass, 1.0f);
+				}
+			}
+		}
+	}
+
+	// 7. 受击物理微击退冲量 (物理打击感与防穿模)
+	if (Victim)
+	{
+		FVector KnockbackDir = SwingDirection.GetSafeNormal2D();
+		if (KnockbackDir.IsNearlyZero())
+		{
+			KnockbackDir = (Victim->GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
+		}
+		if (ACharacter* VictimChar = Cast<ACharacter>(Victim))
+		{
+			VictimChar->LaunchCharacter(KnockbackDir * 240.0f + FVector(0.f, 0.f, 30.f), false, false);
+		}
+		else
+		{
+			Victim->AddActorWorldOffset(KnockbackDir * 15.0f, true);
+		}
+	}
 
 	if (ICWCombatEntityInterface* AttackerEntity = Cast<ICWCombatEntityInterface>(Attacker))
 	{
@@ -843,18 +880,36 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 
 void UCWCombatComponent::TriggerHitStop(float Duration, float TimeDilation)
 {
+	// 局部真实卡肉顿帧：仅对攻击者与受击目标施加 CustomTimeDilation，避免全局时间膨胀导致摄像机与世界时钟冻结
+	AActor* Attacker = GetOwner();
+	if (Attacker)
+	{
+		Attacker->CustomTimeDilation = TimeDilation;
+	}
+	if (LastHitVictimActor.IsValid())
+	{
+		LastHitVictimActor->CustomTimeDilation = TimeDilation;
+	}
+
 	if (UWorld* World = GetWorld())
 	{
-		UGameplayStatics::SetGlobalTimeDilation(World, TimeDilation);
+		World->GetTimerManager().ClearTimer(HitStopTimerHandle);
+		// 使用不受 Actor CustomTimeDilation 干扰的世界真实秒级计时
 		World->GetTimerManager().SetTimer(HitStopTimerHandle, this, &UCWCombatComponent::RestoreTimeDilation, Duration, false);
 	}
 }
 
 void UCWCombatComponent::RestoreTimeDilation()
 {
-	if (UWorld* World = GetWorld())
+	AActor* Attacker = GetOwner();
+	if (Attacker)
 	{
-		UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+		Attacker->CustomTimeDilation = 1.0f;
+	}
+	if (LastHitVictimActor.IsValid())
+	{
+		LastHitVictimActor->CustomTimeDilation = 1.0f;
+		LastHitVictimActor = nullptr;
 	}
 }
 
@@ -1001,12 +1056,12 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 		}
 	}
 
-	// 静态网格体无插槽时，沿武器朝向自适应采样（与通知回退保持一致）
+	// 拳刃判定：沿手部朝向向前 15cm、30cm、45cm 进行真实拳风扫掠
 	if (Points.Num() < 2)
 	{
 		const FVector Base = WeaponComp->GetComponentLocation();
 		const FVector Forward = WeaponComp->GetForwardVector();
-		Points = { Base, Base + Forward * 45.0f, Base + Forward * 90.0f };
+		Points = { Base, Base + Forward * 20.0f, Base + Forward * 40.0f };
 	}
 
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CWNativeWeaponSweep), true, OwnerActor);
@@ -1035,6 +1090,20 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 			{
 				continue;
 			}
+
+			// 精准物理判定校验：过滤胶囊体外缘的大范围空砍假命中，确保必须真正触达角色躯干骨骼 (<= 60cm)
+			if (ACharacter* VictimChar = Cast<ACharacter>(Victim))
+			{
+				USkeletalMeshComponent* VictimMesh = VictimChar->GetMesh();
+				FVector CoreLoc = (VictimMesh && VictimMesh->DoesSocketExist(FName(TEXT("spine_03"))))
+					? VictimMesh->GetSocketLocation(FName(TEXT("spine_03")))
+					: VictimChar->GetActorLocation();
+				if (FVector::Dist2D(Hit.ImpactPoint, CoreLoc) > 60.0f)
+				{
+					continue;
+				}
+			}
+
 			HitActors.Add(Victim);
 			ProcessPrecisionHit(Hit, SwingDirection, Damage, PoiseDamage);
 		}

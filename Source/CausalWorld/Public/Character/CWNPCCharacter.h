@@ -78,6 +78,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Behavior")
 	ENPCBehaviorPackage CurrentBehaviorPackage = ENPCBehaviorPackage::Sentry_Idle;
 
+	/** @brief 是否为纯木桩受击傀儡（在竞技场测试中不主动反击或逃跑，仅吸收攻击并展示受击反馈） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	bool bIsTrainingDummy = false;
+
 	/** @brief 初始生成世界坐标（用于妥协放行或脱战时位移复位） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Behavior")
 	FVector InitialSpawnLocation = FVector::ZeroVector;

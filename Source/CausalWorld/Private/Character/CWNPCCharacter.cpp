@@ -113,7 +113,11 @@ ACWNPCCharacter::ACWNPCCharacter()
 		GetMesh()->SetSkeletalMeshAsset(MannyMeshFinder.Object);
 		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
 		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
-		GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		GetMesh()->SetCollisionObjectType(ECC_Pawn);
+		GetMesh()->SetCollisionResponseToAllChannels(ECR_Ignore);
+		GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+		GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 		if (UnarmedAnimBPFinder.Succeeded())
 		{
 			GetMesh()->SetAnimInstanceClass(UnarmedAnimBPFinder.Class);
@@ -608,6 +612,12 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float 
 				}
 			}
 		}
+	}
+
+	// 木桩受击傀儡模式：不触发逃跑或主动反击，仅原地吸收伤害与展示受击硬直
+	if (bIsTrainingDummy || NPCID == FName(TEXT("Arena_Enemy")))
+	{
+		return;
 	}
 
 	// 决断受击反馈：优先由通用 AI 控制器根据阵营与特质决策 (勇敢者迎战 vs 胆怯者逃跑)
