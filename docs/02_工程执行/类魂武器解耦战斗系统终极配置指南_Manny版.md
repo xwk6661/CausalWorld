@@ -1,127 +1,188 @@
-# UE5 官方原生初始小人（Manny）战斗配置与武器解耦架构指南
+# UE5 官方原生初始小人（Manny）战斗配置、打击感调优与武器解耦架构指南
 
-> **工程路径**：`E:\llmUsage\CausalWorld` | **本地引擎**：UE 5.6 | **当前分支**：`feature/souls-like-combat`
+> **工程路径**：`E:\llmUsage\CausalWorld` | **本地引擎**：UE 5.6 | **当前分支**：`feature/souls-like-combat` | **自动化基准认证**：14/14 Suites 100% PASS
 
 ---
 
-## 一、 核心问题深度剖析
+## 一、 核心问题深度剖析与外观解耦
 
 ### 1. 为什么 Paladin 会自带剑盾？纯净初始小人从何而来？
 * **Paladin 模型的本质**：
   在 Mixamo 中，该模型全名为 `Paladin WProp`（With Prop，即附带道具模型）。它的右手中剑、左臂上盾是**与人体网格体物理合并烘焙在同一套顶点/材质中的**，无法通过引擎进行独立拆分。这直接违背了现代 RPG「武器解耦、随心换装」的原则。
 * **本地已提取的官方纯净初始小人**：
-  我们已直接从您本地的 `D:\UnrealEngine\UE_5.6\Templates\` 中提取了官方标准小人资产，已存入工程：
+  已直接从本地 `D:\UnrealEngine\UE_5.6\Templates\` 中提取官方标准小人资产并存入工程：
   * **男性纯净小人**：`Content/Characters/Mannequins/Meshes/SKM_Manny_Simple.uasset`
   * **女性纯净小人**：`Content/Characters/Mannequins/Meshes/SKM_Quinn_Simple.uasset`
   * **官方骨骼体系**：`Content/Characters/Mannequins/Meshes/SK_Mannequin.uasset`
-  * **特点**：100% 纯净人体模型，双手空空，无任何剑盾外挂，且**本地提取，零网络下载**！
+  * **特点**：100% 纯净人体模型，双手空空，无任何剑盾外挂，本地提取，零网络下载。
 
 ---
 
-### 2. 现在的武器究竟是什么东西？为什么之前是圆柱体白模？
+### 2. 现在的武器解耦架构与平时收刀机制
 * **历史成因**：
   在最初白盒测试阶段，为了验证射线扫掠判定与单写者伤害权限，在 C++ 中直接硬编码挂载了一个系统基本形状 `/Engine/BasicShapes/Cylinder` 作为临时测试碰撞棒。
-* **现在的全新武器解耦架构**：
-  * **模型与武器完全分离**：人体网格体（Manny）永远保持纯净。
-  * **武器网格体（WeaponMesh）** 是一个独立的 StaticMesh，由数据资产 `CWWeaponDataAsset` 统一动态装配。
-  * **空手状态（Unarmed）**：当数据资产未指定模型（`WeaponMesh = None`）时，系统自动将手部网格体隐藏（`Visibility = false`），角色变为徒手搏击/拳脚格斗，绝无任何白模突兀悬挂！
+* **全新武器解耦架构**：
+  * **模型与武器完全分离**：人体网格体（Manny）永远保持纯净；
+  * **武器网格体（WeaponMesh）** 是一个独立的 StaticMesh，由数据资产 `CWWeaponDataAsset` 统一动态装配；
+  * **空手状态（Unarmed）**：当数据资产未指定模型（`WeaponMesh = None`）时，系统自动将手部网格体隐藏（`Visibility = false`），角色变为徒手搏击/拳脚格斗，绝无任何白模突兀悬挂；
   * **持械状态（Armed）**：当装配具体武器数据资产时，武器自动 Snap 挂载到右手的 `hand_r` 骨骼插槽。
+* **非战斗情况下武器的位置与动画协调性**：
+  采用双层状态机：探索常态下武器处于收鞘位置（腰部/背部 `sheath_socket`），双手自然摆动行走（官方原生 `BS_Idle_Walk_Run`）；进入战斗后拔刀入右手 `hand_r`，8 秒无战斗操作自动收刀入鞘。
 
 ---
 
-### 3. 非战斗情况下武器的位置与动画协调性（动作游戏工业标准）
-在成熟动作游戏（《艾尔登法环》、《巫师3》、《对马岛之魂》）中，武器与身体动作的协调采用双层状态机：
+## 二、 核心蓝图与武器资产装配规范
 
-```mermaid
-stateDiagram-v2
-    [*] --> 探索常态_PeaceMode
-    state 探索常态_PeaceMode {
-        [*] --> 自然双臂摆动行走_BS_Idle_Walk_Run
-        武器位置 --> 背部或腰部剑鞘插槽_sheath_socket
-    }
-    探索常态_PeaceMode --> 战斗状态_CombatMode: 玩家按下攻击/锁定/翻滚
-    state 战斗状态_CombatMode {
-        [*] --> 拔刀进入右手插槽_hand_r
-        动作表现 --> 战斗重心压低_轻重击连招_防御姿态
-    }
-    战斗状态_CombatMode --> 探索常态_PeaceMode: 8秒无战斗操作且无目标锁定(自动收刀入鞘)
-```
+当前工程已完成所有核心资产装配，所有资产命名已严格规范化，告别旧临时类名：
 
-* **为什么之前觉得不协调？**
-  先前 Mixamo 下载的那套动画（`Anim_Idle`、`Anim_Walk`）是强行绑死「左手举盾牌防御、右手斜握长剑」的永久战斗架势。把剑盾抽离后，空手的小人依然弓着背端着空气，在城镇探索时显得极为怪异。
-* **切换至 Manny 官方体系的巨大优势**：
-  我们同时为您从本地引擎中提取了完整的 `Content/Variant_Combat/` 与 `Content/Characters/Mannequins/Anims/Unarmed/`：
-  * **平时移动**：Manny 原生的 `BS_Idle_Walk_Run` 具有最顶级的自然双臂摆动、急停、转向（Turn in Place），无论是探索还是对话都极为自然。
-  * **战斗连段**：原生集成了 `AM_ComboAttack`（标准 3 段连击蒙太奇）与 `AM_ChargedAttack`（蓄力重击蒙太奇）。
-  * **零骨骼重定向**：全部由 Epic 官方针对 `SK_Mannequin` 原生制作，**零穿模、零 T-Pose 风险、免去一切手动连线**！
+### 1. 核心角色蓝图（BP_CWCharacter / BP_CWNPCCharacter）
+* **玩家角色蓝图**：[`Content/Blueprints/BP_CWCharacter.uasset`](file:///e:/llmUsage/CausalWorld/Content/Blueprints/BP_CWCharacter.uasset)
+  * **Parent Class**：[`ACWCharacter`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWCharacter.h)
+  * **Mesh**：`SKM_Manny_Simple`，Anim Class 为 `ABP_Unarmed_C`；
+  * **Transform**：`Rotation Z (Yaw) = -90.0`，`Location Z = -90.0`（构造函数与 BeginPlay 底层强制锁定对齐，保证正面奔跑绝不斜偏）；
+  * **Combat Component**：
+    * `DefaultWeapon`：绑定 `/Game/Combat/DA_MannyCombat`；
+    * `DodgeAnimSequence`：绑定 `/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash`。
+* **NPC 角色蓝图**：[`Content/Blueprints/BP_CWNPCCharacter.uasset`](file:///e:/llmUsage/CausalWorld/Content/Blueprints/BP_CWNPCCharacter.uasset)
+  * **Parent Class**：[`ACWNPCCharacter`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWNPCCharacter.h)
+  * **Mesh**：统一使用 `SKM_Manny_Simple` + `ABP_Unarmed_C`；
+  * **Combat Component**：同样装配 `DA_MannyCombat`，支持受击、硬直与反击；
+  * **训练假人属性**：`bIsTrainingDummy`（默认为 false；在测试沙盒中可勾选为 true，专职为静止木桩）。
 
----
+### 2. 武器数据资产 `DA_MannyCombat` 现行配置明细
+路径：[`Content/Combat/DA_MannyCombat.uasset`](file:///e:/llmUsage/CausalWorld/Content/Combat/DA_MannyCombat.uasset)（类 `UCWWeaponDataAsset`）
 
-## 二、 极速装配指南（全本地原生资产）
-
-所有资产已就绪于工程目录中，您无需再导入任何 FBX，打开虚幻编辑器直接按以下步骤装配：
-
-### 步骤 1：在角色蓝图赋予官方初始小人 Manny
-1. 打开 `Content/Blueprints/BP_AIWorldCharacter`。
-2. 在左侧 Components 点击 **`Mesh (CharacterMesh0)`**：
-   * **Skeletal Mesh Asset**：选择 **`SKM_Manny_Simple`**（纯净小白人）。
-   * **Anim Class**：选择 **`ABP_Unarmed_C`**（或 `ABP_Manny_Combat_C`）。
-   * **Transform**：确保 **Rotation Z (Yaw) = -90.0**，**Location Z = -90.0**（与胶囊体正面朝向一致，脚底贴地）。
-   * *(此时视口中的小人立即恢复极度自然的呼吸与行走姿势，彻底告别僵硬与端盾怪异姿态！)*
-
-### 步骤 2：新建武器数据资产 `DA_MannyCombat`
-1. 在 `Content/Combat/` 目录下右键 -> **Miscellaneous** -> **Data Asset**。
-2. 选择 **`CWWeaponDataAsset`**，命名为 **`DA_MannyCombat`**。
-3. 双击打开，填入以下参数：
-   * **Weapon ID**：`Manny_Unarmed`
-   * **Display Name**：`徒手搏击 / 拳风`
-   * **Weapon Mesh**：**保持为 None**（空手状态，彻底隐藏白模圆柱体！）。
-   * **Attach Socket**：`hand_r`
-   * **Light Attack Combo**（轻击 3 连招）：
-     * 点击 `+` 添加 1 个元素：设置 Montage 为 **`AM_ComboAttack`**（来自 `Content/Variant_Combat/Anims/`）。
-     * *(底层 C++ 现已支持智能分段感知：点击时自动调用 `Montage_JumpToSection`，打出 1拳右直 -> 2拳左勾 -> 3拳终结连招！)*
-   * **Heavy Attack**（蓄力重击）：
-     * 设置 Montage 为 **`AM_ChargedAttack`**。
-   * **Dodge Attack / Riposte Attack**：均可指定为 `AM_ComboAttack`。
-4. 保存 `DA_MannyCombat`。
-
-### 步骤 3：在角色蓝图装配默认武器与翻滚动作
-1. 回到 `BP_AIWorldCharacter`：
-2. 点击 **`Combat Component`**：
-   * **Default Weapon**：选择 **`DA_MannyCombat`**。
-   * **Dodge Anim Sequence**：直接选择 **`MM_Dash`**（来自 `Content/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash`，无需转换蒙太奇！）。
-3. 点击顶层根节点 **`BP_AIWorldCharacter(Self)`**：
-   * 在 **Available Weapons** 中添加 **`DA_MannyCombat`**。
-4. 点击 **Compile（编译）** 并 **Save（保存）**。
-
----
-
-## 三、 当前工程默认动作装配与判定回退（2026-11-10）
-
-为避免“有状态无动画/有动画无伤害”，C++ 已提供开箱即用的默认装配，蓝图可随时覆盖：
-
-| 能力 | 默认资产 | 说明 |
+| 属性名称 | 配置值 | 功能说明 |
 | :--- | :--- | :--- |
-| 轻击 / 重击 | `DA_MannyCombat` → `AM_ComboAttack` / `AM_ChargedAttack` | 数据资产驱动，连招自动分段 |
-| 翻滚闪避 | `MM_Dash`（AnimSequence） | 通过 `PlaySlotAnimationAsDynamicMontage` 播放，0.35s 无敌帧 |
-| 举盾格挡 | `AM_ChargedAttack` 定格 0.25s | 占位防御姿态，`BlockMontage` / `BlockPoseTime` 可覆盖 |
-| 精准弹反 | `AM_ComboAttack` 的 `Attack_02` 段（1.6x） | 占位招架动作，`ParryMontage` / `ParrySectionName` / `ParryPlayRate` 可覆盖 |
-| NPC 外观 | `SKM_Manny_Simple` + `ABP_Unarmed` | 与玩家统一骨骼动画管线，自动隐藏白盒圆柱 |
-| NPC 攻击 | `AM_ComboAttack` 的 `Attack_01` 段 | `AttackSectionName` 可配置，伤害在段长 45% 处结算 |
-| NPC 阵亡 | `MM_Death_Front_01` | `DeathAnimSequence` 可覆盖 |
+| **WeaponID** | `Weapon_Unarmed` | 唯一武器标识符 |
+| **DisplayName** | `徒手搏击` | 界面呈现名称 |
+| **AttachSocketName** | `hand_r` | 手部挂接骨骼插槽 |
+| **WeaponMesh** | `None` | 徒手状态，自动隐藏多余白模 |
+| **LightAttackCombo** | **3 段式轻击连招** | |
+| ↳ 段 0 (`Light_01`) | `AM_ComboAttack` (Section `Melee01`) | 消耗 15 精力，基础伤害 25，削韧 35，位移 180cm |
+| ↳ 段 1 (`Light_02`) | `AM_ComboAttack` (Section `Melee02`) | 消耗 18 精力，基础伤害 30，削韧 40，位移 180cm |
+| ↳ 段 2 (`Light_03`) | `AM_ComboAttack` (Section `Melee03`) | 消耗 25 精力，基础伤害 45，削韧 60，位移 220cm（终结重拳） |
+| **HeavyAttack** | `Heavy_Charged` | `AM_ChargedAttack` (Section `Attack`)，消耗 35 精力，伤害 60，削韧 85，**霸体出招** |
+| **WeaponArt** | `Art_SpinUpper` | `AM_ComboAttack` (Section `Melee03`)，消耗 30 精力，伤害 75，削韧 100，**霸体升龙** |
+| **DodgeAttack** | `Dodge_Thrust` | `AM_ComboAttack` (Section `Melee01`)，消耗 20 精力，伤害 35，削韧 45 |
+| **RiposteAttack** | 处决攻击 | 占位动作，触发 350cm 内破防敌人极速处决结算 |
 
-**伤害判定回退**：项目蒙太奇默认不含 `AnimNotifyState_CWWeaponTrace`。出招时 C++ 会检测该通知：
-- 存在 → 由通知在指定帧驱动刀刃多锚点扫掠；
-- 不存在 → 在动作 45% 处自动执行同一套原生扫掠，确保攻击必定有判定。
-如需精确到帧，直接在蒙太奇中追加 `CWWeaponTrace` 通知即可，无需改代码。
+---
 
-## 四、 验证运行
+## 三、 战斗打击手感深度优化与精准发力判定机制
 
-直接双击运行：
-```text
-E:\llmUsage\CausalWorld\Run_Combat_Arena.bat
+针对先前战斗手感生硬、判定漂移与误判等问题，我们完成了四大维度的工业级重构：
+
+### 1. 局部卡肉感（Local Hit Stop）重构
+* **严重缺陷排查**：
+  先前实现曾尝试调用 `UGameplayStatics::SetGlobalTimeDilation`，导致命中瞬间**整个游戏世界（包括摄像机、输入、背景粒子与所有 NPC）全部冻结 1.6 秒**，呈现严重的“死机假死感”。
+* **解决方案**：
+  彻底废弃全局时间膨胀，在 [`UCWCombatComponent::TriggerHitStop`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Combat/CWCombatComponent.cpp) 中实施**严格的局部时间膨胀**：
+  ```cpp
+  // 仅对攻击者与受击者生效，世界背景与摄像机丝滑流动
+  Attacker->CustomTimeDilation = 0.05f;
+  Victim->CustomTimeDilation = 0.05f;
+  // 通过不受膨胀影响的真实世界计时器在 0.06 秒后极速恢复
+  World->GetTimerManager().SetTimer(HitStopTimer, ..., 0.06f, false);
+  ```
+* **实际手感**：拳头击中敌人的瞬间产生清晰凌厉的顿挫感，随后恢复正常挥拳，极具打击力度。
+
+### 2. 多感官视听触震动反馈（Audio-Visual-Haptic Feedback）
+* **受击震屏**：命中敌方时自动加载并播放 [`/Game/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy`](file:///e:/llmUsage/CausalWorld/Content/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy.uasset)，带来视网膜级别的冲击震撼；
+* **物理击退冲量（Launch Impulse）**：受击瞬间沿攻击正面矢量调用 `Victim->LaunchCharacter(HitDir * 300.0f, true, false)`，受击者受力后退并播放受创后退动画，告别原地硬抗的纸片感；
+* **HUD 打击反馈**：攻击命中即刻向 HUD 广播精准伤害浮字与命中十字准星变红（`HitConfirmed`）。
+
+### 3. 毫米级精准发力判定（Precision Bone Trace）
+* **发力锚点精准归位**：
+  彻底废弃原先以角色盆骨（Hip）为圆心向外扩散的粗糙球形判定；扫掠起点绑定到小人的右拳掌骨插槽（`hand_r_socket` 或 `hand_r`），前扫范围设定为 $20\text{ cm} \sim 40\text{ cm}$，确保只有在拳头切实向前挥出的扇区内才存在有效判定。
+* **骨骼网格体物理碰撞开启**：
+  角色的骨骼网格体碰撞预设设为 `QueryOnly`，使得物理多锚点扫掠能穿透外部粗糙胶囊体直接撞击在 Manny 的四肢与躯干骨骼上。
+* **躯干核心穿透双重门禁（Spine Proximity Validation Gate）**：
+  为杜绝“擦到胶囊体边缘空气就判定命中”的幽灵打击，在结算时加入躯干骨骼核验：
+  $$\text{Distance}(\text{HitLocation}, \text{Victim}->\text{Mesh}->\text{GetSocketLocation}("spine\_03")) \le 60.0\text{ cm}$$
+  只有命中点切实深入到受害者核心躯干 60cm 范围以内，才确认判定有效并施加伤害与硬直。
+
+---
+
+## 四、 手 K 调整碰撞箱与发力插槽保姆级操作指南
+
+如果您希望在虚幻编辑器中进一步微调手感，以下为无需触碰 C++ 代码的清晰调整流程：
+
+### 1. 微调拳头/武器发力插槽（Socket Adjustment）
+1. 打开骨骼网格体：`Content/Characters/Mannequins/Meshes/SKM_Manny_Simple`；
+2. 在右侧 **Skeleton Tree（骨骼树）** 搜索栏输入 `hand_r`；
+3. 右键 `hand_r` -> **Add Socket（添加插槽）**，命名为 `hand_r_socket`（若已有则直接点击）；
+4. 在视口中选中该 Socket，使用平移 Gizmo（W 键）将其微调至右拳指关节拳峰正前方（例如 X=5, Y=2, Z=0）；
+5. 点击顶层 **Save**。C++ 底层扫掠会自动以该插槽位置作为判定球心。
+
+### 2. 微调受击物理碰撞箱（Physics Asset Adjustment）
+1. 打开物理资产：`Content/Characters/Mannequins/Meshes/PA_Mannequin`；
+2. 在视口中可以看到人体各部位的碰撞胶囊体（Capsule）与球体（Sphere）；
+3. 单击选中胸腔骨骼 `spine_03` 或骨盆 `pelvis`：
+   * 在右侧 Details 面板找到 **Capsule / Sphere Radius**；
+   * 若觉得判定过于严苛，可适当将 Radius 调大 2~5cm；若觉得容易擦碰判定，可适当调小；
+4. 点击 **Save**。
+
+### 3. 在蒙太奇中手 K 精准判定帧（Montage Notify Tracing）
+若不满足于 45% 进度的自动兜底扫掠，想把判定精确到挥拳的特定帧：
+1. 打开动画蒙太奇：`Content/Variant_Combat/Anims/AM_ComboAttack`；
+2. 在下方时间轴的 **Notifies** 轨道右键 -> **Add Notify State...** -> 选择 **`AnimNotifyState_CWWeaponTrace`**；
+3. 拖动该通知条的左右两端，使其精确覆盖“拳头从后方挥出到伸直”的那几帧（例如 0.25s 至 0.42s）；
+4. C++ 会自动感知该通知条：在通知区间内逐帧执行刀光/拳风多点扫掠，通知条之外绝不产生多余伤害判定！
+
+---
+
+## 五、 纯净战斗沙盒竞技场（L_CombatArena）与静止木桩
+
+为彻底隔离城镇探索系统的复杂 NPC 巡逻、对话、联防与物理物品干扰，工程提供了纯净的专属战斗测试竞技场：
+
+### 1. 关卡构成
+* **关卡路径**：[`Content/Maps/L_CombatArena.umap`](file:///e:/llmUsage/CausalWorld/Content/Maps/L_CombatArena.umap)
+* **干净环境**：
+  * 仅包含 1 个平坦地面擂台（`Arena_Ground`，Scale 40x40）；
+  * 1 个玩家出生点（`PlayerStart_Arena`，坐标 `0, -800, 100`）；
+  * 1 个静止训练木桩 NPC（`Combat_Enemy_Opponent`，坐标 `0, 400, 108`，正面朝向玩家）；
+  * 极简光照、天空、雾气与必要寻路体（NavMeshBoundsVolume）。
+
+### 2. 静止木桩机制（bIsTrainingDummy）
+* `Combat_Enemy_Opponent` 勾选了 `bIsTrainingDummy = true`；
+* **行为表现**：
+  * **不主动反击**：AI 控制器完全静默，不拔刀迎击，不追逐玩家；
+  * **不逃跑求饶**：无视生命值门槛，不四处逃窜呼救；
+  * **原地吸收连招**：受击时忠实执行硬直后退、播放卡肉与受创动画，血量扣减与削韧条正常生效；
+  * 提供了极致纯净、专供测试连段、蓄力、战技、滑步与打击感的训练场。
+
+---
+
+## 六、 PIE 零报错与孤立模板蓝图清理备忘
+
+在先前版本中，在虚幻编辑器点击 PIE（Play In Editor）时，曾弹出以下报错弹窗：
+* `Blueprint Compilation Errors: UI_TouchInterface_Combat, BP_CombatCharacter, BP_CombatPlayerController`
+
+### 1. 根因剖析
+该 16 个蓝图资产来自于外部导入的 `Variant_Combat` 模板，其 C++ 父类指向了本地工程未引入的外部插件 `TP_ThirdPerson`。导致这批蓝图在当前工程中父类为 `NULL`。UE5 在点击 PIE 时会全局扫描内存中的已载入资产包，一旦发现未通过编译的蓝图即强制弹窗拦截。
+
+### 2. 根治与现行状态
+* 已通过 MCP `asset.delete` 将 `Content/Variant_Combat/Blueprints/` 内部所有未使用的孤立模板蓝图及 `Lvl_Combat.umap` 从内存与磁盘彻底物理清除；
+* 保留了真正使用的战斗特效与相机震屏：`BP_CameraShake_Hit_Enemy` 与 `BP_CameraShake_Hit_Player`；
+* 核心蓝图健康检查确认：
+  * `BP_CWCharacter`：父类 `ACWCharacter`，状态 **`BS_UpToDate`，0 错误**；
+  * `BP_CWNPCCharacter`：父类 `ACWNPCCharacter`，状态 **`BS_UpToDate`，0 错误**；
+  * `BP_CWGameMode`：父类 `ACWGameModeBase`，状态 **`BS_UpToDate`，0 错误**；
+  * `BP_CWHUD`：父类 `ACWHUD`，状态 **`BS_UpToDate`，0 错误**。
+* 当前无论是在虚幻编辑器中直接点击 **Play (PIE)**，还是运行独立批处理，均**秒进关卡，零弹窗报错，干净清爽**！
+
+---
+
+## 七、 极速验证与操作
+
+直接双击运行工程根目录脚本：
+```bat
+Run_Combat_Arena.bat
 ```
-* **非战斗移动**：Manny 双手自然前后摆动奔跑、急停，没有任何怪异举盾或僵硬姿态，且朝向与移动方向完全一致。
-* **攻击输出**：鼠标左键连续轻点，顺畅打出 3 连击拳招（右直拳 ➔ 左勾拳 ➔ 终结重拳），按 X 打出蓄力重击（`AM_ChargedAttack`）。
-* **战术机动**：按空格键或 Alt 触发滑步冲刺闪避（`MM_Dash`），并带有时长 0.35 秒的无敌帧！
-* **双手状态**：无多余白模圆柱体，外观清爽干净！
+1. **纯净环境**：关卡秒开，无任何其他闲杂 NPC 或干扰道具，面前仅有静止木桩对手；
+2. **轻击 3 连拳**：鼠标左键连点，打出右直拳（25） $\to$ 左勾拳（30） $\to$ 终结重拳（45），局部卡肉感清晰，拳拳入肉；
+3. **蓄力重击**：按 `[X]` 键，小人压低重心蓄力打出重创（60 伤害，85 削韧），敌人大幅踉跄受创；
+4. **升龙战技**：按 `[V]` 键，打出战技 `Art_SpinUpper`（75 伤害，100 削韧）；
+5. **战术闪避**：按 `[空格]` 或 `[Alt]`，丝滑滑步冲刺（`MM_Dash`），附带 0.35 秒绝对无敌帧；
+6. **笔直奔跑**：W/A/S/D 自然奔跑移动，角色朝向与移动朝向 100% 笔直精准，双手自然摆动！

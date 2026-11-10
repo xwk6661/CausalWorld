@@ -572,6 +572,25 @@ Saved/CausalWorld/
    }
    ```
    - 配置保存后 Trae 会热加载并启动服务（日志：`MCPClient#start ... Got tools: unreal`）；**已存在的对话会话不会注入新工具**，需新开会话才能直接调用 `unreal` 工具。
+5. **Antigravity 智能体客户端全局自动接入机制**：
+   - **全局配置文件**：`%USERPROFILE%\.gemini\config\mcp_config.json`，配置同名服务 `unreal-engine`，直接执行 Node.js stdio 桥接：
+   ```json
+   {
+     "mcpServers": {
+       "unreal-engine": {
+         "command": "D:/Program Files/Nodejs/node.exe",
+         "args": ["e:/llmUsage/Unreal_mcp/dist/cli.js"],
+         "env": {
+           "UE_PROJECT_PATH": "e:/llmUsage/CausalWorld",
+           "MCP_AUTOMATION_HOST": "127.0.0.1",
+           "MCP_AUTOMATION_PORT": "8090"
+         }
+       }
+     }
+   }
+   ```
+   - **工具 Schema 定义**：位于 `<appDataDir>\mcp\unreal-engine\unreal.json`，声明了统一四元调度协议（`search` -> `describe` -> `execute` -> `configure`）；
+   - **跨会话自动就绪（Zero Intervention）**：只要虚幻编辑器处于启动且挂载 `EngineWire` 状态，任何新开会话的智能体直接天然持有 `unreal` 工具，可执行 245+ 项 UE 原生自动化能力（包含 `control_actor`、`inspect`、`manage_level`、`manage_blueprint`、`asset`、`animation_physics` 等），实测与引擎零延迟双向交互。
 
 ---
 

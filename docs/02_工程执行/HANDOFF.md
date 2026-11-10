@@ -984,16 +984,59 @@ Source/CausalWorld/
 - 玩家翻滚默认装配官方 `MM_Dash`（蓝图未覆盖时生效），修复 `[空格]` 无动画的问题。
 - **验证**：编译 0 错误，无头回归 **14/14 PASS**（2026-11-10 12:05）；可玩场景无头启动无错误。
 
-### 5. 尚未闭环的战斗表现层（待决策）
-- **武器轮换内容缺失**：`AvailableWeapons` 仅配置 `DA_MannyCombat`（徒手、`WeaponMesh=None`），`[Z]` 换武器无第二个资产可切；`WeaponArt` / `RiposteAttack` 蒙太奇未配置，`[V]` 战技与处决无专属动作。
-- **格挡/弹反无专属动画资产**：C++ 已提供 `ParryMontage`/`BlockMontage` 属性、弹反窗口与收招计时；当前使用**占位动画**（格挡定格 `AM_ChargedAttack` 0.25s、招架播放 `AM_ComboAttack` 的 `Attack_02` 段 1.6x），待专属盾牌/招架动画就绪后在蓝图中覆盖。
-- 上述两项需新增动画与数据资产；MCP（EngineWire）已就绪，可在编辑器内直接创建/挂接资产。
+### 5. 战斗表现层配置更新（2026-11-10 追踪）
+- **武器战技配置闭环**：`DA_MannyCombat` 已成功配置 `WeaponArt`（`Art_SpinUpper`，使用 `AM_ComboAttack` 的 `Melee03` 段，75 伤害，100 削韧，带霸体），按下 `[V]` 即可直接打出升龙重创；
+- **第二武器与处决待补**：`AvailableWeapons` 保持 `DA_MannyCombat`（徒手、`WeaponMesh=None`），`[Z]` 换武器待引入第二把武器数据资产；处决攻击保持占位快速结算；
+- **格挡/弹反机制就绪**：C++ 已提供 `ParryMontage`/`BlockMontage` 属性、120ms 弹反窗口、85% 防御减伤与收招计时；当前使用占位动画，待专属盾牌/招架动画就绪后在蓝图中覆盖；
+- **专属纯净沙盒就绪**：提供纯净竞技场关卡 `L_CombatArena` 与静止假人对手。
 
 ### 6. 文档一致性收口与工作区清理（2026-11-10）
 - **数值口径统一**：将文档中残留的旧感知参数统一为当前代码值——视锥 $135^\circ$、基础视距 $850\text{ cm}$、听觉 $350\text{ cm}$（潜行 $75\text{ cm}$）；HUD `[F3]` 图例同步。
 - **NPC 口径统一**：6 大 NPC 实际名单统一为格雷格/汉斯/拉迪姆/库尼什/阿廖娜/弗里茨；移除“独立外观配色”旧描述，明确当前统一 Manny 骨骼外观、差异化材质待补。
-- **功能边界标注**：根 README、类魂配置指南与第三方指南明确标注 `[Z]` 第二武器、`[V]` 战技、格挡/弹反为占位/待资产状态，避免与实机不符。
+- **功能边界标注**：根 README、类魂配置指南与第三方指南明确标注 `[Z]` 第二武器、格挡/弹反为占位/待资产状态，避免与实机不符。
 - **历史章节声明**：HANDOFF §一~§二十 增加“历史状态”口径声明，旧类名与 11/11 套件数不再视为现行。
 - **清理**：删除旧 `AIWorld` 编译产物（`AIWorldEditor.target`、`UnrealEditor-AIWorld.dll/.pdb`）、`Saved/AIWorld` 旧目录、`Saved/Logs/AIWorld.log` 与历史日志备份。
+
+---
+
+## 二十二、2026-11-10 执行记录：打击手感革命、精准物理判定、纯净独立竞技场与 PIE 编译报错根治 (14/14 Suites 100% PASS)
+
+### 1. 打击感深度重构（Combat Feel Rework）
+- **局部卡肉感（Local Hit Stop）**：
+  - 彻底排查并修复先前误调全局时间膨胀导致“整个游戏世界冻结 1.6 秒”的严重伪顿挫缺陷；
+  - 重构 [`UCWCombatComponent::TriggerHitStop`](../../Source/CausalWorld/Private/Combat/CWCombatComponent.cpp)，仅对攻击者（Attacker）与受害者（Victim）施加 `CustomTimeDilation = 0.05f` 局部时间膨胀；
+  - 采用真实时间定时器在 **0.06 秒**后极速恢复，带来刀刀入肉、清脆扎实的顿挫感，而摄像机与世界完全不卡顿。
+- **视网膜级震屏与受击物理击退**：
+  - 攻击命中敌人时，自动触发 [`BP_CameraShake_Hit_Enemy`](../../Content/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy.uasset)；
+  - 命中瞬间基于攻击矢量与削韧对受击者执行 `LaunchCharacter` 击退，配合受创后退蒙太奇，受力反馈扎实。
+
+### 2. 毫米级精准发力判定（Precision Bone Trace）
+- **判定发力点锚定右拳掌骨插槽**：
+  - 扫掠起点从粗糙盆骨移至 `hand_r_socket`（或手腕 `hand_r`），向前扫掠 $20\text{ cm} \sim 40\text{ cm}$，确保判定只在发力方向延伸。
+- **网格体物理碰撞与核心躯干穿透门禁**：
+  - 将角色网格体碰撞预设开启为 `QueryOnly`；
+  - 引入 60cm `spine_03` 脊柱核心距离校验门禁，彻底杜绝胶囊体外边缘蹭擦引发的空气命中。
+
+### 3. 专属纯净战斗竞技场（`L_CombatArena`）与静止假人模式
+- **纯净竞技场**：关卡仅保留 1 个平坦擂台地面（`Arena_Ground`）、1 个玩家出生点（`PlayerStart_Arena`）与 1 个静止假人（`Combat_Enemy_Opponent`），隔离一切城镇 NPC 与复杂物品；
+- **静止木桩机制（`bIsTrainingDummy`）**：在 [`ACWNPCCharacter`](../../Source/CausalWorld/Public/Character/CWNPCCharacter.h) 中引入 `bIsTrainingDummy` 属性并在关卡中勾选。假人专职站立吸纳连招，不主动反击、不逃跑呼救，受击后退并播放受创动画与音效，为玩家提供纯净舒适的测试环境。
+
+### 4. PIE 编译报错根治与孤立模板资产清理
+- **排查根因**：虚幻编辑器点击 PIE 时弹出 `UI_TouchInterface_Combat`、`BP_CombatCharacter`、`BP_CombatPlayerController` 报错窗口；排查发现其源自 `Content/Variant_Combat/Blueprints/` 中 16 个依赖缺失插件 `TP_ThirdPerson` 的模板资产，其父类在当前工程为 `NULL`；
+- **清理与验证**：使用 MCP `asset.delete` 彻底清除该 16 个未使用的孤立资产及 `Lvl_Combat.umap`；标准蓝图（`BP_CWCharacter`、`BP_CWNPCCharacter`、`BP_CWGameMode`、`BP_CWHUD`）编译状态均为 `BS_UpToDate`，0 错误 0 警告；PIE 可直接秒进关卡，彻底告别弹窗报错。
+
+### 5. Unreal Engine MCP 自动化桥接与跨会话自动接入机制
+- **UE 侧**：EngineWire 0.6.0 以外部插件运行于 `http://127.0.0.1:3000/mcp`，动态令牌落盘于 `Saved/MCP/capability-token`；
+- **客户端全局配置**：
+  - Antigravity：全局配置文件位于 `~/.gemini/config/mcp_config.json`，服务名 `unreal-engine`，调用 `e:/llmUsage/Unreal_mcp/dist/cli.js`；
+  - Trae CN：全局用户文件位于 `%APPDATA%\Trae CN\User\mcp.json`；
+- **下次对话自动连接机制**：
+  - 只要虚幻编辑器打开并载入项目，在开启新对话时，客户端自动识别并注入 `unreal` 工具（涵盖 245+ 项子能力）；
+  - 经由 Node.js stdio 代理与 EngineWire HTTP/SSE 桥接，无需手动干预即可全自动调用。
+
+### 6. 全量自动化基准认证（14/14 Suites 100% PASS）
+- 执行 `Run_Immersion_Benchmark.bat`，全部 14 套测试套件 **14/14 PASS (100%)**；
+- UBT 编译 0 错误 0 警告，动态库稳定输出。
+
 
 

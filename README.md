@@ -13,13 +13,16 @@
 ```bat
 Run_Combat_Arena.bat
 ```
+- **纯净专属竞技场架构（Pure Standalone Arena）**：
+  - 彻底解耦城镇复杂干扰环境，关卡内仅包含 1 个地面擂台、1 个玩家出生点与 1 个静止训练假人 NPC（`Combat_Enemy_Opponent`）；
+  - 训练假人开启 `bIsTrainingDummy = true`，**不主动反击、不逃跑呼救、原地受击硬直**，提供纯净利落的招式与手感测试环境。
 - **类魂核心战斗操作清单**：
-  - `[鼠标左键]`：轻攻击连招（Light Attack Combo: 智能分段跳转，1-2-3 段顺畅连招打击）；
-  - `[X 键]`：蓄力重击（Heavy Attack: 高额破防与削韧击倒）；
-  - `[V 键]`：专属战技（Weapon Art：需在武器数据资产配置 `WeaponArt` 蒙太奇；当前 `DA_MannyCombat` 未配置，按下无动作）；
-  - `[Z 键]`：切换手持武器（需配置第二把武器资产；当前仅 `DA_MannyCombat` 一把徒手武器，按下无切换效果）；
+  - `[鼠标左键]`：轻攻击 3 连招（Light Attack Combo: 1-2-3 段顺畅连击，右直拳 -> 左勾拳 -> 终结重拳，Base Damage 25/30/45，Poise Damage 35/40/60）；
+  - `[X 键]`：蓄力重击（Heavy Attack: `AM_ChargedAttack`，霸体出招，高额伤害 60 与削韧 85）；
+  - `[V 键]`：专属战技（Weapon Art: 已配置 `Art_SpinUpper` 升龙重拳，霸体出招，Base Damage 75，Poise Damage 100）；
+  - `[Z 键]`：切换手持武器（支持武器数据资产轮换；当前仅配置徒手拳套 `DA_MannyCombat` 单资产，待配置第二把武器资产后生效）；
   - `[鼠标右键 按住]`：举盾/兵刃防御（Block: 85% 伤害减免，受击扣减精力条；当前使用占位防御姿态）；
-  - `[F 键]`：完美弹反/招架（Parry: 反震敌人兵刃并造成重度削韧破防；当前使用占位招架动作）；
+  - `[F 键]`：完美弹反/招架（Parry: 120ms 弹反帧，反震敌人兵刃并造成重度削韧破防；当前使用占位招架动作）；
   - `[空格 / Alt]`：战术滑步/翻滚闪避（Dodge Roll: 0.35s 无敌帧，官方 `MM_Dash` 动画）；
   - `[Q / 鼠标中键]`：目标锁定（Lock-On Camera: 镜头自适应跟随，移动自动切为八向环绕平移）；
   - `[W/A/S/D]`：角色自然移动与八向奔跑（告别 T-Pose 与偏头斜跑，官方 Manny 原生运动混合空间）。
@@ -48,11 +51,14 @@ Run_Immersion_Benchmark.bat
 ```
 - 运行于无 GPU/无显示器 `-nullrhi` 环境下，自动化执行 **14 套全量回归套件**（通过产物见 `Saved/CausalWorld/Regression_Summary.json` 与 `Saved/CausalWorld/SEAL_BENCHMARK_CERT.txt`）。
 
-### 4. 编辑器 MCP 自动化（可选开发工具链，当前待其他 Agent 重配）
-- **UE 侧已就绪**：EngineWire 0.6.0 以外部插件挂载，编辑器启动后在 `http://127.0.0.1:3000/mcp` 提供 MCP；能力令牌位于 `Saved/MCP/capability-token`。
-- **Trae CN 3.4.17 实际生效路径**：`%APPDATA%\Trae CN\User\mcp.json`（工程内 `.trae/mcp.json` 仅作版本化备份，该版本不会自动加载工作区配置）。
-- **已验证**：MCP 客户端成功连接并列出 `unreal` 工具，`control_actor.list` 读取 `L_Town` 共 94 个 Actor。
-- **注意**：MCP 工具只在**新开的对话会话**中注入；已有会话即使重载窗口也不会出现。后续 MCP 配置将由其他 Agent 重新接管，细节见 [UE5 规约 §3.5](docs/02_工程执行/UE5_客户端架构与自动化测试规约.md) 与 [HANDOFF §21.2](docs/02_工程执行/HANDOFF.md)。
+### 4. 编辑器 MCP 自动化（全自动连接，UE 5.6 原生 EngineWire 0.6.0 + 自动化测试桥）
+- **UE 侧自动就绪**：EngineWire 0.6.0 以外部插件挂载，编辑器启动后自动在 `http://127.0.0.1:3000/mcp` 提供 Streamable HTTP MCP；能力令牌自动生成并落盘于 `Saved/MCP/capability-token`。
+- **Antigravity 原生自动化支持**：
+  - 全局配置位于 `~/.gemini/config/mcp_config.json`，服务名 `unreal-engine`，调用 `e:/llmUsage/Unreal_mcp/dist/cli.js` 桥接进程；
+  - 架构工具定义于 `<appDataDir>/mcp/unreal-engine/unreal.json`；
+  - **下次对话自动连接机制**：只要虚幻编辑器处于开启状态（已载入 `CausalWorld.uproject`），**任何新开启的对话会话均会自动发现并挂接 `unreal` 工具**，支持涵盖关卡对象、属性检查、蓝图编译、资产增删等 245+ 项子能力，零手动干预。
+- **Trae CN 3.4.17 客户端配置**：全局路径 `%APPDATA%\Trae CN\User\mcp.json`（工程内 `.trae/mcp.json` 作为版本化备份），重载窗口或新开会话后自动热加载。
+- **已完整闭环验证**：MCP 客户端直接执行 `control_actor.list`、`inspect.get_property`、`inspect.set_property`、`manage_level.save`、`blueprint.get_blueprint` 均 100% 成功，实机操控与读写无延迟。细节详见 [UE5 规约 §3.5](docs/02_工程执行/UE5_客户端架构与自动化测试规约.md) 与 [HANDOFF §21.2 & §22](docs/02_工程执行/HANDOFF.md)。
 
 ---
 
@@ -100,13 +106,20 @@ Run_Immersion_Benchmark.bat
     - 通过 NTFS 目录联接（Directory Junction）将 `Intermediate` 挂载至高速 NVMe 盘，增量编译时间由 30 分钟降至 **0.73 ~ 6 秒**。
 11. **黑魂式武器解耦战斗系统与官方 Manny 原生运动管线**：
     - **骨骼与网格体彻底解耦**：采用纯净的 UE5 官方标准人体模型（`SKM_Manny_Simple` / `SK_Mannequin`），杜绝武器模型与角色皮肤绑死；
-    - **数据资产驱动招式（Data-Driven）**：由 `UCWWeaponDataAsset` 统管轻击 3 连招、蓄力重击、武器战技、伤害削韧数值与格挡减伤属性；
-    - **智能动作分段步进（Montage Section Branching）**：在 `UCWCombatComponent` 中集成 `Montage_JumpToSection`，自动感知蒙太奇内部多段（如 `Attack_01` -> `Attack_02` -> `Attack_03`）并在连续点击时顺畅无缝连击；
+    - **数据资产驱动招式（Data-Driven）**：由 `UCWWeaponDataAsset` 统管轻击 3 连招（`LightAttackCombo`）、蓄力重击（`HeavyAttack`）、武器战技（`WeaponArt`）、伤害削韧数值与格挡减伤属性；
+    - **智能动作分段步进（Montage Section Branching）**：在 `UCWCombatComponent` 中集成 `Montage_JumpToSection`，自动感知蒙太奇内部多段（如 `Melee01` -> `Melee02` -> `Melee03`）并在连续点击时顺畅无缝连击；
     - **预输入缓冲池与自适应定时器**：30% 动作进度自动开启连招窗口，动作结束自动重置 `Idle`，杜绝状态死锁与卡顿吞键；
+    - **打击手感革命（Combat Feel Rework）**：
+      - **局部卡肉感（Local Hit Stop）**：重构 `TriggerHitStop`，仅对攻击者与受击者局部施加 `CustomTimeDilation = 0.05f` 持续 0.06 秒（真实时间定时器恢复），彻底根除旧全局时间膨胀导致整个游戏假死 1.6 秒的严重缺陷；
+      - **击退物理冲量（Physical Knockback）**：命中瞬间沿攻击矢量施加 `LaunchCharacter` 击退冲量，配合受击后退动画呈现扎实受创；
+      - **受击镜头震屏（Camera Shake）**：命中敌人自动触发 `BP_CameraShake_Hit_Enemy`，强化视网膜冲击力；
+    - **毫米级精准发力判定（Precision Bone Trace）**：
+      - 扫掠判定锚点绑定右拳掌骨插槽（`hand_r_socket`），前扫 20cm~40cm，杜绝旧盆骨发力扩散判定的虚假命中；
+      - 角色网格体开启 `QueryOnly` 物理碰撞，配合 60cm `spine_03` 脊柱核心穿透双重校验，杜绝胶囊体外边缘蹭碰的空气刀；
     - **姿态与朝向自适应对齐**：构造函数与 `BeginPlay` 强制将骨骼网格体校准为 `Yaw = -90.0°` 与 `Z = -90.0cm`，使小人面朝正前方笔直奔跑；
-    - **NPC 统一骨骼动画**：NPC 同样挂载 `SKM_Manny_Simple` + `ABP_Unarmed`，攻击/受击/阵亡使用官方蒙太奇与动画；
-    - **当前内容边界**：仅配置 `DA_MannyCombat`（徒手）一把武器；`WeaponArt`、`RiposteAttack` 蒙太奇与第二把武器资产待补，格挡/弹反为占位动画；
-    - **专属战斗测试沙盒**：提供专属竞技场关卡 `L_CombatArena` 与一键启动脚本 `Run_Combat_Arena.bat`。
+    - **NPC 统一骨骼动画与静止假人模式**：NPC 同样挂载 `SKM_Manny_Simple` + `ABP_Unarmed`，并支持 `bIsTrainingDummy` 静止吸纳连招模式；
+    - **PIE 编译报错根治**：清理 `Variant_Combat` 中 16 个依赖缺失插件 `TP_ThirdPerson` 的孤立模板资产；标准蓝图 `BP_CWCharacter`、`BP_CWNPCCharacter`、`BP_CWGameMode`、`BP_CWHUD` 编译零错误，PIE 告别弹窗报错，一键即开；
+    - **专属战斗测试沙盒**：提供专属独立竞技场关卡 `L_CombatArena`（仅包含 1 个地面、1 个玩家出生点与 1 个静止训练假人 NPC）与一键启动脚本 `Run_Combat_Arena.bat`。
 
 ---
 
@@ -117,13 +130,13 @@ Run_Immersion_Benchmark.bat
 | 文档名称 | 路径 | 核心内容 |
 | :--- | :--- | :--- |
 | **系统架构与开发工程总纲** | [`docs/CausalWorld_系统架构与开发工程总纲.md`](docs/CausalWorld_系统架构与开发工程总纲.md) | 顶层技术最高准则、新旧体系演化编年史与全要素工程蓝图 |
-| **类魂武器解耦战斗配置指南** | [`docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md`](docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md) | 纯净 Manny/Quinn 小人配置、武器数据资产创建、连招蒙太奇与无敌帧闪避实操指南 |
+| **类魂武器解耦战斗配置指南** | [`docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md`](docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md) | 纯净 Manny/Quinn 小人配置、武器数据资产创建、连招蒙太奇、打击感调优与毫米级精准发力判定 |
 | **文档总目录与导读索引** | [`docs/README.md`](docs/README.md) | 角色化阅读路线（制作人/策划/工程师）、全案目录索引 |
 | **代码框架与实现逻辑导读** | [`docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md`](docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md) | 8阶段渐进阅读路线、42文件职责矩阵与核心业务时序图 |
 | **可玩性验证与AI评估白皮书** | [`docs/01_设计体系/CausalWorld_可玩性验证与AI接入全要素评估白皮书.md`](docs/01_设计体系/CausalWorld_可玩性验证与AI接入全要素评估白皮书.md) | 评测白皮书、AI接入前可玩性结论与AI接入后质变要素 |
 | **研发执行交接唯一信源 (HANDOFF)** | [`docs/02_工程执行/HANDOFF.md`](docs/02_工程执行/HANDOFF.md) | 研发进度追踪、POC 裁决、P1 成果记录与交接备忘 |
 | **UE5 客户端架构与测试规约** | [`docs/02_工程执行/UE5_客户端架构与自动化测试规约.md`](docs/02_工程执行/UE5_客户端架构与自动化测试规约.md) | 模块 Public/Private 规范、沉浸机制实现与 14 套无头测试规约 |
-| **项目构建与疑难杂症避坑宝典** | [`docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md`](docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md) | 26 大工程暗礁与避坑方案（含 F5 变绿排查、Junction 挂载、多槽位原子写入） |
+| **项目构建与疑难杂症避坑宝典** | [`docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md`](docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md) | 28 大工程暗礁与避坑方案（含 F5 变绿排查、Junction 挂载、PIE 编译报错根治、局部卡肉感重构） |
 | **第三方开发与内容配置指南** | [`docs/02_工程执行/第三方开发与内容配置指南_关卡_场景_物品_对话.md`](docs/02_工程执行/第三方开发与内容配置指南_关卡_场景_物品_对话.md) | 关卡搭建、防浮空吸附、6大NPC配置与类 SUDS 声明式脚本实操配置指南 |
 | **游戏设计文档 (GDD v1.4)** | [`docs/01_设计体系/游戏设计文档_GDD.md`](docs/01_设计体系/游戏设计文档_GDD.md) | 玩法机制、三通道博弈、SPECIAL 与动态叙事策划规范 |
 | **游戏技术规范 (TDD v2.5)** | [`docs/01_设计体系/游戏技术规范_TDD.md`](docs/01_设计体系/游戏技术规范_TDD.md) | 0.5B 语义路由架构、DirectML GPU 推理与 10 状态动态 BNF 掩码 |
