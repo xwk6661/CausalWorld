@@ -1188,3 +1188,53 @@ Source/CausalWorld/
   - **方案 B（动态随动模式）**：球体只保留当帧（`LifeTime = -1.0f`，视觉上仅 3 个球跟随拳头飞行），帧间仅留存青色平滑运动轨迹线与切削线框光带（留存 1.0s），视觉更轻盈整洁；
   - **方案 C（缩短留存时间）**：保持 12 球网格，但留存时间由 1.2s 缩短至 0.3s~0.4s，出拳闪烁后迅速消失。
 - **排期**：后续战斗视觉专项优化迭代中处理。
+
+---
+
+## 二十七、2026-11-11 执行记录：工业化整理 /Content 资产与 /Source 代码工程结构 (Commit: `c37c282`)
+
+### 1. 整理背景与目标
+- **背景**：随着功能演进，`/Content` 根目录层级混杂，外部导入资源与早期原型散落各处；`/Source` 目录命名（如 `Framework`、`Components`）边界模糊。
+- **目标**：
+  1. 根目录极简清晰：`/Content` 与 `/Source` 仅保留标准分类；
+  2. 严守工业化规范：不删除任何资产与文件，未引用外部资源统一集中隔离至 `_ThirdParty/`；
+  3. 0 Error、14/14 基准测试 100% 全部 PASS。
+
+### 2. 核心架构与目录组织规约
+- **`/Content` 七大顶级目录**：
+  - `Characters/`：角色资产（`Manny/` 包含 Meshes, Animations, Materials, Textures, Rigs）；
+  - `Combat/`：战斗招式体系（`Animations/` 蒙太奇, `Data/` 武器数据资产）；
+  - `Core/`：系统基础蓝图与镜头抖动（`Blueprints/`, `Camera/`）；
+  - `Environments/`：关卡原型网格与材质（`Meshes/`, `Materials/`, `Textures/`）；
+  - `Narrative/`：剧情对白（`Dialogues/`）；
+  - `Maps/`：关卡地图（`L_CombatArena`, `L_Town` 保持不变）；
+  - `_ThirdParty/`：未引用与外部资源隔离仓（`ShooterTemplate/`, `Quinn/`, `Variant_Combat_Legacy/`, `LevelPrototyping_Raw/`, `Legacy_AIWorld/`）。
+- **`/Source` 八大对称核心子系统**：
+  - `Core/`：系统基础（GameMode, HUD, SaveManager, Log, Types, BenchmarkRunner，原 `Framework` 重命名规约）；
+  - `Character/`：玩家与 NPC 主角；
+  - `Combat/`：类魂战斗系统、判定与锁定；
+  - `AI/`：NPC 行为树与行为包；
+  - `Dialogue/`：SUDS 对白与会话；
+  - `Interaction/`：场景交互组件与调度（收拢原 `CWInteractionComponent`, `CWSmartObjectComponent`）；
+  - `Inventory/`：背包与道具；
+  - `Simulation/`：因果世界状态与属性（收拢原 `SpecialStatsComponent`, `Quest/`）。
+
+### 3. 连带修复全量实施
+1. **C++ 资产静态硬编码路径更新**：
+   - `CWCharacter.cpp`：`MM_Dash`, `AM_ComboAttack`, `AM_ChargedAttack`, `DA_MannyCombat` 路径更新；
+   - `CWCombatComponent.cpp`：`AM_ComboAttack`, `AM_ChargedAttack`, `BP_CameraShake_Hit_Enemy` 路径更新；
+   - `CWNPCCharacter.cpp`：`SKM_Manny_Simple`, `ABP_Unarmed`, `AM_ComboAttack`, `MM_Death_Front_01`, `MM_HitReact_Front_Lgt_01` 路径更新；
+   - `CWGameModeBase.cpp`：`BP_CWCharacter`, `BP_AIWorldCharacter`, `BP_CWHUD`, `BP_CWNPCCharacter`, `DA_MannyCombat` 路径更新；
+   - `CWBenchmarkRunner.cpp` 与 `CWGameModeBase.cpp`：对白脚本路径更新为 `Narrative/Dialogues/*.dialogue`。
+2. **构建与头文件包含更新**：
+   - `CausalWorld.Build.cs`：更新 `PublicIncludePaths`；
+   - 全局更新 34 个头文件/源文件的 `#include "Framework/..."`, `#include "Components/..."`, `#include "Quest/..."` 引用。
+3. **引擎核心包重定向器（CoreRedirects）**：
+   - 在 `Config/DefaultEngine.ini` 中注入 `[CoreRedirects]` PackageRedirects，保障所有二进制 `.uasset` 资产之间的深层软/硬引用平滑兼容。
+4. **对白加载器自适应兜底**：
+   - 在 `UDialogueScriptAsset::LoadFromFile` 注入自适应路径重定向，无缝兼容 `Dialogue/` 与 `Narrative/Dialogues/`。
+
+### 4. 验证与交付
+- **UBT 构建**：0 Error, 0 Missing Package Warning；
+- **自动化测试**：`Run_Immersion_Benchmark.bat` 运行 14/14 测试套件 **100% 全部 PASS**；
+- **Git 提交**：Commit `c37c282`，工作区 clean。
