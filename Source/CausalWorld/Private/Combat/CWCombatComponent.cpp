@@ -24,7 +24,7 @@
 #include "Components/CapsuleComponent.h"
 #include "EngineUtils.h"
 
-bool UCWCombatComponent::bGlobalCombatDebugEnabled = true;
+bool UCWCombatComponent::bGlobalCombatDebugEnabled = false;
 
 void UCWCombatComponent::ToggleGlobalCombatDebug()
 {
@@ -217,7 +217,7 @@ void UCWCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 void UCWCombatComponent::DrawCombatDebugVisuals()
 {
-	if (!bShowCombatDebug && !bGlobalCombatDebugEnabled)
+	if (!IsCombatDebugVisualsEnabled())
 	{
 		return;
 	}
@@ -314,7 +314,7 @@ void UCWCombatComponent::DrawCombatDebugVisuals()
 		}
 	}
 
-	// 2. 附近敌人（<= 650cm）的受击碰撞箱与躯干判定范围可视化
+	// 2. 附近敌人（<= 2500cm / 25m）的受击碰撞箱与躯干判定范围可视化
 	const FVector PlayerLoc = OwnerActor->GetActorLocation();
 	for (TActorIterator<ACharacter> It(World); It; ++It)
 	{
@@ -324,7 +324,8 @@ void UCWCombatComponent::DrawCombatDebugVisuals()
 			continue;
 		}
 
-		if (FVector::Dist(PlayerLoc, OtherChar->GetActorLocation()) > 650.0f)
+		const float DistToPlayer = FVector::Dist(PlayerLoc, OtherChar->GetActorLocation());
+		if (DistToPlayer > 2500.0f)
 		{
 			continue;
 		}
@@ -335,7 +336,7 @@ void UCWCombatComponent::DrawCombatDebugVisuals()
 			const FVector CapLoc = Capsule->GetComponentLocation();
 			const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
 			const float Radius = Capsule->GetScaledCapsuleRadius();
-			DrawDebugCapsule(World, CapLoc, HalfHeight, Radius, Capsule->GetComponentQuat(), FColor(255, 220, 50, 180), false, -1.0f, 0, 1.2f);
+			DrawDebugCapsule(World, CapLoc, HalfHeight, Radius, Capsule->GetComponentQuat(), FColor(255, 220, 50, 200), false, -1.0f, 0, 1.2f);
 		}
 
 		// B. 核心受创判定球 (spine_03 75cm / 终结技 110cm 门禁，橙红线框)
@@ -344,11 +345,11 @@ void UCWCombatComponent::DrawCombatDebugVisuals()
 			? OtherMesh->GetSocketLocation(FName(TEXT("spine_03")))
 			: OtherChar->GetActorLocation();
 
-		DrawDebugSphere(World, CoreLoc, 75.0f, 14, FColor(255, 120, 30, 150), false, -1.0f, 0, 0.8f);
-		DrawDebugSphere(World, CoreLoc, 6.0f, 8, FColor::Red, false, -1.0f, 0, 1.2f);
+		DrawDebugSphere(World, CoreLoc, 75.0f, 14, FColor(255, 120, 30, 160), false, -1.0f, 0, 1.0f);
+		DrawDebugSphere(World, CoreLoc, 6.0f, 8, FColor::Red, false, -1.0f, 0, 1.5f);
 
-		const FString InfoStr = FString::Printf(TEXT("【受击实体: %s】\n[黄] 物理胶囊体 | [橙] 躯干有效判定(75cm)"), *OtherChar->GetName());
-		DrawDebugString(World, CoreLoc + FVector(0.f, 0.f, 85.0f), InfoStr, nullptr, FColor(255, 230, 80), 0.0f, true, 0.8f);
+		const FString InfoStr = FString::Printf(TEXT("【受击实体: %s】(%.1fm)\n[黄] 物理胶囊体 | [橙] 躯干有效判定(75cm)"), *OtherChar->GetName(), DistToPlayer * 0.01f);
+		DrawDebugString(World, CoreLoc + FVector(0.f, 0.f, 85.0f), InfoStr, nullptr, FColor(255, 230, 80), 0.0f, true, 0.85f);
 	}
 }
 
@@ -1200,7 +1201,7 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 	}
 
 	// 7. 战斗判定可视化命中反馈 (红色标记球与受创数字)
-	if ((bShowCombatDebug || bGlobalCombatDebugEnabled) && !FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
+	if (IsCombatDebugVisualsEnabled() && !FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
 	{
 		if (UWorld* World = GetWorld())
 		{
@@ -1596,7 +1597,7 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 	}
 
 	// 3. 绘制判定扫掠轨迹与采样点（留存 1.5s 便于肉眼观察判定扇区与轨迹）
-	const bool bDebugVisuals = (bShowCombatDebug || bGlobalCombatDebugEnabled) &&
+	const bool bDebugVisuals = IsCombatDebugVisualsEnabled() &&
 		!FParse::Param(FCommandLine::Get(), TEXT("aiwbench"));
 	if (bDebugVisuals)
 	{

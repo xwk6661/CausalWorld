@@ -120,16 +120,20 @@ public:
 	// 战斗碰撞与判定可视化调试
 	// -------------------------------------------------------------------------
 	/** @brief 是否开启当前角色武器攻击节点与受击碰撞箱的可视化调试 */
-	bool bShowCombatDebug = true;
+	bool bShowCombatDebug = false;
 
 	/** @brief 全局静态开关（供快捷键统一切换） */
 	static bool bGlobalCombatDebugEnabled;
 
 	static void ToggleGlobalCombatDebug();
 	static bool IsGlobalCombatDebugEnabled();
+	bool IsCombatDebugVisualsEnabled() const { return bGlobalCombatDebugEnabled || bShowCombatDebug; }
 
 	/** @brief 绘制武器节点与附近敌人受击盒的实时可视化 */
 	void DrawCombatDebugVisuals();
+
+	/** @brief 获取当前攻击动作快照数据 */
+	const FCWAttackData& GetPendingAttackData() const { return PendingAttackData; }
 
 	// -------------------------------------------------------------------------
 	// 核心数值：精力 (Stamina)

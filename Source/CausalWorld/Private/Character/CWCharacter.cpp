@@ -1314,6 +1314,25 @@ USceneComponent* ACWCharacter::GetWeaponMeshComponent() const
 	return GetMesh();
 }
 
+TArray<FName> ACWCharacter::GetWeaponTraceSockets() const
+{
+	// 若装备了带特定插槽的真实武器网格体，优先使用武器刀刃插槽
+	if (EquippedWeaponMesh && EquippedWeaponMesh->GetStaticMesh())
+	{
+		static const TArray<FName> WeaponSockets = { FName(TEXT("weapon_base")), FName(TEXT("weapon_mid")), FName(TEXT("weapon_tip")) };
+		for (const FName& SName : WeaponSockets)
+		{
+			if (EquippedWeaponMesh->DoesSocketExist(SName))
+			{
+				return WeaponSockets;
+			}
+		}
+	}
+
+	// 徒手攻击：由战斗状态自适应判定（返回空让采样器自适应走人体解剖学精准骨骼采样）
+	return TArray<FName>();
+}
+
 bool ACWCharacter::IsInvulnerable() const
 {
 	return CombatComponent && CombatComponent->bIsIFrameActive;
@@ -1470,6 +1489,10 @@ void ACWCharacter::OnToggleCombatDebug()
 
 	UCWCombatComponent::ToggleGlobalCombatDebug();
 	const bool bEnabled = UCWCombatComponent::IsGlobalCombatDebugEnabled();
+	if (CombatComponent)
+	{
+		CombatComponent->bShowCombatDebug = bEnabled;
+	}
 	UE_LOG(LogCW, Warning, TEXT("[Input] OnToggleCombatDebug [B] 触发! 当前战斗碰撞箱可视化=%s"), bEnabled ? TEXT("开启") : TEXT("关闭"));
 
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))

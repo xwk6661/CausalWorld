@@ -45,5 +45,5 @@ private:
 	// 本次挥砍命中过的目标黑名单 (单次挥砍每个目标仅受创一次)
 	TMap<TWeakObjectPtr<USkeletalMeshComponent>, TSet<TWeakObjectPtr<AActor>>> HitActorsMap;
 
-	TArray<FVector> SampleSocketLocations(USceneComponent* WeaponComp, const TArray<FName>& InSocketNames) const;
+	TArray<FVector> SampleSocketLocations(USceneComponent* WeaponComp, USkeletalMeshComponent* MeshComp, const TArray<FName>& InSocketNames, AActor* OwnerActor) const;
 };

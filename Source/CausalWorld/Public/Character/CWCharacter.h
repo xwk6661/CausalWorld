@@ -118,6 +118,7 @@ public:
 	 */
 	virtual UCWCombatComponent* GetCombatComponent() const override;
 	virtual USceneComponent* GetWeaponMeshComponent() const override;
+	virtual TArray<FName> GetWeaponTraceSockets() const override;
 	virtual bool IsInvulnerable() const override;
 	virtual void OnAttackHitLanded(const FCWPrecisionHitResult& HitInfo) override;
 	virtual void OnParrySuccess(AActor* Attacker) override;
