@@ -67,6 +67,56 @@ public:
 	bool CanParry() const;
 
 	// -------------------------------------------------------------------------
+	// 手感调优：连招取消窗口 / 攻速缩放 / 位移控制 (Combat Feel Tuning)
+	// -------------------------------------------------------------------------
+	/**
+	 * @brief 连招取消窗口比例（0~1）
+	 *
+	 * 当前招式播放进度超过该比例后，允许立即取消后摇接续下一段轻击（而非等动作播完）。
+	 * 数值越小越"跟手"，但过小会变成无脑连点。
+	 * 注意：内部会以"判定窗口 (40%) + 5%"作为下限兜底，避免取消掉尚未结算的伤害。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Feel")
+	float ComboCancelRatio = 0.45f;
+
+	/**
+	 * @brief 全局攻速倍率（叠加在招式数据自带的 AttackSpeedMultiplier 之上）
+	 *
+	 * 官方 Manny 徒手招式原始单段时长约 1.0s、终结技 1.67s，作为连招手感明显偏慢；
+	 * 1.3 ~ 1.5 可让三段连招紧凑跟手，同时保持动作可读性。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Feel")
+	float GlobalAttackSpeedScale = 1.35f;
+
+	/**
+	 * @brief 起手前冲速度（cm/s，0 = 完全原地站桩出招）
+	 *
+	 * 仅在"动画根运动被关闭"时由代码补一个瞬时冲量；保持 0 可获得绝对零滑步的出招手感。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Feel")
+	float AttackLungeSpeed = 0.0f;
+
+	/**
+	 * @brief 终结技（第三段飞踢）原地起跳初速（cm/s，0 = 不起跳）
+	 *
+	 * 关闭动画根运动后，飞踢的腾空位移需要由代码补偿，否则角色会"贴地踢腿"。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Feel")
+	float FinisherHopVelocity = 320.0f;
+
+	/**
+	 * @brief 获取当前正在播放的攻击蒙太奇进度 (0~1)；未处于攻击播放时返回 1.0
+	 *
+	 * 用于连招取消窗口判定与运行期手感诊断。
+	 */
+	UFUNCTION(BlueprintPure, Category = "Combat|Feel")
+	float GetActiveAttackProgress() const;
+
+	/** @brief 是否正在播放攻击蒙太奇 */
+	UFUNCTION(BlueprintPure, Category = "Combat|Feel")
+	bool IsAttackMontagePlaying() const;
+
+	// -------------------------------------------------------------------------
 	// 核心数值：精力 (Stamina)
 	// -------------------------------------------------------------------------
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Stamina")
@@ -273,7 +323,7 @@ private:
 	// 输入缓冲池记录
 	ECWAttackType BufferedAttack = ECWAttackType::None;
 	float BufferTimer = 0.0f;
-	const float MaxBufferTime = 0.28f;
+	const float MaxBufferTime = 0.45f;
 
 	// 卡肉定时器句柄
 	FTimerHandle HitStopTimerHandle;
@@ -318,7 +368,13 @@ private:
 
 	// 连招超时自动重置
 	float ComboResetTimer = 0.0f;
-	const float MaxComboResetDelay = 0.9f;
+	const float MaxComboResetDelay = 1.25f;
+
+	// 当前攻击蒙太奇追踪（用于连招取消窗口与进度诊断）
+	TWeakObjectPtr<UAnimMontage> ActiveAttackMontage;
+	FName ActiveAttackSectionName = NAME_None;
+	float ActiveSectionStartTime = 0.0f;
+	float ActiveSectionLength = 0.0f;
 
 	bool ExecuteAttack(const FCWAttackData& AttackData);
 };

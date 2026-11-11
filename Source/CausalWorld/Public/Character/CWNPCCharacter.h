@@ -65,7 +65,8 @@ public:
 	// ==========================================
 	// ICWCombatEntityInterface 契约实现
 	// ==========================================
-	virtual UCWCombatComponent* GetCombatComponent() const override { return CombatComponent; }
+	/** @brief 获取战斗组件（指针为空时按组件类回查兜底，防止蓝图 CDO 序列化残留导致战斗静默失效） */
+	virtual UCWCombatComponent* GetCombatComponent() const override;
 	virtual USceneComponent* GetWeaponMeshComponent() const override { return MeleeWeaponMesh; }
 	virtual bool CanBeLockedOn() const override { return !IsDead(); }
 	virtual FVector GetLockOnTargetLocation() const override;

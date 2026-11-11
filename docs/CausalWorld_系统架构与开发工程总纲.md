@@ -713,13 +713,15 @@ enum class EChipType : uint8 {
 1. **武器数据资产解耦（`UCWWeaponDataAsset`）**：
    - 武器与角色骨骼网格体彻底分离：`WeaponMesh` 为独立 `UStaticMesh`，经 `AttachSocketName` 挂载到右手插槽；空手时自动隐藏手部武器网格；
    - 招式表数据驱动：`LightAttackCombo`（2~3 段连招）、`HeavyAttack`、`WeaponArt`、`DodgeAttack`、`RiposteAttack` 与格挡减伤/精力消耗全部由数据资产统一配置，运行时 `EquipWeapon()` 热切换；
-   - 默认资产 `Content/Combat/DA_MannyCombat`（当前为徒手拳击招式表）。
+   - 默认资产 `Content/Combat/DA_MannyCombat`（徒手搏击招式表：直拳 → 勾拳 → 终结飞踢）；装配采用三级兜底 `AvailableWeapons` → `DefaultWeapon` → `DefaultMovesetAsset`，蓝图漏配也不会退化为"空招式表无反应"。
 2. **官方 Manny 原生运动与骨骼对齐**：
    - 采用 `SKM_Manny_Simple` / `SK_Mannequin` 与官方 `BS_Idle_Walk_Run`、`ABP_Unarmed` 运动体系，取代旧版绑死剑盾道具的 Mixamo 资产；
-   - 针对官方骨骼默认 +Y 朝向，在 `ACWCharacter` 构造函数与 `BeginPlay` 统一校准 `Yaw = -90°`、`Z = -90cm`，保证八向移动无偏头斜跑。
+   - 针对官方骨骼默认 +Y 朝向，在 `ACWCharacter` 构造函数与 `BeginPlay` 统一校准 `Yaw = -90°`、`Z = -90cm`，保证八向移动无偏头斜跑；
+   - **根运动权威收归代码**：`bAllowMontageRootMotion` 默认关闭（AnimInstance 置 `IgnoreRootMotion`），彻底规避"官方根运动动画 × 足部 IK × `bOrientRotationToMovement`"三方互搏造成的滑步漂移与飞踢扭转；腾空位移改由 `FinisherHopVelocity` 代码补偿。
 3. **连招状态机与预输入缓冲（`UCWCombatComponent`）**：
-   - 多分段蒙太奇（`Attack_01 -> Attack_02 -> Attack_03`）自动识别段数，连续点击时调用 `Montage_JumpToSection` 无缝推进，解决"已在播放即吞键"的引擎行为；
-   - 动作进度 30% 开启连招窗口，动作中段输入进入缓冲池，动作结束由自适应计时器平滑回归 `Idle`，杜绝状态死锁。
+   - 多分段蒙太奇（`Melee01 -> Melee02 -> Melee03`）自动识别段数，连续点击时调用 `Montage_JumpToSection` 无缝推进，解决"已在播放即吞键"的引擎行为；
+   - **提前取消窗口**：招式进度越过 `ComboCancelRatio`（默认 45%，下限 45% 以防取消掉 40% 处的判定）即可取消后摇直切下一段，配合 `GlobalAttackSpeedScale`（默认 1.35）把官方 1 秒级慢招压到约 0.65 秒；动作结束仍由自适应计时器平滑回归 `Idle`，杜绝状态死锁；
+   - **输入单通道**：战斗键位只保留 `BindAction`（配置见 `DefaultInput.ini`），严禁同键双绑（否则一次点击双派发）。
 4. **判定、防御与闪避**：
    - 刀刃多锚点 `Sweep` 扫掠（`AnimNotifyState_CWWeaponTrace`）+ 受击方 `Poise` 削韧破防；
    - 举盾 85% 减伤并扣减精力；精准弹反窗口反震并重度削韧；翻滚 0.35s 无敌帧；

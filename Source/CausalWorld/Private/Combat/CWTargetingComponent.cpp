@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Combat/CWTargetingComponent.h"
+#include "Combat/CWCombatComponent.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Character/CWNPCCharacter.h"
 #include "GameFramework/Character.h"
@@ -110,8 +111,21 @@ void UCWTargetingComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		if (UCharacterMovementComponent* MoveComp = PlayerChar->GetCharacterMovement())
 		{
 			MoveComp->bOrientRotationToMovement = false;
-			FRotator TargetYaw(0.f, (Target->GetActorLocation() - PlayerChar->GetActorLocation()).Rotation().Yaw, 0.f);
-			PlayerChar->SetActorRotation(FMath::RInterpTo(PlayerChar->GetActorRotation(), TargetYaw, DeltaTime, LockCameraInterpSpeed * 1.2f));
+
+			// 若角色正在执行攻击（如飞踢旋转蒙太奇），由根运动接管朝向，不要强行拉扯打架
+			bool bIsAttacking = false;
+			if (UCWCombatComponent* Combat = PlayerChar->FindComponentByClass<UCWCombatComponent>())
+			{
+				bIsAttacking = (Combat->CurrentCombatState == ECWCombatActionState::Windup ||
+				                Combat->CurrentCombatState == ECWCombatActionState::ActiveDamage ||
+				                Combat->CurrentCombatState == ECWCombatActionState::Executing);
+			}
+
+			if (!bIsAttacking)
+			{
+				FRotator TargetYaw(0.f, (Target->GetActorLocation() - PlayerChar->GetActorLocation()).Rotation().Yaw, 0.f);
+				PlayerChar->SetActorRotation(FMath::RInterpTo(PlayerChar->GetActorRotation(), TargetYaw, DeltaTime, LockCameraInterpSpeed * 1.2f));
+			}
 		}
 	}
 }

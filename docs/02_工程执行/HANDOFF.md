@@ -1040,3 +1040,94 @@ Source/CausalWorld/
 
 
 
+---
+
+## 二十三、2026-11-10 执行记录：鼠标左键轻击 / X 键重击"完全无反应"的根因定位与修复
+
+### 1. 故障现象
+- 进入 `L_CombatArena` 后，`[鼠标左键]` 轻攻击与 `[X]` 蓄力重击**毫无任何表现**：角色不挥拳、无精力消耗感知、假人不掉血、`[V]` 战技同样静默；而移动、`[E]` 交互、`[Tab]` 背包等非战斗输入均正常。
+- 该表现极具误导性：输入链路本身没有断（传统 `ActionMappings` + `BindAction/BindKey` 在 UE 5.6 `EnhancedPlayerInput` 下依然生效），故障全部发生在**战斗组件层**。
+
+### 2. 三层根因（逐层剥离，缺一层都会"看起来好不了"）
+1. **【致命】玩家角色的 `CombatComponent` 指针为空（组件本体却存在）**
+   - 蓝图 `BP_CWCharacter` 的 CDO 在历史上的类重命名（`AIWorld*` → `CW*`）与 `CoreRedirects` 重定向过程中，把 `CombatComponent` 这个对象指针序列化成了 `nullptr`；
+   - 但组件本体依旧存在于组件列表中（启动探针可见 `CombatComponent(CWCombatComponent)`），因此不会崩溃；
+   - 后果：`OnLightAttack()` / `OnHeavyAttack()` 内部 `if (CombatComponent)` 永远为假，**攻击输入被静默吞掉**，连一行日志都不会留下。
+2. **【表现】玩家蓝图未指派 `DefaultWeapon` / `AvailableWeapons`，招式表退化为空蒙太奇**
+   - 对比资产引用可见：`BP_CWNPCCharacter` 引用了 `DA_MannyCombat`（`CombatComponent.DefaultWeapon`），而 `BP_CWCharacter` **完全没有**该引用；
+   - 战斗组件的轻击连招与重击蒙太奇**全部来源于武器数据资产**；DA 缺失时只会执行 C++ 内置的三段"无 Montage、无 AnimSequence"占位招式 —— 状态机照常走完 0.55 秒，角色却一丝动作都没有，`[V]` 战技更是直接 `return false`。
+3. **【判定】徒手扫掠锚点退化到角色脚底，命中被躯干门禁过滤**
+   - `EquippedWeaponMesh` 构造函数挂接的是 `hand_r_socket`，而 `SKM_Manny_Simple` 骨架**只有 `hand_r` 骨骼、没有该插槽**（插槽仅在 `SK_Mannequin` 上存在），挂接失败后武器代理停留在网格体原点；
+   - `DA_MannyCombat` 的 `WeaponMesh = None`（徒手），故 `weapon_base/mid/tip` 插槽亦不存在，扫掠锚点退化为武器代理自身位置 = 角色脚底；
+   - 脚底发出的扫掠会被 `spine_03` 躯干核心距离门禁（75cm）全部过滤，形成"打空"。
+
+### 3. 修复方案（全部在 C++ 侧闭环，无需重新编辑蓝图资产）
+| 修复点 | 文件 | 说明 |
+| :--- | :--- | :--- |
+| 组件指针自愈 | [`CWCharacter.cpp`](../../Source/CausalWorld/Private/Character/CWCharacter.cpp) / [`CWNPCCharacter.cpp`](../../Source/CausalWorld/Private/Character/CWNPCCharacter.cpp) | `BeginPlay` 检测指针为空时 `FindComponentByClass<UCWCombatComponent>()` 自动回查修复，并输出告警 |
+| 接口层兜底 | [`CWCharacter.h`](../../Source/CausalWorld/Public/Character/CWCharacter.h) / [`CWNPCCharacter.h`](../../Source/CausalWorld/Public/Character/CWNPCCharacter.h) | `GetCombatComponent()` 改为实现于 cpp，指针为空时按类回查，杜绝 HUD/AI 侧二次踩空 |
+| 武器资产三级兜底 | [`CWCharacter.cpp`](../../Source/CausalWorld/Private/Character/CWCharacter.cpp) | 新增 `DefaultMovesetAsset`（构造函数默认指向 `DA_MannyCombat`）；装配顺序：`AvailableWeapons` → 组件 `DefaultWeapon` → 内置默认招式资产 |
+| 招式蒙太奇兜底 | [`CWCombatComponent.cpp`](../../Source/CausalWorld/Private/Combat/CWCombatComponent.cpp) | 内置三段轻击绑定 `AM_ComboAttack` 的 `Melee01/02/03`，重击绑定 `AM_ChargedAttack`，即便未来 DA 再次丢失也不会"空挥" |
+| 徒手判定锚点重建 | [`CWCombatComponent.cpp`](../../Source/CausalWorld/Private/Combat/CWCombatComponent.cpp) | `PerformNativeWeaponSweep` 在无武器插槽时改为采样骨骼网格体 `hand_r_socket → hand_r`（飞踢采样 `foot_r`），沿正前方 0/30/60cm 重采样，替代"脚底原点" |
+| 安全挂接 | [`CWCharacter.cpp`](../../Source/CausalWorld/Private/Character/CWCharacter.cpp) | `EquippedWeaponMesh` 初始挂接由 `hand_r_socket` 改为 `hand_r`，与 Manny 默认骨架一致 |
+
+### 4. 运行期实证（`Saved/Logs` 实机日志）
+```
+[Combat] 角色 CombatComponent 指针为空（蓝图序列化残留），已按组件类自动回查修复。
+[Combat] BP_CWCharacter 未指派 DefaultWeapon/AvailableWeapons，已自动兜底装配默认招式资产 [DA_MannyCombat]。
+[Combat] 玩家战斗就绪自检: 武器=DA_MannyCombat | 轻击招式表=3 段 | 重击蒙太奇=AM_ChargedAttack | 骨骼网格体=已挂载
+[StartupProbe] 战斗组件=有效 武器=DA_MannyCombat 轻击招式=3 段 重击蒙太奇=AM_ChargedAttack 战技蒙太奇=AM_ComboAttack
+[Combat] 出招 [Light_01] 动画=AM_ComboAttack 精力=185.0 当前武器=DA_MannyCombat
+[Combat] 出招 [Heavy_Charged] 动画=AM_ChargedAttack 精力=175.0 当前武器=DA_MannyCombat
+```
+
+### 5. 新增常驻自检工具（面向后续回归）
+- **启动自检**：`L_CombatArena` 进入世界 3 秒后自动输出【玩家控制器 / 受控 Pawn / 战斗组件 / 当前武器 / 招式段数 / 重击与战技蒙太奇】六项状态，一眼定位"输入无处投递"或"装配缺失"；
+- **端到端战斗探针**：命令行追加 `-cwcombatprobe`，启动后自动模拟一次轻击 + 一次重击并打印执行结果，用于无人值守验证"输入 → 战斗组件 → 蒙太奇 → 判定"全链路；
+- **出招拒绝诊断**：轻击/重击/战技被拒时会打印【当前状态机状态 + 精力 + 连招窗口 + 蒙太奇是否配置】，彻底告别静默失效。
+---
+
+## 二十四、2026-11-11 执行记录：连招双触发、跟手度、飞踢姿态与滑步漂移四联修复
+
+### 1. 故障现象（用户实机反馈）
+1. 按一下鼠标左键会**连出两刀**；连招整体**响应迟钝、不跟手**；
+2. 第三段飞踢动画与蒙太奇预览完全不符：**腿踢不出来、脚像锁死在地上、身体扭转**；
+3. 攻击动作伴随**滑步与人物漂移**。
+
+### 2. 根因定位（逐条取证，非猜测）
+| # | 根因 | 证据 |
+| :--- | :--- | :--- |
+| 1 | **战斗键位被重复绑定** | `SetupPlayerInputComponent` 同时对 8 个战斗动作做了 `BindAction` + `BindKey`。查阅 UE 5.6 `UPlayerInput::ProcessInputStack` 源码：ActionMapping 派生 chord 与 KeyBinding 派生 chord 会**先全部塞入 FoundChords 再统一派发**，二者互不消费 → 一次点击必然触发两次 |
+| 2 | **单段动作过长、连招窗口过晚** | 资产取证：`AM_ComboAttack` 总长 3.667s（Melee01/02/03 = 1.0/1.0/1.667s），DA 攻速仅 1.10~1.15；旧逻辑必须等整段播完或 35% 窗口才接纳，每段实际等待 0.87~1.51s |
+| 3 | **蒙太奇根运动 + 动画蓝图足部 IK 双重叠加** | 资产取证：`MM_Attack_01/02/03` 均 `bEnableRootMotion = true`，且 `ABP_Unarmed` 的 RootMotionMode 为 `RootMotionFromMontagesOnly`；飞踢段（含腾空 + 旋转根运动）由 CharacterMovement 与足部 IK（`CR_Mannequin_FootIK`）同时争夺，脚被 IK 钉在地面、身体被根运动扭转 → "腿踢不出、脚锁地、身体拧" |
+| 4 | **位移来源三重叠** | 根运动推胶囊 + `bOrientRotationToMovement` 转向 + Recovery 期间仍可移动输入 → 视觉上的滑步漂移 |
+
+### 3. 修复方案
+- **输入层（根治双触发）**：删除全部 `BindKey` 重复绑定，统一走 `Config/DefaultInput.ini` 的 Action 通道；并在 `OnLightAttack/OnHeavyAttack` 增加 60ms 去抖（远低于人类双击间隔，不影响连点）。
+- **跟手度**：
+  - 新增 `GlobalAttackSpeedScale`（默认 **1.35**），与招式自带倍率相乘（实测有效攻速 1.49~1.55）；
+  - 新增 `ComboCancelRatio`（默认 **0.45**）与 `GetActiveAttackProgress()`：招式进度越过阈值即可**直接取消后摇切入下一段**；
+  - 取消窗口下限锁死 45%（原生判定回退在 40%，防止把没结算伤害的招取消掉）。
+- **飞踢与滑步**：
+  - `ACWCharacter` 新增 `bAllowMontageRootMotion`（默认 **false**），Tick 中把 AnimInstance 的 `RootMotionMode` 同步为 `IgnoreRootMotion`：动画只负责表演，胶囊位移 100% 由代码掌控；
+  - 新增 `FinisherHopVelocity`（默认 **320**）：第三段在 22% 进度由代码补一次垂直冲量，保留腾空轮廓；
+  - 新增 `AttackLungeSpeed`（默认 **0**，完全站桩），需要突进感时调 200~400。
+
+### 4. 运行期实证（`-cwcombatprobe` 探针，含引擎截图）
+```
+[CombatProbe] 探针起点位置=V(X=94.58, Y=367.44, Z=108.15) 速度=V(0)
+[Combat] 出招 [Light_01] / [Light_02] / [Light_03]   ← 0.55s 间隔连续三段全部命中输入窗口
+[CombatProbe] Probe_04_Kick_B | 位置=V(X=94.58, Y=367.44, Z=160.13) | 速度=V(Z=22.92)
+[CombatProbe] Probe_05_Kick_C | 位置=V(X=94.58, Y=367.44, Z=122.81) | 速度=V(Z=-271.42)
+[CombatProbe] Probe_06_After | 位置=V(X=94.58, Y=367.44, Z=108.15) | 速度=V(0)
+[CombatProbe] >>> 注入单次鼠标左键按下事件
+[Input] OnLeftClick 派发        ← 仅 1 行（修复前为 2 行）
+[Combat] 出招 [Light_01]
+```
+- **X/Y 坐标全程零漂移**（仅 Z 因腾空变化 108 → 160 → 108），滑步问题消失；
+- 侧视截图（`Saved/Screenshots/WindowsEditor/Probe_0*.png`）可见角色确实腾空并做出剪刀腿飞踢，无脚部拉伸与贴地锁死；
+- 回归基准 **14/14 Suites 100% PASS**。
+
+### 5. 新增常驻调试能力
+- `-cwcombatprobe`：自动传送到假人面前 + 侧视机位 + 打完整三段连招 + 抓 7 张引擎截图 + 注入一次真实左键事件校验输入派发次数；
+- `[Input] OnLeftClick 派发` 日志：一次物理点击只应出现一行，出现两行即代表键位被重复绑定。

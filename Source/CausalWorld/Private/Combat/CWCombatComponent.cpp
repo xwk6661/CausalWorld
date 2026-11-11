@@ -18,6 +18,31 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Framework/CWLog.h"
+
+namespace
+{
+	/** @brief 战斗动作状态的可读名称，用于出招被拒时的诊断日志 */
+	const TCHAR* CombatStateToText(ECWCombatActionState State)
+	{
+		switch (State)
+		{
+		case ECWCombatActionState::Idle:         return TEXT("Idle");
+		case ECWCombatActionState::Windup:       return TEXT("Windup");
+		case ECWCombatActionState::ActiveDamage: return TEXT("ActiveDamage");
+		case ECWCombatActionState::Recovery:     return TEXT("Recovery");
+		case ECWCombatActionState::Dodge:        return TEXT("Dodge");
+		case ECWCombatActionState::Blocking:     return TEXT("Blocking");
+		case ECWCombatActionState::Parrying:     return TEXT("Parrying");
+		case ECWCombatActionState::Staggered:    return TEXT("Staggered");
+		case ECWCombatActionState::PoiseBroken:  return TEXT("PoiseBroken");
+		case ECWCombatActionState::Deflected:    return TEXT("Deflected");
+		case ECWCombatActionState::Executing:    return TEXT("Executing");
+		default:                                 return TEXT("Unknown");
+		}
+	}
+}
 
 UCWCombatComponent::UCWCombatComponent()
 {
@@ -43,6 +68,16 @@ UCWCombatComponent::UCWCombatComponent()
 	bIsIFrameActive = false;
 	bIsHyperArmorActive = false;
 
+	// 内置招式动作资产兜底：即使武器数据资产 (DA) 缺失/未装配，轻击与重击也必须持有可见的蒙太奇。
+	// 否则 ExecuteAttack 会以"空蒙太奇"执行 —— 状态机照常走完，但角色毫无挥拳动作、也不产生任何判定，
+	// 玩家侧表现即为"鼠标左键点击与 X 键重击完全无反应"（根因之一）。
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> ComboMontageFinder(
+		TEXT("/Game/Variant_Combat/Anims/AM_ComboAttack.AM_ComboAttack"));
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedMontageFinder(
+		TEXT("/Game/Variant_Combat/Anims/AM_ChargedAttack.AM_ChargedAttack"));
+	UAnimMontage* ComboFallbackMontage = ComboMontageFinder.Succeeded() ? ComboMontageFinder.Object : nullptr;
+	UAnimMontage* ChargedFallbackMontage = ChargedMontageFinder.Succeeded() ? ChargedMontageFinder.Object : nullptr;
+
 	// 默认填充三段开箱即用的类魂轻击连招与重击参数
 	if (LightAttackCombo.Num() == 0)
 	{
@@ -52,6 +87,8 @@ UCWCombatComponent::UCWCombatComponent()
 		Light1.StaminaCost = 16.0f;
 		Light1.BaseDamage = 22.0f;
 		Light1.PoiseDamage = 30.0f;
+		Light1.Montage = ComboFallbackMontage;
+		Light1.MontageSectionName = FName(TEXT("Melee01"));
 		LightAttackCombo.Add(Light1);
 
 		FCWAttackData Light2;
@@ -60,6 +97,8 @@ UCWCombatComponent::UCWCombatComponent()
 		Light2.StaminaCost = 18.0f;
 		Light2.BaseDamage = 26.0f;
 		Light2.PoiseDamage = 35.0f;
+		Light2.Montage = ComboFallbackMontage;
+		Light2.MontageSectionName = FName(TEXT("Melee02"));
 		LightAttackCombo.Add(Light2);
 
 		FCWAttackData Light3;
@@ -68,6 +107,8 @@ UCWCombatComponent::UCWCombatComponent()
 		Light3.StaminaCost = 25.0f;
 		Light3.BaseDamage = 38.0f;
 		Light3.PoiseDamage = 55.0f;
+		Light3.Montage = ComboFallbackMontage;
+		Light3.MontageSectionName = FName(TEXT("Melee03"));
 		LightAttackCombo.Add(Light3);
 	}
 
@@ -77,6 +118,7 @@ UCWCombatComponent::UCWCombatComponent()
 	HeavyAttack.BaseDamage = 52.0f;
 	HeavyAttack.PoiseDamage = 80.0f;
 	HeavyAttack.bHasHyperArmor = true;
+	HeavyAttack.Montage = ChargedFallbackMontage;
 
 	RiposteAttack.AttackName = TEXT("Critical_Riposte");
 	RiposteAttack.AttackType = ECWAttackType::Riposte;
@@ -216,6 +258,37 @@ bool UCWCombatComponent::CanParry() const
 		CurrentStamina >= ParryStaminaCost;
 }
 
+bool UCWCombatComponent::IsAttackMontagePlaying() const
+{
+	if (!ActiveAttackMontage.IsValid())
+	{
+		return false;
+	}
+
+	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	UAnimInstance* AnimInst = (OwnerChar && OwnerChar->GetMesh()) ? OwnerChar->GetMesh()->GetAnimInstance() : nullptr;
+	return AnimInst && AnimInst->Montage_IsPlaying(ActiveAttackMontage.Get());
+}
+
+float UCWCombatComponent::GetActiveAttackProgress() const
+{
+	if (!IsAttackMontagePlaying())
+	{
+		return 1.0f;
+	}
+
+	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	UAnimInstance* AnimInst = (OwnerChar && OwnerChar->GetMesh()) ? OwnerChar->GetMesh()->GetAnimInstance() : nullptr;
+	if (!AnimInst || ActiveSectionLength <= KINDA_SMALL_NUMBER)
+	{
+		return 1.0f;
+	}
+
+	// 蒙太奇播放位置为"整段蒙太奇时间轴"上的坐标，需减去分段起始偏移换算为"本段内进度"
+	const float LocalPos = AnimInst->Montage_GetPosition(ActiveAttackMontage.Get()) - ActiveSectionStartTime;
+	return FMath::Clamp(LocalPos / ActiveSectionLength, 0.0f, 1.0f);
+}
+
 bool UCWCombatComponent::ConsumeStamina(float Amount)
 {
 	if (CurrentStamina < Amount)
@@ -286,7 +359,17 @@ bool UCWCombatComponent::RequestLightAttack()
 		return false;
 	}
 
-	if (CanPerformAttack())
+	// 连招"跟手"核心：招式播放进度越过 ComboCancelRatio 后即可直接取消后摇、切入下一段，
+	// 不再傻等整段动作播完（旧逻辑下每段需等 0.87~1.51s，操作体感必然迟钝）。
+	// 取消窗口下限锁死在 45%：原生判定回退窗口在 40%，否则会出现"把还没结算伤害的招取消掉"。
+	const float CancelGate = FMath::Max(ComboCancelRatio, 0.45f);
+	const bool bInAttackState =
+		(CurrentCombatState == ECWCombatActionState::Windup ||
+		 CurrentCombatState == ECWCombatActionState::ActiveDamage ||
+		 CurrentCombatState == ECWCombatActionState::Recovery);
+	const bool bCanChainEarly = bInAttackState && IsAttackMontagePlaying() && GetActiveAttackProgress() >= CancelGate;
+
+	if (CanPerformAttack() || bCanChainEarly)
 	{
 		int32 TotalSteps = ActiveCombo.Num();
 		if (TotalSteps == 1 && ActiveCombo[0].Montage && ActiveCombo[0].Montage->CompositeSections.Num() > 1)
@@ -316,6 +399,13 @@ bool UCWCombatComponent::RequestLightAttack()
 		BufferedAttack = ECWAttackType::Light1;
 		BufferTimer = MaxBufferTime;
 	}
+	else
+	{
+		// 诊断日志：明确告知出招被拒的原因（状态锁 / 精力不足 / 无招式表）
+		UE_LOG(LogCW, Warning, TEXT("[Combat] 轻击被拒绝: 状态=%s 精力=%.1f/%.1f 连招窗口=%s 招式表=%d 段"),
+			CombatStateToText(CurrentCombatState), CurrentStamina, MaxStamina,
+			bIsComboWindowOpen ? TEXT("OPEN") : TEXT("CLOSED"), ActiveCombo.Num());
+	}
 
 	return false;
 }
@@ -339,6 +429,12 @@ bool UCWCombatComponent::RequestHeavyAttack()
 		BufferedAttack = ECWAttackType::Heavy1;
 		BufferTimer = MaxBufferTime;
 	}
+	else
+	{
+		UE_LOG(LogCW, Warning, TEXT("[Combat] 重击被拒绝: 状态=%s 精力=%.1f/%.1f 蒙太奇=%s"),
+			CombatStateToText(CurrentCombatState), CurrentStamina, MaxStamina,
+			Heavy.Montage ? TEXT("已配置") : TEXT("缺失"));
+	}
 	return false;
 }
 
@@ -346,6 +442,10 @@ bool UCWCombatComponent::RequestWeaponArt()
 {
 	if (!CurrentWeapon || !CurrentWeapon->WeaponArt.Montage)
 	{
+		UE_LOG(LogCW, Warning,
+			TEXT("[Combat] 战技被拒绝: %s"),
+			!CurrentWeapon ? TEXT("当前没有装配任何武器数据资产 (CurrentWeapon = nullptr)，请在角色蓝图指定 DefaultWeapon / AvailableWeapons")
+			              : TEXT("武器数据资产的 WeaponArt 蒙太奇为空"));
 		return false;
 	}
 
@@ -619,6 +719,11 @@ void UCWCombatComponent::EndCurrentCombatAction()
 	SetCombatState(ECWCombatActionState::Idle);
 	CloseComboWindow();
 
+	// 本次攻击结束：清空蒙太奇进度追踪，避免进度判定读取到已停止播放的旧蒙太奇
+	ActiveAttackMontage = nullptr;
+	ActiveSectionStartTime = 0.0f;
+	ActiveSectionLength = 0.0f;
+
 	if (BufferedAttack == ECWAttackType::Light1)
 	{
 		BufferedAttack = ECWAttackType::None;
@@ -650,6 +755,13 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 	bIsHyperArmorActive = AttackData.bHasHyperArmor;
 	SetCombatState(ECWCombatActionState::Windup);
 	PendingAttackData = AttackData;
+	bIsComboWindowOpen = false;
+
+	UE_LOG(LogCW, Log, TEXT("[Combat] 出招 [%s] 动画=%s 精力=%.1f 当前武器=%s"),
+		*AttackData.AttackName.ToString(),
+		AttackData.Montage ? *AttackData.Montage->GetName() : TEXT("NONE"),
+		CurrentStamina,
+		CurrentWeapon ? *CurrentWeapon->GetName() : TEXT("NONE"));
 
 	if (UWorld* World = GetWorld())
 	{
@@ -662,38 +774,80 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 	float MontageLength = 0.5f;
 	bool bNeedsNativeFallback = true;
 
+	// 有效攻速 = 招式数据自带倍率 × 全局手感倍率
+	// 官方 Manny 徒手单段动作为 1.0s、终结技 1.67s，若按 1.0 倍播放，三段连招长达 3.6s，手感必然拖沓
+	const float AttackRate = FMath::Clamp(AttackData.AttackSpeedMultiplier * FMath::Max(GlobalAttackSpeedScale, 0.1f), 0.1f, 4.0f);
+
+	// 重置换算：记录本次攻击所用的蒙太奇与分段，供连招取消窗口 (ComboCancelRatio) 判定
+	ActiveAttackMontage = AttackData.Montage;
+	ActiveAttackSectionName = AttackData.MontageSectionName;
+	ActiveSectionStartTime = 0.0f;
+	ActiveSectionLength = 0.0f;
+
 	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 	{
+		// 1. 刹住角色位移惯性，杜绝攻击出招时在地面溜冰漂移
+		if (UCharacterMovementComponent* MoveComp = Char->GetCharacterMovement())
+		{
+			MoveComp->Velocity = FVector::ZeroVector;
+		}
+
+		// 2. 若有锁定目标，出招瞬间将角色朝向一次性对齐目标（之后由蒙太奇根运动接管）
+		if (UCWTargetingComponent* TargetComp = Char->FindComponentByClass<UCWTargetingComponent>())
+		{
+			if (TargetComp->IsLockedOn())
+			{
+				if (AActor* LockedTarget = TargetComp->GetLockedTarget())
+				{
+					FVector ToTarget = (LockedTarget->GetActorLocation() - Char->GetActorLocation()).GetSafeNormal2D();
+					if (!ToTarget.IsNearlyZero())
+					{
+						Char->SetActorRotation(FRotator(0.f, ToTarget.Rotation().Yaw, 0.f));
+					}
+				}
+			}
+		}
+
 		UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr;
 
 		if (AttackData.Montage)
 		{
-			// 仅当蒙太奇自身携带 CWWeaponTrace 通知时才由通知驱动判定，否则启用原生扫掠回退
 			bNeedsNativeFallback = !MontageHasWeaponTraceNotify(AttackData.Montage);
+
+			// 精确获取当前分段的时长与起始时间（若指定了 SectionName），杜绝以整段蒙太奇总长计算定时器
+			float SectionLength = AttackData.Montage->GetPlayLength();
+			float SectionStart = 0.0f;
+			if (!AttackData.MontageSectionName.IsNone())
+			{
+				const int32 SecIdx = AttackData.Montage->GetSectionIndex(AttackData.MontageSectionName);
+				if (SecIdx != INDEX_NONE)
+				{
+					float SectionEnd = 0.0f;
+					AttackData.Montage->GetSectionStartAndEndTime(SecIdx, SectionStart, SectionEnd);
+					SectionLength = AttackData.Montage->GetSectionLength(SecIdx);
+				}
+			}
+			ActiveSectionStartTime = SectionStart;
+			ActiveSectionLength = SectionLength;
 
 			bool bJumped = false;
 			if (AnimInst && AnimInst->Montage_IsPlaying(AttackData.Montage) && !AttackData.MontageSectionName.IsNone())
 			{
 				AnimInst->Montage_JumpToSection(AttackData.MontageSectionName, AttackData.Montage);
-				// 仅播放当前段并在段末停止，避免一次点击顺播完整三连段
 				AnimInst->Montage_SetNextSection(AttackData.MontageSectionName, NAME_None, AttackData.Montage);
 				bJumped = true;
-
-				const int32 SecIdx = AttackData.Montage->GetSectionIndex(AttackData.MontageSectionName);
-				if (SecIdx != INDEX_NONE)
-				{
-					MontageLength = AttackData.Montage->GetSectionLength(SecIdx);
-				}
 			}
 
 			if (!bJumped)
 			{
-				MontageLength = Char->PlayAnimMontage(AttackData.Montage, AttackData.AttackSpeedMultiplier, AttackData.MontageSectionName);
-				if (AnimInst && !AttackData.MontageSectionName.IsNone())
+				const float PlayedDuration = Char->PlayAnimMontage(AttackData.Montage, AttackRate, AttackData.MontageSectionName);
+				if (PlayedDuration > 0.0f && AnimInst && !AttackData.MontageSectionName.IsNone())
 				{
 					AnimInst->Montage_SetNextSection(AttackData.MontageSectionName, NAME_None, AttackData.Montage);
 				}
 			}
+
+			MontageLength = SectionLength;
 		}
 		else if (AttackData.AnimSequence)
 		{
@@ -703,7 +857,7 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 					AttackData.AnimSequence,
 					FName(TEXT("DefaultSlot")),
 					0.12f, 0.12f,
-					AttackData.AttackSpeedMultiplier
+					AttackRate
 				);
 				if (DynMontage)
 				{
@@ -718,18 +872,56 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 		MontageLength = 0.55f;
 	}
 
-	const float SpeedMult = FMath::Max(AttackData.AttackSpeedMultiplier, 0.1f);
-	const float ActualDuration = MontageLength / SpeedMult;
+	// 招式缺少任何动画资产时给出显式告警：避免"状态机照常走完、角色却毫无动作"的静默失效
+	if (!AttackData.Montage && !AttackData.AnimSequence)
+	{
+		UE_LOG(LogCW, Error,
+			TEXT("[Combat] 招式 [%s] 未配置蒙太奇/动画序列，本次出招没有任何动作表现！请检查 CombatComponent 的默认武器 (DefaultWeapon) 或角色蓝图 AvailableWeapons。"),
+			*AttackData.AttackName.ToString());
+	}
+
+	const float ActualDuration = MontageLength / AttackRate;
+
+	// 判断当前招式是否为连招终结技（如第3段飞踢、重击或战技）
+	const bool bIsFinisher = (AttackData.AttackType == ECWAttackType::Light3 ||
+	                          AttackData.AttackType == ECWAttackType::Heavy1 ||
+	                          AttackData.AttackType == ECWAttackType::WeaponArt);
 
 	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().SetTimer(ComboWindowTimerHandle, this, &UCWCombatComponent::OpenComboWindow, ActualDuration * 0.30f, false);
+		// 连招窗口：普通段落在 ComboCancelRatio 处开启（与"跟手"手感参数联动）；终结技收尾阶段才允许预输入
+		const float WindowRatio = bIsFinisher ? 0.85f : FMath::Clamp(ComboCancelRatio, 0.15f, 0.70f);
+		World->GetTimerManager().SetTimer(ComboWindowTimerHandle, this, &UCWCombatComponent::OpenComboWindow, ActualDuration * WindowRatio, false);
+
 		World->GetTimerManager().SetTimer(CombatActionEndTimerHandle, this, &UCWCombatComponent::EndCurrentCombatAction, ActualDuration, false);
 
 		if (bNeedsNativeFallback)
 		{
-			// 无 CWWeaponTrace 通知时，在动作 45% 处开启原生刀锋扫掠判定窗口
-			World->GetTimerManager().SetTimer(FallbackHitTimerHandle, this, &UCWCombatComponent::ExecuteFallbackHitWindow, ActualDuration * 0.45f, false);
+			// 无 CWWeaponTrace 通知时，在动作 40% 处开启原生刀锋扫掠判定窗口
+			World->GetTimerManager().SetTimer(FallbackHitTimerHandle, this, &UCWCombatComponent::ExecuteFallbackHitWindow, ActualDuration * 0.40f, false);
+		}
+
+		// 终结飞踢的腾空补偿：动画根运动被关闭后（防止滑步），由代码在起跳帧补一次垂直冲量
+		if (AttackData.AttackType == ECWAttackType::Light3 && FinisherHopVelocity > 0.0f)
+		{
+			FTimerHandle HopHandle;
+			const float HopVelocity = FinisherHopVelocity;
+			World->GetTimerManager().SetTimer(HopHandle, [this, HopVelocity]()
+			{
+				if (ACharacter* OwnerChar = Cast<ACharacter>(GetOwner()))
+				{
+					OwnerChar->LaunchCharacter(FVector(0.f, 0.f, HopVelocity), false, true);
+				}
+			}, ActualDuration * 0.22f, false);
+		}
+
+		// 起手前冲（默认 0 = 完全站桩，杜绝滑步；需要突进感时可在组件上把 AttackLungeSpeed 调为 200~400）
+		if (AttackLungeSpeed > 0.0f)
+		{
+			if (ACharacter* OwnerChar = Cast<ACharacter>(GetOwner()))
+			{
+				OwnerChar->LaunchCharacter(OwnerChar->GetActorForwardVector() * AttackLungeSpeed + FVector(0.f, 0.f, 60.f), true, false);
+			}
 		}
 	}
 
@@ -1047,6 +1239,7 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 		return;
 	}
 
+	// 拳刃判定：沿手部朝向向前采样真实拳风扫掠；飞踢则采样脚掌骨
 	TArray<FVector> Points;
 	for (const FName& SocketName : ActiveSockets)
 	{
@@ -1056,12 +1249,48 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 		}
 	}
 
-	// 拳刃判定：沿手部朝向向前 15cm、30cm、45cm 进行真实拳风扫掠
-	if (Points.Num() < 2)
+	// 徒手 / 未配置武器网格体时的兜底：以骨骼网格体真实发力锚点（右拳 hand_r / 右脚 foot_r）向前采样。
+	// 旧实现直接退化到"武器代理组件自身位置"，而武器代理在 WeaponMesh=None 且 hand_r_socket 不存在时
+	// 会挂在网格体原点（角色脚底），导致扫掠从地面发出、随即被 spine_03 躯干门禁过滤 —— 表现为"打不出伤害"。
+	const bool bIsKick = (PendingAttackData.AttackType == ECWAttackType::Light3);
+	ACharacter* OwnerChar = Cast<ACharacter>(OwnerActor);
+	USkeletalMeshComponent* OwnerMesh = OwnerChar ? OwnerChar->GetMesh() : nullptr;
+
+	if (Points.Num() < 2 && OwnerMesh)
 	{
-		const FVector Base = WeaponComp->GetComponentLocation();
-		const FVector Forward = WeaponComp->GetForwardVector();
-		Points = { Base, Base + Forward * 20.0f, Base + Forward * 40.0f };
+		const FVector Forward = OwnerActor->GetActorForwardVector();
+
+		if (bIsKick)
+		{
+			if (OwnerMesh->DoesSocketExist(FName(TEXT("foot_r"))))
+			{
+				const FVector FootLoc = OwnerMesh->GetSocketLocation(FName(TEXT("foot_r")));
+				Points = { FootLoc, FootLoc + Forward * 25.0f, FootLoc + Forward * 55.0f };
+			}
+		}
+		else
+		{
+			// hand_r_socket 属于手工可选插槽（Manny 默认骨架未提供），缺失时退化为 hand_r 骨骼本体
+			FName HandAnchor = FName(TEXT("hand_r_socket"));
+			if (!OwnerMesh->DoesSocketExist(HandAnchor))
+			{
+				HandAnchor = FName(TEXT("hand_r"));
+			}
+			if (OwnerMesh->DoesSocketExist(HandAnchor))
+			{
+				const FVector FistLoc = OwnerMesh->GetSocketLocation(HandAnchor);
+				// 拳峰沿角色正前方采样 0 / 30 / 60cm，覆盖手臂伸展后的真实打击扇区
+				Points = { FistLoc, FistLoc + Forward * 30.0f, FistLoc + Forward * 60.0f };
+			}
+		}
+
+		// 最后一层兜底：仍无有效骨骼锚点时，退用武器代理组件自身位置与朝向
+		if (Points.Num() < 2)
+		{
+			const FVector Base = WeaponComp->GetComponentLocation();
+			const FVector Fwd = WeaponComp->GetForwardVector();
+			Points = { Base, Base + Fwd * 20.0f, Base + Fwd * 40.0f };
+		}
 	}
 
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CWNativeWeaponSweep), true, OwnerActor);
@@ -1098,7 +1327,8 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 				FVector CoreLoc = (VictimMesh && VictimMesh->DoesSocketExist(FName(TEXT("spine_03"))))
 					? VictimMesh->GetSocketLocation(FName(TEXT("spine_03")))
 					: VictimChar->GetActorLocation();
-				if (FVector::Dist2D(Hit.ImpactPoint, CoreLoc) > 60.0f)
+				const float MaxDist = (PendingAttackData.AttackType == ECWAttackType::Light3) ? 110.0f : 75.0f;
+				if (FVector::Dist2D(Hit.ImpactPoint, CoreLoc) > MaxDist)
 				{
 					continue;
 				}

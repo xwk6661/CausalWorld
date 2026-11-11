@@ -139,10 +139,26 @@ ACWNPCCharacter::ACWNPCCharacter()
 	}
 }
 
+UCWCombatComponent* ACWNPCCharacter::GetCombatComponent() const
+{
+	// 指针自愈：蓝图 CDO 序列化残留时按组件类回查，确保 NPC 迎击/受击结算永远能拿到战斗组件
+	if (CombatComponent)
+	{
+		return CombatComponent;
+	}
+	return FindComponentByClass<UCWCombatComponent>();
+}
+
 void ACWNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	InitialSpawnLocation = GetActorLocation();
+
+	// 组件指针自愈：防止蓝图 CDO 序列化残留导致 NPC 战斗组件指针为空
+	if (!CombatComponent)
+	{
+		CombatComponent = FindComponentByClass<UCWCombatComponent>();
+	}
 
 	// 骨骼动画模式下隐藏白盒圆柱与圆柱武器，避免双重外观
 	if (bUseSkeletalAnimation)

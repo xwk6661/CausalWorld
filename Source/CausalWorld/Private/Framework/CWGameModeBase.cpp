@@ -27,7 +27,12 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Kismet/GameplayStatics.h"
+#include "UnrealClient.h"
 #include "GameFramework/PlayerStart.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
+#include "GameFramework/Pawn.h"
+#include "TimerManager.h"
 #include "EngineUtils.h"
 #include "Framework/CWLog.h"
 #include "Misc/CommandLine.h"
@@ -138,6 +143,45 @@ void ACWGameModeBase::StartPlay()
 		if (MapName.Contains(TEXT("CombatArena")))
 		{
 			SetupCombatArenaScene();
+
+			// 启动自检：玩家 Pawn 的实际控制权与战斗装配状态（3 秒后输出，覆盖登录/占控完成时点）
+			FTimerHandle StartupProbeHandle;
+			GetWorld()->GetTimerManager().SetTimer(StartupProbeHandle, [this]()
+			{
+				UWorld* ProbeWorld = GetWorld();
+				APlayerController* PC = ProbeWorld ? ProbeWorld->GetFirstPlayerController() : nullptr;
+				APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
+
+				UE_LOG(LogCW, Log, TEXT("[StartupProbe] 玩家控制器=%s 受控 Pawn=%s 类=%s"),
+					PC ? TEXT("已创建") : TEXT("缺失"),
+					PlayerPawn ? *PlayerPawn->GetName() : TEXT("缺失"),
+					PlayerPawn ? *PlayerPawn->GetClass()->GetName() : TEXT("无"));
+
+				if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PlayerPawn))
+				{
+					UCWCombatComponent* Combat = PlayerChar->GetCombatComponent();
+
+					UE_LOG(LogCW, Log, TEXT("[StartupProbe] 战斗组件=%s 武器=%s 轻击招式=%d 段 重击蒙太奇=%s 战技蒙太奇=%s"),
+						Combat ? TEXT("有效") : TEXT("缺失"),
+						(Combat && Combat->GetCurrentWeapon()) ? *Combat->GetCurrentWeapon()->GetName() : TEXT("NONE"),
+						Combat ? Combat->LightAttackCombo.Num() : 0,
+						(Combat && Combat->HeavyAttack.Montage) ? *Combat->HeavyAttack.Montage->GetName() : TEXT("NONE"),
+						(Combat && Combat->GetCurrentWeapon() && Combat->GetCurrentWeapon()->WeaponArt.Montage)
+							? *Combat->GetCurrentWeapon()->WeaponArt.Montage->GetName() : TEXT("NONE"));
+
+					// 可选端到端战斗探针：命令行加 -cwcombatprobe 时自动模拟一次完整三段连招，
+					// 并沿途抓取引擎截图 + 记录位移，用于无人值守验证"跟手度 / 滑步 / 飞踢姿态"。
+					if (FParse::Param(FCommandLine::Get(), TEXT("cwcombatprobe")) && Combat)
+					{
+						TWeakObjectPtr<ACWGameModeBase> WeakThis(this);
+						RunCombatVisualProbe();
+					}
+				}
+				else if (!PlayerPawn && PC)
+				{
+					UE_LOG(LogCW, Error, TEXT("[StartupProbe] 玩家控制器存在但没有任何受控 Pawn —— 输入将无处投递，攻击必然无响应！"));
+				}
+			}, 3.0f, false);
 		}
 		else
 		{
@@ -146,6 +190,114 @@ void ACWGameModeBase::StartPlay()
 	}
 }
 
+
+void ACWGameModeBase::RunCombatVisualProbe()
+{
+	UWorld* World = GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PlayerChar)
+	{
+		UE_LOG(LogCW, Error, TEXT("[CombatProbe] 无法启动视觉探针：玩家角色缺失"));
+		return;
+	}
+
+	// 1. 传送到假人正前方 220cm 并正对假人，确保飞踢姿态完整入画
+	ACWNPCCharacter* Dummy = nullptr;
+	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	{
+		Dummy = *It;
+		break;
+	}
+	if (Dummy)
+	{
+		const FVector DummyLoc = Dummy->GetActorLocation();
+		FVector Dir = (DummyLoc - PlayerChar->GetActorLocation()).GetSafeNormal2D();
+		if (Dir.IsNearlyZero())
+		{
+			Dir = FVector::ForwardVector;
+		}
+		const FVector Target = DummyLoc - Dir * 220.0f;
+		PlayerChar->SetActorLocation(
+			FVector(Target.X, Target.Y, PlayerChar->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+		PlayerChar->SetActorRotation(FRotator(0.0f, Dir.Rotation().Yaw, 0.0f));
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[CombatProbe] 探针起点位置=%s 速度=%s"),
+		*PlayerChar->GetActorLocation().ToCompactString(), *PlayerChar->GetVelocity().ToCompactString());
+
+	// 侧视机位：把控制旋转偏转 90°，让镜头从侧面观察第三段飞踢，便于核验"腿是否真的踢出"
+	if (PC)
+	{
+		PC->SetControlRotation(FRotator(-10.0f, PlayerChar->GetActorRotation().Yaw + 90.0f, 0.0f));
+	}
+
+	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
+	TWeakObjectPtr<ACWGameModeBase> WeakThis(this);
+
+	auto Snapshot = [WeakChar, WeakThis](const FString& Label)
+	{
+		if (!WeakChar.IsValid() || !WeakThis.IsValid())
+		{
+			return;
+		}
+		ACWCharacter* Char = WeakChar.Get();
+		UCWCombatComponent* Combat = Char->GetCombatComponent();
+		UE_LOG(LogCW, Warning, TEXT("[CombatProbe] %s | 位置=%s | 速度=%s | 状态=%d | 蒙太奇进度=%.2f"),
+			*Label,
+			*Char->GetActorLocation().ToCompactString(),
+			*Char->GetVelocity().ToCompactString(),
+			Combat ? (int32)Combat->CurrentCombatState : -1,
+			Combat ? Combat->GetActiveAttackProgress() : -1.0f);
+		FScreenshotRequest::RequestScreenshot(Label, false, false);
+	};
+
+	auto DoAttack = [WeakChar](const TCHAR* Tag)
+	{
+		if (!WeakChar.IsValid())
+		{
+			return;
+		}
+		UCWCombatComponent* Combat = WeakChar->GetCombatComponent();
+		const bool bOk = Combat ? Combat->RequestLightAttack() : false;
+		UE_LOG(LogCW, Warning, TEXT("[CombatProbe] %s 请求=轻击 结果=%s"), Tag, bOk ? TEXT("已出招") : TEXT("被拒绝"));
+	};
+
+	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
+	{
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
+	};
+
+	// 2. 自动三段连招时间轴（每段点击间隔 0.55s，模拟正常玩家节奏）
+	ScheduleAt(0.30f, [Snapshot]() { Snapshot(TEXT("Probe_00_Idle")); });
+	ScheduleAt(0.50f, [DoAttack]() { DoAttack(TEXT("[1段]")); });
+	ScheduleAt(0.80f, [Snapshot]() { Snapshot(TEXT("Probe_01_Light1_Mid")); });
+	ScheduleAt(1.05f, [DoAttack]() { DoAttack(TEXT("[2段]")); });
+	ScheduleAt(1.35f, [Snapshot]() { Snapshot(TEXT("Probe_02_Light2_Mid")); });
+	ScheduleAt(1.60f, [DoAttack]() { DoAttack(TEXT("[3段]")); });
+	ScheduleAt(1.85f, [Snapshot]() { Snapshot(TEXT("Probe_03_Kick_A")); });
+	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("Probe_04_Kick_B")); });
+	ScheduleAt(2.45f, [Snapshot]() { Snapshot(TEXT("Probe_05_Kick_C")); });
+	ScheduleAt(2.90f, [Snapshot]() { Snapshot(TEXT("Probe_06_After")); });
+
+	// 3. 输入链路去重验证：注入一次真实鼠标左键事件，日志中应当只出现一行 "[Input] OnLeftClick 派发"
+	ScheduleAt(3.40f, [WeakThis]()
+	{
+		if (!WeakThis.IsValid())
+		{
+			return;
+		}
+		UWorld* W = WeakThis->GetWorld();
+		APlayerController* ProbePC = W ? W->GetFirstPlayerController() : nullptr;
+		if (ProbePC)
+		{
+			UE_LOG(LogCW, Warning, TEXT("[CombatProbe] >>> 注入单次鼠标左键按下事件，请核对下方 OnLeftClick 派发次数（应为 1）"));
+			ProbePC->InputKey(FInputKeyParams(EKeys::LeftMouseButton, IE_Pressed, 1.0, false));
+			ProbePC->InputKey(FInputKeyParams(EKeys::LeftMouseButton, IE_Released, 0.0, false));
+		}
+	});
+}
 
 void ACWGameModeBase::SetupPlayableDemoScene()
 {

@@ -41,8 +41,10 @@
   * **Mesh**：`SKM_Manny_Simple`，Anim Class 为 `ABP_Unarmed_C`；
   * **Transform**：`Rotation Z (Yaw) = -90.0`，`Location Z = -90.0`（构造函数与 BeginPlay 底层强制锁定对齐，保证正面奔跑绝不斜偏）；
   * **Combat Component**：
-    * `DefaultWeapon`：绑定 `/Game/Combat/DA_MannyCombat`；
-    * `DodgeAnimSequence`：绑定 `/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash`。
+    * `DefaultWeapon`：**当前玩家蓝图留空**，由 C++ 的 `DefaultMovesetAsset`（默认指向 `DA_MannyCombat`）在 `BeginPlay` 自动兜底装配；也可在蓝图中显式绑定 `DA_MannyCombat`（三方兜底顺序：`AvailableWeapons` → `DefaultWeapon` → `DefaultMovesetAsset`）；
+    * `DodgeAnimSequence`：绑定 `/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash`；
+    * 手感参数（均在面板可直接热调）：`GlobalAttackSpeedScale = 1.35`、`ComboCancelRatio = 0.45`、`FinisherHopVelocity = 320`、`AttackLungeSpeed = 0`。
+  * **Root Motion**：`bAllowMontageRootMotion = false`（见第八章）。
 * **NPC 角色蓝图**：[`Content/Blueprints/BP_CWNPCCharacter.uasset`](file:///e:/llmUsage/CausalWorld/Content/Blueprints/BP_CWNPCCharacter.uasset)
   * **Parent Class**：[`ACWNPCCharacter`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Character/CWNPCCharacter.h)
   * **Mesh**：统一使用 `SKM_Manny_Simple` + `ABP_Unarmed_C`；
@@ -58,14 +60,16 @@
 | **DisplayName** | `徒手搏击` | 界面呈现名称 |
 | **AttachSocketName** | `hand_r` | 手部挂接骨骼插槽 |
 | **WeaponMesh** | `None` | 徒手状态，自动隐藏多余白模 |
-| **LightAttackCombo** | **3 段式轻击连招** | |
-| ↳ 段 0 (`Light_01`) | `AM_ComboAttack` (Section `Melee01`) | 消耗 15 精力，基础伤害 25，削韧 35，位移 180cm |
-| ↳ 段 1 (`Light_02`) | `AM_ComboAttack` (Section `Melee02`) | 消耗 18 精力，基础伤害 30，削韧 40，位移 180cm |
-| ↳ 段 2 (`Light_03`) | `AM_ComboAttack` (Section `Melee03`) | 消耗 25 精力，基础伤害 45，削韧 60，位移 220cm（终结重拳） |
-| **HeavyAttack** | `Heavy_Charged` | `AM_ChargedAttack` (Section `Attack`)，消耗 35 精力，伤害 60，削韧 85，**霸体出招** |
-| **WeaponArt** | `Art_SpinUpper` | `AM_ComboAttack` (Section `Melee03`)，消耗 30 精力，伤害 75，削韧 100，**霸体升龙** |
+| **LightAttackCombo** | **3 段式轻击连招** | 三段均取自 `AM_ComboAttack`（单段原始时长 1.0s） |
+| ↳ 段 0 (`Light_01`) | `AM_ComboAttack` (Section `Melee01`) | 消耗 15 精力，基础伤害 25，削韧 35，攻速倍率 1.15，位移 180cm |
+| ↳ 段 1 (`Light_02`) | `AM_ComboAttack` (Section `Melee02`) | 消耗 18 精力，基础伤害 30，削韧 40，攻速倍率 1.15，位移 180cm |
+| ↳ 段 2 (`Light_03`) | `AM_ComboAttack` (Section `Melee03`) | 消耗 25 精力，基础伤害 45，削韧 60，攻速倍率 1.10，位移 220cm（终结飞踢，原始时长 1.67s） |
+| **HeavyAttack** | `Heavy_Charged` | `AM_ChargedAttack` (Section `Attack`)，消耗 **25** 精力，伤害 60，削韧 85，攻速倍率 1.10，**霸体出招** |
+| **WeaponArt** | `Art_SpinUpper` | `AM_ComboAttack` (Section `Melee03`)，消耗 **25** 精力，伤害 75，削韧 100，攻速倍率 1.20，**霸体升龙** |
 | **DodgeAttack** | `Dodge_Thrust` | `AM_ComboAttack` (Section `Melee01`)，消耗 20 精力，伤害 35，削韧 45 |
 | **RiposteAttack** | 处决攻击 | 占位动作，触发 350cm 内破防敌人极速处决结算 |
+
+> 上表为数据资产内的**原始值**；运行时实际播放速率 = 表内攻速倍率 × `GlobalAttackSpeedScale`(1.35)，即轻击 1~2 段约 1.55 倍速（单段 ≈ 0.65s）。
 
 ---
 
@@ -94,13 +98,13 @@
 
 ### 3. 毫米级精准发力判定（Precision Bone Trace）
 * **发力锚点精准归位**：
-  彻底废弃原先以角色盆骨（Hip）为圆心向外扩散的粗糙球形判定；扫掠起点绑定到小人的右拳掌骨插槽（`hand_r_socket` 或 `hand_r`），前扫范围设定为 $20\text{ cm} \sim 40\text{ cm}$，确保只有在拳头切实向前挥出的扇区内才存在有效判定。
+  彻底废弃原先以角色盆骨（Hip）为圆心向外扩散的粗糙球形判定；扫掠起点绑定到小人的右拳（`hand_r_socket`，该插槽缺失时自动回退到 `hand_r` 骨骼 —— 本工程所用 `SKM_Manny_Simple` 即走此回退），沿角色正前方 **0 / 30 / 60cm** 三点采样并补齐相邻锚点连线扫掠，确保只有在拳头切实向前挥出的扇区内才存在有效判定；第三段飞踢改为采样 `foot_r` 脚掌骨（0 / 25 / 55cm）。
 * **骨骼网格体物理碰撞开启**：
   角色的骨骼网格体碰撞预设设为 `QueryOnly`，使得物理多锚点扫掠能穿透外部粗糙胶囊体直接撞击在 Manny 的四肢与躯干骨骼上。
 * **躯干核心穿透双重门禁（Spine Proximity Validation Gate）**：
   为杜绝“擦到胶囊体边缘空气就判定命中”的幽灵打击，在结算时加入躯干骨骼核验：
-  $$\text{Distance}(\text{HitLocation}, \text{Victim}->\text{Mesh}->\text{GetSocketLocation}("spine\_03")) \le 60.0\text{ cm}$$
-  只有命中点切实深入到受害者核心躯干 60cm 范围以内，才确认判定有效并施加伤害与硬直。
+  $$\text{Distance}_{2D}(\text{HitLocation}, \text{Victim}->\text{Mesh}->\text{GetSocketLocation}("spine\_03")) \le 75.0\text{ cm}\ (\text{终结技} \le 110.0\text{ cm})$$
+  只有命中点切实深入到受害者核心躯干范围以内，才确认判定有效并施加伤害与硬直。
 
 ---
 
@@ -108,12 +112,13 @@
 
 如果您希望在虚幻编辑器中进一步微调手感，以下为无需触碰 C++ 代码的清晰调整流程：
 
-### 1. 微调拳头/武器发力插槽（Socket Adjustment）
+### 1. 微调拳头/武器发力插槽（Socket Adjustment，**可选**）
+> 本步骤非必需：`SKM_Manny_Simple` 默认没有 `hand_r_socket`，C++ 已自动回退到 `hand_r` 骨骼；只有在你希望把判定球心精确挪到"拳峰"而非骨骼原点时，才需要手工加这个插槽。
 1. 打开骨骼网格体：`Content/Characters/Mannequins/Meshes/SKM_Manny_Simple`；
 2. 在右侧 **Skeleton Tree（骨骼树）** 搜索栏输入 `hand_r`；
 3. 右键 `hand_r` -> **Add Socket（添加插槽）**，命名为 `hand_r_socket`（若已有则直接点击）；
 4. 在视口中选中该 Socket，使用平移 Gizmo（W 键）将其微调至右拳指关节拳峰正前方（例如 X=5, Y=2, Z=0）；
-5. 点击顶层 **Save**。C++ 底层扫掠会自动以该插槽位置作为判定球心。
+5. 点击顶层 **Save**。C++ 底层扫掠会优先以该插槽位置作为判定球心，缺失时回退 `hand_r`。
 
 ### 2. 微调受击物理碰撞箱（Physics Asset Adjustment）
 1. 打开物理资产：`Content/Characters/Mannequins/Meshes/PA_Mannequin`；
@@ -124,7 +129,7 @@
 4. 点击 **Save**。
 
 ### 3. 在蒙太奇中手 K 精准判定帧（Montage Notify Tracing）
-若不满足于 45% 进度的自动兜底扫掠，想把判定精确到挥拳的特定帧：
+若不满足于 40% 动作进度处的原生自动兜底扫掠，想把判定精确到挥拳的特定帧：
 1. 打开动画蒙太奇：`Content/Variant_Combat/Anims/AM_ComboAttack`；
 2. 在下方时间轴的 **Notifies** 轨道右键 -> **Add Notify State...** -> 选择 **`AnimNotifyState_CWWeaponTrace`**；
 3. 拖动该通知条的左右两端，使其精确覆盖“拳头从后方挥出到伸直”的那几帧（例如 0.25s 至 0.42s）；
@@ -181,8 +186,45 @@
 Run_Combat_Arena.bat
 ```
 1. **纯净环境**：关卡秒开，无任何其他闲杂 NPC 或干扰道具，面前仅有静止木桩对手；
-2. **轻击 3 连拳**：鼠标左键连点，打出右直拳（25） $\to$ 左勾拳（30） $\to$ 终结重拳（45），局部卡肉感清晰，拳拳入肉；
-3. **蓄力重击**：按 `[X]` 键，小人压低重心蓄力打出重创（60 伤害，85 削韧），敌人大幅踉跄受创；
-4. **升龙战技**：按 `[V]` 键，打出战技 `Art_SpinUpper`（75 伤害，100 削韧）；
-5. **战术闪避**：按 `[空格]` 或 `[Alt]`，丝滑滑步冲刺（`MM_Dash`），附带 0.35 秒绝对无敌帧；
-6. **笔直奔跑**：W/A/S/D 自然奔跑移动，角色朝向与移动朝向 100% 笔直精准，双手自然摆动！
+2. **轻击 3 连**：鼠标左键连点，打出 直拳（25） $\to$ 勾拳（30） $\to$ 终结飞踢（45）。**一次点击只出一招**（若出两招，说明键位被重复绑定，见第八章第 4 节）；两段之间约 0.65s，连点无需等动作播完即可接上；
+3. **零滑步**：出招期间角色 X/Y 坐标应毫无位移，飞踢时仅有 Z 轴腾空（108 $\to$ 约 160 $\to$ 落地）；
+4. **蓄力重击**：按 `[X]` 键，小人压低重心蓄力打出重创（60 伤害，85 削韧），敌人大幅踉跄受创；
+5. **升龙战技**：按 `[V]` 键，打出战技 `Art_SpinUpper`（75 伤害，100 削韧）；
+6. **战术闪避**：按 `[空格]` 或 `[Alt]`，丝滑滑步冲刺（`MM_Dash`），附带 0.35 秒绝对无敌帧；
+7. **笔直奔跑**：W/A/S/D 自然奔跑移动，角色朝向与移动朝向 100% 笔直精准，双手自然摆动！
+
+> 无人值守核验：命令行追加 `-cwcombatprobe`，会自动打完三段连招、抓侧视截图并校验左键派发次数。
+
+---
+
+## 八、连招手感触点与根运动策略（2026-11-11 新增）
+
+> 官方 Manny 徒手招式是"按 1 秒级时长 + 根运动驱动位移"的动画，直接拿来当类魂连招会同时出现**慢、双击、滑步、飞踢扭曲**四类问题。为此在 `UCWCombatComponent` 与 `ACWCharacter` 上开放了以下可调触点（均在 `BP_CWCharacter` 的组件 Details 面板可直接改，无需编译）。
+
+### 1. `UCWCombatComponent` 手感参数
+
+| 参数 | 默认值 | 作用与调法 |
+| :--- | :--- | :--- |
+| `GlobalAttackSpeedScale` | **1.35** | 全局攻速倍率，与招式数据自带的 `AttackSpeedMultiplier` 相乘。官方单段 1.0s → 实测有效攻速 1.49~1.55（单段约 0.65s）。嫌慢就加到 1.5~1.7，嫌快降到 1.1 |
+| `ComboCancelRatio` | **0.45** | 连招取消窗口：招式进度越过该比例即可**取消后摇直切下一段**，不再等整段播完。内部下限锁死 45%（原生判定在 40%），因此不要试图调到 0.3 以下 |
+| `FinisherHopVelocity` | **320** | 第三段飞踢的原地起跳初速（cm/s），在 22% 进度施加。调大飞得更高更飘，`0` 则完全贴地踢腿 |
+| `AttackLungeSpeed` | **0** | 起手前冲速度（cm/s）。默认 0 = 绝对站桩零滑步；想要"突进一拳"的手感可调 200~400 |
+
+### 2. `ACWCharacter` 根运动开关
+
+| 参数 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `bAllowMontageRootMotion` | **false** | `false` 时 Tick 会把 AnimInstance 的 `RootMotionMode` 置为 `IgnoreRootMotion`：**动画只负责表演，胶囊位移 100% 由代码掌控**。这是消除"滑步/漂移/空中扭转"的关键开关 |
+
+> **为什么不建议改回 `true`**：`MM_Attack_01/02/03` 均开启了 `bEnableRootMotion`，且第三段是"腾空 + 旋转"复合根运动。开启后根运动推胶囊、`bOrientRotationToMovement` 抢转向、`CR_Mannequin_FootIK` 足部 IK 又要把脚钉回地面，三方互搏必然出现"脚锁死 + 身体拧 + 滑步"。
+
+### 3. 若仍觉得飞踢腿部姿态不对（可选的编辑器微调）
+关闭根运动后飞踢骨架已恢复正常。如仍希望进一步"松绑"，可在编辑器中处理动画蓝图足部 IK：
+1. 打开 `Content/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed`；
+2. 在 **AnimGraph** 中找到 `Control Rig`（Foot IK，绑定 `CR_Mannequin_FootIK`）节点；
+3. 二选一：把该节点的 **Alpha** 置 0（彻底关闭足部 IK，战斗最干净）；或把 `Slot 'DefaultSlot'` 节点**拖到 Control Rig 之后**（让蒙太奇姿态绕过 IK，仅地面移动保留 IK —— 推荐）。
+
+### 4. 输入层硬规约（踩过的坑）
+- **同一键位严禁同时 `BindAction` 与 `BindKey`**：UE 5.6 的 `UPlayerInput::ProcessInputStack` 会把两种来源的 chord 一起派发且互不消费 → 一次点击出两刀；
+- 键位统一维护在 `Config/DefaultInput.ini` 的 `+ActionMappings`，代码只 `BindAction`；
+- `[Input] OnLeftClick 派发` 日志一次点击只应出现一行，出现两行即为重复绑定。

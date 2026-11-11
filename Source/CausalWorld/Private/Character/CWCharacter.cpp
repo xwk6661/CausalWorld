@@ -25,6 +25,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimInstance.h"
 
 ACWCharacter::ACWCharacter()
 {
@@ -107,7 +108,9 @@ ACWCharacter::ACWCharacter()
 
 	// 10. 类魂战斗组件 (CombatComponent)
 	EquippedWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EquippedWeaponMesh"));
-	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r_socket")));
+	// 注意：SKM_Manny_Simple 骨架默认并不提供 hand_r_socket（仅有 hand_r 骨骼），
+	// 若直接挂 hand_r_socket 会挂接失败并使武器代理停留在网格体原点（脚底），进而使徒手扫掠判定全面失效。
+	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r")));
 	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	// 规范骨骼网格体初始相对坐标与朝向，开启精准物理查询碰撞
@@ -147,6 +150,15 @@ ACWCharacter::ACWCharacter()
 		CombatComponent->BlockPoseTime = 0.25f;
 	}
 
+	// 默认招式数据资产：BP_CWCharacter 若未在 Details 面板指派，则由 C++ 兜底装载，
+	// 彻底根除"战斗组件无武器数据资产 → 轻击/重击招式表为空蒙太奇 → 左键与 X 键无任何反应"的故障。
+	static ConstructorHelpers::FObjectFinder<UCWWeaponDataAsset> DefaultMovesetFinder(
+		TEXT("/Game/Combat/DA_MannyCombat.DA_MannyCombat"));
+	if (DefaultMovesetFinder.Succeeded())
+	{
+		DefaultMovesetAsset = DefaultMovesetFinder.Object;
+	}
+
 	// 11. 目标锁定镜头组件 (TargetingComponent)
 	TargetingComponent = CreateDefaultSubobject<UCWTargetingComponent>(TEXT("TargetingComponent"));
 }
@@ -180,14 +192,63 @@ void ACWCharacter::BeginPlay()
 		}
 	}
 
-	// 武器网格体动态着色：亮银金属色
+	// ===== 战斗组件初始化：指针自愈 → 精力特化 → 武器数据资产装配 =====
+	// 组件指针自愈：蓝图 CDO 在类重命名 / CoreRedirects 重定向后可能把 CombatComponent 序列化为空指针，
+	// 但组件本体依然存在于组件列表中 —— 这会导致鼠标左键与 X 键输入找不到战斗组件而完全静默失效。
+	if (!CombatComponent)
+	{
+		CombatComponent = FindComponentByClass<UCWCombatComponent>();
+		UE_LOG(LogCW, Warning, TEXT("[Combat] 角色 CombatComponent 指针为空（蓝图序列化残留），已按组件类自动回查修复。"));
+	}
+
 	if (CombatComponent)
 	{
+		// 玩家角色耐力数值特化：提升精力上限与极速回精，大幅降低耐力门槛便于测试连招
+		CombatComponent->MaxStamina = 200.0f;
+		CombatComponent->CurrentStamina = 200.0f;
+		CombatComponent->StaminaRegenRate = 65.0f;
+		CombatComponent->StaminaRegenDelay = 0.35f;
+		CombatComponent->DodgeStaminaCost = 16.0f;
+		CombatComponent->ParryStaminaCost = 10.0f;
+
 		CombatComponent->OnWeaponEquipped.AddDynamic(this, &ACWCharacter::HandleWeaponEquipped);
-		if (AvailableWeapons.Num() > 0 && AvailableWeapons.IsValidIndex(0))
+
+		// 武器装配三级兜底：AvailableWeapons[0] -> 组件 DefaultWeapon（蓝图指派） -> 内置默认招式资产。
+		// 缺一不可：战斗组件的轻击/重击招式表必须来源于武器数据资产，否则出招只会执行无动画的空招式。
+		UCWWeaponDataAsset* WeaponToEquip = nullptr;
+		if (AvailableWeapons.Num() > 0 && AvailableWeapons.IsValidIndex(CurrentWeaponIndex) && AvailableWeapons[CurrentWeaponIndex])
 		{
-			CombatComponent->EquipWeapon(AvailableWeapons[0]);
+			WeaponToEquip = AvailableWeapons[CurrentWeaponIndex];
 		}
+		else if (CombatComponent->GetCurrentWeapon())
+		{
+			WeaponToEquip = CombatComponent->GetCurrentWeapon();
+		}
+		else if (DefaultMovesetAsset)
+		{
+			WeaponToEquip = DefaultMovesetAsset;
+			UE_LOG(LogCW, Warning,
+				TEXT("[Combat] BP_CWCharacter 未指派 DefaultWeapon/AvailableWeapons，已自动兜底装配默认招式资产 [%s]。"),
+				*DefaultMovesetAsset->GetName());
+		}
+
+		if (WeaponToEquip)
+		{
+			// EquipWeapon 内部会广播 OnWeaponEquipped，由 HandleWeaponEquipped 完成网格体挂接与 HUD 提示
+			CombatComponent->EquipWeapon(WeaponToEquip);
+		}
+		else
+		{
+			UE_LOG(LogCW, Error, TEXT("[Combat] 玩家角色未能装配任何武器数据资产，轻击/重击/战技将无法正常表现！"));
+		}
+
+		// 战斗就绪自检日志：一眼确认"武器数据资产 / 轻击招式表 / 重击蒙太奇 / 骨骼网格体"四项是否齐备
+		UE_LOG(LogCW, Log,
+			TEXT("[Combat] 玩家战斗就绪自检: 武器=%s | 轻击招式表=%d 段 | 重击蒙太奇=%s | 骨骼网格体=%s"),
+			CombatComponent->GetCurrentWeapon() ? *CombatComponent->GetCurrentWeapon()->GetName() : TEXT("NONE"),
+			CombatComponent->LightAttackCombo.Num(),
+			CombatComponent->HeavyAttack.Montage ? *CombatComponent->HeavyAttack.Montage->GetName() : TEXT("NONE"),
+			(GetMesh() && GetMesh()->GetSkeletalMeshAsset()) ? TEXT("已挂载") : TEXT("缺失"));
 	}
 
 	if (MeleeWeaponMesh)
@@ -247,25 +308,48 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &ACWCharacter::ToggleStealthMode);
 	PlayerInputComponent->BindKey(EKeys::LeftControl, IE_Pressed, this, &ACWCharacter::ToggleStealthMode);
 
-	// 鼠标左键：挥砍攻击与 UI 点击判定
+	// ===== 类魂战斗按键 =====
+	// 【重要】只允许「Action 映射」与「物理按键」其中之一绑定同一个键！
+	// UPlayerInput::ProcessInputStack 会先把 ActionMappings 派生的 chord 与 KeyBindings 派生的 chord
+	// 一起塞进 FoundChords 再统一派发，二者互不消费 —— 双绑必然导致"按一下左键出两刀"。
+	// 本项目全部战斗键位已在 Config/DefaultInput.ini 中注册 ActionMapping，故统一走 Action 通道。
 	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &ACWCharacter::OnLeftClick);
 
-	// 类魂战斗核心按键
-	PlayerInputComponent->BindKey(EKeys::Q, IE_Pressed, this, &ACWCharacter::OnToggleLockOn);
-	PlayerInputComponent->BindKey(EKeys::MiddleMouseButton, IE_Pressed, this, &ACWCharacter::OnToggleLockOn);
-	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ACWCharacter::OnStartBlock);
-	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ACWCharacter::OnStopBlock);
-	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &ACWCharacter::OnParry);
-	PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACWCharacter::OnDodgeRoll);
-	PlayerInputComponent->BindKey(EKeys::LeftAlt, IE_Pressed, this, &ACWCharacter::OnDodgeRoll);
-	PlayerInputComponent->BindKey(EKeys::X, IE_Pressed, this, &ACWCharacter::OnHeavyAttack);
-	PlayerInputComponent->BindKey(EKeys::V, IE_Pressed, this, &ACWCharacter::OnWeaponArt);
-	PlayerInputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ACWCharacter::OnSwapWeapon);
+	PlayerInputComponent->BindAction(TEXT("LockOn"), IE_Pressed, this, &ACWCharacter::OnToggleLockOn);
+
+	PlayerInputComponent->BindAction(TEXT("Block"), IE_Pressed, this, &ACWCharacter::OnStartBlock);
+	PlayerInputComponent->BindAction(TEXT("Block"), IE_Released, this, &ACWCharacter::OnStopBlock);
+
+	PlayerInputComponent->BindAction(TEXT("Parry"), IE_Pressed, this, &ACWCharacter::OnParry);
+
+	PlayerInputComponent->BindAction(TEXT("Dodge"), IE_Pressed, this, &ACWCharacter::OnDodgeRoll);
+
+	PlayerInputComponent->BindAction(TEXT("HeavyAttack"), IE_Pressed, this, &ACWCharacter::OnHeavyAttack);
+
+	PlayerInputComponent->BindAction(TEXT("WeaponArt"), IE_Pressed, this, &ACWCharacter::OnWeaponArt);
+
+	PlayerInputComponent->BindAction(TEXT("SwapWeapon"), IE_Pressed, this, &ACWCharacter::OnSwapWeapon);
 }
 
 void ACWCharacter::MoveForward(float Value)
 {
 	if (IsInputBlockedForUI()) return;
+
+	// 攻击招式执行中锁定移动输入，杜绝攻击动画期间滑步、人物漂移
+	if (CombatComponent)
+	{
+		const ECWCombatActionState State = CombatComponent->CurrentCombatState;
+		if (State == ECWCombatActionState::Windup ||
+			State == ECWCombatActionState::ActiveDamage ||
+			State == ECWCombatActionState::Executing ||
+			State == ECWCombatActionState::Parrying ||
+			State == ECWCombatActionState::Staggered ||
+			State == ECWCombatActionState::PoiseBroken)
+		{
+			return;
+		}
+	}
+
 	if ((Controller != nullptr) && (Value != 0.0f))
 	{
 		const FRotator Rotation = Controller->GetControlRotation();
@@ -278,6 +362,22 @@ void ACWCharacter::MoveForward(float Value)
 void ACWCharacter::MoveRight(float Value)
 {
 	if (IsInputBlockedForUI()) return;
+
+	// 攻击招式执行中锁定移动输入，杜绝攻击动画期间滑步、人物漂移
+	if (CombatComponent)
+	{
+		const ECWCombatActionState State = CombatComponent->CurrentCombatState;
+		if (State == ECWCombatActionState::Windup ||
+			State == ECWCombatActionState::ActiveDamage ||
+			State == ECWCombatActionState::Executing ||
+			State == ECWCombatActionState::Parrying ||
+			State == ECWCombatActionState::Staggered ||
+			State == ECWCombatActionState::PoiseBroken)
+		{
+			return;
+		}
+	}
+
 	if ((Controller != nullptr) && (Value != 0.0f))
 	{
 		const FRotator Rotation = Controller->GetControlRotation();
@@ -620,6 +720,9 @@ void ACWCharacter::UpdateMovementConstraints()
 
 void ACWCharacter::OnLeftClick()
 {
+	// 诊断锚点：一次物理点击应当只打印一行；若同一帧出现两行，说明键位被重复绑定（Action + Key）
+	UE_LOG(LogCW, Log, TEXT("[Input] OnLeftClick 派发"));
+
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD && AIHUD->IsAnyModalOpen())
@@ -629,7 +732,7 @@ void ACWCharacter::OnLeftClick()
 	}
 
 	// 防抖动：防止点击关闭 UI 按钮的操作透传到主场景误触发近战挥砍
-	if (FPlatformTime::Seconds() - LastUIClosedTimestamp < 0.25)
+	if (LastUIClosedTimestamp > 0.0 && (FPlatformTime::Seconds() - LastUIClosedTimestamp < 0.25))
 	{
 		return;
 	}
@@ -637,9 +740,21 @@ void ACWCharacter::OnLeftClick()
 	OnLightAttack();
 }
 
+bool ACWCharacter::IsDuplicateCombatInput(float Window)
+{
+	const double Now = FPlatformTime::Seconds();
+	if (LastCombatInputTime > 0.0 && (Now - LastCombatInputTime) < Window)
+	{
+		return true;
+	}
+	LastCombatInputTime = Now;
+	return false;
+}
+
 void ACWCharacter::OnLightAttack()
 {
 	if (IsInputBlockedForUI()) return;
+	if (IsDuplicateCombatInput()) return;
 
 	if (CombatComponent)
 	{
@@ -650,6 +765,7 @@ void ACWCharacter::OnLightAttack()
 void ACWCharacter::OnHeavyAttack()
 {
 	if (IsInputBlockedForUI()) return;
+	if (IsDuplicateCombatInput()) return;
 
 	if (CombatComponent)
 	{
@@ -812,9 +928,32 @@ void ACWCharacter::DropTestItem()
 	}
 }
 
+void ACWCharacter::ApplyRootMotionMode()
+{
+	UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	if (!AnimInst)
+	{
+		return;
+	}
+
+	AnimInst->RootMotionMode = bAllowMontageRootMotion
+		? ERootMotionMode::RootMotionFromMontagesOnly
+		: ERootMotionMode::IgnoreRootMotion;
+	bRootMotionModeApplied = true;
+
+	UE_LOG(LogCW, Log, TEXT("[Combat] 根运动模式已同步: %s（关闭时动画不再驱动胶囊体，位移完全由代码控制）"),
+		bAllowMontageRootMotion ? TEXT("RootMotionFromMontagesOnly") : TEXT("IgnoreRootMotion"));
+}
+
 void ACWCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	// 0. 根运动模式惰性同步（动画实例创建时机晚于 BeginPlay）
+	if (!bRootMotionModeApplied)
+	{
+		ApplyRootMotionMode();
+	}
 
 	// 0. 更新存档系统的累计游戏时间统计
 	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
@@ -1145,6 +1284,16 @@ void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 			}
 		}
 	}
+}
+
+UCWCombatComponent* ACWCharacter::GetCombatComponent() const
+{
+	// 指针自愈：蓝图 CDO 序列化残留时按组件类回查，确保攻击输入永远能拿到战斗组件
+	if (CombatComponent)
+	{
+		return CombatComponent;
+	}
+	return FindComponentByClass<UCWCombatComponent>();
 }
 
 USceneComponent* ACWCharacter::GetWeaponMeshComponent() const

@@ -13,3 +13,6 @@ Saved/
 
 # Local config & credentials
 Config/aiworld_llm.json
+
+# 本地智能体 MCP 配置（含机器绝对路径）
+.agents/

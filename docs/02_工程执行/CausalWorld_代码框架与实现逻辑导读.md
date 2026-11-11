@@ -173,6 +173,9 @@
 - **核心功能**：
   - 第三人称移动控制与过载移动约束同步（`UpdateMovementConstraints`）；
   - 类魂战斗组件驱动的武器扫掠近战（`UCWCombatComponent` + `CWWeaponDataAsset`，支持连招/重击/弹反/翻滚）；旧白盒圆柱挥砍（`StartMeleeAttack`）仅保留为无骨骼/无蒙太奇时的回退路径；
+  - **战斗装配三级兜底**：`AvailableWeapons` → `CombatComponent.DefaultWeapon` → `DefaultMovesetAsset`（构造默认指向 `DA_MannyCombat`），蓝图漏配也不会出现"空招式表导致按键无反应"；
+  - **位移权威**：`bAllowMontageRootMotion`（默认 false）在 Tick 中把 AnimInstance 置为 `IgnoreRootMotion`，动画只表演、胶囊位移全由代码掌控，根除根运动与足部 IK 叠加导致的滑步与飞踢扭曲；
+  - **组件指针自愈**：`BeginPlay` 与 `GetCombatComponent()` 会在指针为空时 `FindComponentByClass` 回查（蓝图 CDO 重定向残留兜底）；
   - 受创闪红着色、AP 自然回复与受击硬直；
   - 探索里程碑检测：当玩家踏过北门路障（$X > 550$）且哨卡已开时，触发全屏金色里程碑大横幅并持久化事实。
 

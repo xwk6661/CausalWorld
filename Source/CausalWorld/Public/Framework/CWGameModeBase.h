@@ -80,6 +80,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
 	void SetupCombatArenaScene();
+
+	/**
+	 * @brief 战斗视觉探针（仅 -cwcombatprobe 命令行开关下启用）
+	 *
+	 * 将玩家传送到假人正前方，自动打出完整三段连招，并在沿途播放引擎截图 + 记录位移/速度，
+	 * 用于无人值守核验"连招跟手度 / 滑步漂移 / 第三段飞踢姿态"。
+	 */
+	void RunCombatVisualProbe();
 };
 
 // ==========================================

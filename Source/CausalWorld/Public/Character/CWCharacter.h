@@ -71,9 +71,33 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
 	TArray<TObjectPtr<UCWWeaponDataAsset>> AvailableWeapons;
 
+	/**
+	 * @brief 玩家默认招式数据资产（兜底装配：蓝图/关卡均未指派 DefaultWeapon 与 AvailableWeapons 时自动装载）
+	 *
+	 * 战斗组件的轻击/重击招式表完全依赖武器数据资产 (DA) 提供蒙太奇。
+	 * 一旦 DA 缺失，组件只会执行内置的"无动画空招式"，玩家侧表现为【鼠标左键与 X 键完全打不出动作】。
+	 * 本属性在 C++ 构造函数中默认指向 /Game/Combat/DA_MannyCombat，可在蓝图中覆盖。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	TObjectPtr<UCWWeaponDataAsset> DefaultMovesetAsset;
+
 	/** @brief 当前装备武器在库中的索引 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
 	int32 CurrentWeaponIndex = 0;
+
+	/**
+	 * @brief 是否允许蒙太奇根运动驱动角色位移
+	 *
+	 * false（默认）= 攻击/闪避动画纯原地播放，胶囊体位移完全由代码控制，
+	 * 可彻底根除官方程式动画根运动与 MovementComponent 相互叠加造成的"滑步 / 人物漂移 / 空中扭转"。
+	 * 关闭后第一段起手前冲与第三段飞踢腾空由 UCWCombatComponent 的 AttackLungeSpeed / FinisherHopVelocity 补偿。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	bool bAllowMontageRootMotion = false;
+
+	/** @brief 根运动模式是否已同步到动画实例（动画实例创建晚于 BeginPlay，故在 Tick 中惰性同步一次） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
+	bool bRootMotionModeApplied = false;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
 	TObjectPtr<UCWCombatComponent> CombatComponent;
@@ -85,7 +109,14 @@ public:
 	// ==========================================
 	// ICWCombatEntityInterface 契约实现
 	// ==========================================
-	virtual UCWCombatComponent* GetCombatComponent() const override { return CombatComponent; }
+	/**
+	 * @brief 获取战斗组件
+	 *
+	 * 防御性自愈：蓝图 CDO 在类重命名 / CoreRedirects 重定向后可能把该指针序列化为空，
+	 * 但组件本体依然存在于组件列表中；实现内会按组件类回查兜底，
+	 * 避免"鼠标左键与 X 键输入找不到战斗组件而完全静默失效"。
+	 */
+	virtual UCWCombatComponent* GetCombatComponent() const override;
 	virtual USceneComponent* GetWeaponMeshComponent() const override;
 	virtual bool IsInvulnerable() const override;
 	virtual void OnAttackHitLanded(const FCWPrecisionHitResult& HitInfo) override;
@@ -169,6 +200,13 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	/**
+	 * @brief 将 bAllowMontageRootMotion 同步到当前动画实例的 RootMotionMode
+	 *
+	 * 动画实例在 BeginPlay 阶段可能尚未创建完成，因此由 Tick 惰性调用直至成功。
+	 */
+	void ApplyRootMotionMode();
 
 	// ==========================================
 	// 潜行与姿态系统 (Stealth & Posture)
@@ -271,6 +309,18 @@ protected:
 	// 类魂战斗核心按键
 	void OnLightAttack();
 	void OnHeavyAttack();
+
+	/**
+	 * @brief 过滤"同一次物理按键被重复派发"的战斗输入（防御性去抖）
+	 *
+	 * 引擎会把 ActionMapping 派生与 BindKey 派生的输入各自派发一次，若两者重复绑定同一键位，
+	 * 一次点击会被执行两次。此处以 60ms 时间窗兜底（远低于人类双击间隔，不影响连点）。
+	 * @return true 表示应忽略本次输入
+	 */
+	bool IsDuplicateCombatInput(float Window = 0.06f);
+
+	/** @brief 最近一次战斗输入的时间戳（秒） */
+	double LastCombatInputTime = 0.0;
 	void OnStartBlock();
 	void OnStopBlock();
 	void OnParry();
