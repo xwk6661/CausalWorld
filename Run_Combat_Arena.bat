@@ -26,12 +26,21 @@ echo   [Esc]     系统暂停菜单
 echo ================================================================
 
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+set "BUILD_CMD=D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if not exist "%ENGINE_CMD%" (
     echo [ERROR] UnrealEditor-Cmd.exe not found at %ENGINE_CMD%
     pause
     exit /b 1
+)
+
+tasklist /FI "IMAGENAME eq UnrealEditor.exe" 2>NUL | find /I /N "UnrealEditor.exe">NUL
+if "%ERRORLEVEL%"=="0" (
+    echo [提示] 虚幻引擎编辑器正在运行中，跳过离线DLL构建（若改动了C++代码请在编辑器内按 Ctrl+Alt+F11 热重载）。
+) else (
+    echo [自动构建] 编辑器已关闭，正在检查并增量编译最新 C++ 源码以更新 DLL...
+    call "%BUILD_CMD%" CausalWorldEditor Win64 Development "%PROJECT_PATH%" -WaitMutex
 )
 
 "%ENGINE_CMD%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
