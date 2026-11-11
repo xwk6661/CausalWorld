@@ -16,11 +16,13 @@ echo   [Q / 鼠标中键]  目标锁定 (Lock-On: 镜头自适应对准前锋敌
 echo.
 echo 【系统与角色操作】:
 echo   [W/A/S/D] 角色移动控制 (锁定状态下为环绕敌人的八向平移)
+echo   [B 键]    开启/关闭战斗碰撞盒与立体扫掠框可视化
+echo   [G 键]    切换时间流速慢放 (1.0x -^> 0.2x -^> 0.05x -^> 1.0x)
+echo   [N 键]    切换NPC视野与感知范围可视化
 echo   [C/Ctrl]  切换潜行姿态
 echo   [E]       与假人/守卫交互
 echo   [Tab/I]   开启角色属性与随身行囊面板
 echo   [Esc]     系统暂停菜单
-echo   [F3]      切换NPC视野与感知范围可视化
 echo ================================================================
 
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"

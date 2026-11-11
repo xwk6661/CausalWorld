@@ -26,6 +26,7 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimInstance.h"
+#include "Kismet/GameplayStatics.h"
 
 ACWCharacter::ACWCharacter()
 {
@@ -300,8 +301,15 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ACWCharacter::OnMouseScrollUp).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ACWCharacter::OnMouseScrollDown).bExecuteWhenPaused = true;
 
-	// 调试与存档快捷键
-	PlayerInputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ACWCharacter::OnTogglePerceptionDebug).bExecuteWhenPaused = true;
+	// 调试与存档快捷键（采用避开引擎视口 F1-F8 快捷键的常规字符键：G=慢放, B=战斗碰撞盒, N=感知范围）
+	// 双通道绑定（ActionMapping + BindKey）配合 100ms 去抖，确保在任何输入模式下 100% 触发且绝不重复翻转
+	PlayerInputComponent->BindAction(TEXT("ToggleCombatDebug"), IE_Pressed, this, &ACWCharacter::OnToggleCombatDebug);
+	PlayerInputComponent->BindAction(TEXT("ToggleSlomo"), IE_Pressed, this, &ACWCharacter::OnToggleSlomo);
+	PlayerInputComponent->BindAction(TEXT("TogglePerceptionDebug"), IE_Pressed, this, &ACWCharacter::OnTogglePerceptionDebug);
+
+	PlayerInputComponent->BindKey(EKeys::G, IE_Pressed, this, &ACWCharacter::OnToggleSlomo).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &ACWCharacter::OnToggleCombatDebug).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::N, IE_Pressed, this, &ACWCharacter::OnTogglePerceptionDebug).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::F9, IE_Pressed, this, &ACWCharacter::QuickLoadGame).bExecuteWhenPaused = true;
 
 	// 潜行模式按键绑定 (C / Left Control)
@@ -1414,8 +1422,17 @@ void ACWCharacter::QuickLoadGame()
 
 void ACWCharacter::OnTogglePerceptionDebug()
 {
+	static double LastPerceptionToggleTime = 0.0;
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastPerceptionToggleTime < 0.10)
+	{
+		return;
+	}
+	LastPerceptionToggleTime = Now;
+
 	ACWNPCCharacter::ToggleGlobalPerceptionVisualizer();
 	const bool bEnabled = ACWNPCCharacter::IsGlobalPerceptionVisualizerEnabled();
+	UE_LOG(LogCW, Warning, TEXT("[Input] OnTogglePerceptionDebug [N] 触发! 当前NPC感知可视化=%s"), bEnabled ? TEXT("开启") : TEXT("关闭"));
 
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
@@ -1424,7 +1441,7 @@ void ACWCharacter::OnTogglePerceptionDebug()
 			if (bEnabled)
 			{
 				HUD->ShowNotification(
-					TEXT("【调试可视化】NPC 视野与感知范围已开启 (青色=135°视锥/黄色=3.5m听觉圈/绿色=可见射线/红色=障碍遮挡)"),
+					TEXT("【调试可视化】NPC 视野与感知范围已开启 (按 N 关闭 | 青色=135°视锥/黄色=3.5m听觉圈)"),
 					FLinearColor(0.2f, 0.9f, 1.0f),
 					4.0f
 				);
@@ -1432,11 +1449,108 @@ void ACWCharacter::OnTogglePerceptionDebug()
 			else
 			{
 				HUD->ShowNotification(
-					TEXT("【调试可视化】NPC 视野与感知范围已关闭"),
+					TEXT("【调试可视化】NPC 视野与感知范围已关闭 (按 N 开启)"),
 					FLinearColor(0.7f, 0.7f, 0.7f),
 					2.5f
 				);
 			}
+		}
+	}
+}
+
+void ACWCharacter::OnToggleCombatDebug()
+{
+	static double LastCombatDebugToggleTime = 0.0;
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastCombatDebugToggleTime < 0.10)
+	{
+		return;
+	}
+	LastCombatDebugToggleTime = Now;
+
+	UCWCombatComponent::ToggleGlobalCombatDebug();
+	const bool bEnabled = UCWCombatComponent::IsGlobalCombatDebugEnabled();
+	UE_LOG(LogCW, Warning, TEXT("[Input] OnToggleCombatDebug [B] 触发! 当前战斗碰撞箱可视化=%s"), bEnabled ? TEXT("开启") : TEXT("关闭"));
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
+		{
+			if (bEnabled)
+			{
+				HUD->ShowNotification(
+					TEXT("【调试可视化】战斗碰撞盒已开启 (按 B 关闭 | 青色=拳脚节点与立体扫掠框/黄色=敌人胶囊体/橙色=75cm躯干有效判定)"),
+					FLinearColor(0.2f, 1.0f, 0.4f),
+					4.0f
+				);
+			}
+			else
+			{
+				HUD->ShowNotification(
+					TEXT("【调试可视化】战斗碰撞盒已关闭 (按 B 开启)"),
+					FLinearColor(0.7f, 0.7f, 0.7f),
+					2.5f
+				);
+			}
+		}
+	}
+}
+
+void ACWCharacter::OnToggleSlomo()
+{
+	static double LastSlomoToggleTime = 0.0;
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastSlomoToggleTime < 0.10)
+	{
+		return;
+	}
+	LastSlomoToggleTime = Now;
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 循环切换全局时间流速：1.0 (正常) -> 0.20 (5倍慢放) -> 0.05 (20倍超慢放，逐帧观察出拳轨迹与扫掠盒) -> 1.0
+	if (CurrentTimeDilation >= 0.95f)
+	{
+		CurrentTimeDilation = 0.20f;
+	}
+	else if (CurrentTimeDilation >= 0.15f)
+	{
+		CurrentTimeDilation = 0.05f;
+	}
+	else
+	{
+		CurrentTimeDilation = 1.0f;
+	}
+
+	UGameplayStatics::SetGlobalTimeDilation(World, CurrentTimeDilation);
+	UE_LOG(LogCW, Warning, TEXT("[Input] OnToggleSlomo [G] 触发! 当前时间流速=%.2f"), CurrentTimeDilation);
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
+		{
+			FString Msg;
+			FLinearColor Color;
+			if (FMath::IsNearlyEqual(CurrentTimeDilation, 1.0f))
+			{
+				Msg = TEXT("【时间流速】正常速度 (1.0x) | 按 G 切换慢放");
+				Color = FLinearColor(0.85f, 0.85f, 0.85f);
+			}
+			else if (CurrentTimeDilation > 0.10f)
+			{
+				Msg = TEXT("【时间流速】慢放模式 (0.2x 速度) | 按 G 切换超慢放 / 恢复正常");
+				Color = FLinearColor(0.3f, 0.9f, 1.0f);
+			}
+			else
+			{
+				Msg = TEXT("【时间流速】极度慢放 (0.05x 逐帧观察) | 出招扫掠与碰撞箱纤毫毕现 | 按 G 恢复正常");
+				Color = FLinearColor(1.0f, 0.85f, 0.2f);
+			}
+			HUD->ShowNotification(Msg, Color, 3.5f);
 		}
 	}
 }

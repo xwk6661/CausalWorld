@@ -287,10 +287,21 @@ public:
 	void QuickLoadGame();
 
 	/**
-	 * @brief 切换全局 NPC 感知调试可视化（F3）：绘制 135° 视锥、3.5m 听觉圈与遮挡射线
+	 * @brief 切换全局 NPC 感知调试可视化（快捷键 N）：绘制 135° 视锥、3.5m 听觉圈与遮挡射线
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Debug")
 	void OnTogglePerceptionDebug();
+
+	/**
+	 * @brief 切换战斗碰撞与攻击判定可视化 (快捷键 B)
+	 */
+	void OnToggleCombatDebug();
+
+	/**
+	 * @brief 切换全局时间流速慢放 (快捷键 G: 1.0x -> 0.2x -> 0.05x -> 1.0x)
+	 */
+	void OnToggleSlomo();
+	float CurrentTimeDilation = 1.0f;
 
 protected:
 	virtual void BeginPlay() override;

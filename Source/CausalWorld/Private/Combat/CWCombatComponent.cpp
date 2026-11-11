@@ -20,6 +20,21 @@
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Framework/CWLog.h"
+#include "DrawDebugHelpers.h"
+#include "Components/CapsuleComponent.h"
+#include "EngineUtils.h"
+
+bool UCWCombatComponent::bGlobalCombatDebugEnabled = true;
+
+void UCWCombatComponent::ToggleGlobalCombatDebug()
+{
+	bGlobalCombatDebugEnabled = !bGlobalCombatDebugEnabled;
+}
+
+bool UCWCombatComponent::IsGlobalCombatDebugEnabled()
+{
+	return bGlobalCombatDebugEnabled;
+}
 
 namespace
 {
@@ -194,6 +209,146 @@ void UCWCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 			CurrentComboIndex = 0;
 			ComboResetTimer = 0.0f;
 		}
+	}
+
+	// 5. 战斗碰撞与判定可视化绘制
+	DrawCombatDebugVisuals();
+}
+
+void UCWCombatComponent::DrawCombatDebugVisuals()
+{
+	if (!bShowCombatDebug && !bGlobalCombatDebugEnabled)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World || !GEngine || FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
+	{
+		return;
+	}
+
+	AActor* OwnerActor = GetOwner();
+	if (!OwnerActor)
+	{
+		return;
+	}
+
+	ACharacter* OwnerChar = Cast<ACharacter>(OwnerActor);
+	// 只对玩家控制的主视角角色执行常驻骨骼与附近敌人碰撞箱可视化（避免全图 NPC 刷屏）
+	if (!OwnerChar || !OwnerChar->IsPlayerControlled())
+	{
+		return;
+	}
+
+	USkeletalMeshComponent* OwnerMesh = OwnerChar->GetMesh();
+	if (OwnerMesh)
+	{
+		// 1. 玩家武器节点可视化 (动态侦测当前出拳/出脚骨骼及真实肢体朝向)
+		const bool bIsKick = (PendingAttackData.AttackType == ECWAttackType::Light3);
+		const FVector Fwd = OwnerActor->GetActorForwardVector();
+		const FVector PelvisLoc = OwnerMesh->DoesSocketExist(FName(TEXT("pelvis")))
+			? OwnerMesh->GetSocketLocation(FName(TEXT("pelvis")))
+			: OwnerActor->GetActorLocation();
+
+		FName TargetSocket = NAME_None;
+		FName ParentLimbSocket = NAME_None;
+		FString NodeLabel;
+
+		if (bIsKick)
+		{
+			const float FootRDist = FVector::DotProduct(OwnerMesh->GetSocketLocation(FName(TEXT("foot_r"))) - PelvisLoc, Fwd);
+			const float FootLDist = OwnerMesh->DoesSocketExist(FName(TEXT("foot_l")))
+				? FVector::DotProduct(OwnerMesh->GetSocketLocation(FName(TEXT("foot_l"))) - PelvisLoc, Fwd)
+				: -9999.0f;
+			if (FootLDist > FootRDist + 15.0f)
+			{
+				TargetSocket = FName(TEXT("foot_l"));
+				ParentLimbSocket = FName(TEXT("calf_l"));
+				NodeLabel = TEXT("【攻击节点: 左脚】");
+			}
+			else
+			{
+				TargetSocket = FName(TEXT("foot_r"));
+				ParentLimbSocket = FName(TEXT("calf_r"));
+				NodeLabel = TEXT("【攻击节点: 右脚】");
+			}
+		}
+		else
+		{
+			FName HandRName = OwnerMesh->DoesSocketExist(FName(TEXT("hand_r_socket"))) ? FName(TEXT("hand_r_socket")) : FName(TEXT("hand_r"));
+			const float HandRDist = FVector::DotProduct(OwnerMesh->GetSocketLocation(HandRName) - PelvisLoc, Fwd);
+			const float HandLDist = OwnerMesh->DoesSocketExist(FName(TEXT("hand_l")))
+				? FVector::DotProduct(OwnerMesh->GetSocketLocation(FName(TEXT("hand_l"))) - PelvisLoc, Fwd)
+				: -9999.0f;
+			if (HandLDist > HandRDist + 15.0f)
+			{
+				TargetSocket = FName(TEXT("hand_l"));
+				ParentLimbSocket = FName(TEXT("lowerarm_l"));
+				NodeLabel = TEXT("【攻击节点: 左拳】");
+			}
+			else
+			{
+				TargetSocket = HandRName;
+				ParentLimbSocket = FName(TEXT("lowerarm_r"));
+				NodeLabel = TEXT("【攻击节点: 右拳】");
+			}
+		}
+
+		if (OwnerMesh->DoesSocketExist(TargetSocket))
+		{
+			const FVector SocketLoc = OwnerMesh->GetSocketLocation(TargetSocket);
+			DrawDebugSphere(World, SocketLoc, 7.0f, 10, FColor::Cyan, false, -1.0f, 0, 1.2f);
+
+			FRotator LimbRot = OwnerActor->GetActorRotation();
+			if (ParentLimbSocket != NAME_None && OwnerMesh->DoesSocketExist(ParentLimbSocket))
+			{
+				const FVector LimbDir = (SocketLoc - OwnerMesh->GetSocketLocation(ParentLimbSocket)).GetSafeNormal();
+				if (!LimbDir.IsNearlyZero())
+				{
+					LimbRot = LimbDir.Rotation();
+				}
+			}
+			DrawDebugCoordinateSystem(World, SocketLoc, LimbRot, 14.0f, false, -1.0f, 0, 1.2f);
+			DrawDebugString(World, SocketLoc + FVector(0.f, 0.f, 12.0f), NodeLabel, nullptr, FColor::Cyan, 0.0f, true, 0.8f);
+		}
+	}
+
+	// 2. 附近敌人（<= 650cm）的受击碰撞箱与躯干判定范围可视化
+	const FVector PlayerLoc = OwnerActor->GetActorLocation();
+	for (TActorIterator<ACharacter> It(World); It; ++It)
+	{
+		ACharacter* OtherChar = *It;
+		if (!OtherChar || OtherChar == OwnerChar)
+		{
+			continue;
+		}
+
+		if (FVector::Dist(PlayerLoc, OtherChar->GetActorLocation()) > 650.0f)
+		{
+			continue;
+		}
+
+		// A. 胶囊体碰撞箱（黄绿线框）
+		if (UCapsuleComponent* Capsule = OtherChar->GetCapsuleComponent())
+		{
+			const FVector CapLoc = Capsule->GetComponentLocation();
+			const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+			const float Radius = Capsule->GetScaledCapsuleRadius();
+			DrawDebugCapsule(World, CapLoc, HalfHeight, Radius, Capsule->GetComponentQuat(), FColor(255, 220, 50, 180), false, -1.0f, 0, 1.2f);
+		}
+
+		// B. 核心受创判定球 (spine_03 75cm / 终结技 110cm 门禁，橙红线框)
+		USkeletalMeshComponent* OtherMesh = OtherChar->GetMesh();
+		const FVector CoreLoc = (OtherMesh && OtherMesh->DoesSocketExist(FName(TEXT("spine_03"))))
+			? OtherMesh->GetSocketLocation(FName(TEXT("spine_03")))
+			: OtherChar->GetActorLocation();
+
+		DrawDebugSphere(World, CoreLoc, 75.0f, 14, FColor(255, 120, 30, 150), false, -1.0f, 0, 0.8f);
+		DrawDebugSphere(World, CoreLoc, 6.0f, 8, FColor::Red, false, -1.0f, 0, 1.2f);
+
+		const FString InfoStr = FString::Printf(TEXT("【受击实体: %s】\n[黄] 物理胶囊体 | [橙] 躯干有效判定(75cm)"), *OtherChar->GetName());
+		DrawDebugString(World, CoreLoc + FVector(0.f, 0.f, 85.0f), InfoStr, nullptr, FColor(255, 230, 80), 0.0f, true, 0.8f);
 	}
 }
 
@@ -1044,6 +1199,19 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 		}
 	}
 
+	// 7. 战斗判定可视化命中反馈 (红色标记球与受创数字)
+	if ((bShowCombatDebug || bGlobalCombatDebugEnabled) && !FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
+	{
+		if (UWorld* World = GetWorld())
+		{
+			DrawDebugSphere(World, SweepHit.ImpactPoint, 10.0f, 12, FColor::Red, false, 2.0f, 0, 2.0f);
+			DrawDebugLine(World, SweepHit.ImpactPoint, SweepHit.ImpactPoint + SwingDirection * 35.0f, FColor::Red, false, 2.0f, 0, 2.5f);
+			DrawDebugString(World, SweepHit.ImpactPoint + FVector(0.f, 0.f, 25.0f),
+				FString::Printf(TEXT("★ 命中！伤害: %.0f | 削韧: %.0f"), Damage, PoiseDamage),
+				nullptr, FColor::Red, 2.0f, true, 1.0f);
+		}
+	}
+
 	// 7. 受击物理微击退冲量 (物理打击感与防穿模)
 	if (Victim)
 	{
@@ -1249,38 +1417,113 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 		}
 	}
 
-	// 徒手 / 未配置武器网格体时的兜底：以骨骼网格体真实发力锚点（右拳 hand_r / 右脚 foot_r）向前采样。
-	// 旧实现直接退化到"武器代理组件自身位置"，而武器代理在 WeaponMesh=None 且 hand_r_socket 不存在时
-	// 会挂在网格体原点（角色脚底），导致扫掠从地面发出、随即被 spine_03 躯干门禁过滤 —— 表现为"打不出伤害"。
+	// 徒手 / 未配置武器网格体时的兜底：以骨骼网格体真实发力锚点（右拳/左拳 hand_r/l、右脚/左脚 foot_r/l）向真实出招角度采样。
 	const bool bIsKick = (PendingAttackData.AttackType == ECWAttackType::Light3);
 	ACharacter* OwnerChar = Cast<ACharacter>(OwnerActor);
 	USkeletalMeshComponent* OwnerMesh = OwnerChar ? OwnerChar->GetMesh() : nullptr;
+	FVector StrikeDirection = OwnerActor->GetActorForwardVector();
 
 	if (Points.Num() < 2 && OwnerMesh)
 	{
 		const FVector Forward = OwnerActor->GetActorForwardVector();
+		const FVector PelvisLoc = OwnerMesh->DoesSocketExist(FName(TEXT("pelvis")))
+			? OwnerMesh->GetSocketLocation(FName(TEXT("pelvis")))
+			: OwnerActor->GetActorLocation();
 
 		if (bIsKick)
 		{
-			if (OwnerMesh->DoesSocketExist(FName(TEXT("foot_r"))))
+			FName FootSocket = FName(TEXT("foot_r"));
+			FName KneeSocket = FName(TEXT("calf_r"));
+			FName BallSocket = FName(TEXT("ball_r"));
+
+			// 动态检测左右脚伸展度（如为左腿起踢则自适应选用左腿骨骼）
+			if (OwnerMesh->DoesSocketExist(FName(TEXT("foot_l"))))
 			{
-				const FVector FootLoc = OwnerMesh->GetSocketLocation(FName(TEXT("foot_r")));
-				Points = { FootLoc, FootLoc + Forward * 25.0f, FootLoc + Forward * 55.0f };
+				const float DotR = FVector::DotProduct(OwnerMesh->GetSocketLocation(FName(TEXT("foot_r"))) - PelvisLoc, Forward);
+				const float DotL = FVector::DotProduct(OwnerMesh->GetSocketLocation(FName(TEXT("foot_l"))) - PelvisLoc, Forward);
+				if (DotL > DotR + 15.0f)
+				{
+					FootSocket = FName(TEXT("foot_l"));
+					KneeSocket = FName(TEXT("calf_l"));
+					BallSocket = FName(TEXT("ball_l"));
+				}
+			}
+
+			if (OwnerMesh->DoesSocketExist(FootSocket))
+			{
+				const FVector FootLoc = OwnerMesh->GetSocketLocation(FootSocket);
+				FVector LegDir = Forward;
+				if (OwnerMesh->DoesSocketExist(KneeSocket))
+				{
+					const FVector KneeLoc = OwnerMesh->GetSocketLocation(KneeSocket);
+					const FVector CalfDir = (FootLoc - KneeLoc).GetSafeNormal();
+					if (!CalfDir.IsNearlyZero())
+					{
+						LegDir = CalfDir;
+					}
+				}
+
+				if (OwnerMesh->DoesSocketExist(BallSocket))
+				{
+					const FVector BallLoc = OwnerMesh->GetSocketLocation(BallSocket);
+					FVector ToeDir = (BallLoc - FootLoc).GetSafeNormal();
+					if (ToeDir.IsNearlyZero())
+					{
+						ToeDir = LegDir;
+					}
+					// 沿真实踢击骨骼朝向：脚踝 -> 脚掌/脚背 -> 踢击杀伤延展面 (+20cm)
+					Points = { FootLoc, BallLoc, BallLoc + ToeDir * 20.0f };
+					StrikeDirection = ToeDir;
+				}
+				else
+				{
+					Points = { FootLoc, FootLoc + LegDir * 20.0f, FootLoc + LegDir * 45.0f };
+					StrikeDirection = LegDir;
+				}
 			}
 		}
 		else
 		{
-			// hand_r_socket 属于手工可选插槽（Manny 默认骨架未提供），缺失时退化为 hand_r 骨骼本体
-			FName HandAnchor = FName(TEXT("hand_r_socket"));
-			if (!OwnerMesh->DoesSocketExist(HandAnchor))
+			// 徒手拳击判定：检测左右手真实伸展度，并沿小臂->拳峰的真实出拳角度分布采样点
+			FName HandSocket = FName(TEXT("hand_r"));
+			FName ElbowSocket = FName(TEXT("lowerarm_r"));
+
+			if (OwnerMesh->DoesSocketExist(FName(TEXT("hand_r_socket"))))
 			{
-				HandAnchor = FName(TEXT("hand_r"));
+				HandSocket = FName(TEXT("hand_r_socket"));
 			}
-			if (OwnerMesh->DoesSocketExist(HandAnchor))
+
+			if (OwnerMesh->DoesSocketExist(FName(TEXT("hand_l"))))
 			{
-				const FVector FistLoc = OwnerMesh->GetSocketLocation(HandAnchor);
-				// 拳峰沿角色正前方采样 0 / 30 / 60cm，覆盖手臂伸展后的真实打击扇区
-				Points = { FistLoc, FistLoc + Forward * 30.0f, FistLoc + Forward * 60.0f };
+				const FVector HandRLoc = OwnerMesh->GetSocketLocation(HandSocket);
+				const FVector HandLLoc = OwnerMesh->GetSocketLocation(FName(TEXT("hand_l")));
+				const float DotR = FVector::DotProduct(HandRLoc - PelvisLoc, Forward);
+				const float DotL = FVector::DotProduct(HandLLoc - PelvisLoc, Forward);
+				if (DotL > DotR + 15.0f)
+				{
+					HandSocket = FName(TEXT("hand_l"));
+					ElbowSocket = FName(TEXT("lowerarm_l"));
+				}
+			}
+
+			if (OwnerMesh->DoesSocketExist(HandSocket))
+			{
+				const FVector FistLoc = OwnerMesh->GetSocketLocation(HandSocket);
+				FVector PunchDir = Forward;
+				if (OwnerMesh->DoesSocketExist(ElbowSocket))
+				{
+					const FVector ElbowLoc = OwnerMesh->GetSocketLocation(ElbowSocket);
+					const FVector ForearmDir = (FistLoc - ElbowLoc).GetSafeNormal();
+					if (!ForearmDir.IsNearlyZero())
+					{
+						PunchDir = ForearmDir;
+					}
+				}
+
+				// 采样点严格依附于真实骨骼姿态的斜向/前伸出拳矢量：
+				// 0: 手腕/掌心, 1: 拳峰外缘 (+18cm), 2: 拳击震波杀伤面 (+36cm)
+				Points = { FistLoc, FistLoc + PunchDir * 18.0f, FistLoc + PunchDir * 36.0f };
+				StrikeDirection = PunchDir;
 			}
 		}
 
@@ -1290,6 +1533,7 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 			const FVector Base = WeaponComp->GetComponentLocation();
 			const FVector Fwd = WeaponComp->GetForwardVector();
 			Points = { Base, Base + Fwd * 20.0f, Base + Fwd * 40.0f };
+			StrikeDirection = Fwd;
 		}
 	}
 
@@ -1297,7 +1541,7 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 	QueryParams.AddIgnoredActor(OwnerActor);
 
 	TSet<AActor*> HitActors;
-	const FVector SwingDirection = OwnerActor->GetActorForwardVector();
+	const FVector SwingDirection = StrikeDirection;
 
 	auto TraceSegment = [&](const FVector& Start, const FVector& End)
 	{
@@ -1349,6 +1593,31 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 	for (int32 i = 0; i < Points.Num() - 1; ++i)
 	{
 		TraceSegment(Points[i], Points[i + 1]);
+	}
+
+	// 3. 绘制判定扫掠轨迹与采样点（留存 1.5s 便于肉眼观察判定扇区与轨迹）
+	const bool bDebugVisuals = (bShowCombatDebug || bGlobalCombatDebugEnabled) &&
+		!FParse::Param(FCommandLine::Get(), TEXT("aiwbench"));
+	if (bDebugVisuals)
+	{
+		for (const FVector& Pt : Points)
+		{
+			DrawDebugSphere(World, Pt, 7.0f, 10, FColor::Cyan, false, 1.5f, 0, 1.5f);
+		}
+		for (int32 i = 0; i < Points.Num() - 1; ++i)
+		{
+			DrawDebugLine(World, Points[i], Points[i + 1], FColor::Cyan, false, 1.5f, 0, 2.2f);
+
+			// 绘制相邻采样点之间的扫掠碰撞胶囊线框，立体呈现层叠扫掠包络
+			const FVector Segment = Points[i + 1] - Points[i];
+			const float SegLen = Segment.Size();
+			if (SegLen > 1.0f)
+			{
+				const FVector Center = (Points[i] + Points[i + 1]) * 0.5f;
+				const FQuat CapsuleRot = FRotationMatrix::MakeFromZ(Segment.GetSafeNormal()).ToQuat();
+				DrawDebugCapsule(World, Center, SegLen * 0.5f + 7.0f, 7.0f, CapsuleRot, FColor(0, 240, 255, 140), false, 1.5f, 0, 0.9f);
+			}
+		}
 	}
 }
 
