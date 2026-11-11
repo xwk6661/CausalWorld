@@ -4,7 +4,7 @@
 #include "TagMatcher.h"
 #include "SpecialStatsComponent.h"
 #include "WorldState.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 
 UAgentMind::UAgentMind()
 {

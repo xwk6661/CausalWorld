@@ -4,8 +4,8 @@
 #include "Combat/CWCombatComponent.h"
 #include "EngineUtils.h"
 #include "Character/CWCharacter.h"
-#include "Framework/CWGameModeBase.h"
-#include "Framework/CWHUD.h"
+#include "Core/CWGameModeBase.h"
+#include "Core/CWHUD.h"
 #include "WorldSimulation.h"
 #include "WorldState.h"
 #include "Components/CapsuleComponent.h"
@@ -19,10 +19,10 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SpecialStatsComponent.h"
-#include "Components/CWSmartObjectComponent.h"
+#include "Interaction/CWSmartObjectComponent.h"
 #include "Dialogue/CWDialogueTypes.h"
 #include "DrawDebugHelpers.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
 
@@ -98,15 +98,15 @@ ACWNPCCharacter::ACWNPCCharacter()
 
 	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
-		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+		TEXT("/Game/Characters/Manny/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedAnimBPFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
+		TEXT("/Game/Characters/Manny/Animations/Unarmed/ABP_Unarmed"));
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> AttackMontageFinder(
-		TEXT("/Game/Variant_Combat/Anims/AM_ComboAttack.AM_ComboAttack"));
+		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> DeathAnimFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"));
+		TEXT("/Game/Characters/Manny/Animations/Death/MM_Death_Front_01.MM_Death_Front_01"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+		TEXT("/Game/Characters/Manny/Animations/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
 
 	if (MannyMeshFinder.Succeeded())
 	{

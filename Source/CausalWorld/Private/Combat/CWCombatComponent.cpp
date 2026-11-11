@@ -6,7 +6,7 @@
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "Simulation/WorldSimulation.h"
-#include "Framework/CWGameModeBase.h"
+#include "Core/CWGameModeBase.h"
 #include "GameplayTagContainer.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -19,7 +19,7 @@
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 #include "DrawDebugHelpers.h"
 #include "Components/CapsuleComponent.h"
 #include "EngineUtils.h"
@@ -87,9 +87,9 @@ UCWCombatComponent::UCWCombatComponent()
 	// 否则 ExecuteAttack 会以"空蒙太奇"执行 —— 状态机照常走完，但角色毫无挥拳动作、也不产生任何判定，
 	// 玩家侧表现即为"鼠标左键点击与 X 键重击完全无反应"（根因之一）。
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ComboMontageFinder(
-		TEXT("/Game/Variant_Combat/Anims/AM_ComboAttack.AM_ComboAttack"));
+		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedMontageFinder(
-		TEXT("/Game/Variant_Combat/Anims/AM_ChargedAttack.AM_ChargedAttack"));
+		TEXT("/Game/Combat/Animations/AM_ChargedAttack.AM_ChargedAttack"));
 	UAnimMontage* ComboFallbackMontage = ComboMontageFinder.Succeeded() ? ComboMontageFinder.Object : nullptr;
 	UAnimMontage* ChargedFallbackMontage = ChargedMontageFinder.Succeeded() ? ChargedMontageFinder.Object : nullptr;
 
@@ -1191,7 +1191,7 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 			if (APlayerController* PC = Cast<APlayerController>(AttackerPawn->GetController()))
 			{
 				static UClass* ShakeClass = StaticLoadClass(UCameraShakeBase::StaticClass(), nullptr,
-					TEXT("/Game/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy.BP_CameraShake_Hit_Enemy_C"));
+					TEXT("/Game/Core/Camera/BP_CameraShake_Hit_Enemy.BP_CameraShake_Hit_Enemy_C"));
 				if (ShakeClass)
 				{
 					PC->ClientStartCameraShake(ShakeClass, 1.0f);

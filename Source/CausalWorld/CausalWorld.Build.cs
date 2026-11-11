@@ -12,13 +12,12 @@ public class CausalWorld : ModuleRules
 		{
 			ModuleDirectory,
 			System.IO.Path.Combine(ModuleDirectory, "Public"),
-			System.IO.Path.Combine(ModuleDirectory, "Public", "Framework"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Core"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Character"),
-			System.IO.Path.Combine(ModuleDirectory, "Public", "Components"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Inventory"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Dialogue"),
-			System.IO.Path.Combine(ModuleDirectory, "Public", "Quest"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Simulation"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Simulation", "Quest"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Interaction"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "AI"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Combat")

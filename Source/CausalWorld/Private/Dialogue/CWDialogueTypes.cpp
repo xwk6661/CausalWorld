@@ -5,12 +5,12 @@
 #include "WorldState.h"
 #include "WorldSimulation.h"
 #include "Character/CWNPCCharacter.h"
-#include "Framework/CWGameModeBase.h"
-#include "Framework/CWHUD.h"
+#include "Core/CWGameModeBase.h"
+#include "Core/CWHUD.h"
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 
 // ---------------------------------------------------------------------------
 // FDialogueNode (受控台词三段式 A+B+C 拼装实现)
@@ -267,6 +267,27 @@ bool UDialogueScriptAsset::LoadFromFile(const FString& FilePath)
 	if (FPaths::IsRelative(FullPath))
 	{
 		FullPath = FPaths::ProjectContentDir() / FilePath;
+	}
+
+	// 路径自适应重定向兼容：支持旧路径 Dialogue/ 自动重定向至 Narrative/Dialogues/
+	if (!FPaths::FileExists(FullPath))
+	{
+		if (FullPath.Contains(TEXT("/Dialogue/")))
+		{
+			FString RedirectedPath = FullPath.Replace(TEXT("/Dialogue/"), TEXT("/Narrative/Dialogues/"));
+			if (FPaths::FileExists(RedirectedPath))
+			{
+				FullPath = RedirectedPath;
+			}
+		}
+		else if (FullPath.Contains(TEXT("Dialogue/")))
+		{
+			FString RedirectedPath = FullPath.Replace(TEXT("Dialogue/"), TEXT("Narrative/Dialogues/"));
+			if (FPaths::FileExists(RedirectedPath))
+			{
+				FullPath = RedirectedPath;
+			}
+		}
 	}
 
 	FString FileContent;

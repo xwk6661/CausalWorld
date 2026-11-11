@@ -3,18 +3,18 @@
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
-#include "Framework/CWSaveManager.h"
+#include "Core/CWSaveManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "EngineUtils.h"
 #include "Simulation/WorldSimulation.h"
 #include "Character/CWNPCCharacter.h"
-#include "Components/CWInteractionComponent.h"
+#include "Interaction/CWInteractionComponent.h"
 #include "Inventory/CWItemActor.h"
-#include "Framework/CWHUD.h"
-#include "Framework/CWGameModeBase.h"
+#include "Core/CWHUD.h"
+#include "Core/CWGameModeBase.h"
 #include "WorldState.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 #include "SpecialStatsComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
@@ -127,7 +127,7 @@ ACWCharacter::ACWCharacter()
 
 	// 默认闪避动画：官方 MM_Dash（蓝图未显式覆盖时生效）
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash"));
+		TEXT("/Game/Characters/Manny/Animations/Unarmed/Jump/MM_Dash.MM_Dash"));
 	if (DashFinder.Succeeded() && CombatComponent && !CombatComponent->DodgeAnimSequence)
 	{
 		CombatComponent->DodgeAnimSequence = DashFinder.Object;
@@ -135,7 +135,7 @@ ACWCharacter::ACWCharacter()
 
 	// 默认格挡/招架姿态动画（占位资产：待专属盾牌/招架动画就绪后可在蓝图中覆盖）
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ComboAnimFinder(
-		TEXT("/Game/Variant_Combat/Anims/AM_ComboAttack.AM_ComboAttack"));
+		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
 	if (ComboAnimFinder.Succeeded() && CombatComponent && !CombatComponent->ParryMontage)
 	{
 		CombatComponent->ParryMontage = ComboAnimFinder.Object;
@@ -144,7 +144,7 @@ ACWCharacter::ACWCharacter()
 	}
 
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedAnimFinder(
-		TEXT("/Game/Variant_Combat/Anims/AM_ChargedAttack.AM_ChargedAttack"));
+		TEXT("/Game/Combat/Animations/AM_ChargedAttack.AM_ChargedAttack"));
 	if (ChargedAnimFinder.Succeeded() && CombatComponent && !CombatComponent->BlockMontage)
 	{
 		CombatComponent->BlockMontage = ChargedAnimFinder.Object;
@@ -154,7 +154,7 @@ ACWCharacter::ACWCharacter()
 	// 默认招式数据资产：BP_CWCharacter 若未在 Details 面板指派，则由 C++ 兜底装载，
 	// 彻底根除"战斗组件无武器数据资产 → 轻击/重击招式表为空蒙太奇 → 左键与 X 键无任何反应"的故障。
 	static ConstructorHelpers::FObjectFinder<UCWWeaponDataAsset> DefaultMovesetFinder(
-		TEXT("/Game/Combat/DA_MannyCombat.DA_MannyCombat"));
+		TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
 	if (DefaultMovesetFinder.Succeeded())
 	{
 		DefaultMovesetAsset = DefaultMovesetFinder.Object;

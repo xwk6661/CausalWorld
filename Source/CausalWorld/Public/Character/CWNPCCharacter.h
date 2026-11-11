@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
-#include "Framework/CWTypes.h"
+#include "Core/CWTypes.h"
 #include "AI/CWAIPackageTypes.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "CWNPCCharacter.generated.h"
@@ -287,7 +287,7 @@ public:
 
 	/** @brief 磁盘对白脚本相对路径（相对于 Content 目录） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
-	FString DialogueScriptRelativePath = TEXT("Dialogue/NorthGateGuard.dialogue");
+	FString DialogueScriptRelativePath = TEXT("Narrative/Dialogues/NorthGateGuard.dialogue");
 
 	/** @brief 当前对话激活的节点名（具有持久化记忆能力） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")

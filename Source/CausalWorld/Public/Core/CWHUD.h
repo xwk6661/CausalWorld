@@ -1,0 +1,470 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "Core/CWTypes.h"
+#include "Dialogue/CWDialogueTypes.h"
+#include "Core/CWSaveManager.h"
+#include "CWHUD.generated.h"
+
+class ACWNPCCharacter;
+
+/**
+ * @enum EPauseSubMenuMode
+ * @brief 暂停菜单二级导航页面状态
+ */
+UENUM(BlueprintType)
+enum class EPauseSubMenuMode : uint8
+{
+	Main            UMETA(DisplayName = "主菜单 (Main)"),
+	SaveGameBrowser UMETA(DisplayName = "储存游戏 (Save Game)"),
+	LoadGameBrowser UMETA(DisplayName = "读取进度 (Load Game)")
+};
+
+/**
+ * @struct FFloatingDamage
+ * @brief 战斗伤害/治疗浮动跳字
+ */
+USTRUCT(BlueprintType)
+struct FFloatingDamage
+{
+	GENERATED_BODY()
+
+	/** @brief 浮动数值（正数为伤害，若为治疗则以绿色展示） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	float Damage = 0.0f;
+
+	/** @brief 是否为暴击（暴击放大字号与金红色高亮） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	bool bCritical = false;
+
+	/** @brief 空间发散世界坐标 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	FVector WorldLocation = FVector::ZeroVector;
+
+	/** @brief 剩余生命周期存活时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	float RemainingLife = 0.9f;
+};
+
+/**
+ * @struct FCompassPOI
+ * @brief 顶部罗盘地标兴趣点追踪数据
+ */
+USTRUCT(BlueprintType)
+struct FCompassPOI
+{
+	GENERATED_BODY()
+
+	/** @brief 兴趣点标识名 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Compass")
+	FName Name;
+
+	/** @brief 兴趣点世界坐标 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Compass")
+	FVector WorldLocation = FVector::ZeroVector;
+
+	/** @brief 罗盘图钉标记颜色 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Compass")
+	FLinearColor MarkerColor = FLinearColor(1.0f, 0.8f, 0.2f);
+};
+
+/**
+ * @struct FCWHUDNotification
+ * @brief 屏幕中央横幅通知结构体
+ */
+USTRUCT(BlueprintType)
+struct FCWHUDNotification
+{
+	GENERATED_BODY()
+
+	/** @brief 通知内容文本 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Notification")
+	FString Message;
+
+	/** @brief 横幅主色调 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Notification")
+	FLinearColor Color = FLinearColor(0.2f, 1.0f, 0.4f);
+
+	/** @brief 剩余展示时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Notification")
+	float RemainingTime = 3.5f;
+
+	/** @brief 总持续时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Notification")
+	float TotalDuration = 3.5f;
+};
+
+/**
+ * @class ACWHUD
+ * @brief 客户端原生 Canvas 视口交互与渲染 HUD
+ *
+ * 遵循《系统架构总纲》与《UE5_客户端架构规约》§2.2：
+ * 1. 顶部 8 方位 420px 沉浸式罗盘 (Compass Bar)；
+ * 2. 准星与空间动态三通道交互提示框 (Reticle & Prompt)；
+ * 3. 右上角世界情势战报与目标简讯 (Situation Briefing)；
+ * 4. 三通道对话与博弈悬浮模态窗 (Dialogue & Negotiation Modal)，支持鼠标悬停与点击判定；
+ * 5. 全要素角色面板与背包 (Inventory Sheet)，支持消耗品 [使用 (Use)] 与 [丢弃 (Drop)]；
+ * 6. 老滚式尸体搜刮面板 (Corpse Looting) 与 [R] 全部拿走功能；
+ * 7. 暂停主菜单与工业级存档/读档浏览器 (Save/Load Browser)。
+ */
+UCLASS()
+class CAUSALWORLD_API ACWHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	ACWHUD();
+
+	virtual void DrawHUD() override;
+
+	// ==========================================
+	// 顶部罗盘参数配置
+	// ==========================================
+
+	/** @brief 罗盘主横条宽度（默认 420px） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Compass")
+	float CompassWidth = 420.0f;
+
+	/** @brief 罗盘主横条高度（默认 32px） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Compass")
+	float CompassHeight = 32.0f;
+
+	/** @brief 罗盘距视口顶部间距（默认 22px） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Compass")
+	float CompassTopOffset = 22.0f;
+
+	/** @brief 罗盘可视半视场角（默认 45 度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Compass")
+	float CompassHalfFOV = 45.0f;
+
+	/** @brief 罗盘追踪的地标兴趣点集合 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Compass")
+	TArray<FCompassPOI> TrackedPOIs;
+
+	// ==========================================
+	// 对话与交涉模态状态
+	// ==========================================
+
+	/** @brief 对话模态窗口是否激活 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	bool bIsDialogueActive = false;
+
+	/** @brief 最近一次 UI 关闭的时间戳（用于 250ms 防抖动） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	double LastUIClosedTime = 0.0;
+
+	/** @brief 获取最近一次 UI 关闭时间戳 */
+	UFUNCTION(BlueprintPure, Category = "CW|HUD")
+	double GetLastUIClosedTime() const { return LastUIClosedTime; }
+
+	/** @brief 当前正在对话的目标 NPC 指针 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	TObjectPtr<ACWNPCCharacter> CurrentDialogueNPC = nullptr;
+
+	/** @brief 最近一次博弈回合仲裁结果 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	FNegotiationTurnResult LatestNegotiationResult;
+
+	/** @brief 是否持有有效的博弈仲裁结果用于渲染 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	bool bHasNegotiationResult = false;
+
+	// ==========================================
+	// 背包与角色面板状态
+	// ==========================================
+
+	/** @brief 背包与角色面板是否激活 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Inventory")
+	bool bIsInventoryActive = false;
+
+	/** @brief 注册罗盘地标兴趣点 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Compass")
+	void RegisterPOI(FName Name, const FVector& Location, FLinearColor Color = FLinearColor(1.f, 0.8f, 0.2f));
+
+	/** @brief 计算罗盘图钉屏幕 X 坐标位置 */
+	UFUNCTION(BlueprintPure, Category = "CW|Compass")
+	static bool CalculateCompassPosition(
+		float CenterX,
+		float BarWidth,
+		float HalfFOV,
+		float CameraYaw,
+		float TargetYaw,
+		float& OutScreenX);
+
+	/** @brief 打开与指定 NPC 的对话窗口（暂停游戏并呼出鼠标指针） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void OpenDialogue(ACWNPCCharacter* InNPC);
+
+	/** @brief 关闭对话模态窗口（恢复游戏并隐藏鼠标指针） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void CloseDialogue();
+
+	/** @brief 键盘数字键快捷执行通道选项 [1], [2], [3], [4] */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void ExecuteChannelOption(int32 OptionIndex);
+
+	/** @brief 处理鼠标左键点击 UI 区域判定 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void HandleMouseClick();
+
+	/** @brief 获取当前对话窗口是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|Dialogue")
+	bool IsDialogueOpen() const { return bIsDialogueActive; }
+
+	/** @brief 对话选项滚动偏移行数 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	int32 DialogueScrollOffset = 0;
+
+	/** @brief 单页最大可见对话选项数 (默认 4) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
+	int32 MaxVisibleDialogueChoices = 4;
+
+	/** @brief 滚动对话选项列表 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void ScrollDialogueOptions(int32 Delta);
+
+	/** @brief 切换背包面板开启/关闭状态 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void ToggleInventory();
+
+	/** @brief 打开背包面板 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void OpenInventory();
+
+	/** @brief 关闭背包面板 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void CloseInventory();
+
+	/** @brief 丢弃背包中指定槽位的物品（在玩家脚边生成物理掉落物） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void DropInventoryItem(int32 ItemIndex);
+
+	/** @brief 使用背包中指定槽位的消耗品（金创药水恢复 HP，野战干粮恢复 AP） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void UseInventoryItem(int32 ItemIndex);
+
+	/** @brief 获取背包面板是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
+	bool IsInventoryOpen() const { return bIsInventoryActive; }
+
+	// ==========================================
+	// 老滚式尸体搜刮面板状态
+	// ==========================================
+
+	/** @brief 搜刮面板是否处于激活状态 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Looting")
+	bool bIsLootingActive = false;
+
+	/** @brief 当前正在搜刮的死者 NPC 实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Looting")
+	TObjectPtr<ACWNPCCharacter> CurrentLootingNPC = nullptr;
+
+	/** @brief 打开对指定尸体的搜刮界面 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Looting")
+	void OpenLooting(ACWNPCCharacter* InNPC);
+
+	/** @brief 关闭搜刮界面 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Looting")
+	void CloseLooting();
+
+	/** @brief 获取搜刮界面是否处于开启状态 */
+	UFUNCTION(BlueprintPure, Category = "CW|Looting")
+	bool IsLootingOpen() const { return bIsLootingActive; }
+
+	/** @brief 搜刮指定索引的单一战利品进入玩家背包 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Looting")
+	void LootItem(int32 ItemIndex);
+
+	/** @brief 一键搜刮所有战利品 [R] */
+	UFUNCTION(BlueprintCallable, Category = "CW|Looting")
+	void LootAllItems();
+
+	// ==========================================
+	// 活体顺手牵羊面板状态 (Pickpocketing Modal)
+	// ==========================================
+
+	/** @brief 活体顺手牵羊/扒窃面板是否处于激活状态 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Pickpocket")
+	bool bIsPickpocketActive = false;
+
+	/** @brief 当前正在扒窃的生者 NPC 实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Pickpocket")
+	TObjectPtr<ACWNPCCharacter> CurrentPickpocketNPC = nullptr;
+
+	/** @brief 打开对指定生者的顺手牵羊界面 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void OpenPickpocketing(ACWNPCCharacter* InNPC);
+
+	/** @brief 关闭顺手牵羊界面 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void ClosePickpocketing();
+
+	/** @brief 获取顺手牵羊界面是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|Pickpocket")
+	bool IsPickpocketOpen() const { return bIsPickpocketActive; }
+
+	/** @brief 执行顺手牵羊偷窃指定槽位的道具 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void StealItem(int32 ItemIndex);
+
+	// ==========================================
+	// 暂停菜单与存档浏览器状态
+	// ==========================================
+
+	/** @brief 暂停菜单是否开启 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|PauseMenu")
+	bool bIsPauseMenuActive = false;
+
+	/** @brief 暂停菜单当前子页面模式 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|PauseMenu")
+	EPauseSubMenuMode PauseSubMenuMode = EPauseSubMenuMode::Main;
+
+	/** @brief 打开暂停主菜单 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
+	void OpenPauseMenu();
+
+	/** @brief 关闭暂停主菜单 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
+	void ClosePauseMenu();
+
+	/** @brief 切换暂停主菜单 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
+	void TogglePauseMenu();
+
+	/** @brief 导航至保存游戏浏览器 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
+	void OpenSaveGameBrowser();
+
+	/** @brief 导航至读取游戏浏览器 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
+	void OpenLoadGameBrowser();
+
+	/** @brief 返回暂停菜单一级主界面 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
+	void BackToPauseMainMenu();
+
+	/** @brief 刷新存档槽位元数据列表 */
+	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
+	void RefreshSaveSlotList();
+
+	/** @brief 获取暂停菜单是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|PauseMenu")
+	bool IsPauseMenuOpen() const { return bIsPauseMenuActive; }
+
+	/** @brief 判定是否开启了任意模态窗口（用于移动与输入阻断） */
+	UFUNCTION(BlueprintPure, Category = "CW|HUD")
+	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive; }
+
+	// ==========================================
+	// 战斗反馈与通知横幅
+	// ==========================================
+
+	/** @brief 触发近战命中准心反馈（持续 0.25 秒） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void ShowHitMarker() { HitMarkerTimer = 0.25f; }
+
+	/** @brief 抛洒浮动跳字 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void AddFloatingDamage(float InDamage, bool bInCrit, const FVector& InWorldLoc);
+
+	/** @brief 弹出屏幕通知横幅 */
+	UFUNCTION(BlueprintCallable, Category = "CW|HUD")
+	void ShowNotification(const FString& Message, FLinearColor Color = FLinearColor(0.2f, 1.0f, 0.4f), float Duration = 3.5f);
+
+	/** @brief 当前活跃的屏幕通知队列 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|HUD")
+	TArray<FCWHUDNotification> ActiveNotifications;
+
+	/**
+	 * @brief 多行文本智能自动折行绘制辅助函数
+	 * @return 绘制的总行数
+	 */
+	int32 DrawWrappedText(
+		const FString& InText,
+		const FLinearColor& Color,
+		float StartX,
+		float StartY,
+		float MaxWidth,
+		float LineSpacing = 22.0f,
+		float Scale = 1.0f,
+		UFont* InFont = nullptr);
+
+private:
+	void DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc);
+	void DrawCrosshair(float CenterX, float CenterY);
+	void DrawInteractionPrompt(float CenterX, float CenterY);
+	void DrawControlsHelp(float ScreenWidth, float ScreenHeight);
+	void DrawSituationWidget(float ScreenWidth, float ScreenHeight);
+	void DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight);
+	void DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight);
+	void DrawLootingModal(float ScreenWidth, float ScreenHeight);
+	void DrawPauseMenuModal(float ScreenWidth, float ScreenHeight);
+	void DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight);
+	void DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight);
+	void DrawPickpocketingModal(float ScreenWidth, float ScreenHeight);
+	void DrawStealthReticle(float CenterX, float CenterY);
+	void DrawCombatHUD(float ScreenWidth, float ScreenHeight);
+	void DrawNotifications(float CenterX, float TopY);
+
+	float HitMarkerTimer = 0.0f;
+	TArray<FFloatingDamage> ActiveFloatingDamages;
+
+	// 顺手牵羊交互命中包围盒
+	TArray<FBox2D> PickpocketStealButtonRects;
+	TArray<float> PickpocketSuccessChances;
+	int32 HoveredStealItemIndex = -1;
+	FBox2D PickpocketCloseButtonRect;
+	bool bPickpocketCloseHovered = false;
+
+	// 鼠标交互命中区域包围盒
+	FBox2D OptionRects[3];
+	TArray<FBox2D> DynamicOptionRects;
+	TArray<bool> DynamicOptionEnabled;
+	TArray<FString> DynamicOptionDisabledReasons;
+	FBox2D CloseButtonRect;
+	FBox2D DialogueScrollUpRect;
+	FBox2D DialogueScrollDownRect;
+	int32 HoveredOptionIndex = -1;
+	bool bCloseButtonHovered = false;
+	bool bDialogueScrollUpHovered = false;
+	bool bDialogueScrollDownHovered = false;
+
+	// 背包交互命中包围盒
+	TArray<FBox2D> InventoryDropButtonRects;
+	int32 HoveredDropItemIndex = -1;
+	TArray<FBox2D> InventoryUseButtonRects;
+	int32 HoveredUseItemIndex = -1;
+
+	// 搜刮交互命中包围盒
+	TArray<FBox2D> LootItemButtonRects;
+	int32 HoveredLootItemIndex = -1;
+	FBox2D LootTakeAllButtonRect;
+	bool bLootTakeAllHovered = false;
+	FBox2D LootCloseButtonRect;
+	bool bLootCloseHovered = false;
+
+	// 暂停菜单交互命中包围盒
+	TArray<FBox2D> PauseMenuButtonRects;
+	int32 HoveredPauseMenuItem = -1;
+
+	// 存档与读档浏览器交互命中包围盒
+	TArray<FCWSaveSlotMetadata> CachedSaveSlots;
+	TArray<FBox2D> SaveSlotRowRects;
+	TArray<FBox2D> SaveSlotActionLoadRects;
+	TArray<FBox2D> SaveSlotActionDeleteRects;
+	FBox2D SaveCreateNewButtonRect;
+	bool bSaveCreateNewHovered = false;
+	FBox2D SaveBackToMenuButtonRect;
+	bool bSaveBackToMenuHovered = false;
+	int32 HoveredSaveSlotIndex = -1;
+	int32 HoveredSaveAction = -1;
+};
+
+// ==========================================
+// 向后兼容类型别名 (Deprecated Aliases)
+// ==========================================
+using AAIWorldHUD = ACWHUD;
+using FHUDNotification = FCWHUDNotification;

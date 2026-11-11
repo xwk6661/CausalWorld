@@ -2,9 +2,9 @@
 
 #include "InteractionFlowDispatcher.h"
 #include "SpecialStatsComponent.h"
-#include "Components/CWSmartObjectComponent.h"
+#include "Interaction/CWSmartObjectComponent.h"
 #include "TagMatcher.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 
 UInteractionFlowDispatcher::UInteractionFlowDispatcher()
 {

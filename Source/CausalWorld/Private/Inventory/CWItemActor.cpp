@@ -5,7 +5,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 
 ACWItemActor::ACWItemActor()
 {

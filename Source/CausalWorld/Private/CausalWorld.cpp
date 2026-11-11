@@ -1,7 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "CausalWorld.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 #include "GameplayTagsManager.h"
 
 #define LOCTEXT_NAMESPACE "FCausalWorldModule"

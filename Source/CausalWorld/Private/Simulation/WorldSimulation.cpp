@@ -6,7 +6,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "Dom/JsonObject.h"
-#include "Framework/CWLog.h"
+#include "Core/CWLog.h"
 
 UWorldSimulation::UWorldSimulation()
 {

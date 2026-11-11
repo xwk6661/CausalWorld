@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
 #include "GameplayTagContainer.h"
-#include "Framework/CWTypes.h"
+#include "Core/CWTypes.h"
 #include "TagMatcher.generated.h"
 
 /**

@@ -1,0 +1,298 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
+#include "Core/CWTypes.h"
+#include "SpecialStatsComponent.generated.h"
+
+class UWorldState;
+
+/**
+ * USpecialStatsComponent
+ * 角色核心属性与数值派生组件（SPECIAL 属性体系、三层技能公式、双层情境记忆、防 S/L 随机种子与负重计算）。
+ * 
+ * 核心职能：
+ * 1. 管理辐射/上古卷轴风格的 7 大 SPECIAL 基础属性（1 ~ 10）；
+ * 2. 运行时动态派生口才、交易、潜行、开锁、顺手牵羊、近战与观察 7 大技能（0 ~ 100）；
+ * 3. 实时计算角色生存衍生属性（MaxHP、MaxAP、最大负重、近战基础伤害、暴击率与超重判定）；
+ * 4. 维护 NPC 双层情境记忆（底账 AnchorLedger 与近期滑动窗 RecentWindow）；
+ * 5. 执行基于 CityHash64 的防 S/L 存盘种子三区段谈判临界判定与把柄保底保护。
+ */
+UCLASS(ClassGroup=(CW), meta=(BlueprintSpawnableComponent))
+class CAUSALWORLD_API USpecialStatsComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	USpecialStatsComponent();
+
+	// ---------------------------------------------------------------------------
+	// SPECIAL 核心基础属性 (取值区间: 1 ~ 10)
+	// ---------------------------------------------------------------------------
+
+	/** 力量 (Strength): 影响物理近战伤害、负重上限及武力威慑选项 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SPECIAL")
+	int32 Strength = 5;
+
+	/** 感知 (Perception): 影响观察力、视听敏锐度与开锁基础 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SPECIAL")
+	int32 Perception = 5;
+
+	/** 耐力 (Endurance): 影响最大生命值上限与物理抗性 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SPECIAL")
+	int32 Endurance = 5;
+
+	/** 魅力 (Charisma): 影响口才、议价能力及说服治安官等高阶交涉分支 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SPECIAL")
+	int32 Charisma = 5;
+
+	/** 智力 (Intelligence): 影响逻辑推理、识破黑市线索及辨识伪证能力 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SPECIAL")
+	int32 Intelligence = 5;
+
+	/** 敏捷 (Agility): 影响行动点数上限、奔跑移速及潜行盲区把控 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SPECIAL")
+	int32 Agility = 5;
+
+	/** 幸运 (Luck): 影响暴击率、临界谈判掷骰成功率及战利品掉落品质 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SPECIAL")
+	int32 Luck = 5;
+
+	/** 升级分配的技能点数加成账本 (SkillName -> Points) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Skills")
+	TMap<FName, int32> SkillLevelUpPoints;
+
+	/** 装备或增益状态提供的动态技能修正 (SkillName -> Modifiers) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Skills")
+	TMap<FName, int32> SkillModifiers;
+
+	// ---------------------------------------------------------------------------
+	// 生存数值、经验等级与负重机制
+	// ---------------------------------------------------------------------------
+
+	/** 角色当前等级 (默认为 1) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
+	int32 CharacterLevel = 1;
+
+	/** 当前累积经验值 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
+	int32 CurrentXP = 0;
+
+	/** 未分配的可用技能点数 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
+	int32 UnassignedSkillPoints = 0;
+
+	/** 当前实时生命值 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Survival")
+	float CurrentHealth = 180.0f;
+
+	/** 当前可用行动力点数 (AP: 用于冲刺、挥砍攻击等) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Survival")
+	float CurrentActionPoints = 80.0f;
+
+	/** 当前背包累计承载重量 (kg) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Survival")
+	float CurrentCarryWeight = 0.0f;
+
+	/** 最大生命值计算公式: 80.0 + (Endurance * 20.0) */
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMaxHealth() const { return 80.0f + (Endurance * 20.0f); }
+
+	/** 最大行动力计算公式: 65.0 + (Agility * 3.0) */
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMaxActionPoints() const { return 65.0f + (Agility * 3.0f); }
+
+	/** 最大负重计算公式: 120.0 + (Strength * 15.0) */
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMaxCarryWeight() const { return 120.0f + (Strength * 15.0f); }
+
+	/** 基础近战伤害计算公式: 10.0 + Max(0, Strength - 5) * 3.0 */
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetMeleeDamage() const { return 10.0f + (FMath::Max(0, Strength - 5) * 3.0f); }
+
+	/** 暴击概率计算公式: Luck * 1.5% */
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	float GetCriticalChance() const { return Luck * 1.5f; }
+
+	/** 是否处于超重状态 (当前重量 > 最大负重) */
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	bool IsOverencumbered() const { return CurrentCarryWeight > GetMaxCarryWeight(); }
+
+	/** 扣减当前生命值 */
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void TakeDamage(float DamageAmount)
+	{
+		CurrentHealth = FMath::Max(0.0f, CurrentHealth - DamageAmount);
+	}
+
+	/** 治疗恢复生命值 (上限不超过 MaxHealth) */
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void Heal(float HealAmount)
+	{
+		CurrentHealth = FMath::Min(GetMaxHealth(), CurrentHealth + HealAmount);
+	}
+
+	/** 消耗行动力点数；若不足则返回 false 拦截 */
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	bool ConsumeActionPoints(float Amount)
+	{
+		if (CurrentActionPoints >= Amount)
+		{
+			CurrentActionPoints -= Amount;
+			return true;
+		}
+		return false;
+	}
+
+	/** 自然恢复行动力点数 (由 Character Tick 周期驱动) */
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void RegenerateActionPoints(float DeltaTime, float Rate = 15.0f)
+	{
+		CurrentActionPoints = FMath::Min(GetMaxActionPoints(), CurrentActionPoints + (Rate * DeltaTime));
+	}
+
+	/** 角色是否已死亡 */
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	bool IsDead() const { return CurrentHealth <= 0.0f; }
+
+	/** 根据传入的容器物品堆叠列表重新汇总计算当前负重 */
+	UFUNCTION(BlueprintCallable, Category = "Survival")
+	void RecalculateCarryWeight(const TArray<FItemStack>& Stacks);
+
+	/** 增加经验值；达成升级门槛后自动提升等级并赋予技能点 */
+	UFUNCTION(BlueprintCallable, Category = "Progression")
+	bool AddXP(int32 Amount);
+
+	// ---------------------------------------------------------------------------
+	// 人格特质、身份与对白状态
+	// ---------------------------------------------------------------------------
+
+	/** 语音角色原型标签 (VoiceArchetypeTag) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	FGameplayTag VoiceArchetypeTag;
+
+	/** 当前对白会话中是否已播放过性格尾声 (防重复冷却标记) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	bool bPlayedTailInCurrentSession = false;
+
+	/** NPC 人格特质标签库 (如 Trait.Craven 怯懦, Trait.Brave 勇敢) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality")
+	FGameplayTagContainer Traits;
+
+	/** NPC 全局唯一运行时 GUID (用于防 S/L 随机种子哈希计算) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Identity")
+	FGuid NPCGuid;
+
+	/** NPC 身份/角色名称 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Identity")
+	FName RoleName;
+
+	// ---------------------------------------------------------------------------
+	// 双层情境记忆系统 (Dual-Layer Memory)
+	// ---------------------------------------------------------------------------
+
+	/** 底账 AnchorLedger: 最多容纳 2 条高严重度铭心恩怨 (Severity >= 50) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Memory")
+	TArray<FMemoryEntry> AnchorLedger;
+
+	/** 近期滑动窗 RecentWindow: 最多容纳 3 条日常短暂事件 (FIFO 队列淘汰) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Memory")
+	TArray<FMemoryEntry> RecentWindow;
+
+	// ---------------------------------------------------------------------------
+	// 语义载荷背包 (随身携带的实体道具、线索与事实)
+	// ---------------------------------------------------------------------------
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Payloads")
+	TArray<FSemanticEntry> SemanticEntries;
+
+	// ---------------------------------------------------------------------------
+	// 核心业务计算函数
+	// ---------------------------------------------------------------------------
+
+	/**
+	 * 计算指定技能的最终派生数值 (0 ~ 100)
+	 * 公式: Clamp(基础衍生值 + 升级点数 + 动态修正, 0, 100)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SPECIAL|Skills")
+	int32 GetDerivedSkill(FName SkillName) const;
+
+	// 常用技能快捷查询内联函数
+	int32 GetSpeech() const { return GetDerivedSkill(TEXT("Speech")); }
+	int32 GetBarter() const { return GetDerivedSkill(TEXT("Barter")); }
+	int32 GetSneak() const { return GetDerivedSkill(TEXT("Sneak")); }
+	int32 GetLockpick() const { return GetDerivedSkill(TEXT("Lockpick")); }
+	int32 GetSleight() const { return GetDerivedSkill(TEXT("Sleight")); }
+	int32 GetMelee() const { return GetDerivedSkill(TEXT("Melee")); }
+	int32 GetObservation() const { return GetDerivedSkill(TEXT("Observation")); }
+
+	/**
+	 * @brief 顺手牵羊/活体扒窃成功概率数学模型 (CRPG / D&D 对抗公式)
+	 * @param PlayerSleight     玩家顺手牵羊/妙手技能 (0~100)
+	 * @param PlayerAgility     玩家敏捷属性 (1~10)
+	 * @param TargetPerception  目标 NPC 感知属性 (1~10)
+	 * @param TargetObservation 目标 NPC 观察力技能 (0~100)
+	 * @param ItemWeight        目标物品重量 (kg，越重越易被察觉惊动)
+	 * @param ItemValue         目标物品价值 (金币，贵重物品随身看护更严密)
+	 * @param bTargetAsleep     目标是否处于沉睡/昏迷状态 (大幅增加成功率)
+	 * @return 最终顺手牵羊成功概率百分比 (5% ~ 95% 保护区间)
+	 */
+	UFUNCTION(BlueprintPure, Category = "SPECIAL|Skills")
+	static float EvaluatePickpocketSuccessChance(
+		int32 PlayerSleight,
+		int32 PlayerAgility,
+		int32 TargetPerception,
+		int32 TargetObservation,
+		float ItemWeight,
+		int32 ItemValue,
+		bool bTargetAsleep = false);
+
+	/** 向双层记忆系统中录入一条新事件 */
+	UFUNCTION(BlueprintCallable, Category = "Memory")
+	void AddMemory(const FMemoryEntry& NewMemory);
+
+	/** 当特定任务结案达成时，将底账中的恩怨沉淀归档至全局事实库 */
+	UFUNCTION(BlueprintCallable, Category = "Memory")
+	void ArchiveSettledMemories(FName QuestID, UWorldState* WorldState);
+
+	/** 添加语义载荷条目 */
+	UFUNCTION(BlueprintCallable, Category = "Payloads")
+	void AddSemanticPayload(const FSemanticEntry& Entry);
+
+	/**
+	 * 防 S/L 随机种子计算算法
+	 * 公式: CityHash64(SaveGameSeed ^ NPCGuid ^ QuestNodeID)
+	 * 确保在同一存盘与同一对话节点下，反复读档掷骰结果完全确定不可作弊
+	 */
+	static uint64 ComputeCheckSeed(int64 SaveGameSeed, const FGuid& InNPCGuid, FName QuestNodeID);
+
+	/**
+	 * 三区段谈判临界博弈评估核心算法 (TDD v2.5 / GDD v1.4)
+	 * @param BaseDifficulty               NPC 基础交涉难度
+	 * @param PersonalityMod               性格特质难度修正
+	 * @param LeveragePower                玩家呈递物证/把柄的抵扣加成
+	 * @param BreakthroughMod              突破增益修正
+	 * @param SaveGameSeed                 世界存档随机种子
+	 * @param QuestNodeID                  当前对白节点 ID
+	 * @param OutSuccessProbability        [输出] 计算得出的成功概率
+	 * @param OutDeltaNorm                 [输出] 归一化综合差值
+	 * @param bOutTriggeredFloorProtection [输出] 是否触发了把柄保底保护
+	 * @param OverridePlayerSkill          [可选] 用于测试覆盖的玩家技能值 (-1 为读取自身)
+	 * @param OverrideNPCGuid              [可选] 用于测试覆盖的 NPC GUID
+	 * @return 最终交涉是否成功达成
+	 */
+	bool EvaluateNegotiationCheck(
+		int32 BaseDifficulty,
+		int32 PersonalityMod,
+		int32 LeveragePower,
+		int32 BreakthroughMod,
+		int64 SaveGameSeed,
+		FName QuestNodeID,
+		float& OutSuccessProbability,
+		int32& OutDeltaNorm,
+		bool& bOutTriggeredFloorProtection,
+		int32 OverridePlayerSkill = -1,
+		const FGuid& OverrideNPCGuid = FGuid()) const;
+};

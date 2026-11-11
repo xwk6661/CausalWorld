@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
-#include "Framework/CWTypes.h"
+#include "Core/CWTypes.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "CWCharacter.generated.h"
@@ -76,7 +76,7 @@ public:
 	 *
 	 * 战斗组件的轻击/重击招式表完全依赖武器数据资产 (DA) 提供蒙太奇。
 	 * 一旦 DA 缺失，组件只会执行内置的"无动画空招式"，玩家侧表现为【鼠标左键与 X 键完全打不出动作】。
-	 * 本属性在 C++ 构造函数中默认指向 /Game/Combat/DA_MannyCombat，可在蓝图中覆盖。
+	 * 本属性在 C++ 构造函数中默认指向 /Game/Combat/Data/DA_MannyCombat，可在蓝图中覆盖。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
 	TObjectPtr<UCWWeaponDataAsset> DefaultMovesetAsset;

@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
-#include "Framework/CWTypes.h"
+#include "Core/CWTypes.h"
 #include "InteractionFlowDispatcher.generated.h"
 
 class USpecialStatsComponent;
