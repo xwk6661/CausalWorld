@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 setlocal
 echo ================================================================
 echo   CausalWorld 独立类魂战斗训练竞技场 (Combat Arena Sandbox)
@@ -43,4 +44,11 @@ if "%ERRORLEVEL%"=="0" (
     call "%BUILD_CMD%" CausalWorldEditor Win64 Development "%PROJECT_PATH%" -WaitMutex
 )
 
+echo.
+echo [启动中] 正在启动竞技场独立测试视口...
 "%ENGINE_CMD%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
+if %ERRORLEVEL% NEQ 0 (
+    echo.
+    echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)
+    pause
+)

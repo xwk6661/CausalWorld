@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 setlocal
 echo ================================================================
 echo   CausalWorld 类魂战斗系统与开放世界交互切片 (Playable Demo)
@@ -30,6 +31,7 @@ echo   3. 精准武器切削：每次挥砍均进行刀刃 3 锚点物理级 Swe
 echo ================================================================
 
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+set "BUILD_CMD=D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if not exist "%ENGINE_CMD%" (
@@ -38,4 +40,19 @@ if not exist "%ENGINE_CMD%" (
     exit /b 1
 )
 
+tasklist /FI "IMAGENAME eq UnrealEditor.exe" 2>NUL | find /I /N "UnrealEditor.exe">NUL
+if "%ERRORLEVEL%"=="0" (
+    echo [提示] 虚幻引擎编辑器正在运行中，跳过离线DLL构建（若改动了C++代码请在编辑器内按 Ctrl+Alt+F11 热重载）。
+) else (
+    echo [自动构建] 编辑器已关闭，正在检查并增量编译最新 C++ 源码以更新 DLL...
+    call "%BUILD_CMD%" CausalWorldEditor Win64 Development "%PROJECT_PATH%" -WaitMutex
+)
+
+echo.
+echo [启动中] 正在启动独立测试视口...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -windowed -ResX=1280 -ResY=720 -log
+if %ERRORLEVEL% NEQ 0 (
+    echo.
+    echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)
+    pause
+)
