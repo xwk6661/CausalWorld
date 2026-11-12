@@ -1238,3 +1238,36 @@ Source/CausalWorld/
 - **UBT 构建**：0 Error, 0 Missing Package Warning；
 - **自动化测试**：`Run_Immersion_Benchmark.bat` 运行 14/14 测试套件 **100% 全部 PASS**；
 - **Git 提交**：Commit `c37c282`，工作区 clean。
+
+---
+
+## 二十八、2026-11-12 执行记录（ABP_Unarmed 蓝图编译错误彻底修复与后台挂起排查交付）
+
+### 1. 用户反馈排查与根因分析
+1. **后台任务挂起 30 分钟根因**：
+   - 命令行：`UnrealEditor-Cmd.exe CausalWorld.uproject -ExecCmds="Blueprint Compile ...; Quit" -nullrhi -nosplash`；
+   - 根因：在无 `-unattended` 且非 `-game` 模式下，UE 编辑器引擎作为 GUI 编辑器主体初始化，启动 `LiveCodingServer` 并进入主事件循环。由于无消息泵且未指定执行 commandlet（如 `-run=CompileAllBlueprints`），进程陷入对 Windows 交互消息的无限期挂起等待。该阻塞进程已安全终止（KILLED）。
+2. **`ABP_Unarmed` 蓝图节点引用缺失错误根因**：
+   - 表现：编辑器开启与编译时弹窗报错 `Blueprint Compilation Errors: ABP_Unarmed`，提示 `Sequence Player references an unknown Anim Sequence Base (x4)` 与 `Blendspace Player references an unknown Blend Space (x1)`；
+   - 根因：UE 原生动画蓝图与混合空间底层二进制序列化时包含对 `/Game/Characters/Mannequins/Anims/...` 的硬编码包导入（`FObjectImport`）。由于此前将 `Mannequins` 目录重命名为 `Manny/Animations`，且 UE 5.6 中 `CoreRedirects` 无法在编辑器内部图表编译阶段静默自动重构 AnimGraph 节点的资产指针，导致 `UAnimGraphNode_SequencePlayer` 与 `BlendspacePlayer` 找不到资产；
+   - 工业级最佳实践规约：遵循 Epic 官方模板规范，保持 `/Game/Characters/Mannequins/` 作为官方骨骼模板根目录，既保证 Manny 与 Quinn 共享骨架，又 100% 免疫图表内部二进制硬编码失效。
+
+### 2. 修复实施
+1. **资产路径归位**：
+   - 将角色资产完整归位至标准路径 `Content/Characters/Mannequins/`（`Anims/`, `Meshes/`, `Materials/`, `Rigs/`, `Textures/`）；
+   - 维持未引用外部资产（`Pistol`, `Rifle` 非受击动画, `Quinn` 变体）隔离在 `Content/_ThirdParty/`；
+2. **源码引用更新**：
+   - 更新 `CWCharacter.cpp` 与 `CWNPCCharacter.cpp`，统一引用标准路径 `/Game/Characters/Mannequins/Anims/...` 与 `/Meshes/...`；
+3. **CoreRedirects 修正**：
+   - 移除了 `Config/DefaultEngine.ini` 中引起循环重定向冲突的 `Mannequins -> Manny` 条目。
+
+### 3. 验证与回归（双重基准 100% 通过）
+1. **UE5 Commandlet 全量蓝图编译**：
+   - 执行 `-run=CompileAllBlueprints -unattended -nullrhi -nosplash`：
+   - 结果：**0 errors, 0 warnings, 0 blueprints that failed to load (Success)**；
+2. **14 套全量自动化基准测试**：
+   - 执行 `Run_Immersion_Benchmark.bat`：
+   - 结果：**14/14 Suites Checked, 100% PASS**；
+3. **Git 提交**：
+   - Commit `a8d509e`。
+
