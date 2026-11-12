@@ -98,15 +98,15 @@ ACWNPCCharacter::ACWNPCCharacter()
 
 	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
-		TEXT("/Game/Characters/Manny/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedAnimBPFinder(
-		TEXT("/Game/Characters/Manny/Animations/Unarmed/ABP_Unarmed"));
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> AttackMontageFinder(
 		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> DeathAnimFinder(
-		TEXT("/Game/Characters/Manny/Animations/Death/MM_Death_Front_01.MM_Death_Front_01"));
+		TEXT("/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
-		TEXT("/Game/Characters/Manny/Animations/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
 
 	if (MannyMeshFinder.Succeeded())
 	{

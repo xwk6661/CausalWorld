@@ -127,7 +127,7 @@ ACWCharacter::ACWCharacter()
 
 	// 默认闪避动画：官方 MM_Dash（蓝图未显式覆盖时生效）
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashFinder(
-		TEXT("/Game/Characters/Manny/Animations/Unarmed/Jump/MM_Dash.MM_Dash"));
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash"));
 	if (DashFinder.Succeeded() && CombatComponent && !CombatComponent->DodgeAnimSequence)
 	{
 		CombatComponent->DodgeAnimSequence = DashFinder.Object;
