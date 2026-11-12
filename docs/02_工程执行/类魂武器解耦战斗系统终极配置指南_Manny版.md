@@ -92,7 +92,7 @@
 * **实际手感**：拳头击中敌人的瞬间产生清晰凌厉的顿挫感，随后恢复正常挥拳，极具打击力度。
 
 ### 2. 多感官视听触震动反馈（Audio-Visual-Haptic Feedback）
-* **受击震屏**：命中敌方时自动加载并播放 [`/Game/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy`](file:///e:/llmUsage/CausalWorld/Content/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy.uasset)，带来视网膜级别的冲击震撼；
+* **受击震屏**：命中敌方时自动加载并播放 [`/Game/Core/Camera/BP_CameraShake_Hit_Enemy`](file:///e:/llmUsage/CausalWorld/Content/Core/Camera/BP_CameraShake_Hit_Enemy.uasset)，带来视网膜级别的冲击震撼；
 * **物理击退冲量（Launch Impulse）**：受击瞬间沿攻击正面矢量调用 `Victim->LaunchCharacter(HitDir * 300.0f, true, false)`，受击者受力后退并播放受创后退动画，告别原地硬抗的纸片感；
 * **HUD 打击反馈**：攻击命中即刻向 HUD 广播精准伤害浮字与命中十字准星变红（`HitConfirmed`）。
 
@@ -130,7 +130,7 @@
 
 ### 3. 在蒙太奇中手 K 精准判定帧（Montage Notify Tracing）
 若不满足于 40% 动作进度处的原生自动兜底扫掠，想把判定精确到挥拳的特定帧：
-1. 打开动画蒙太奇：`Content/Variant_Combat/Anims/AM_ComboAttack`；
+1. 打开动画蒙太奇：`Content/Combat/Animations/AM_ComboAttack`；
 2. 在下方时间轴的 **Notifies** 轨道右键 -> **Add Notify State...** -> 选择 **`AnimNotifyState_CWWeaponTrace`**；
 3. 拖动该通知条的左右两端，使其精确覆盖“拳头从后方挥出到伸直”的那几帧（例如 0.25s 至 0.42s）；
 4. C++ 会自动感知该通知条：在通知区间内逐帧执行刀光/拳风多点扫掠，通知条之外绝不产生多余伤害判定！
@@ -168,8 +168,7 @@
 该 16 个蓝图资产来自于外部导入的 `Variant_Combat` 模板，其 C++ 父类指向了本地工程未引入的外部插件 `TP_ThirdPerson`。导致这批蓝图在当前工程中父类为 `NULL`。UE5 在点击 PIE 时会全局扫描内存中的已载入资产包，一旦发现未通过编译的蓝图即强制弹窗拦截。
 
 ### 2. 根治与现行状态
-* 已通过 MCP `asset.delete` 将 `Content/Variant_Combat/Blueprints/` 内部所有未使用的孤立模板蓝图及 `Lvl_Combat.umap` 从内存与磁盘彻底物理清除；
-* 保留了真正使用的战斗特效与相机震屏：`BP_CameraShake_Hit_Enemy` 与 `BP_CameraShake_Hit_Player`；
+* 已通过工业化结构整理将真正使用的战斗相机震屏规范迁移至 `Content/Core/Camera/`（`BP_CameraShake_Hit_Enemy` 与 `BP_CameraShake_Hit_Player`），招式蒙太奇规范收拢至 `Content/Combat/Animations/AM_ComboAttack`，外部未使用的孤立模板资产归拢至 `Content/_ThirdParty/Variant_Combat_Legacy/` 隔离仓；
 * 核心蓝图健康检查确认：
   * `BP_CWCharacter`：父类 `ACWCharacter`，状态 **`BS_UpToDate`，0 错误**；
   * `BP_CWNPCCharacter`：父类 `ACWNPCCharacter`，状态 **`BS_UpToDate`，0 错误**；

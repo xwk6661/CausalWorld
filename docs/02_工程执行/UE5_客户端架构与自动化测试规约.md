@@ -47,41 +47,48 @@
 3. **专注 Windows PC 单机环境（Windows Standalone Platform Only）**：
    运行与开发环境 100% 聚焦于现代主流 Windows PC 单机平台，依托本地现代 GPU 算力（DirectML / CUDA）。多人网络同步、移动端与主机平台（PS5/Xbox）移植等复杂跨平台约束完全不在本阶段考虑范围内。
 
-## 1.1 模块目录结构与 Runtime / Game 彻底解耦
+## 1.1 模块目录结构与工业化架构解耦
 
-CausalWorld 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔离”** 的工业级规范，采用 Epic 标准的 `Public/` 与 `Private/` 领域子系统架构：
+CausalWorld 客户端严格遵循 **“逻辑模拟与渲染表现完全物理隔离”** 的工业级规范，采用 Epic 标准的 `Public/` 与 `Private/` 领域子系统架构，划分为 8 大对称 C++ 物理子系统与 7 大 Content 资产目录：
 
 ```text
 Source/CausalWorld/
 ├── Public/                          ← 【公有 API 与契约声明层】
-│   ├── Framework/                   (CWGameModeBase.h, CWHUD.h, CWLog.h, CWSaveManager.h, CWTypes.h)
+│   ├── AI/                          (CWAIController.h, CWNPCAIDataAsset.h, BTTask_*, BTService_*, BTDecorator_*)
 │   ├── Character/                   (CWCharacter.h, CWNPCCharacter.h)
-│   ├── Components/                  (CWInteractionComponent.h, CWSmartObjectComponent.h, SpecialStatsComponent.h)
-│   ├── Inventory/                   (CWItemActor.h)
+│   ├── Combat/                      (CWCombatComponent.h, CWWeaponDataAsset.h, CWTargetingComponent.h, AnimNotifyState_CW*)
+│   ├── Core/                        (CWGameModeBase.h, CWHUD.h, CWLog.h, CWSaveManager.h, CWTypes.h, CWBenchmarkRunner.h)
 │   ├── Dialogue/                    (CWDialogueTypes.h, AgentMind.h)
-│   ├── Quest/                       (DeclarativeQuestSubsystem.h, PreemptiveFactTracker.h)
-│   ├── Simulation/                  (WorldSimulation.h, WorldState.h, TagMatcher.h)
-│   ├── Interaction/                 (InteractionFlowDispatcher.h, ActionValidator.h)
+│   ├── Interaction/                 (CWInteractionComponent.h, CWSmartObjectComponent.h, ActionValidator.h, InteractionFlowDispatcher.h)
+│   ├── Inventory/                   (CWItemActor.h)
+│   ├── Simulation/                  (WorldSimulation.h, WorldState.h, TagMatcher.h, SpecialStatsComponent.h, Quest/DeclarativeQuestSubsystem.h, Quest/PreemptiveFactTracker.h)
 │   └── CausalWorld.h
 ├── Private/                         ← 【私有实现层】(逻辑与渲染解耦实现)
-│   ├── Framework/                   (CWGameModeBase.cpp, CWHUD.cpp, CWLog.cpp, CWSaveManager.cpp)
+│   ├── AI/                          (CWAIController.cpp, CWNPCAIDataAsset.cpp, BTTask_*, BTService_*, BTDecorator_*)
 │   ├── Character/                   (CWCharacter.cpp, CWNPCCharacter.cpp)
-│   ├── Components/                  (CWInteractionComponent.cpp, CWSmartObjectComponent.cpp, SpecialStatsComponent.cpp)
-│   ├── Inventory/                   (CWItemActor.cpp)
+│   ├── Combat/                      (CWCombatComponent.cpp, CWWeaponDataAsset.cpp, CWTargetingComponent.cpp, AnimNotifyState_CW*)
+│   ├── Core/                        (CWGameModeBase.cpp, CWHUD*.cpp, CWLog.cpp, CWSaveManager.cpp, CWBenchmarkRunner.cpp, CWTypes.cpp)
 │   ├── Dialogue/                    (CWDialogueTypes.cpp, AgentMind.cpp)
-│   ├── Quest/                       (DeclarativeQuestSubsystem.cpp, PreemptiveFactTracker.cpp)
-│   ├── Simulation/                  (WorldSimulation.cpp, WorldState.cpp, TagMatcher.cpp)
-│   ├── Interaction/                 (InteractionFlowDispatcher.cpp, ActionValidator.cpp)
+│   ├── Interaction/                 (CWInteractionComponent.cpp, CWSmartObjectComponent.cpp, ActionValidator.cpp, InteractionFlowDispatcher.cpp)
+│   ├── Inventory/                   (CWItemActor.cpp)
+│   ├── Simulation/                  (WorldSimulation.cpp, WorldState.cpp, TagMatcher.cpp, SpecialStatsComponent.cpp, Quest/DeclarativeQuestSubsystem.cpp, Quest/PreemptiveFactTracker.cpp)
 │   └── CausalWorld.cpp
-Content/
-└── Dialogue/                        ← 【外部轻量纯文本脚本目录】(免重新编译，热更即生效)
-    └── NorthGateGuard.dialogue      ← 北门哨卡守卫类 SUDS 声明式对白脚本
 └── CausalWorld.Build.cs             ← 模块编译规则 (Core, Engine, GameplayTags, InputCore, HTTP, Json)
+
+Content/
+├── Characters/                      ← 【角色资产】：Epic 官方共享骨架体系 (Mannequins/ 包含 Anims/, Meshes/, Materials/, Rigs/, Textures/)
+├── Combat/                          ← 【战斗招式体系】：连招/蓄力蒙太奇 (Animations/), 武器数据资产 (Data/)
+├── Core/                            ← 【系统核心资产】：玩家与NPC蓝图 (Blueprints/), 镜头抖动 (Camera/)
+├── Environments/                    ← 【关卡场景原型】：网格体 (Meshes/), 材质 (Materials/), 贴图 (Textures/)
+├── Narrative/                       ← 【叙事纯文本对白】：(Dialogues/*.dialogue 免编译热更脚本)
+├── Maps/                            ← 【关卡地图】：战斗竞技场 (L_CombatArena), 城镇 (L_Town)
+└── _ThirdParty/                     ← 【外部导入隔离仓】：(ShooterTemplate/, Quinn/, Variant_Combat_Legacy/, LevelPrototyping_Raw/, Legacy_AIWorld/)
 ```
 
 ### 架构铁律
-1. `Simulation/` 与 `Quest/` 下的底层核心逻辑，**绝对禁止反向依赖任何具体表现层 Actor 或 UI 控件**；
-2. 表现层 Actor 仅通过监听 `WorldSimulation` 发射的 `WorldEvent` 追加事件流或读取只读快照来播放动画、音频与特效，**严禁反向向 `WorldState` 直接写入未经校验的内部状态**。
+1. `Simulation/` 核心因果逻辑与数值模型，**绝对禁止反向依赖任何具体表现层 Actor 或 UI 控件**；
+2. 表现层 Actor 仅通过监听 `WorldSimulation` 发射的 `WorldEvent` 追加事件流或读取只读快照来播放动画、音频与特效，**严禁反向向 `WorldState` 直接写入未经校验的内部状态**；
+3. 官方原生模板骨骼与动画体系（`Characters/Mannequins/`）属于底层基座资产，不可拆解重命名，项目战斗招式必须解耦独立于 `Content/Combat/`。
 
 ---
 
@@ -317,7 +324,7 @@ $$\text{DetectionScore} = \text{BaseVisibility} \times \text{DistanceFalloff} \t
 
 ```mermaid
 flowchart TD
-    DSL["Content/Dialogue/*.dialogue 纯文本脚本 DSL"] -->|LoadFromFile| ScriptAsset["UDialogueScriptAsset 静态图节点"]
+    DSL["Content/Narrative/Dialogues/*.dialogue 纯文本脚本 DSL"] -->|LoadFromFile| ScriptAsset["UDialogueScriptAsset 静态图节点"]
     ScriptAsset -->|StartSession| Session["UDialogueSession 运行时状态机"]
     Session -->|OnNodeChanged| HUD["CWHUD 动态计算卡片布局并自适应刷新"]
     Session -->|DispatchEvent| Sim["UWorldSimulation 权威触发开门/任务推进"]
@@ -325,7 +332,7 @@ flowchart TD
 ```
 
 ### 1. 外部纯文本脚本 DSL 规范
-- 存放在 `Content/Dialogue/<NPC_ID>.dialogue`，支持无需重新编译 C++ 直接记事本修改与热更新；
+- 存放在 `Content/Narrative/Dialogues/<NPC_ID>.dialogue`，支持无需重新编译 C++ 直接记事本修改与热更新；
 - 节点以 `:NodeID` 声明，选项以 `* 文本` 声明，支持 `[goto NextNode]`、`[channel 1/2/3]`、`[require ItemID]`、`[stat Strength 6]`、`[event Act.Gate.Open]`、`[oneshot]`、`[exit]`。
 
 ### 2. A+B+C 分段式台词体系

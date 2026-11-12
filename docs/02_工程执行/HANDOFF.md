@@ -1271,3 +1271,71 @@ Source/CausalWorld/
 3. **Git 提交**：
    - Commit `a8d509e`。
 
+---
+
+## 二十九、2026-11-12 执行记录（Windows 批处理脚本 LF 换行符导致 cmd.exe 偏移崩溃彻底根治与 CRLF 强锁定）
+
+### 1. 用户反馈排查与根因分析
+1. **现象**：在虚幻编辑器内点击运行完全正常，但双击根目录下的 `Run_Combat_Arena.bat` 没有任何反应，只有一个短暂的终端黑框一闪而过，游戏未启动。
+2. **根因**：
+   - Windows 的 `cmd.exe` 在解释执行批处理脚本（`.bat`）时，内部的文件指针偏移跳转计算完全基于 DOS/Windows 换行符（`CRLF` 即 `\r\n`，2 字节）；
+   - 脚本此前被保存为 UNIX 换行符（`LF` 即 `\n`，1 字节），且脚本中含有 UTF-8 中文字符与复合代码块（如 `if (...) else (...)` 与小括号注释）；
+   - 每执行一行指令，`cmd.exe` 内部计算的文件指针就会向前少偏移 1 个字节。累积数十行后，文件指针直接偏移跳转到了中文字符的多字节编码内部或复合逻辑块的右括号之后，导致解释器产生致命语法错误（如提示 `'剑等招式表)' 不是内部或外部命令`）并导致批处理进程直接退出闪退。
+
+### 2. 修复实施
+1. **全量脚本 CRLF 格式化**：
+   - 对根目录全部批处理脚本（`Run_Combat_Arena.bat`、`Run_Playable_Demo.bat`、`Run_Immersion_Benchmark.bat`）统一重写为严格的 `CRLF`（`\r\n`）换行符；
+   - 脚本首行统一增加 `chcp 65001 >nul`，锁定 UTF-8 编码页；
+   - 在各退出分支与末尾增加 `if %ERRORLEVEL% neq 0 ( pause )`，确保任何异常均可驻留终端窗口打印清晰报错堆栈，彻底杜绝“一闪而过”。
+2. **Git 属性强约束**：
+   - 在项目根目录 `.gitattributes` 中配置：
+     ```gitattributes
+     *.bat text eol=crlf
+     *.cmd text eol=crlf
+     ```
+     彻底防止跨平台 Git 提交或检出时被自动转为 LF。
+
+### 3. 验证与交付
+- **实机运行**：双击 `Run_Combat_Arena.bat` 秒启游戏窗口，帧率稳定 120 FPS，无任何语法错误与异常闪退；
+- **自动化测试**：`Run_Immersion_Benchmark.bat` 运行 14/14 Suites **100% PASS**；
+- **Git 提交**：Commit `c4758ca`。
+
+---
+
+## 三十、2026-11-12 执行记录（工业化工程规范全面回写同步、疑难杂症 32-34 避坑宝典收录与临时文件清理）
+
+### 1. 全量文档状态清洗与现行工业化规范回写
+1. **《从零启动新项目构建指南与疑难杂症避坑宝典.md》**：
+   - 全面更新 1.2 节为 `/Source` 八大对称核心子系统架构与 `/Content` 七大工业级顶级目录；
+   - 补充完整工业级命名规范表（`ACW*`, `UCW*`, `FCW*`, `ECW*`, `BP_CW*`, `ABP_*`, `AM_*`, `MM_*`/`MF_*`, `BS_*`, `DA_*`, `SKM_*`/`SK_*`, `CS_*`）；
+   - 正式收录 3 大新踩坑实战避坑指南：
+     - **3.32 [疑难 32]** UnrealEditor-Cmd 无 -unattended 导致无头执行无限期挂起（后台任务卡住 30 分钟）；
+     - **3.33 [疑难 33]** UE5 官方模板资产二进制序列化硬编码与目录重构陷阱（ABP_Unarmed 蓝图编译错误）；
+     - **3.34 [疑难 34]** Windows 批处理脚本（.bat）UNIX 换行符（LF）导致 cmd.exe 指针偏移致命崩溃（双击一闪而过）。
+2. **《CausalWorld_代码框架与实现逻辑导读.md》**：
+   - 全面更新 8 大子系统渐进式阅读依赖图；
+   - 修正所有失效的 `Framework/`, `Components/`, `Quest/` 相对路径与点击链接为现行真实的 `Core/`, `Simulation/`, `Interaction/`, `Simulation/Quest/`；
+   - 增补【第四阶段：类魂武器解耦战斗引擎】（`CWCombatComponent`, `CWWeaponDataAsset`, `CWTargetingComponent`, `AnimNotifyState_CW*`）与【第六阶段：原生行为树与 NPC AI 决策调度】（`CWAIController`, `CWNPCAIDataAsset`, `BTTask_*`）。
+3. **《UE5_客户端架构与自动化测试规约.md》**：
+   - 更新 1.1 节工程目录树为 8 大对称 C++ 子系统与 7 大 Content 顶级目录；
+   - 更新外部纯文本对白脚本规范路径为 `Content/Narrative/Dialogues/*.dialogue`。
+4. **《第三方开发与内容配置指南_关卡_场景_物品_对话.md》**：
+   - 更新所有对话脚本路径引用为 `Content/Narrative/Dialogues/`；
+   - 更新 `FItemStack` 声明路径为 `Source/CausalWorld/Public/Core/CWTypes.h`；
+   - 更新测试套件扩展实现引用为 `Source/CausalWorld/Private/Core/CWBenchmarkRunner.cpp`。
+5. **《类魂武器解耦战斗系统终极配置指南_Manny版.md》**：
+   - 更新相机震屏蓝图路径为 `Content/Core/Camera/BP_CameraShake_Hit_Enemy`；
+   - 更新招式蒙太奇路径为 `Content/Combat/Animations/AM_ComboAttack`；
+   - 更新资产归拢与隔离仓说明为 `Content/_ThirdParty/Variant_Combat_Legacy/`。
+6. **《README.md》**：
+   - 更新文档地图，将避坑宝典收录疑难更新为 34 大避坑，并纳入代码框架导读文档索引。
+
+### 2. 临时与无用文件清理
+- 清理空目录：
+  - `Content/_ThirdParty/LevelPrototyping_Raw/Textures`
+  - `Content/_ThirdParty/Variant_Combat_Legacy/Blueprints`
+- 清理历史崩溃转储与临时日志文件（`Saved/Crashes/`）。
+
+### 3. 验证与回归
+- `Run_Immersion_Benchmark.bat` 运行 14/14 Suites **100% PASS**。
+

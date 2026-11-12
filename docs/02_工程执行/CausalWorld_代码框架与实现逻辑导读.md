@@ -20,24 +20,32 @@
    - 5.1 `SpecialStatsComponent.h/cpp`：SPECIAL 属性衍生、负重与情境记忆
    - 5.2 `CWCharacter.h/cpp`：玩家角色控制器、动作近战与里程碑
    - 5.3 `CWNPCCharacter.h/cpp`：NPC 空间感知几何、行为包与守卫联防
-6. [第四阶段：物理环境、道具掉落与交互感知 (Physical Interaction)](#六第四阶段物理环境道具掉落与交互感知-physical-interaction)
-   - 6.1 `CWItemActor.h/cpp`：物理刚体休眠、吸附与掉落物
-   - 6.2 `CWInteractionComponent.h/cpp`：过肩第三人称射线探测与吸附
-   - 6.3 `CWSmartObjectComponent.h/cpp`：智能对象与世界锚点
-7. [第五阶段：声明式对白 DSL 与因果事件派发 (Dialogue DSL)](#七第五阶段声明式对白-dsl-与因果事件派发-dialogue-dsl)
-   - 7.1 `CWDialogueTypes.h/cpp`：类 SUDS 声明式对白语法解析与会话机
-   - 7.2 `ActionValidator.h/cpp`：前置条件与行为合法性校验器
-8. [第六阶段：端侧 0.5B 语义路由与三区段临界博弈 (AI & Negotiation)](#八第六阶段端侧-05b-语义路由与三区段临界博弈-ai--negotiation)
-   - 8.1 `AgentMind.h/cpp`：0.5B 本地小模型转译器与微图装配
-   - 8.2 `InteractionFlowDispatcher.h/cpp`：三通道分流与三区段谈判博弈
-9. [第七阶段：任务图谱与抢占式事实追踪 (Quest & Causality)](#九第七阶段任务图谱与抢占式事实追踪-quest--causality)
-   - 9.1 `DeclarativeQuestSubsystem.h/cpp`：声明式任务图谱与跳步收束
-   - 9.2 `PreemptiveFactTracker.h/cpp`：既定事实前置捕获器
-10. [第八阶段：工业级多槽位存档、全功能 HUD 与游戏主循环 (Persistence, UI & GameMode)](#十第八阶段工业级多槽位存档全功能-hud-与游戏主循环-persistence-ui--gamemode)
-    - 10.1 `CWSaveManager.h/cpp`：老滚风格多槽位无损增量存档系统
-    - 10.2 `CWHUD.h/cpp`：全功能磨砂黑金 HUD、罗盘与四模态 UI
-    - 10.3 `CWGameModeBase.h/cpp`：世界初始化、NPC生态生成与自动化基准测试
-11. [端到端业务流调用序列图 (Sequence Diagrams)](#十一端到端业务流调用序列图-sequence-diagrams)
+6. [第四阶段：类魂武器解耦战斗引擎 (Souls-like Combat & Moveset)](#六第四阶段类魂武器解耦战斗引擎-souls-like-combat--moveset)
+   - 6.1 `CWCombatComponent.h/cpp`：武器招式状态机、输入缓冲与连招蓄力
+   - 6.2 `CWWeaponDataAsset.h/cpp`：武器数据资产驱动与多武器招式表解耦
+   - 6.3 `CWTargetingComponent.h/cpp`：类魂硬锁定与视口软吸附
+   - 6.4 `AnimNotifyState_CW*.h/cpp`：攻击命中窗口、三球扫掠面与取消帧切片
+7. [第五阶段：物理环境、道具掉落与交互感知 (Physical Interaction)](#七第五阶段物理环境道具掉落与交互感知-physical-interaction)
+   - 7.1 `CWItemActor.h/cpp`：物理刚体休眠、吸附与掉落物
+   - 7.2 `CWInteractionComponent.h/cpp`：过肩第三人称射线探测与吸附
+   - 7.3 `CWSmartObjectComponent.h/cpp`：智能对象与世界锚点
+8. [第六阶段：原生行为树与 NPC AI 决策调度 (AI Behavior Tree & Package)](#八第六阶段原生行为树与-npc-ai-决策调度-ai-behavior-tree--package)
+   - 8.1 `CWAIController.h/cpp`：AI 控制器、黑板状态流与视线联防驱动
+   - 8.2 `CWNPCAIDataAsset.h/cpp` 与行为任务包：原生行为包分发、条件装饰器与感知服务
+9. [第七阶段：声明式对白 DSL 与因果事件派发 (Dialogue DSL)](#九第七阶段声明式对白-dsl-与因果事件派发-dialogue-dsl)
+   - 9.1 `CWDialogueTypes.h/cpp`：类 SUDS 声明式对白语法解析与会话机
+   - 9.2 `ActionValidator.h/cpp`：前置条件与行为合法性校验器
+10. [第八阶段：端侧 0.5B 语义路由与三区段临界博弈 (AI & Negotiation)](#十第八阶段端侧-05b-语义路由与三区段临界博弈-ai--negotiation)
+   - 10.1 `AgentMind.h/cpp`：0.5B 本地小模型转译器与微图装配
+   - 10.2 `InteractionFlowDispatcher.h/cpp`：三通道分流与三区段谈判博弈
+11. [第九阶段：任务图谱与抢占式事实追踪 (Quest & Causality)](#十一第九阶段任务图谱与抢占式事实追踪-quest--causality)
+   - 11.1 `DeclarativeQuestSubsystem.h/cpp`：声明式任务图谱与跳步收束
+   - 11.2 `PreemptiveFactTracker.h/cpp`：既定事实前置捕获器
+12. [第十阶段：工业级多槽位存档、全功能 HUD 与游戏主循环 (Persistence, UI & GameMode)](#十二第十阶段工业级多槽位存档全功能-hud-与游戏主循环-persistence-ui--gamemode)
+   - 12.1 `CWSaveManager.h/cpp`：老滚风格多槽位无损增量存档系统
+   - 12.2 `CWHUD.h/cpp`：全功能磨砂黑金 HUD、罗盘与四模态 UI
+   - 12.3 `CWGameModeBase.h/cpp`：世界初始化、NPC生态生成与自动化基准测试
+13. [端到端业务流调用序列图 (Sequence Diagrams)](#十三端到端业务流调用序列图-sequence-diagrams)
 
 ---
 
@@ -70,50 +78,54 @@
 
 ## 二、源码推荐阅读路线总览 (Progressive Reading Pathway)
 
-为了避免在 49 个源码文件中迷失方向，建议按照由**底层基础 $\to$ 核心物理 $\to$ 逻辑仿真 $\to$ 交互对白 $\to$ UI与存档**的顺序列进阅读：
+为了避免在 49 个源码文件与 8 大物理子系统中迷失方向，建议按照由**底层核心 $\to$ 单写者模拟 $\to$ 角色与战斗 $\to$ 物理交互 $\to$ AI行为树与对白 $\to$ 任务图谱 $\to$ UI与存档**的顺序列进阅读：
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        源码模块渐进式阅读依赖图                         │
 └────────────────────────────────────────────────────────────────────────┘
 
-  【第 1 阶：基础类型与状态】
-  CWTypes.h ──► WorldState.h/cpp
+  【第 1 阶：核心类型与真理源 (Core & State)】
+  Core/CWTypes.h ──► Simulation/WorldState.h/cpp
         │
         ▼
-  【第 2 阶：单写者仿真与标签】
-  WorldSimulation.h/cpp ◄── TagMatcher.h/cpp
+  【第 2 阶：单写者因果模拟器 (Simulation & Authority)】
+  Simulation/WorldSimulation.h/cpp ◄── Simulation/TagMatcher.h/cpp
         │
-        ├─────────────────────────────────┐
-        ▼                                 ▼
-  【第 3 阶：属性与角色系统】       【第 4 阶：物理与交互组件】
-  SpecialStatsComponent.h/cpp       CWItemActor.h/cpp
-  CWCharacter.h/cpp            CWInteractionComponent.h/cpp
-  CWNPCCharacter.h/cpp         CWSmartObjectComponent.h/cpp
-        │                                 │
-        └────────────────┬────────────────┘
+        ├─────────────────────────────────┬─────────────────────────────────┐
+        ▼                                 ▼                                 ▼
+  【第 3 阶：角色与属性】           【第 4 阶：类魂解耦战斗】         【第 5 阶：物理与交互】
+  Simulation/SpecialStatsComp       Combat/CWCombatComp               Inventory/CWItemActor
+  Character/CWCharacter             Combat/CWWeaponDataAsset          Interaction/CWInteractionComp
+  Character/CWNPCCharacter          Combat/CWTargetingComp            Interaction/CWSmartObjectComp
+        │                           Combat/AnimNotifyState_CW*              │
+        └────────────────┬────────────────┴─────────────────────────────────┘
                          ▼
-  【第 5 阶：对白 DSL 与合法性校验】
-  ActionValidator.h/cpp ──► CWDialogueTypes.h/cpp
+  【第 6 阶：行为树与 AI 决策】
+  AI/CWAIController.h/cpp ◄── AI/CWNPCAIDataAsset.h/cpp & BTTask_*
                          │
                          ▼
-  【第 6 阶：端侧 AI 路由与博弈】
-  AgentMind.h/cpp ──► InteractionFlowDispatcher.h/cpp
+  【第 7 阶：声明式对白 DSL 与合法性校验】
+  Interaction/ActionValidator.h/cpp ──► Dialogue/CWDialogueTypes.h/cpp
                          │
                          ▼
-  【第 7 阶：声明式任务与事实追踪】
-  DeclarativeQuestSubsystem.h/cpp ◄── PreemptiveFactTracker.h/cpp
+  【第 8 阶：端侧 0.5B 语义路由与博弈】
+  Dialogue/AgentMind.h/cpp ──► Interaction/InteractionFlowDispatcher.h/cpp
                          │
                          ▼
-  【第 8 阶：持久化、UI 与游戏主控】
-  CWSaveManager.h/cpp ──► CWHUD.h/cpp ──► CWGameModeBase.h/cpp
+  【第 9 阶：声明式任务图谱与事实捕获】
+  Simulation/Quest/DeclarativeQuestSubsystem ◄── Simulation/Quest/PreemptiveFactTracker
+                         │
+                         ▼
+  【第 10 阶：工业级持久化、UI 与游戏主控】
+  Core/CWSaveManager.h/cpp ──► Core/CWHUD.h/cpp ──► Core/CWGameModeBase.h/cpp
 ```
 
 ---
 
 ## 三、第一阶段：核心数据结构与世界基石 (Foundation & State)
 
-### 3.1 [`CWTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWTypes.h)
+### 3.1 [`CWTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Core/CWTypes.h)
 - **定位**：全工程的**统一数据字典**与契约中心。
 - **核心枚举与结构**：
   - `ETier`：5-Slot 路由的第一槽位 `[T]`，表达玩家陈词的充分度层级（`Decisive` 决定性完备 / `Leverage` 强效把柄 / `Partial` 局部关联 / `Reject` 无关驳回）。
@@ -157,7 +169,7 @@
 
 ## 五、第三阶段：RPG 角色、SPECIAL 属性与空间感知 (Character & SPECIAL)
 
-### 5.1 [`SpecialStatsComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/SpecialStatsComponent.h) / [`SpecialStatsComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/SpecialStatsComponent.cpp)
+### 5.1 [`SpecialStatsComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Simulation/SpecialStatsComponent.h) / [`SpecialStatsComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Simulation/SpecialStatsComponent.cpp)
 - **定位**：角色 7 大核心属性（Strength, Perception, Endurance, Charisma, Intelligence, Agility, Luck）与衍生战斗/生存数值组件。
 - **数学衍生模型**：
   - 最大生命值：$$\text{MaxHP} = 80.0 + (\text{Endurance} \times 10.0) + (\text{Strength} \times 2.0)$$
@@ -191,30 +203,81 @@
 
 ---
 
-## 六、第四阶段：物理环境、道具掉落与交互感知 (Physical Interaction)
+## 六、第四阶段：类魂武器解耦战斗引擎 (Souls-like Combat & Moveset)
 
-### 6.1 [`CWItemActor.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Inventory/CWItemActor.h) / [`CWItemActor.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Inventory/CWItemActor.cpp)
+### 6.1 [`CWCombatComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Combat/CWCombatComponent.h) / [`CWCombatComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Combat/CWCombatComponent.cpp)
+- **定位**：类魂解耦战斗状态机与招式连招控制器。
+- **状态机与连招机制**：
+  - 战斗状态 `ECWCombatState`：`Idle`, `Attacking`, `HeavyCharging`, `HeavyReleasing`, `Parrying`, `Rolling`, `Staggered`；
+  - **输入缓冲机制 (Input Buffering)**：在前一招式的后摇窗口预存下一次按键指令，在窗口开启瞬间无缝衔接派发；
+  - **轻攻击三段连招**：`ComboCount` 驱动 1段平斩 $\to$ 2段横扫 $\to$ 3段终结飞踢；
+  - **蓄力重击判定**：长按蓄力超过阈值派发高倍率重击破坏破防。
+
+### 6.2 [`CWWeaponDataAsset.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Combat/CWWeaponDataAsset.h) / [`CWWeaponDataAsset.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Combat/CWWeaponDataAsset.cpp)
+- **定位**：数据驱动的武器资产配置定义类。
+- **招式表解耦 (`FCWWeaponMoveset`)**：
+  - 解耦武器网格体、挂载插槽（`hand_rSocket` / `weapon_r`）；
+  - 配置轻攻击蒙太奇数组（`LightAttackMontages`）、蓄力重击蒙太奇（`HeavyAttackMontage`）；
+  - 武器基础伤害、削韧值、攻击消耗耐力（AP）与打击音效/顿挫时间。
+
+### 6.3 [`CWTargetingComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Combat/CWTargetingComponent.h) / [`CWTargetingComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Combat/CWTargetingComponent.cpp)
+- **定位**：类魂硬锁定与视口软吸附组件。
+- **核心逻辑**：
+  - 按下 `[中键/锁定键]` 检索视口内最近敌对目标；
+  - 驱动摄像机朝向平滑插值追踪目标（`InterpTo`）；
+  - 目标死亡或超出最大追踪范围时自动脱锁。
+
+### 6.4 [`AnimNotifyState_CW*.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Combat/AnimNotifyState_CWCombatWindow.h) / `AnimNotifyState_CW*.cpp`
+- **定位**：动画通知状态驱动的高精度判定切片。
+- **`AnimNotifyState_CWCombatWindow`**：
+  - 标记输入缓冲开启窗口与取消帧打断窗口，实现动作游戏的精准手感。
+- **`AnimNotifyState_CWWeaponTrace`**：
+  - 攻击判定激活通知，在 Tick 中进行**三球扫掠面（Base, Mid, Tip）几何碰撞检测**；
+  - 连续帧轨迹扫掠与单招式命中去重名单（`AlreadyHitActors`），确保一次挥刀只对同一个目标造成一次伤害。
+
+---
+
+## 七、第五阶段：物理环境、道具掉落与交互感知 (Physical Interaction)
+
+### 7.1 [`CWItemActor.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Inventory/CWItemActor.h) / [`CWItemActor.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Inventory/CWItemActor.cpp)
 - **定位**：世界场景中物理掉落物的实体表达。
 - **核心物理特性**：
   - 具备真实刚体质量、碰撞反弹与重力模拟；
   - **0.6 秒静止休眠机制 (Sleep on Rest)**：落地静止超过 0.6 秒后，自动调用 `PutRigidBodyToSleep()` 并切断物理 Tick，清零 CPU 开销；
   - 玩家准星对准并按下 `[E]` 时，转入玩家背包并销毁物理实体。
 
-### 6.2 [`CWInteractionComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/CWInteractionComponent.h) / [`CWInteractionComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/CWInteractionComponent.cpp)
+### 7.2 [`CWInteractionComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/CWInteractionComponent.h) / [`CWInteractionComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/CWInteractionComponent.cpp)
 - **定位**：挂载于玩家角色上的**过肩第三人称射线探测与磁性吸附组件**。
 - **交互射线与磁性吸附**：
   - 探测距离 400cm，从摄像机视口正中发射精确射线；
   - 具备 **50cm 舒适磁性吸附锥体**，微小道具（如钥匙、金币、烛台）即使准星轻微偏移也能平滑吸附聚焦；
   - 智能分流聚焦目标：活体 NPC（触发对话）、亡者遗体（呼出搜刮）、地面物理道具（直接拾取）。
 
-### 6.3 [`CWSmartObjectComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Components/CWSmartObjectComponent.h) / [`CWSmartObjectComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Components/CWSmartObjectComponent.cpp)
+### 7.3 [`CWSmartObjectComponent.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/CWSmartObjectComponent.h) / [`CWSmartObjectComponent.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/CWSmartObjectComponent.cpp)
 - **定位**：挂载于场景道具或交互地点的智能对象组件，定义插槽类型与可用交互动作。
 
 ---
 
-## 七、第五阶段：声明式对白 DSL 与因果事件派发 (Dialogue DSL)
+## 八、第六阶段：原生行为树与 NPC AI 决策调度 (AI Behavior Tree & Package)
 
-### 7.1 [`CWDialogueTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Dialogue/CWDialogueTypes.h) / [`CWDialogueTypes.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Dialogue/CWDialogueTypes.cpp)
+### 8.1 [`CWAIController.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/AI/CWAIController.h) / [`CWAIController.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/AI/CWAIController.cpp)
+- **定位**：NPC AI 控制器，驱动原生行为树（BehaviorTree）与黑板（Blackboard）。
+- **核心逻辑**：
+  - 维护黑板键：`CurrentPackage`、`CombatTarget`、`AlertState`；
+  - 响应守卫联防广播，在被同伴唤醒时无缝切入战斗目标锁定与寻路。
+
+### 8.2 [`CWNPCAIDataAsset.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/AI/CWNPCAIDataAsset.h) 与行为任务包
+- **定位**：NPC 行为数据配置与原生行为树任务节点。
+- **核心任务与服务**：
+  - `BTTask_CWExecutePackage.h/cpp`：执行具体行为包逻辑（巡逻移动、站岗转向、战斗追击）；
+  - `BTService_CWPerception.h/cpp`：周期性评估空间感知视锥与听觉状态，更新黑板；
+  - `BTDecorator_CWPackageCondition.h/cpp`：判定当前行为包是否激活的条件装饰器。
+
+---
+
+## 九、第七阶段：声明式对白 DSL 与因果事件派发 (Dialogue DSL)
+
+### 9.1 [`CWDialogueTypes.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Dialogue/CWDialogueTypes.h) / [`CWDialogueTypes.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Dialogue/CWDialogueTypes.cpp)
 - **定位**：基于**类 SUDS 声明式 DSL 语法**的纯文本对白脚本解析器与运行时会话机。
 - **核心 DSL 特性**：
   - 解析 `:NodeID`、`Speaker:`、`Emotion:`、`AttitudePrefix:`、`Text:`、`Tail:` 字段；
@@ -227,21 +290,21 @@
     - `Act.Permit.Issued`：治安官拉迪姆签发通行手谕，跨区域通告全城守卫提前让行；
     - `Act.Gate.Open`：守卫进入 `Yield_OpenGate` 姿态并收起路障栅栏。
 
-### 7.2 [`ActionValidator.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/ActionValidator.h) / [`ActionValidator.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/ActionValidator.cpp)
+### 9.2 [`ActionValidator.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/ActionValidator.h) / [`ActionValidator.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/ActionValidator.cpp)
 - **定位**：前置条件拦截与行为合法性校验器。
 
 ---
 
-## 八、第六阶段：端侧 0.5B 语义路由与三区段临界博弈 (AI & Negotiation)
+## 十、第八阶段：端侧 0.5B 语义路由与三区段临界博弈 (AI & Negotiation)
 
-### 8.1 [`AgentMind.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Dialogue/AgentMind.h) / [`AgentMind.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Dialogue/AgentMind.cpp)
+### 10.1 [`AgentMind.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Dialogue/AgentMind.h) / [`AgentMind.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Dialogue/AgentMind.cpp)
 - **定位**：0.5B 本地小模型转译器与 5-Slot 语义微图解析器。
 - **核心算法**：
   - `AssembleMicrographDSL`：将玩家呈递物品、已知事实与当前 NPC 关系抽象去具象化转译为标准五段微图文本；
   - `RouteInteraction`：调用模型或快速规则网关，输出结构化 `FRouterOutput`；
   - `Parse5SlotString`：严格将 `[T:LEVERAGE][N:Yield_OpenGate][E:PANIC][F:FB_03][G:REASON_RANK_FEAR]` 字符串反序列化为类型安全的结构体。
 
-### 8.2 [`InteractionFlowDispatcher.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/InteractionFlowDispatcher.h) / [`InteractionFlowDispatcher.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/InteractionFlowDispatcher.cpp)
+### 10.2 [`InteractionFlowDispatcher.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Interaction/InteractionFlowDispatcher.h) / [`InteractionFlowDispatcher.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Interaction/InteractionFlowDispatcher.cpp)
 - **定位**：三通道交互分流与三区段临界谈判博弈评估器。
 - **三区段数学博弈模型**：
   - 计算交涉难度总和：$$\text{TotalDiff} = \text{BaseDifficulty} - \sum \text{ChipBonuses}$$
@@ -250,9 +313,9 @@
 
 ---
 
-## 九、第七阶段：任务图谱与抢占式事实追踪 (Quest & Causality)
+## 十一、第九阶段：任务图谱与抢占式事实追踪 (Quest & Causality)
 
-### 9.1 [`DeclarativeQuestSubsystem.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Quest/DeclarativeQuestSubsystem.h) / [`DeclarativeQuestSubsystem.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Quest/DeclarativeQuestSubsystem.cpp)
+### 11.1 [`DeclarativeQuestSubsystem.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Simulation/Quest/DeclarativeQuestSubsystem.h) / [`DeclarativeQuestSubsystem.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Simulation/Quest/DeclarativeQuestSubsystem.cpp)
 - **定位**：声明式任务图谱与跳步收束子系统。
 - **跳步收束逻辑 (Preemptive Jump Policy)**：
   - 传统任务要求：A $\to$ B $\to$ C $\to$ D；
@@ -261,14 +324,14 @@
     - `Partial`：叙事关键锚点，保留节点但重写对白原由（`Active_PendingNarrativeCatchup`）；
     - `Forbidden`：不可跳步，必须补全前置逻辑。
 
-### 9.2 [`PreemptiveFactTracker.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Quest/PreemptiveFactTracker.h) / [`PreemptiveFactTracker.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Quest/PreemptiveFactTracker.cpp)
+### 11.2 [`PreemptiveFactTracker.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Simulation/Quest/PreemptiveFactTracker.h) / [`PreemptiveFactTracker.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Simulation/Quest/PreemptiveFactTracker.cpp)
 - **定位**：既定事实前置捕获器，监听世界单写者事件流并自动转化登记为全局事实。
 
 ---
 
-## 十、第八阶段：工业级多槽位存档、全功能 HUD 与游戏主循环 (Persistence, UI & GameMode)
+## 十二、第十阶段：工业级多槽位存档、全功能 HUD 与游戏主循环 (Persistence, UI & GameMode)
 
-### 10.1 [`CWSaveManager.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWSaveManager.h) / [`CWSaveManager.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWSaveManager.cpp)
+### 12.1 [`CWSaveManager.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Core/CWSaveManager.h) / [`CWSaveManager.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Core/CWSaveManager.cpp)
 - **定位**：**上古卷轴式工业级多槽位无损增量存档系统**。
 - **核心工程特性**：
   - **元数据快速读取 (Header Spec)**：每个存档外置轻量 JSON 标头 `FCWSaveSlotMetadata`，UI 毫秒级提取槽位名称、区域、等级、血量、现实时间与游玩时长；
@@ -281,7 +344,7 @@
     4. 原子重命名覆盖目标文件；
     5. 若存档被异常截断或断电损坏，加载时自动无缝从 `.bak` 镜像修复并还原！
 
-### 10.2 [`CWHUD.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWHUD.h) / `CWHUD*.cpp`
+### 12.2 [`CWHUD.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Core/CWHUD.h) / `CWHUD*.cpp`
 - **定位**：全功能**磨砂黑金风格 Canvas HUD**（类接口集中在 `CWHUD.h`，实现按模态拆分）。
 - **实现文件拆分**：
   - `CWHUD.cpp`：构造函数、`DrawHUD` 主循环、罗盘坐标计算、鼠标点击路由与文本换行；
@@ -300,19 +363,19 @@
   - **系统暂停菜单与存档/读档浏览器 (`[Esc]`)**：多槽位降序排列、新建槽位、覆盖保存、即点即读与一键删除；
   - **NPC 视野调试图例卡片 (`[F3]`)**：显示视锥、听觉环、遮挡射线与同盟联防指示。
 
-### 10.3 [`CWGameModeBase.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWGameModeBase.h) / [`CWGameModeBase.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Framework/CWGameModeBase.cpp)
+### 12.3 [`CWGameModeBase.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Core/CWGameModeBase.h) / [`CWGameModeBase.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Core/CWGameModeBase.cpp)
 - **定位**：游戏世界初始化中心、生态实体生成器与基准测试转交入口。
 - **核心职能**：
   - 生成 6 大城镇生态角色（守卫格雷格、守卫汉斯、治安官拉迪姆、木匠库尼什、杂货商阿廖娜、黑市弗里茨）；
   - 铺设路障机关、地面物理散落道具（匕首、烛台、伐木斧）；
-  - `RunHeadlessBenchmark` 懒加载 [`UCWBenchmarkRunner`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Framework/CWBenchmarkRunner.h) 并把 `-aiwbench` 场景转交执行。
-- **基准执行器（`CWBenchmarkRunner.h/cpp`）**：
+  - `RunHeadlessBenchmark` 懒加载 [`UCWBenchmarkRunner`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Core/CWBenchmarkRunner.h) 并把 `-aiwbench` 场景转交执行。
+- **基准执行器（[`CWBenchmarkRunner.h`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/Core/CWBenchmarkRunner.h) / [`CWBenchmarkRunner.cpp`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Private/Core/CWBenchmarkRunner.cpp)）**：
   - 14 套 `RunSuite_*` 测试实现与 `Regression_Summary.json` / `SEAL_BENCHMARK_CERT.txt` 写出；
   - 通过 `Initialize(ACWGameModeBase*)` 镜像 `WorldState`/`WorldSimulation`/`TagMatcher`/`QuestSubsystem`/`AgentMind`/`SaveManager` 指针，不参与运行时玩法逻辑。
 
 ---
 
-## 十一、端到端业务流调用序列图 (Sequence Diagrams)
+## 十三、端到端业务流调用序列图 (Sequence Diagrams)
 
 ### 业务流 1：偷窃 $\to$ 销赃 $\to$ 购药 $\to$ 背包消耗闭环
 ```mermaid
