@@ -137,25 +137,30 @@
 
 ---
 
-## 五、 纯净战斗沙盒竞技场（L_CombatArena）与静止木桩
+## 五、 专属战斗沙盒竞技场（L_CombatArena）与类魂对决 AI
 
 为彻底隔离城镇探索系统的复杂 NPC 巡逻、对话、联防与物理物品干扰，工程提供了纯净的专属战斗测试竞技场：
 
 ### 1. 关卡构成
 * **关卡路径**：[`Content/Maps/L_CombatArena.umap`](file:///e:/llmUsage/CausalWorld/Content/Maps/L_CombatArena.umap)
-* **干净环境**：
-  * 仅包含 1 个平坦地面擂台（`Arena_Ground`，Scale 40x40）；
+* **专属擂台环境**：
+  * 包含 1 个平坦地面擂台（`Arena_Ground`，Scale 40x40）；
   * 1 个玩家出生点（`PlayerStart_Arena`，坐标 `0, -800, 100`）；
-  * 1 个静止训练木桩 NPC（`Combat_Enemy_Opponent`，坐标 `0, 400, 108`，正面朝向玩家）；
+  * 1 个类魂对决陪练 NPC（`Combat_Enemy_Opponent`，坐标 `0, 400, 108`，正面朝向玩家）；
   * 极简光照、天空、雾气与必要寻路体（NavMeshBoundsVolume）。
 
-### 2. 静止木桩机制（bIsTrainingDummy）
-* `Combat_Enemy_Opponent` 勾选了 `bIsTrainingDummy = true`；
-* **行为表现**：
-  * **不主动反击**：AI 控制器完全静默，不拔刀迎击，不追逐玩家；
-  * **不逃跑求饶**：无视生命值门槛，不四处逃窜呼救；
-  * **原地吸收连招**：受击时忠实执行硬直后退、播放卡肉与受创动画，血量扣减与削韧条正常生效；
-  * 提供了极致纯净、专供测试连段、蓄力、战技、滑步与打击感的训练场。
+### 2. 双重测试模式（类魂实战陪练 vs 静止木桩）
+关卡内的对手支持在实战对抗与静止木桩之间一键切换：
+* **模式一：类魂实战对决模式（默认现行状态，`bIsTrainingDummy = false`）**：
+  * 敌人挂载 [`ACWAIController`](file:///e:/llmUsage/CausalWorld/Source/CausalWorld/Public/AI/CWAIController.h) 类魂状态机，与玩家进行沉稳的攻防博弈；
+  * **环绕对峙与节奏控制**：在 155cm 最佳拼刀距离保持侧向沉稳踱步，绝不无脑前冲；
+  * **前摇蓄势提示（Telegraphing）**：出招前有清晰的抬手蓄势与红光/粒子警示（0.45s 窗口），供玩家预判翻滚或弹反；
+  * **架势防御与受创窗口**：受击时 60% 概率沉稳架盾防御，30% 概率硬抗受创并被打出打断硬直；
+  * **挥空后摇大破绽（Whiff Punish）**：攻击挥空或出招结束后，原地调整重心喘息 1.2s~1.8s（拉扯移速仅 30cm/s），露出巨大破绽供玩家追击惩罚；
+  * **拒绝泥鳅式闪避**：将翻滚闪避大幅压降至仅 5% 罕见概率，移除了贴脸后跳逃跑，形成刀刀到肉的扎实对决。
+* **模式二：静止纯净木桩模式（勾选 `bIsTrainingDummy = true`）**：
+  * 若只需纯粹调试连段手感、帧率与碰撞箱，在编辑器选中 `Combat_Enemy_Opponent` 勾选该项即可；
+  * 此时 AI 控制器静默，NPC 原地受击硬直，提供纯净的定桩连段吸纳环境。
 
 ---
 
@@ -280,3 +285,79 @@ Run_Combat_Arena.bat
      * `spine_03` / `spine_01`：躯干核心，伤害 $\times 1.0$，正常削韧；
      * `arm` / `leg`：四肢擦伤，伤害 $\times 0.7$，轻微削韧；
   4. **工程考量**：当前阶段保留方案 A 为默认生产基线，方案 B 作为后续需要"断肢/爆头/身法躲扫"等高精度战斗扩展时的标准技术路线。
+
+---
+
+## 十、 V 键武器战技回旋踢骨骼判定修复与数据资产配置指南
+
+### 1. 缺陷复盘：为什么按 V 回旋踢判定会留在右手？
+* **现象**：按 `[V]` 键释放战技时，角色播放回旋踢飞踹动作，但攻击判定仍硬编码在右拳（`hand_r`），导致视觉踢中但判定全部击空；在资产目录中未检索到独立的 `AM_WeaponArt` 资产。
+* **根因剖析**：
+  1. **数据驱动机制**：战技并非独立蓝图或独立蒙太奇，而是配置在武器数据资产 [`DA_MannyCombat`](file:///e:/llmUsage/CausalWorld/Content/Combat/Data/DA_MannyCombat.uasset) 的 `WeaponArt` 招式条目中，复用了 `AM_ComboAttack` 的 `Attack_03` 分段；
+  2. **招式类型判定硬编码**：原底层代码中将踢击判定写死为 `AttackType == ECWAttackType::Light3`，当招式类型为 `ECWAttackType::WeaponArt` 时，底层将其误判为拳击，导致判定节点未切换至腿部。
+
+### 2. 现行架构：智能类型识别与编辑器开放配置
+现已在底层实现智能识别，并在数据资产结构体 `FCWAttackData` 中开放了编辑器配置项：
+1. **自动多级识别器（`UCWCombatComponent::IsAttackKickType`）**：
+   - 自动匹配招式配置中的 `bIsKickAttack` 开关；
+   - 自动匹配招式分段名（`Attack_03` / `Melee03`）或命名中的 `Kick`/`Spin`/`Leg`；
+   - 即使不改动任何旧资产，V 键战技也会被 100% 自动识别为踢击，判定节点自动切换至 `foot_r` 与 `ball_r`。
+2. **编辑器手动配置支持**：
+   - 打开任何武器数据资产（如 `DA_MannyCombat`），展开招式配置项：
+     - **`bIsKickAttack`**：直接勾选即可强制将该招式作为踢击处理；
+     - **`CustomTraceSockets`**：可任意指定自定义判定插槽数组（如 `foot_l`, `ball_l`, `knee_r` 或武器专属骨骼）。
+
+---
+
+## 十一、 类魂战斗博弈 AI 架构与反挫败感手感调优
+
+### 1. 玩家痛点根因分析
+先前版本中玩家反馈“敌人过度灵活、像泥鳅一样很难打到”、“出招原地击空挫败感强”：
+* **原地空挥**：起手冲量 `AttackLungeSpeed = 0`，小人被钉在原地站桩，敌人稍有位移就打空气；
+* **扫掠球体过细**：判定球半径仅 7cm，稍有角度偏差即漏检；
+* **敌人过度机动**：AI 拥有 33% 高频翻滚概率，收招时以 160cm/s 快速倒车跑路，且近身强制后跳，彻底破坏了黑魂式的沉稳拼刀体验。
+
+### 2. 调优落地与现行手感规范
+1. **起手自然前踏跨步（Attack Lunge）**：
+   - 将 `UCWCombatComponent::AttackLungeSpeed` 默认调优为 **`220.0f` cm/s**；
+   - 出招时角色自然向前跨步 30~50cm 探入打击区，彻底消除原地空挥感。
+2. **判定体积与射程翻倍扩增**：
+   - 扫掠判定球半径从 7cm 翻倍扩增至 **14cm**（直径 28cm），拳击采样延伸至 50cm，飞踢延伸至 32cm，判定扎实宽容。
+3. **敌人 AI 灵活性大削减（回归黑魂重装骑士风骨）**：
+   - **压减翻滚概率**：翻滚闪避降至 **5%**（极度罕见）；
+   - **沉稳架盾与硬抗**：受击时 60% 沉稳架盾抵御，30% 原地承受伤害并产生受创打断硬直；
+   - **大后摇破绽（Whiff Punish）**：怪物大招挥空后，拉扯移速降至 30cm/s，原地喘息 1.2s~1.8s，露出巨大破绽供玩家上前惩罚；
+   - **近战对峙圈紧缩**：最佳拼刀距离缩紧至 155cm，决斗踱步移速降为 120cm/s，巡游对峙紧密环绕。
+
+---
+
+## 十二、 独立视口运行（-game / Standalone）输入管线故障排查与双重自愈机制
+
+### 1. 编辑器 PIE 与独立运行行为不一致根因
+通过 `Run_Combat_Arena.bat` 独立启动时 WASD 移动失灵，而在编辑器 PIE 内正常的根本原因：
+1. **EnhancedInput 驱动层拦截**：`Config/DefaultInput.ini` 配置了 `DefaultPlayerInputClass = EnhancedPlayerInput`，但 C++ 使用 Legacy `BindAxis`。在独立 `-game` 视口下未挂载 IMC 会导致 Legacy 轴被彻底过滤丢弃（PIE 下拥有 Editor Fallback 转接层）；
+2. **控制台抢夺窗口焦点**：控制台命令 `UnrealEditor-Cmd.exe -log` 抢夺前台焦点，且角色未初始化 `FInputModeGameOnly`；
+3. **按键映射冲突**：`SellToggle` 误占用了 `Key=S` 键。
+
+### 2. 工程自愈与加固方案
+1. **输入驱动还原**：将 `DefaultPlayerInputClass` 与 `DefaultInputComponentClass` 还原为原生 `Engine.PlayerInput` 与 `Engine.InputComponent`；
+2. **全生命周期焦点捕获**：在 `CWCharacter::BeginPlay` 与 `PossessedBy` 强制下发 `FInputModeGameOnly` 并隐藏系统鼠标；
+3. **物理按键双重自愈兜底**：在 `CWCharacter::Tick` 中加入原生物理按键状态轮询（`IsInputKeyDown(W/S/A/D)`），当常规 Axis 输入为 0 且未处于受创硬直时自动补发移动，确保在任何视口异常环境下 100% 具备移动响应；
+4. **启动脚本直启 GUI 二进制**：`Run_Combat_Arena.bat` 优先调用 WinMain 原生 GUI `UnrealEditor.exe` 启动独立视口。
+
+---
+
+## 十三、 第三方动画资源委托规约与资产交接集成规范
+
+为了后续扩展武器库（直剑、战斧）与动作体验（规范空手格挡、贴地战术翻滚），工程建立了标准化动画委托与自动化集成流水线：
+- **委托技术规约**：详见独立规约文档 [`docs/02_工程执行/第三方动画资源委托规约与资产交接指南.md`](第三方动画资源委托规约与资产交接指南.md)；
+- **规约特性**：100% 剥离本地路径与私有符号，基于行业通用标准 UE5 Mannequin 骨架制定，详细涵盖：
+  - **徒手防御模组**：架态循环、受击震退、拍开弹反、破防踉跄；
+  - **战术翻滚模组**：正向前滚翻、左右侧向贴地翻滚、战术后撤步；
+  - **单手直剑模组**：三段式轻击连招、蓄力突刺重击、居合踏步斩战技；
+  - **重型战斧模组**：二段式沉重劈砍、跳跃下砸破盾重击、战吼狂暴战技。
+- **交付与自动化集成工作流**：
+  1. 第三方输出标准 `.fbx`（30/60fps）压缩包交回；
+  2. 用户将资源包提交至开发会话；
+  3. 智能体会话自动化完成：**IK Rig 映射重定向 $\to$ AnimMontage 生成 $\to$ WeaponTrace 通知标定 $\to$ 武器数据资产绑定 $\to$ 自动化回归验收**。
+

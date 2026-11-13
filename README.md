@@ -13,19 +13,20 @@
 ```bat
 Run_Combat_Arena.bat
 ```
-- **纯净专属竞技场架构（Pure Standalone Arena）**：
-  - 彻底解耦城镇复杂干扰环境，关卡内仅包含 1 个地面擂台、1 个玩家出生点与 1 个静止训练假人 NPC（`Combat_Enemy_Opponent`）；
-  - 训练假人开启 `bIsTrainingDummy = true`，**不主动反击、不逃跑呼救、原地受击硬直**，提供纯净利落的招式与手感测试环境。
+- **专属战斗竞技场架构（Souls-Like Combat Arena）**：
+  - 彻底解耦城镇复杂干扰环境，关卡内包含平坦擂台、玩家出生点与类魂对决陪练 NPC（`Combat_Enemy_Opponent`）；
+  - **类魂对决 AI（默认模式，`bIsTrainingDummy = false`）**：敌人具备沉稳巡游踱步、0.45s 显著前摇蓄势提示（Telegraphing）、60% 沉稳架盾防御、30% 受创打断硬直与挥空后 1.2s~1.8s 原地喘息后摇大破绽（Whiff Punish），拒绝泥鳅式无脑闪避，形成有来有回的类魂攻防；
+  - **静止木桩切换（`bIsTrainingDummy = true`）**：在关卡大纲中勾选该项，敌人立即进入不还手、原地吸收连招的静止木桩模式，专供连段与帧率测试。
 - **类魂核心战斗操作清单**：
-  - `[鼠标左键]`：轻攻击 3 连招（Light Attack Combo: 直拳 -> 勾拳 -> 终结飞踢，Base Damage 25/30/45，Poise Damage 35/40/60；攻速全局 1.35 倍，招式进度过 45% 即可取消后摇直切下一段，**一次点击只出一招**）；
+  - `[鼠标左键]`：轻攻击 3 连招（直拳 25 $\to$ 勾拳 30 $\to$ 终结飞踢 45，结合 `AttackLungeSpeed = 220cm/s` 自然前跨垫步与 14cm 宽容判定，彻底告别原地挥空打空气；一次点击只出一招）；
   - `[X 键]`：蓄力重击（Heavy Attack: `AM_ChargedAttack`，霸体出招，高额伤害 60 与削韧 85）；
-  - `[V 键]`：专属战技（Weapon Art: 已配置 `Art_SpinUpper` 升龙踢，霸体出招，Base Damage 75，Poise Damage 100）；
+  - `[V 键]`：专属战技（Weapon Art: 已配置 `Art_SpinUpper` 升龙回旋踢，霸体出招，Base Damage 75，Poise Damage 100；判定节点已由智能裁决器动态切换至右脚掌/脚尖 `foot_r` / `ball_r`，数据资产支持编辑器显式勾选 `bIsKickAttack` 与自定义插槽）；
   - `[Z 键]`：切换手持武器（支持武器数据资产轮换；当前仅配置徒手拳套 `DA_MannyCombat` 单资产，待配置第二把武器资产后生效）；
   - `[鼠标右键 按住]`：举盾/兵刃防御（Block: 85% 伤害减免，受击扣减精力条；当前使用占位防御姿态）；
   - `[F 键]`：完美弹反/招架（Parry: 120ms 弹反帧，反震敌人兵刃并造成重度削韧破防；当前使用占位招架动作）；
   - `[空格 / Alt]`：战术滑步/翻滚闪避（Dodge Roll: 0.35s 无敌帧，官方 `MM_Dash` 动画）；
   - `[Q / 鼠标中键]`：目标锁定（Lock-On Camera: 镜头自适应跟随，移动自动切为八向环绕平移）；
-  - `[W/A/S/D]`：角色自然移动与八向奔跑（告别 T-Pose 与偏头斜跑，官方 Manny 原生运动混合空间）。
+  - `[W/A/S/D]`：角色自然移动与八向奔跑（告别 T-Pose 与偏头斜跑，官方 Manny 原生运动混合空间；已加固独立运行 `-game` 模式下的 Legacy 轴映射修复与物理按键自愈兜底机制）。
 
 ### 2. 运行可玩滑板切片体验 Demo（Playable Skateboard Demo）
 双击运行根目录批处理脚本（主城镇关卡：`L_Town`）：
@@ -116,19 +117,23 @@ Run_Immersion_Benchmark.bat
     - **智能动作分段步进（Montage Section Branching）**：在 `UCWCombatComponent` 中集成 `Montage_JumpToSection`，自动感知蒙太奇内部多段（如 `Melee01` -> `Melee02` -> `Melee03`）并在连续点击时顺畅无缝连击；
     - **预输入缓冲池 + 提前取消（Cancel Window）**：招式进度越过 `ComboCancelRatio`（默认 45%）即可取消后摇直切下一段，配 0.45s 输入缓冲池，动作结束自动重置 `Idle`，杜绝状态死锁与卡顿吞键；
     - **全程站立式手感调参（Combat Feel Tuning）**：`GlobalAttackSpeedScale`（默认 1.35，官方 1 秒级慢招压到约 0.65 秒）、`ComboCancelRatio`、`FinisherHopVelocity`、`AttackLungeSpeed` 全部可在蓝图组件面板热调；
-    - **打击手感革命（Combat Feel Rework）**：
+    - **打击手感与反挫败感重构（Combat Feel & Anti-Frustration）**：
+      - **起手自然前跨垫步（Attack Lunge）**：`AttackLungeSpeed = 220.0f cm/s`，出招自然踏前探入打击区，彻底消除"站在敌人跟前原地空挥打空气"的挫败感；
+      - **宽容判定体积**：扫掠判定球半径从 7cm 翻倍扩增至 **14cm**（直径 28cm），拳击前向延伸至 50cm，飞踢延伸至 32cm，判定扎实不漏检；
       - **局部卡肉感（Local Hit Stop）**：重构 `TriggerHitStop`，仅对攻击者与受击者局部施加 `CustomTimeDilation = 0.05f` 持续 0.06 秒（真实时间定时器恢复），彻底根除旧全局时间膨胀导致整个游戏假死 1.6 秒的严重缺陷；
       - **击退物理冲量（Physical Knockback）**：命中瞬间沿攻击矢量施加 `LaunchCharacter` 击退冲量，配合受击后退动画呈现扎实受创；
       - **受击镜头震屏（Camera Shake）**：命中敌人自动触发 `BP_CameraShake_Hit_Enemy`，强化视网膜冲击力；
     - **零滑步位移权威（Root Motion Authority）**：`bAllowMontageRootMotion` 默认关闭，蒙太奇 `RootMotionMode` 置为 `IgnoreRootMotion` —— 动画只负责表演，胶囊位移 100% 由代码掌控，根除官方根运动动画与足部 IK 叠加造成的滑步、漂移与空中扭转；第三段飞踢的腾空改由 `FinisherHopVelocity` 代码补偿；
-    - **毫米级精准发力判定（Precision Bone Trace）**：
-      - 扫掠判定锚点绑定右拳（`hand_r_socket`，缺失时自动回退 `hand_r` 骨骼），沿角色正前方 0 / 30 / 60cm 多点采样，飞踢改采样 `foot_r`，杜绝旧盆骨发力扩散判定的虚假命中；
+    - **毫米级精准发力与腿技动态切换（Precision Bone Trace）**：
+      - 扫掠判定锚点绑定右拳（`hand_r_socket`，缺失时自动回退 `hand_r` 骨骼），沿小臂到手掌解剖学生成采样球；
+      - **战技与腿法动态识别**：智能多级裁决器（`IsAttackKickType`）结合数据资产 `bIsKickAttack`，自动将 V 键战技与终结飞踢切换至右脚掌/脚尖（`foot_r` / `ball_r`），彻底解决回旋踢判定粘在右手上的历史缺陷；
       - 角色网格体开启 `QueryOnly` 物理碰撞，配合 75cm（终结技 110cm）`spine_03` 脊柱核心穿透双重校验，杜绝胶囊体外边缘蹭碰的空气刀；
     - **姿态与朝向自适应对齐**：构造函数与 `BeginPlay` 强制将骨骼网格体校准为 `Yaw = -90.0°` 与 `Z = -90.0cm`，使小人面朝正前方笔直奔跑；
-    - **NPC 统一骨骼动画与静止假人模式**：NPC 同样挂载 `SKM_Manny_Simple` + `ABP_Unarmed`，并支持 `bIsTrainingDummy` 静止吸纳连招模式；
+    - **类魂博弈 AI 与静止木桩双模**：敌人默认搭载沉稳对峙、0.45s 显著前摇警示、架盾防御与 1.5s 挥空后摇大破绽的类魂 AI，拒绝泥鳅式无脑后撤；同时支持勾选 `bIsTrainingDummy` 切回静止吸招木桩模式；
+    - **独立视口输入双重自愈保障**：重置 `DefaultInput.ini` 原生输入驱动类，全生命周期锁定 `FInputModeGameOnly`，并在 `Tick` 中加入原生物理键态兜底，彻底杜绝 `-game` 独立启动时 WASD 失灵的现象；
     - **PIE 编译报错根治**：清理 `Variant_Combat` 中 16 个依赖缺失插件 `TP_ThirdPerson` 的孤立模板资产；标准蓝图 `BP_CWCharacter`、`BP_CWNPCCharacter`、`BP_CWGameMode`、`BP_CWHUD` 编译零错误，PIE 告别弹窗报错，一键即开；
-    - **专属战斗测试沙盒**：提供专属独立竞技场关卡 `L_CombatArena`（仅包含 1 个地面、1 个玩家出生点与 1 个静止训练假人 NPC）与一键启动脚本 `Run_Combat_Arena.bat`；
-    - **武器资产三级兜底 + 启动自检**：装配顺序为 `AvailableWeapons` → 组件 `DefaultWeapon` → 内置 `DefaultMovesetAsset`（默认 `DA_MannyCombat`），蓝图漏配也不会出现"空招式表导致按键无反应"；进入竞技场 3 秒后自动打印【玩家控制器 / 受控 Pawn / 战斗组件 / 当前武器 / 招式段数 / 重击与战技蒙太奇】六项自检。
+    - **专属战斗测试沙盒**：提供专属独立竞技场关卡 `L_CombatArena` 与一键启动脚本 `Run_Combat_Arena.bat`；
+    - **武器资产三级兜底 + 启动自检**：装配顺序为 `AvailableWeapons` → 组件 `DefaultWeapon` → 内置 `DefaultMovesetAsset`（默认 `DA_MannyCombat`），蓝图漏配也不会出现"空招式表导致按键无反应"；进入竞技场 3 秒后自动打印六项自检。
 
 ---
 
@@ -139,13 +144,14 @@ Run_Immersion_Benchmark.bat
 | 文档名称 | 路径 | 核心内容 |
 | :--- | :--- | :--- |
 | **系统架构与开发工程总纲** | [`docs/CausalWorld_系统架构与开发工程总纲.md`](docs/CausalWorld_系统架构与开发工程总纲.md) | 顶层技术最高准则、新旧体系演化编年史与全要素工程蓝图 |
-| **类魂武器解耦战斗配置指南** | [`docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md`](docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md) | 纯净 Manny/Quinn 小人配置、武器数据资产创建、连招蒙太奇、打击感调优与毫米级精准发力判定 |
+| **类魂武器解耦战斗配置指南** | [`docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md`](docs/02_工程执行/类魂武器解耦战斗系统终极配置指南_Manny版.md) | 纯净 Manny/Quinn 小人配置、武器数据资产创建、连招蒙太奇、打击感调优、类魂博弈 AI、判定切换与沙盒指南 |
+| **第三方动画资源委托与交接指南** | [`docs/02_工程执行/第三方动画资源委托规约与资产交接指南.md`](docs/02_工程执行/第三方动画资源委托规约与资产交接指南.md) | 脱敏面向第三方的动作资产委托规约（徒手格挡、战术翻滚、直剑、战斧）与智能体全自动集成流水线 |
 | **文档总目录与导读索引** | [`docs/README.md`](docs/README.md) | 角色化阅读路线（制作人/策划/工程师）、全案目录索引 |
 | **代码框架与实现逻辑导读** | [`docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md`](docs/02_工程执行/CausalWorld_代码框架与实现逻辑导读.md) | 8阶段渐进阅读路线、42文件职责矩阵与核心业务时序图 |
 | **可玩性验证与AI评估白皮书** | [`docs/01_设计体系/CausalWorld_可玩性验证与AI接入全要素评估白皮书.md`](docs/01_设计体系/CausalWorld_可玩性验证与AI接入全要素评估白皮书.md) | 评测白皮书、AI接入前可玩性结论与AI接入后质变要素 |
-| **研发执行交接唯一信源 (HANDOFF)** | [`docs/02_工程执行/HANDOFF.md`](docs/02_工程执行/HANDOFF.md) | 研发进度追踪、POC 裁决、P1 成果记录与交接备忘 |
+| **研发执行交接唯一信源 (HANDOFF)** | [`docs/02_工程执行/HANDOFF.md`](docs/02_工程执行/HANDOFF.md) | 研发进度追踪、POC 裁决、P1 成果记录、疑难攻关与交接备忘 |
 | **UE5 客户端架构与测试规约** | [`docs/02_工程执行/UE5_客户端架构与自动化测试规约.md`](docs/02_工程执行/UE5_客户端架构与自动化测试规约.md) | 模块 Public/Private 规范、沉浸机制实现与 14 套无头测试规约 |
-| **项目构建与疑难杂症避坑宝典** | [`docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md`](docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md) | 31 大工程暗礁与避坑方案（含 F5 变绿排查、Junction 挂载、PIE 编译报错根治、局部卡肉感重构、键位双绑定、根运动+足部IK、蓝图CDO空指针） |
+| **项目构建与疑难杂症避坑宝典** | [`docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md`](docs/02_工程执行/从零启动新项目构建指南与疑难杂症避坑宝典.md) | 36 大工程暗礁与避坑方案（含独立视口输入修复、踢击判定节点切换、局部卡肉感重构、Junction 挂载等） |
 | **第三方开发与内容配置指南** | [`docs/02_工程执行/第三方开发与内容配置指南_关卡_场景_物品_对话.md`](docs/02_工程执行/第三方开发与内容配置指南_关卡_场景_物品_对话.md) | 关卡搭建、防浮空吸附、6大NPC配置与类 SUDS 声明式脚本实操配置指南 |
 | **游戏设计文档 (GDD v1.4)** | [`docs/01_设计体系/游戏设计文档_GDD.md`](docs/01_设计体系/游戏设计文档_GDD.md) | 玩法机制、三通道博弈、SPECIAL 与动态叙事策划规范 |
 | **游戏技术规范 (TDD v2.5)** | [`docs/01_设计体系/游戏技术规范_TDD.md`](docs/01_设计体系/游戏技术规范_TDD.md) | 0.5B 语义路由架构、DirectML GPU 推理与 10 状态动态 BNF 掩码 |
