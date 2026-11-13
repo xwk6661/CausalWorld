@@ -4,6 +4,11 @@ setlocal
 echo ================================================================
 echo   CausalWorld 独立类魂战斗训练竞技场 (Combat Arena Sandbox)
 echo   启动独立专属测试视口 (1280x720) - 专用战斗关卡: L_CombatArena
+echo   [竞技场对手特性]:
+echo     * 战术环绕步态 (Circling Standoff): 不再笔直逼近，而是动态对峙环绕
+echo     * 招式体系: 具备与玩家完全同款的轻击三连、蓄力重击与专属战技
+echo     * 即时防御反制: 侦测玩家攻击起手，以举盾格挡、侧后翻滚或极限弹反应对
+echo     * 后摇调息拉扯: 连招结束后主动拉开间距，形成类魂回合制博弈张力
 echo ================================================================
 echo 【黑魂式武器解耦与招式表控制指南】:
 echo   [鼠标左键]      轻攻击连招 (Light Attack Combo: 2~3 段平滑连击衔接)
@@ -26,6 +31,7 @@ echo   [Tab/I]   开启角色属性与随身行囊面板
 echo   [Esc]     系统暂停菜单
 echo ================================================================
 
+set "ENGINE_EXE=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
@@ -46,7 +52,11 @@ if "%ERRORLEVEL%"=="0" (
 
 echo.
 echo [启动中] 正在启动竞技场独立测试视口...
-"%ENGINE_CMD%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
+if exist "%ENGINE_EXE%" (
+    "%ENGINE_EXE%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
+) else (
+    "%ENGINE_CMD%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
+)
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)

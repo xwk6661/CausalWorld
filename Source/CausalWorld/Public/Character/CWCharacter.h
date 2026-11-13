@@ -191,7 +191,7 @@ public:
 	 * @param Attacker 攻击发起者 Actor 指针
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
-	void ReceiveDamage(float DamageAmount, AActor* Attacker);
+	void ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride = -1.0f);
 
 	/**
 	 * @brief 获取当前角色是否处于攻击进行状态
@@ -201,6 +201,7 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void PossessedBy(AController* NewController) override;
 
 	/**
 	 * @brief 将 bAllowMontageRootMotion 同步到当前动画实例的 RootMotionMode

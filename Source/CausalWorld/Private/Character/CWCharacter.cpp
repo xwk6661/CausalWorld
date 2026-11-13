@@ -272,6 +272,28 @@ void ACWCharacter::BeginPlay()
 			}
 		}
 	}
+
+	// 视口焦点与输入捕获保障：确保在独立游戏视口 (-game) 下鼠标与键盘输入立即直通游戏视口
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->bShowMouseCursor = false;
+		FInputModeGameOnly InputMode;
+		InputMode.SetConsumeCaptureMouseDown(false);
+		PC->SetInputMode(InputMode);
+	}
+}
+
+void ACWCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+
+	if (APlayerController* PC = Cast<APlayerController>(NewController))
+	{
+		PC->bShowMouseCursor = false;
+		FInputModeGameOnly InputMode;
+		InputMode.SetConsumeCaptureMouseDown(false);
+		PC->SetInputMode(InputMode);
+	}
 }
 
 void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -969,6 +991,55 @@ void ACWCharacter::Tick(float DeltaTime)
 		SaveMgr->TickPlayTime(DeltaTime);
 	}
 
+	// 0.05 独立视口移动输入兜底自愈：若处于独立游戏视口 (-game) 或 Legacy 轴映射被过滤，
+	// 直接通过 PlayerController 查询物理按键（W/A/S/D）补发移动，确保 100% 具备最高鲁棒性
+	if (!IsInputBlockedForUI() && Controller && Controller->IsPlayerController())
+	{
+		bool bBlockedByCombat = false;
+		if (CombatComponent)
+		{
+			const ECWCombatActionState State = CombatComponent->CurrentCombatState;
+			bBlockedByCombat = (State == ECWCombatActionState::Windup ||
+								State == ECWCombatActionState::ActiveDamage ||
+								State == ECWCombatActionState::Executing ||
+								State == ECWCombatActionState::Parrying ||
+								State == ECWCombatActionState::Staggered ||
+								State == ECWCombatActionState::PoiseBroken);
+		}
+
+		if (!bBlockedByCombat)
+		{
+			APlayerController* PC = Cast<APlayerController>(Controller);
+			if (PC && GetPendingMovementInputVector().IsNearlyZero())
+			{
+				float ForwardVal = 0.0f;
+				if (PC->IsInputKeyDown(EKeys::W)) ForwardVal += 1.0f;
+				if (PC->IsInputKeyDown(EKeys::S)) ForwardVal -= 1.0f;
+
+				float RightVal = 0.0f;
+				if (PC->IsInputKeyDown(EKeys::D)) RightVal += 1.0f;
+				if (PC->IsInputKeyDown(EKeys::A)) RightVal -= 1.0f;
+
+				if (!FMath::IsNearlyZero(ForwardVal) || !FMath::IsNearlyZero(RightVal))
+				{
+					const FRotator Rotation = Controller->GetControlRotation();
+					const FRotator YawRotation(0, Rotation.Yaw, 0);
+
+					if (!FMath::IsNearlyZero(ForwardVal))
+					{
+						const FVector DirX = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+						AddMovementInput(DirX, ForwardVal);
+					}
+					if (!FMath::IsNearlyZero(RightVal))
+					{
+						const FVector DirY = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
+						AddMovementInput(DirY, RightVal);
+					}
+				}
+			}
+		}
+	}
+
 	// 0.1 探索里程碑检测：成功跨越北门哨卡分界线 (X > 550)
 	if (!bReachedNorthGateMilestone && GetActorLocation().X > 550.0f)
 	{
@@ -1192,7 +1263,7 @@ void ACWCharacter::StartMeleeAttack()
 	UE_LOG(LogCW, Log, TEXT("[Player] Started melee slash swing (Moving cylinder)"));
 }
 
-void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
+void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride)
 {
 	// 1. 无敌帧闪避免疫 (I-Frames)
 	if (IsInvulnerable())
@@ -1201,47 +1272,62 @@ void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker)
 		return;
 	}
 
-	// 2. 类魂防御与弹反判定
-	if (CombatComponent)
+	// 2. 若由精准扫掠权威已完成防御裁决 (PoiseDamageOverride >= 0)，直接结算削韧与生命，避免重复双重判定
+	if (PoiseDamageOverride >= 0.0f)
 	{
-		if (CombatComponent->bIsParryWindowOpen)
+		if (CombatComponent)
 		{
-			OnParrySuccess(Attacker);
-			if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(Attacker))
-			{
-				Entity->OnDeflected(GetActorLocation(), GetActorForwardVector());
-				if (UCWCombatComponent* AtkCombat = Attacker->FindComponentByClass<UCWCombatComponent>())
-				{
-					AtkCombat->ApplyPoiseDamage(100.0f, this);
-				}
-			}
-			return;
+			CombatComponent->ApplyPoiseDamage(PoiseDamageOverride, Attacker);
 		}
-
-		if (CombatComponent->CurrentCombatState == ECWCombatActionState::Blocking)
+		if (SpecialStats)
 		{
-			const float StaminaCost = DamageAmount * 0.75f;
-			if (CombatComponent->ConsumeStamina(StaminaCost))
+			SpecialStats->TakeDamage(DamageAmount);
+		}
+	}
+	else
+	{
+		// 回退路径：外部直接调用 ReceiveDamage（如测试套件或原生近战）
+		if (CombatComponent)
+		{
+			if (CombatComponent->bIsParryWindowOpen)
 			{
-				DamageAmount *= 0.15f; // 85% 伤害减免
-				CombatComponent->TriggerHitStop(0.06f, 0.08f);
+				OnParrySuccess(Attacker);
+				if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(Attacker))
+				{
+					Entity->OnDeflected(GetActorLocation(), GetActorForwardVector());
+					if (UCWCombatComponent* AtkCombat = Attacker->FindComponentByClass<UCWCombatComponent>())
+					{
+						AtkCombat->ApplyPoiseDamage(100.0f, this);
+					}
+				}
+				return;
+			}
+
+			if (CombatComponent->CurrentCombatState == ECWCombatActionState::Blocking)
+			{
+				const float StaminaCost = DamageAmount * 0.75f;
+				if (CombatComponent->ConsumeStamina(StaminaCost))
+				{
+					DamageAmount *= 0.15f; // 85% 伤害减免
+					CombatComponent->TriggerHitStop(0.06f, 0.08f);
+				}
+				else
+				{
+					// 防御精力打崩：架势破防！
+					CombatComponent->ApplyPoiseDamage(100.0f, Attacker);
+					OnPoiseBreak(Attacker);
+				}
 			}
 			else
 			{
-				// 防御精力打崩：架势破防！
-				CombatComponent->ApplyPoiseDamage(100.0f, Attacker);
-				OnPoiseBreak(Attacker);
+				CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
 			}
 		}
-		else
-		{
-			CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
-		}
-	}
 
-	if (SpecialStats)
-	{
-		SpecialStats->TakeDamage(DamageAmount);
+		if (SpecialStats)
+		{
+			SpecialStats->TakeDamage(DamageAmount);
+		}
 	}
 
 	// 角色材质红闪反馈

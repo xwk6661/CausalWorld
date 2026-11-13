@@ -33,7 +33,12 @@ void UAnimNotifyState_CWWeaponTrace::NotifyBegin(USkeletalMeshComponent* MeshCom
 	USceneComponent* WeaponComp = nullptr;
 	TArray<FName> ActiveSockets = SocketNames;
 
-	if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(OwnerActor))
+	UCWCombatComponent* CombatComp = OwnerActor->FindComponentByClass<UCWCombatComponent>();
+	if (CombatComp && CombatComp->GetPendingAttackData().CustomTraceSockets.Num() > 0)
+	{
+		ActiveSockets = CombatComp->GetPendingAttackData().CustomTraceSockets;
+	}
+	else if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(OwnerActor))
 	{
 		WeaponComp = Entity->GetWeaponMeshComponent();
 		TArray<FName> InterfaceSockets = Entity->GetWeaponTraceSockets();
@@ -53,7 +58,6 @@ void UAnimNotifyState_CWWeaponTrace::NotifyBegin(USkeletalMeshComponent* MeshCom
 	HitActorsMap.Add(MeshComp, TSet<TWeakObjectPtr<AActor>>());
 
 	// 驱动战斗组件进入活跃判定状态
-	UCWCombatComponent* CombatComp = OwnerActor->FindComponentByClass<UCWCombatComponent>();
 	if (CombatComp)
 	{
 		CombatComp->SetCombatState(ECWCombatActionState::ActiveDamage);
@@ -74,7 +78,12 @@ void UAnimNotifyState_CWWeaponTrace::NotifyTick(USkeletalMeshComponent* MeshComp
 	USceneComponent* WeaponComp = nullptr;
 	TArray<FName> ActiveSockets = SocketNames;
 
-	if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(OwnerActor))
+	UCWCombatComponent* CombatComp = OwnerActor->FindComponentByClass<UCWCombatComponent>();
+	if (CombatComp && CombatComp->GetPendingAttackData().CustomTraceSockets.Num() > 0)
+	{
+		ActiveSockets = CombatComp->GetPendingAttackData().CustomTraceSockets;
+	}
+	else if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(OwnerActor))
 	{
 		WeaponComp = Entity->GetWeaponMeshComponent();
 		TArray<FName> InterfaceSockets = Entity->GetWeaponTraceSockets();
@@ -98,7 +107,6 @@ void UAnimNotifyState_CWWeaponTrace::NotifyTick(USkeletalMeshComponent* MeshComp
 		return;
 	}
 
-	UCWCombatComponent* CombatComp = OwnerActor->FindComponentByClass<UCWCombatComponent>();
 	const float BaseDMG = DamageOverride > 0.0f ? DamageOverride : (CombatComp ? 25.0f : 20.0f);
 	const float PoiseDMG = PoiseDamageOverride > 0.0f ? PoiseDamageOverride : (CombatComp ? 35.0f : 30.0f);
 
@@ -146,7 +154,8 @@ void UAnimNotifyState_CWWeaponTrace::NotifyTick(USkeletalMeshComponent* MeshComp
 					FVector CoreLoc = (VictimMesh && VictimMesh->DoesSocketExist(FName(TEXT("spine_03"))))
 						? VictimMesh->GetSocketLocation(FName(TEXT("spine_03")))
 						: VictimChar->GetActorLocation();
-					const float MaxDist = (CombatComp && CombatComp->GetPendingAttackData().AttackType == ECWAttackType::Light3) ? 110.0f : 75.0f;
+					const bool bIsKickAttack = CombatComp && CombatComp->IsAttackKickType(CombatComp->GetPendingAttackData());
+					const float MaxDist = bIsKickAttack ? 110.0f : 75.0f;
 					if (FVector::Dist2D(Hit.ImpactPoint, CoreLoc) > MaxDist)
 					{
 						continue;
@@ -286,7 +295,7 @@ TArray<FVector> UAnimNotifyState_CWWeaponTrace::SampleSocketLocations(USceneComp
 	if (Locations.Num() == 0 && MeshComp && OwnerActor)
 	{
 		UCWCombatComponent* CombatComp = OwnerActor->FindComponentByClass<UCWCombatComponent>();
-		const bool bIsKick = CombatComp && (CombatComp->GetPendingAttackData().AttackType == ECWAttackType::Light3);
+		const bool bIsKick = CombatComp && CombatComp->IsAttackKickType(CombatComp->GetPendingAttackData());
 		const FVector Forward = OwnerActor->GetActorForwardVector();
 		const FVector PelvisLoc = MeshComp->DoesSocketExist(FName(TEXT("pelvis")))
 			? MeshComp->GetSocketLocation(FName(TEXT("pelvis")))

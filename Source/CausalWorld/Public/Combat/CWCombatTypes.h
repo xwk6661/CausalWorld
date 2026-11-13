@@ -92,6 +92,24 @@ struct CAUSALWORLD_API FCWAttackData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
 	float MotionWarpDistance = 180.0f;
 
+	/**
+	 * @brief 是否显式标记为腿法/踢击招式 (可在虚幻编辑器中直接勾选)
+	 *
+	 * 勾选后，物理判定与扫掠骨骼节点将自动切换为脚踝 (foot_r/l)、脚掌 (ball_r/l) 及小腿 (calf_r/l)，
+	 * 彻底解决回旋踢或飞踢时判定节点仍停留在右拳的问题。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Trace")
+	bool bIsKickAttack = false;
+
+	/**
+	 * @brief 该招式专属骨骼/插槽名称列表 (可选，最高优先级)
+	 *
+	 * 若在此处指定了特定骨骼/插槽 (如 foot_r, ball_r 或 weapon_tip)，
+	 * 本招式将严格使用这些插槽进行碰撞扫掠，覆盖默认的人体解剖学自适应。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Trace")
+	TArray<FName> CustomTraceSockets;
+
 	FCWAttackData() {}
 };
 

@@ -19,6 +19,7 @@ class UAnimSequenceBase;
 class UCWNPCAIDataAsset;
 class ACWAIController;
 class UCWCombatComponent;
+class UCWWeaponDataAsset;
 
 /**
  * @enum ENPCBehaviorPackage
@@ -174,13 +175,41 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
 	void ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride = -1.0f);
 
+	/** @brief 默认装备的类魂武器招式数据资产（开箱即用，与玩家同款） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
+	TObjectPtr<UCWWeaponDataAsset> DefaultMovesetAsset;
+
 	/** @brief 触发近战攻击挥砍表现与判定 (由 AIController 或动作系统调用) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
 	bool TriggerMeleeAttack(AActor* TargetActor);
 
-	/** @brief 当前是否正处于近战攻击挥砍周期中 */
+	/** @brief 请求发动类魂轻攻击连招 (与玩家同款) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	bool RequestCombatLightAttack();
+
+	/** @brief 请求发动类魂霸体蓄力重击 (与玩家同款) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	bool RequestCombatHeavyAttack();
+
+	/** @brief 请求发动类魂专属战技 (与玩家同款) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	bool RequestCombatWeaponArt();
+
+	/** @brief 请求发动类魂无敌帧战术翻滚闪避 (与玩家同款) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	bool RequestCombatDodge(const FVector& Direction);
+
+	/** @brief 请求举起/放下格挡防御 (与玩家同款) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void RequestCombatBlock(bool bEnable);
+
+	/** @brief 请求触发类魂极限招架/弹反 (与玩家同款) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	bool RequestCombatParry();
+
+	/** @brief 当前是否正处于近战攻击挥砍或蒙太奇播放周期中 */
 	UFUNCTION(BlueprintPure, Category = "CW|Combat")
-	bool IsAttacking() const { return bIsNPCAttacking; }
+	bool IsAttacking() const;
 
 	/** @brief 执行阵亡逻辑：禁用碰撞、转入横卧姿态并初始化尸体搜刮容器 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")

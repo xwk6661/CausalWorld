@@ -90,8 +90,32 @@ UCWCombatComponent::UCWCombatComponent()
 		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedMontageFinder(
 		TEXT("/Game/Combat/Animations/AM_ChargedAttack.AM_ChargedAttack"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashAnimFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Dash.MM_Dash"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> HeavyHitReactFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Hvy_01.MM_HitReact_Front_Hvy_01"));
+
 	UAnimMontage* ComboFallbackMontage = ComboMontageFinder.Succeeded() ? ComboMontageFinder.Object : nullptr;
 	UAnimMontage* ChargedFallbackMontage = ChargedMontageFinder.Succeeded() ? ChargedMontageFinder.Object : nullptr;
+	if (DashAnimFinder.Succeeded())
+	{
+		DodgeAnimSequence = DashAnimFinder.Object;
+	}
+	if (HitReactFinder.Succeeded())
+	{
+		HitReactAnimSequence = HitReactFinder.Object;
+	}
+	if (HeavyHitReactFinder.Succeeded())
+	{
+		HeavyHitReactAnimSequence = HeavyHitReactFinder.Object;
+	}
+
+	ComboCancelRatio = 0.70f;
+	GlobalAttackSpeedScale = 1.0f;
+	StaggerRecoveryTime = 0.50f;
+	AttackLungeSpeed = 220.0f;
 
 	// 默认填充三段开箱即用的类魂轻击连招与重击参数
 	if (LightAttackCombo.Num() == 0)
@@ -245,7 +269,7 @@ void UCWCombatComponent::DrawCombatDebugVisuals()
 	if (OwnerMesh)
 	{
 		// 1. 玩家武器节点可视化 (动态侦测当前出拳/出脚骨骼及真实肢体朝向)
-		const bool bIsKick = (PendingAttackData.AttackType == ECWAttackType::Light3);
+		const bool bIsKick = IsAttackKickType(PendingAttackData);
 		const FVector Fwd = OwnerActor->GetActorForwardVector();
 		const FVector PelvisLoc = OwnerMesh->DoesSocketExist(FName(TEXT("pelvis")))
 			? OwnerMesh->GetSocketLocation(FName(TEXT("pelvis")))
@@ -255,7 +279,13 @@ void UCWCombatComponent::DrawCombatDebugVisuals()
 		FName ParentLimbSocket = NAME_None;
 		FString NodeLabel;
 
-		if (bIsKick)
+		// 招式若指定了专属插槽列表则优先展示
+		if (PendingAttackData.CustomTraceSockets.Num() > 0 && OwnerMesh->DoesSocketExist(PendingAttackData.CustomTraceSockets[0]))
+		{
+			TargetSocket = PendingAttackData.CustomTraceSockets[0];
+			NodeLabel = FString::Printf(TEXT("【攻击节点: %s (自定义)】"), *TargetSocket.ToString());
+		}
+		else if (bIsKick)
 		{
 			const float FootRDist = FVector::DotProduct(OwnerMesh->GetSocketLocation(FName(TEXT("foot_r"))) - PelvisLoc, Fwd);
 			const float FootLDist = OwnerMesh->DoesSocketExist(FName(TEXT("foot_l")))
@@ -426,6 +456,58 @@ bool UCWCombatComponent::IsAttackMontagePlaying() const
 	return AnimInst && AnimInst->Montage_IsPlaying(ActiveAttackMontage.Get());
 }
 
+bool UCWCombatComponent::IsAttackKickType(const FCWAttackData& AttackData) const
+{
+	// 1. 招式数据中显式勾选了踢击/腿法标记 (可在编辑器中直接勾选)
+	if (AttackData.bIsKickAttack)
+	{
+		return true;
+	}
+
+	// 2. 招式类型为轻击第3段 (三连击默认终结飞踢)
+	if (AttackData.AttackType == ECWAttackType::Light3)
+	{
+		return true;
+	}
+
+	// 3. 蒙太奇分段指派为第3段踢击分段 (如 Attack_03 或 Melee03)
+	const FString SectionStr = AttackData.MontageSectionName.ToString();
+	if (SectionStr.Equals(TEXT("Attack_03"), ESearchCase::IgnoreCase) ||
+		SectionStr.Equals(TEXT("Melee03"), ESearchCase::IgnoreCase))
+	{
+		return true;
+	}
+
+	// 4. 招式名称含有踢腿语义 (如 Art_SpinUpper、FlyingKick、SpinKick、Leg 等)
+	const FString AttackNameStr = AttackData.AttackName.ToString();
+	if (AttackNameStr.Contains(TEXT("Kick"), ESearchCase::IgnoreCase) ||
+		AttackNameStr.Contains(TEXT("Spin"), ESearchCase::IgnoreCase) ||
+		AttackNameStr.Contains(TEXT("Leg"), ESearchCase::IgnoreCase))
+	{
+		return true;
+	}
+
+	// 5. 正在播放的蒙太奇当前激活分段含有踢击语义
+	if (ActiveAttackMontage.IsValid())
+	{
+		const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+		UAnimInstance* AnimInst = (OwnerChar && OwnerChar->GetMesh()) ? OwnerChar->GetMesh()->GetAnimInstance() : nullptr;
+		if (AnimInst)
+		{
+			const FName CurrentSection = AnimInst->Montage_GetCurrentSection(ActiveAttackMontage.Get());
+			const FString CurrentSectionStr = CurrentSection.ToString();
+			if (CurrentSectionStr.Equals(TEXT("Attack_03"), ESearchCase::IgnoreCase) ||
+				CurrentSectionStr.Equals(TEXT("Melee03"), ESearchCase::IgnoreCase) ||
+				CurrentSectionStr.Contains(TEXT("Kick"), ESearchCase::IgnoreCase))
+			{
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
 float UCWCombatComponent::GetActiveAttackProgress() const
 {
 	if (!IsAttackMontagePlaying())
@@ -471,13 +553,34 @@ void UCWCombatComponent::ApplyPoiseDamage(float PoiseDamage, AActor* Attacker)
 
 	if (CurrentPoise <= 0.0f)
 	{
-		// 韧性打崩：架势破防！
+		// 韧性打崩：架势破防！立即打断一切出招与判定，瘫痪倒地
 		if (UWorld* World = GetWorld())
 		{
 			World->GetTimerManager().ClearTimer(StaggerRecoveryTimerHandle);
+			World->GetTimerManager().ClearTimer(CombatActionEndTimerHandle);
+			World->GetTimerManager().ClearTimer(ComboWindowTimerHandle);
+			World->GetTimerManager().ClearTimer(FallbackHitTimerHandle);
+			World->GetTimerManager().ClearTimer(FallbackRecoveryTimerHandle);
 		}
+
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+			{
+				AnimInst->Montage_Stop(0.12f);
+				if (HeavyHitReactAnimSequence)
+				{
+					AnimInst->PlaySlotAnimationAsDynamicMontage(
+						HeavyHitReactAnimSequence, FName(TEXT("DefaultSlot")), 0.05f, 0.20f, 0.85f);
+				}
+			}
+		}
+
 		SetCombatState(ECWCombatActionState::PoiseBroken);
 		PoiseBrokenTimer = PoiseBrokenDuration;
+		bIsHyperArmorActive = false;
+		ActiveAttackMontage = nullptr;
+		bIsComboWindowOpen = false;
 
 		AActor* OwnerActor = GetOwner();
 		if (ICWCombatEntityInterface* CombatEntity = Cast<ICWCombatEntityInterface>(OwnerActor))
@@ -487,11 +590,35 @@ void UCWCombatComponent::ApplyPoiseDamage(float PoiseDamage, AActor* Attacker)
 	}
 	else if (!bIsHyperArmorActive && CurrentCombatState != ECWCombatActionState::Blocking && CurrentCombatState != ECWCombatActionState::Deflected)
 	{
-		// 普通削韧轻微受创硬直（限时自动恢复，避免状态死锁导致无法继续操作）
-		SetCombatState(ECWCombatActionState::Staggered);
+		// 普通削韧受创硬直：立即打断非霸体出招并播放受击硬直，确立攻防先后手！
 		if (UWorld* World = GetWorld())
 		{
 			World->GetTimerManager().ClearTimer(StaggerRecoveryTimerHandle);
+			World->GetTimerManager().ClearTimer(CombatActionEndTimerHandle);
+			World->GetTimerManager().ClearTimer(ComboWindowTimerHandle);
+			World->GetTimerManager().ClearTimer(FallbackHitTimerHandle);
+			World->GetTimerManager().ClearTimer(FallbackRecoveryTimerHandle);
+		}
+
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+			{
+				AnimInst->Montage_Stop(0.10f);
+				if (HitReactAnimSequence)
+				{
+					AnimInst->PlaySlotAnimationAsDynamicMontage(
+						HitReactAnimSequence, FName(TEXT("DefaultSlot")), 0.04f, 0.10f, 1.0f);
+				}
+			}
+		}
+
+		SetCombatState(ECWCombatActionState::Staggered);
+		ActiveAttackMontage = nullptr;
+		bIsComboWindowOpen = false;
+
+		if (UWorld* World = GetWorld())
+		{
 			World->GetTimerManager().SetTimer(StaggerRecoveryTimerHandle, this, &UCWCombatComponent::RecoverFromStagger, StaggerRecoveryTime, false);
 		}
 	}
@@ -515,10 +642,8 @@ bool UCWCombatComponent::RequestLightAttack()
 		return false;
 	}
 
-	// 连招"跟手"核心：招式播放进度越过 ComboCancelRatio 后即可直接取消后摇、切入下一段，
-	// 不再傻等整段动作播完（旧逻辑下每段需等 0.87~1.51s，操作体感必然迟钝）。
-	// 取消窗口下限锁死在 45%：原生判定回退窗口在 40%，否则会出现"把还没结算伤害的招取消掉"。
-	const float CancelGate = FMath::Max(ComboCancelRatio, 0.45f);
+	// 连招取消窗口：锁定在招式完成 65%~70% 之后（挥砍命中并进入收刀后摇阶段），避免动作未完即被斩断乱抽
+	const float CancelGate = FMath::Max(ComboCancelRatio, 0.65f);
 	const bool bInAttackState =
 		(CurrentCombatState == ECWCombatActionState::Windup ||
 		 CurrentCombatState == ECWCombatActionState::ActiveDamage ||
@@ -1045,8 +1170,8 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 
 	if (UWorld* World = GetWorld())
 	{
-		// 连招窗口：普通段落在 ComboCancelRatio 处开启（与"跟手"手感参数联动）；终结技收尾阶段才允许预输入
-		const float WindowRatio = bIsFinisher ? 0.85f : FMath::Clamp(ComboCancelRatio, 0.15f, 0.70f);
+		// 连招窗口：普通段落在招式穿透命中后的后摇阶段（ComboCancelRatio ~ 0.70f）开启，避免前摇未完被切入
+		const float WindowRatio = bIsFinisher ? 0.88f : FMath::Clamp(ComboCancelRatio, 0.65f, 0.85f);
 		World->GetTimerManager().SetTimer(ComboWindowTimerHandle, this, &UCWCombatComponent::OpenComboWindow, ActualDuration * WindowRatio, false);
 
 		World->GetTimerManager().SetTimer(CombatActionEndTimerHandle, this, &UCWCombatComponent::EndCurrentCombatAction, ActualDuration, false);
@@ -1166,9 +1291,15 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 					Result.DamageDealt = Damage * (1.0f - DamageReduction);
 					// 减免后的残余伤害必须真实结算，而非免伤
 					CommitDamage(Victim, Attacker, Result.DamageDealt, PoiseDamage * 0.2f);
+
+					// 黑魂经典反制：普通轻击砍到坚实盾牌上，触发攻击方弹刀反震！
+					if (!bIsHyperArmorActive && PendingAttackData.AttackType != ECWAttackType::Heavy1 && PendingAttackData.AttackType != ECWAttackType::HeavyCharged)
+					{
+						TriggerDeflection(SweepHit.ImpactPoint, SweepHit.ImpactNormal);
+					}
 				}
 
-				TriggerHitStop(0.06f, 0.08f);
+				TriggerHitStop(0.08f, 0.08f);
 				OnPrecisionHitLanded.Broadcast(Result);
 				return;
 			}
@@ -1276,6 +1407,30 @@ void UCWCombatComponent::RestoreTimeDilation()
 
 void UCWCombatComponent::TriggerDeflection(const FVector& ImpactPoint, const FVector& ImpactNormal)
 {
+	// 立即打断被弹刀方的出招动作与判定
+	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+	{
+		if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+		{
+			AnimInst->Montage_Stop(0.15f);
+			if (HitReactAnimSequence)
+			{
+				AnimInst->PlaySlotAnimationAsDynamicMontage(HitReactAnimSequence, FName(TEXT("DefaultSlot")), 0.05f, 0.15f, 1.25f);
+			}
+		}
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CombatActionEndTimerHandle);
+		World->GetTimerManager().ClearTimer(ComboWindowTimerHandle);
+		World->GetTimerManager().ClearTimer(FallbackHitTimerHandle);
+		World->GetTimerManager().ClearTimer(FallbackRecoveryTimerHandle);
+	}
+
+	ActiveAttackMontage = nullptr;
+	bIsComboWindowOpen = false;
+
 	SetCombatState(ECWCombatActionState::Deflected);
 
 	AActor* OwnerActor = GetOwner();
@@ -1294,7 +1449,7 @@ void UCWCombatComponent::TriggerDeflection(const FVector& ImpactPoint, const FVe
 			{
 				SetCombatState(ECWCombatActionState::Idle);
 			}
-		}, 0.65f, false);
+		}, 0.55f, false);
 	}
 }
 
@@ -1408,20 +1563,31 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 		return;
 	}
 
+	ACharacter* OwnerChar = Cast<ACharacter>(OwnerActor);
+	USkeletalMeshComponent* OwnerMesh = OwnerChar ? OwnerChar->GetMesh() : nullptr;
+
+	// 招式专属自定义插槽优先覆盖 (供编辑器与数据资产自由指定特定骨骼或刀刃插槽)
+	if (PendingAttackData.CustomTraceSockets.Num() > 0)
+	{
+		ActiveSockets = PendingAttackData.CustomTraceSockets;
+	}
+
 	// 拳刃判定：沿手部朝向向前采样真实拳风扫掠；飞踢则采样脚掌骨
 	TArray<FVector> Points;
 	for (const FName& SocketName : ActiveSockets)
 	{
-		if (WeaponComp->DoesSocketExist(SocketName))
+		if (WeaponComp && WeaponComp->DoesSocketExist(SocketName))
 		{
 			Points.Add(WeaponComp->GetSocketLocation(SocketName));
+		}
+		else if (OwnerMesh && OwnerMesh->DoesSocketExist(SocketName))
+		{
+			Points.Add(OwnerMesh->GetSocketLocation(SocketName));
 		}
 	}
 
 	// 徒手 / 未配置武器网格体时的兜底：以骨骼网格体真实发力锚点（右拳/左拳 hand_r/l、右脚/左脚 foot_r/l）向真实出招角度采样。
-	const bool bIsKick = (PendingAttackData.AttackType == ECWAttackType::Light3);
-	ACharacter* OwnerChar = Cast<ACharacter>(OwnerActor);
-	USkeletalMeshComponent* OwnerMesh = OwnerChar ? OwnerChar->GetMesh() : nullptr;
+	const bool bIsKick = IsAttackKickType(PendingAttackData);
 	FVector StrikeDirection = OwnerActor->GetActorForwardVector();
 
 	if (Points.Num() < 2 && OwnerMesh)
@@ -1472,13 +1638,13 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 					{
 						ToeDir = LegDir;
 					}
-					// 沿真实踢击骨骼朝向：脚踝 -> 脚掌/脚背 -> 踢击杀伤延展面 (+20cm)
-					Points = { FootLoc, BallLoc, BallLoc + ToeDir * 20.0f };
+					// 沿真实踢击骨骼朝向：脚踝 -> 脚掌/脚背 -> 踢击杀伤延展面 (+32cm)
+					Points = { FootLoc, BallLoc, BallLoc + ToeDir * 32.0f };
 					StrikeDirection = ToeDir;
 				}
 				else
 				{
-					Points = { FootLoc, FootLoc + LegDir * 20.0f, FootLoc + LegDir * 45.0f };
+					Points = { FootLoc, FootLoc + LegDir * 25.0f, FootLoc + LegDir * 55.0f };
 					StrikeDirection = LegDir;
 				}
 			}
@@ -1522,8 +1688,8 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 				}
 
 				// 采样点严格依附于真实骨骼姿态的斜向/前伸出拳矢量：
-				// 0: 手腕/掌心, 1: 拳峰外缘 (+18cm), 2: 拳击震波杀伤面 (+36cm)
-				Points = { FistLoc, FistLoc + PunchDir * 18.0f, FistLoc + PunchDir * 36.0f };
+				// 0: 手腕/掌心, 1: 拳峰外缘 (+24cm), 2: 拳击震波杀伤面 (+50cm)
+				Points = { FistLoc, FistLoc + PunchDir * 24.0f, FistLoc + PunchDir * 50.0f };
 				StrikeDirection = PunchDir;
 			}
 		}
@@ -1533,7 +1699,7 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 		{
 			const FVector Base = WeaponComp->GetComponentLocation();
 			const FVector Fwd = WeaponComp->GetForwardVector();
-			Points = { Base, Base + Fwd * 20.0f, Base + Fwd * 40.0f };
+			Points = { Base, Base + Fwd * 25.0f, Base + Fwd * 55.0f };
 			StrikeDirection = Fwd;
 		}
 	}
@@ -1553,7 +1719,7 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 			End,
 			FQuat::Identity,
 			ECC_Pawn,
-			FCollisionShape::MakeSphere(7.0f),
+			FCollisionShape::MakeSphere(14.0f),
 			QueryParams
 		);
 
@@ -1572,7 +1738,7 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 				FVector CoreLoc = (VictimMesh && VictimMesh->DoesSocketExist(FName(TEXT("spine_03"))))
 					? VictimMesh->GetSocketLocation(FName(TEXT("spine_03")))
 					: VictimChar->GetActorLocation();
-				const float MaxDist = (PendingAttackData.AttackType == ECWAttackType::Light3) ? 110.0f : 75.0f;
+				const float MaxDist = IsAttackKickType(PendingAttackData) ? 110.0f : 75.0f;
 				if (FVector::Dist2D(Hit.ImpactPoint, CoreLoc) > MaxDist)
 				{
 					continue;
@@ -1694,10 +1860,14 @@ void UCWCombatComponent::CommitDamage(AActor* Victim, AActor* Attacker, float Da
 		}
 	}
 
-	// 实体层受创：NPC 走统一 ReceiveDamage（生命/AI/死亡/尸体），其他战斗实体仅结算韧性
+	// 实体层受创：NPC 走统一 ReceiveDamage（生命/AI/死亡/尸体），玩家扣减属性与受击反馈，其他战斗实体仅结算韧性
 	if (ACWNPCCharacter* VictimNPC = Cast<ACWNPCCharacter>(Victim))
 	{
 		VictimNPC->ReceiveDamage(Damage, Attacker, PoiseDamage);
+	}
+	else if (ACWCharacter* VictimPlayer = Cast<ACWCharacter>(Victim))
+	{
+		VictimPlayer->ReceiveDamage(Damage, Attacker, PoiseDamage);
 	}
 	else if (UCWCombatComponent* VictimCombat = Victim->FindComponentByClass<UCWCombatComponent>())
 	{

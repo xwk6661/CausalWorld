@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "AIController.h"
 #include "AI/CWAIPackageTypes.h"
+#include "Combat/CWCombatTypes.h"
 #include "CWAIController.generated.h"
 
 class ACWNPCCharacter;
@@ -140,6 +141,54 @@ public:
 	/** @brief 锁定的威胁或攻击者 Actor */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
 	TWeakObjectPtr<AActor> ThreatActor;
+
+	/** @brief 类魂战术战斗：行为与招式冷却计时器 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	float CombatActionCooldown = 0.0f;
+
+	/** @brief 类魂战术战斗：环绕步方向 (1=顺时针/向右, -1=逆时针/向左) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	int32 StrafeDirection = 1;
+
+	/** @brief 类魂战术战斗：环绕方向随机切换倒计时 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	float StrafeDirectionTimer = 2.5f;
+
+	/** @brief 类魂战术战斗：招式后撤拉扯倒计时 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	float CombatRetreatTimer = 0.0f;
+
+	/** @brief 类魂战术战斗：当前是否处于后撤拉扯调息状态 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	bool bIsCombatRetreating = false;
+
+	/** @brief 类魂战术战斗：本轮轻击计划连招段数 (1~3) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	int32 PlannedComboHits = 1;
+
+	/** @brief 类魂战术战斗：当前连招已执行段数 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	int32 CurrentComboStep = 0;
+
+	/** @brief 类魂战术战斗：即时防御反应判定冷却 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	float DefenseReactionCooldown = 0.0f;
+
+	/** @brief 类魂战术战斗：举盾格挡维持计时器 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	float BlockHoldTimer = 0.0f;
+
+	/** @brief 类魂战术战斗：出招蓄势与前摇起手预警倒计时（秒） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	float AttackWindupTimer = 0.0f;
+
+	/** @brief 类魂战术战斗：当前预备释放的攻击类型 (None=非前摇态) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	ECWAttackType PlannedAttackType = ECWAttackType::None;
+
+	/** @brief 类魂战术战斗：巡游对峙中主动举盾警戒倒计时 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Combat")
+	float GuardStanceTimer = 0.0f;
 
 	/** @brief 恐慌逃跑持续计时器 (用于判定是否脱战成功) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|Flee")
@@ -320,6 +369,10 @@ public:
 	/** @brief 获取被控制的 NPC 角色 */
 	UFUNCTION(BlueprintPure, Category = "CW|AI")
 	ACWNPCCharacter* GetControlledNPC() const;
+
+	/** @brief 获取当前锁定的威胁目标 */
+	UFUNCTION(BlueprintPure, Category = "CW|AI|Combat")
+	AActor* GetThreatActor() const { return ThreatActor.Get(); }
 
 protected:
 	// ==========================================

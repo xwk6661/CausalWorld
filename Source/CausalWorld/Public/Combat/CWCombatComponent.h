@@ -77,24 +77,24 @@ public:
 	 * 注意：内部会以"判定窗口 (40%) + 5%"作为下限兜底，避免取消掉尚未结算的伤害。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Feel")
-	float ComboCancelRatio = 0.45f;
+	float ComboCancelRatio = 0.70f;
 
 	/**
 	 * @brief 全局攻速倍率（叠加在招式数据自带的 AttackSpeedMultiplier 之上）
 	 *
-	 * 官方 Manny 徒手招式原始单段时长约 1.0s、终结技 1.67s，作为连招手感明显偏慢；
-	 * 1.3 ~ 1.5 可让三段连招紧凑跟手，同时保持动作可读性。
+	 * 1.0 = 标准类魂沉稳攻速，动作清晰具有前摇可读性；避免过快导致二人乱抽。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Feel")
-	float GlobalAttackSpeedScale = 1.35f;
+	float GlobalAttackSpeedScale = 1.0f;
 
 	/**
 	 * @brief 起手前冲速度（cm/s，0 = 完全原地站桩出招）
 	 *
-	 * 仅在"动画根运动被关闭"时由代码补一个瞬时冲量；保持 0 可获得绝对零滑步的出招手感。
+	 * 调优为 220.0f，使普通出拳/挥砍动作在起手时带微弱向前垫步冲量，
+	 * 彻底解决原地空挥、够不到身前敌人的挫败感。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Feel")
-	float AttackLungeSpeed = 0.0f;
+	float AttackLungeSpeed = 220.0f;
 
 	/**
 	 * @brief 终结技（第三段飞踢）原地起跳初速（cm/s，0 = 不起跳）
@@ -134,6 +134,15 @@ public:
 
 	/** @brief 获取当前攻击动作快照数据 */
 	const FCWAttackData& GetPendingAttackData() const { return PendingAttackData; }
+
+	/**
+	 * @brief 智能判定指定招式是否为腿法/踢击类型
+	 *
+	 * 结合显式标记 (bIsKickAttack)、专属插槽、招式类型 (Light3)、分段名 (Attack_03/Melee03) 及招式名称综合裁定，
+	 * 确保回旋踢战技 (WeaponArt) 自动将判定节点无缝切换至脚掌 (foot_r/ball_r)。
+	 */
+	UFUNCTION(BlueprintPure, Category = "Combat|Feel")
+	bool IsAttackKickType(const FCWAttackData& AttackData) const;
 
 	// -------------------------------------------------------------------------
 	// 核心数值：精力 (Stamina)
@@ -303,7 +312,15 @@ public:
 
 	/** 普通受创硬直恢复时长（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
-	float StaggerRecoveryTime = 0.45f;
+	float StaggerRecoveryTime = 0.50f;
+
+	/** 普通受创硬直动画序列 (默认 MM_HitReact_Front_Lgt_01，被命中时打断非霸体出招并播放) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimSequenceBase> HitReactAnimSequence;
+
+	/** 严重架势崩溃/破防瘫痪动画序列 (默认 MM_HitReact_Front_Hvy_01，韧性清空时播放) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimSequenceBase> HeavyHitReactAnimSequence;
 
 	/** 处决动作完成后双方恢复时长（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")

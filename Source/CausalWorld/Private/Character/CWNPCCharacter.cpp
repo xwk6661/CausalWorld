@@ -2,6 +2,7 @@
 
 #include "Character/CWNPCCharacter.h"
 #include "Combat/CWCombatComponent.h"
+#include "Combat/CWWeaponDataAsset.h"
 #include "EngineUtils.h"
 #include "Character/CWCharacter.h"
 #include "Core/CWGameModeBase.h"
@@ -107,6 +108,8 @@ ACWNPCCharacter::ACWNPCCharacter()
 		TEXT("/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
 		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+	static ConstructorHelpers::FObjectFinder<UCWWeaponDataAsset> DefaultMovesetFinder(
+		TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
 
 	if (MannyMeshFinder.Succeeded())
 	{
@@ -137,6 +140,10 @@ ACWNPCCharacter::ACWNPCCharacter()
 	{
 		HitReactAnimSequence = HitReactFinder.Object;
 	}
+	if (DefaultMovesetFinder.Succeeded())
+	{
+		DefaultMovesetAsset = DefaultMovesetFinder.Object;
+	}
 }
 
 UCWCombatComponent* ACWNPCCharacter::GetCombatComponent() const
@@ -158,6 +165,12 @@ void ACWNPCCharacter::BeginPlay()
 	if (!CombatComponent)
 	{
 		CombatComponent = FindComponentByClass<UCWCombatComponent>();
+	}
+
+	// 武器装配兜底：若尚未装配武器资产，自动装配默认招式资产 (与玩家同款 DA_MannyCombat)
+	if (CombatComponent && !CombatComponent->GetCurrentWeapon() && DefaultMovesetAsset)
+	{
+		CombatComponent->EquipWeapon(DefaultMovesetAsset);
 	}
 
 	// 骨骼动画模式下隐藏白盒圆柱与圆柱武器，避免双重外观
@@ -631,7 +644,7 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float 
 	}
 
 	// 木桩受击傀儡模式：不触发逃跑或主动反击，仅原地吸收伤害与展示受击硬直
-	if (bIsTrainingDummy || NPCID == FName(TEXT("Arena_Enemy")))
+	if (bIsTrainingDummy)
 	{
 		return;
 	}
@@ -666,17 +679,70 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float 
 		*NPCID.ToString(), Attacker ? *Attacker->GetName() : TEXT("None"), SpecialStats ? SpecialStats->CurrentHealth : 0.f);
 }
 
+bool ACWNPCCharacter::IsAttacking() const
+{
+	if (bIsNPCAttacking)
+	{
+		return true;
+	}
+	if (CombatComponent && CombatComponent->IsAttackMontagePlaying())
+	{
+		return true;
+	}
+	return false;
+}
+
+bool ACWNPCCharacter::RequestCombatLightAttack()
+{
+	return CombatComponent ? CombatComponent->RequestLightAttack() : false;
+}
+
+bool ACWNPCCharacter::RequestCombatHeavyAttack()
+{
+	return CombatComponent ? CombatComponent->RequestHeavyAttack() : false;
+}
+
+bool ACWNPCCharacter::RequestCombatWeaponArt()
+{
+	return CombatComponent ? CombatComponent->RequestWeaponArt() : false;
+}
+
+bool ACWNPCCharacter::RequestCombatDodge(const FVector& Direction)
+{
+	return CombatComponent ? CombatComponent->RequestDodge(Direction) : false;
+}
+
+void ACWNPCCharacter::RequestCombatBlock(bool bEnable)
+{
+	if (CombatComponent)
+	{
+		CombatComponent->RequestBlock(bEnable);
+	}
+}
+
+bool ACWNPCCharacter::RequestCombatParry()
+{
+	return CombatComponent ? CombatComponent->RequestParry() : false;
+}
+
 bool ACWNPCCharacter::TriggerMeleeAttack(AActor* TargetActor)
 {
-	if (bIsDead || bIsNPCAttacking)
+	if (bIsDead || IsAttacking())
 	{
 		return false;
+	}
+
+	CombatTarget = TargetActor;
+
+	// 若已装配类魂战斗组件与武器资产，优先使用现代类魂连招系统（与玩家同款）
+	if (CombatComponent && CombatComponent->GetCurrentWeapon() && bUseSkeletalAnimation)
+	{
+		return CombatComponent->RequestLightAttack();
 	}
 
 	bIsNPCAttacking = true;
 	NPCAttackTimer = 0.0f;
 	bDamageDeliveredThisSwing = false;
-	CombatTarget = TargetActor;
 
 	// 骨骼动画模式：播放攻击蒙太奇指定段，并按段长安排伤害判定时刻
 	if (bUseSkeletalAnimation && AttackMontage && GetMesh() && GetMesh()->GetAnimInstance())

@@ -176,6 +176,26 @@ void ACWGameModeBase::StartPlay()
 						TWeakObjectPtr<ACWGameModeBase> WeakThis(this);
 						RunCombatVisualProbe();
 					}
+
+					// 确保 ArenaEnemy 已与玩家完成战斗锁定与战术 AI 激活
+					for (TActorIterator<ACWNPCCharacter> It(ProbeWorld); It; ++It)
+					{
+						ACWNPCCharacter* Enemy = *It;
+						if (Enemy && Enemy->NPCID == FName(TEXT("Arena_Enemy")))
+						{
+							if (ACWAIController* AICon = Enemy->GetCWAIController())
+							{
+								if (!AICon->GetThreatActor() || AICon->GetAlertLevel() != ECWAlertLevel::Hostile)
+								{
+									Enemy->bIsTrainingDummy = false;
+									Enemy->CombatTarget = PlayerPawn;
+									AICon->TriggerHostileCombat(PlayerPawn);
+									UE_LOG(LogCW, Log, TEXT("[StartupProbe] 重新为竞技场对手绑定玩家目标并激活战斗"));
+								}
+							}
+							break;
+						}
+					}
 				}
 				else if (!PlayerPawn && PC)
 				{
@@ -913,14 +933,38 @@ void ACWGameModeBase::SetupCombatArenaScene()
 
 		}
 
-		// 配置为纯木桩受击训练假人（不主动攻击、不逃跑、原地驻留吸收攻击）
-		ArenaEnemy->bIsTrainingDummy = true;
+		// 恢复活跃行为AI：配置为具备类魂真实战斗逻辑的试炼对手
+		ArenaEnemy->bIsTrainingDummy = false;
+		ArenaEnemy->DisplayName = FText::FromString(TEXT("角斗试炼武士"));
+
 		if (ACWAIController* AICon = ArenaEnemy->GetCWAIController())
 		{
-			AICon->StopMovement();
+			FCWAIPackage CombatPkg;
+			CombatPkg.PackageName = FName(TEXT("Combat_ArenaDuel"));
+			CombatPkg.PackageType = ECWAIPackageType::Combat;
+			CombatPkg.CombatMode = ECWCombatMode::Melee;
+			CombatPkg.CombatEngagementDistance = 240.0f;
+			CombatPkg.AttackCooldownDuration = 2.4f;
+			CombatPkg.MovementSpeed = 170.0f;
+			CombatPkg.AcceptanceRadius = 160.0f;
+			CombatPkg.Priority = 100;
+			CombatPkg.IdleBarks = {
+				FText::FromString(TEXT("来吧，展示你的身手！")),
+				FText::FromString(TEXT("拔剑吧！不要分心！")),
+				FText::FromString(TEXT("看招！")),
+				FText::FromString(TEXT("破绽太明显了！"))
+			};
+
+			AICon->RegisterPackages({ CombatPkg });
+
+			if (PlayerPawn)
+			{
+				ArenaEnemy->CombatTarget = PlayerPawn;
+				AICon->TriggerHostileCombat(PlayerPawn);
+			}
 		}
 
-		UE_LOG(LogCW, Log, TEXT("[CombatArena] 角斗场木桩训练假人就绪: %s (静止站立待命)"), 
+		UE_LOG(LogCW, Log, TEXT("[CombatArena] 角斗场类魂高阶战斗对手就绪: %s (战术环绕、连招与即时防御反制激活)"), 
 			*ArenaEnemy->GetName());
 	}
 

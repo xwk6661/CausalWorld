@@ -12,6 +12,9 @@
 #include "SpecialStatsComponent.h"
 #include "NavigationSystem.h"
 #include "EngineUtils.h"
+#include "Combat/CWCombatComponent.h"
+#include "Combat/CWWeaponDataAsset.h"
+#include "Kismet/GameplayStatics.h"
 
 ACWAIController::ACWAIController()
 {
@@ -676,6 +679,24 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 	ACWNPCCharacter* NPC = GetControlledNPC();
 	if (!NPC || NPC->IsDead()) return;
 
+	// 1. 目标有效性核验与自动索敌恢复兜底
+	if (!ThreatActor.IsValid())
+	{
+		if (NPC->CombatTarget.IsValid())
+		{
+			ThreatActor = NPC->CombatTarget;
+		}
+		else
+		{
+			APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+			if (PlayerPawn)
+			{
+				ThreatActor = PlayerPawn;
+				NPC->CombatTarget = PlayerPawn;
+			}
+		}
+	}
+
 	if (!ThreatActor.IsValid())
 	{
 		// 目标已失效或阵亡，退出战斗恢复常态
@@ -684,6 +705,20 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 		NPC->CombatTarget = nullptr;
 		EvaluateActivePackage();
 		return;
+	}
+
+	// 检查目标生命状态（若为已阵亡玩家或NPC，停手脱战）
+	if (ACWCharacter* TargetChar = Cast<ACWCharacter>(ThreatActor.Get()))
+	{
+		if (TargetChar->SpecialStats && TargetChar->SpecialStats->IsDead())
+		{
+			ThreatActor = nullptr;
+			SetAlertLevel(ECWAlertLevel::Normal);
+			NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
+			NPC->CombatTarget = nullptr;
+			EvaluateActivePackage();
+			return;
+		}
 	}
 
 	// 濒死/胆怯判定：生命值低于临界阈值触发求饶投降 (Yield)
@@ -705,7 +740,306 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 12.0f));
 	}
 
-	// 若 NPC 当前处于近战攻击挥砍动画中，原地立定完成挥击，避免滑步
+	// 推进类魂战术通用冷却与计时器
+	CombatActionCooldown = FMath::Max(0.0f, CombatActionCooldown - DeltaTime);
+	DefenseReactionCooldown = FMath::Max(0.0f, DefenseReactionCooldown - DeltaTime);
+
+	// 动态切换环绕方向（每隔 2.0~4.0 秒动态变向）
+	StrafeDirectionTimer -= DeltaTime;
+	if (StrafeDirectionTimer <= 0.0f)
+	{
+		StrafeDirection = (FMath::RandRange(0, 1) == 0) ? -1 : 1;
+		StrafeDirectionTimer = FMath::RandRange(2.0f, 4.0f);
+	}
+
+	// 举盾维持时长递减
+	if (BlockHoldTimer > 0.0f)
+	{
+		BlockHoldTimer -= DeltaTime;
+		if (BlockHoldTimer <= 0.0f)
+		{
+			NPC->RequestCombatBlock(false);
+		}
+	}
+
+	UCWCombatComponent* NPCCombat = NPC->GetCombatComponent();
+	const bool bHasSoulsCombat = (NPCCombat && NPCCombat->GetCurrentWeapon() && (NPC->bUseSkeletalAnimation || (NPC->GetMesh() && NPC->GetMesh()->GetSkeletalMeshAsset())));
+
+	// =========================================================================
+	// 分支 A: 具有骨骼动画与武器资产的类魂高阶战斗 AI (Soulslike Tactical AI)
+	// =========================================================================
+	if (bHasSoulsCombat)
+	{
+		const ECWCombatActionState CombatState = NPCCombat->CurrentCombatState;
+
+		// 1. 受创硬直 / 架势崩溃 / 弹刀后仰：完全丧失行动能力，立即打断并清空前摇蓄势
+		if (CombatState == ECWCombatActionState::Staggered ||
+			CombatState == ECWCombatActionState::PoiseBroken ||
+			CombatState == ECWCombatActionState::Deflected)
+		{
+			AttackWindupTimer = 0.0f;
+			PlannedAttackType = ECWAttackType::None;
+			if (BlockHoldTimer > 0.0f)
+			{
+				BlockHoldTimer = 0.0f;
+				NPC->RequestCombatBlock(false);
+			}
+			SetActionState(ECWAIActionState::Idle);
+			return;
+		}
+
+		// 2. 出招蓄势起手阶段 (Telegraphed Windup / Attack Tell)
+		// 怪物出招前停步蓄势 0.35~0.5s，给予玩家充分的视觉预判与反应窗口（翻滚/举盾/招架/抢先打断）
+		if (AttackWindupTimer > 0.0f)
+		{
+			AttackWindupTimer -= DeltaTime;
+			SetActionState(ECWAIActionState::Attacking);
+
+			// 若蓄势期间被打断或死亡，则直接终止
+			if (CombatState != ECWCombatActionState::Idle && CombatState != ECWCombatActionState::Recovery)
+			{
+				AttackWindupTimer = 0.0f;
+				PlannedAttackType = ECWAttackType::None;
+				return;
+			}
+
+			// 倒计时结束，正手释放攻击！
+			if (AttackWindupTimer <= 0.0f)
+			{
+				if (PlannedAttackType == ECWAttackType::Heavy1)
+				{
+					NPC->RequestCombatHeavyAttack();
+				}
+				else if (PlannedAttackType == ECWAttackType::WeaponArt)
+				{
+					NPC->RequestCombatWeaponArt();
+				}
+				else
+				{
+					NPC->RequestCombatLightAttack();
+				}
+				PlannedAttackType = ECWAttackType::None;
+			}
+			return;
+		}
+
+		// 3. 战术翻滚无敌帧中：保持翻滚动作推进
+		if (CombatState == ECWCombatActionState::Dodge)
+		{
+			SetActionState(ECWAIActionState::Moving);
+			return;
+		}
+
+		// 4. 挥砍动作进行中 (Windup / ActiveDamage)：保持瞄准并检测连招步进
+		if (CombatState == ECWCombatActionState::Windup || CombatState == ECWCombatActionState::ActiveDamage)
+		{
+			SetActionState(ECWAIActionState::Attacking);
+
+			// 连招平滑步进：必须在招式后半段（Progress >= ComboCancelRatio 0.70f）后才允许衔接下一击
+			const float Progress = NPCCombat->GetActiveAttackProgress();
+			if (Progress >= NPCCombat->ComboCancelRatio && CurrentComboStep < PlannedComboHits && Dist2D <= 260.0f)
+			{
+				if (Progress < 0.95f)
+				{
+					NPC->RequestCombatLightAttack();
+					CurrentComboStep++;
+				}
+			}
+			return;
+		}
+
+		// 5. 招式收尾阶段 (Recovery)：触发战术拉扯调息，向玩家暴露 1.2~1.8s 的后摇大破绽！
+		if (CombatState == ECWCombatActionState::Recovery)
+		{
+			if (!bIsCombatRetreating && CombatRetreatTimer <= 0.0f)
+			{
+				bIsCombatRetreating = true;
+				CombatRetreatTimer = FMath::RandRange(1.2f, 1.8f);
+				CurrentComboStep = 0;
+				// 调息时放下盾牌，身位大开
+				if (BlockHoldTimer > 0.0f)
+				{
+					BlockHoldTimer = 0.0f;
+					NPC->RequestCombatBlock(false);
+				}
+			}
+		}
+
+		// 6. 招式收尾后的战术调息 (Combat Recovery Whiff Punish Window)
+		// 黑魂经典核心机制：敌人出招后摇露大破绽，在原地喘息（极慢微调 30cm/s），绝不疾退逃跑！
+		// 确保玩家能够轻松突进并惩罚后摇（Whiff Punish）。
+		if (bIsCombatRetreating)
+		{
+			CombatRetreatTimer -= DeltaTime;
+			SetActionState(ECWAIActionState::Moving);
+
+			FVector TangentDir = FVector::CrossProduct(ToTarget, FVector::UpVector) * (float)StrafeDirection;
+			FVector RecoveryDriftDir = (-ToTarget * 0.3f + TangentDir * 0.7f).GetSafeNormal2D();
+			const float SpacingSpeed = 30.0f; // 极低速调息踱步，确保玩家轻易跟上并痛击敌人
+
+			FHitResult SweepHit;
+			NPC->AddActorWorldOffset(RecoveryDriftDir * (SpacingSpeed * DeltaTime), true, &SweepHit);
+			NPC->AddMovementInput(RecoveryDriftDir, 0.2f);
+
+			if (CombatRetreatTimer <= 0.0f || Dist2D >= 300.0f)
+			{
+				bIsCombatRetreating = false;
+				CombatRetreatTimer = 0.0f;
+			}
+			return;
+		}
+
+		// 7. 即时防御反制机制 (Reactive Defense against Player Attacks)
+		ACWCharacter* PlayerChar = Cast<ACWCharacter>(ThreatActor.Get());
+		UCWCombatComponent* PlayerCombat = PlayerChar ? PlayerChar->GetCombatComponent() : nullptr;
+		if (PlayerCombat && Dist2D <= 280.0f && DefenseReactionCooldown <= 0.0f && !bIsCombatRetreating)
+		{
+			const bool bPlayerAttacking = (PlayerCombat->CurrentCombatState == ECWCombatActionState::Windup ||
+										   PlayerCombat->CurrentCombatState == ECWCombatActionState::ActiveDamage);
+			if (bPlayerAttacking && CombatState == ECWCombatActionState::Idle && AttackWindupTimer <= 0.0f)
+			{
+				const int32 DefenseRoll = FMath::RandRange(0, 100);
+				FVector TangentDir = FVector::CrossProduct(ToTarget, FVector::UpVector) * (float)StrafeDirection;
+
+				if (DefenseRoll < 60)
+				{
+					// 60% 举盾防御 (Block)：硬派类魂沉稳站桩架盾，承受玩家劈砍打铁，让玩家通过削韧破防
+					NPC->RequestCombatBlock(true);
+					BlockHoldTimer = FMath::RandRange(1.0f, 1.5f);
+					DefenseReactionCooldown = FMath::RandRange(2.0f, 3.2f);
+				}
+				else if (DefenseRoll < 90)
+				{
+					// 30% 反应迟缓/硬抗 (Hesitate/Take Hit)：直接承受伤害与受创硬直，让玩家的攻击能够实打实命中！
+					DefenseReactionCooldown = FMath::RandRange(1.8f, 2.6f);
+				}
+				else if (DefenseRoll < 95)
+				{
+					// 5% 罕见招架弹反 (Parry)
+					NPC->RequestCombatParry();
+					DefenseReactionCooldown = FMath::RandRange(4.0f, 6.0f);
+					return;
+				}
+				else
+				{
+					// 5% 罕见战术翻滚 (Dodge Roll with I-Frames)
+					FVector DodgeDir = (-ToTarget * 0.5f + TangentDir * 0.85f).GetSafeNormal2D();
+					NPC->RequestCombatDodge(DodgeDir);
+					DefenseReactionCooldown = FMath::RandRange(4.0f, 6.0f);
+					return;
+				}
+			}
+		}
+
+		// 8. 空间与距离管理：对峙戒备步态 (Tactical Standoff & Circling)
+		FVector TangentDir = FVector::CrossProduct(ToTarget, FVector::UpVector) * (float)StrafeDirection;
+		const float OptimalMeleeDist = 155.0f; // 缩短对峙距离至 155cm，确保处于真实近战肉搏射程
+		const float DuelMoveSpeed = 120.0f; // 沉稳的类魂决斗移速，步步为营
+
+		// 巡游中周期性主动架盾警戒
+		GuardStanceTimer -= DeltaTime;
+		if (GuardStanceTimer <= 0.0f && CombatState == ECWCombatActionState::Idle && !bIsCombatRetreating)
+		{
+			const bool bShouldGuard = (FMath::RandRange(0, 100) < 60);
+			NPC->RequestCombatBlock(bShouldGuard);
+			BlockHoldTimer = bShouldGuard ? FMath::RandRange(1.8f, 3.0f) : 0.0f;
+			GuardStanceTimer = FMath::RandRange(2.5f, 4.0f);
+		}
+
+		if (Dist2D > 320.0f)
+		{
+			// 远距离：平缓踱步逼近
+			SetActionState(ECWAIActionState::Moving);
+			MoveToLocation(TargetLoc, OptimalMeleeDist, false, true, true, false);
+
+			FHitResult SweepHit;
+			NPC->AddActorWorldOffset(ToTarget * (DuelMoveSpeed * 1.2f * DeltaTime), true, &SweepHit);
+			NPC->AddMovementInput(ToTarget, 1.0f);
+		}
+		else if (Dist2D > 130.0f)
+		{
+			// 中近距离 (130~320cm)：对峙环绕步态 (Circling) —— 围绕玩家侧移巡游，绝不主动后退拉开身位
+			SetActionState(ECWAIActionState::Moving);
+
+			FVector StrafeDir = TangentDir;
+			if (Dist2D > 200.0f)
+			{
+				StrafeDir = (TangentDir * 0.70f + ToTarget * 0.45f).GetSafeNormal2D();
+			}
+			else
+			{
+				// 保持切向绕步，不向后退缩
+				StrafeDir = TangentDir;
+			}
+
+			FHitResult SweepHit;
+			NPC->AddActorWorldOffset(StrafeDir * (DuelMoveSpeed * DeltaTime), true, &SweepHit);
+			NPC->AddMovementInput(StrafeDir, 0.75f);
+		}
+		else
+		{
+			// 极近距离 (<130cm)：纯侧向微调身位，坚决不向后滑步逃跑，方便玩家出拳命中
+			SetActionState(ECWAIActionState::Moving);
+			FHitResult SweepHit;
+			NPC->AddActorWorldOffset(TangentDir * (DuelMoveSpeed * 0.5f * DeltaTime), true, &SweepHit);
+			NPC->AddMovementInput(TangentDir, 0.4f);
+		}
+
+		// 9. 战术进攻决策：开启前摇蓄势 (Telegraphed Attack Windup)
+		if (CombatActionCooldown <= 0.0f && Dist2D <= 250.0f && CombatState == ECWCombatActionState::Idle && AttackWindupTimer <= 0.0f && !bIsCombatRetreating)
+		{
+			// 放下防御姿态，开始抬手蓄势
+			if (BlockHoldTimer > 0.0f)
+			{
+				BlockHoldTimer = 0.0f;
+				NPC->RequestCombatBlock(false);
+			}
+
+			SetActionState(ECWAIActionState::Attacking);
+			const int32 AttackRoll = FMath::RandRange(0, 100);
+
+			if (AttackRoll < 65)
+			{
+				// 65% 单发试探或两段连击（70% 单发试探，30% 两连招）
+				PlannedAttackType = ECWAttackType::Light1;
+				PlannedComboHits = (FMath::RandRange(0, 100) < 70) ? 1 : 2;
+				CurrentComboStep = 1;
+				AttackWindupTimer = FMath::RandRange(0.35f, 0.45f); // 0.4s 抬手预警
+				CombatActionCooldown = FMath::RandRange(2.2f, 3.2f);
+			}
+			else if (AttackRoll < 90)
+			{
+				// 25% 蓄力霸体重斩 (Heavy Attack: 动作长、带霸体、高伤害高削韧)
+				PlannedAttackType = ECWAttackType::Heavy1;
+				PlannedComboHits = 1;
+				CurrentComboStep = 1;
+				AttackWindupTimer = FMath::RandRange(0.50f, 0.65f); // 0.55s 沉重大抬手
+				CombatActionCooldown = FMath::RandRange(3.0f, 4.2f);
+			}
+			else
+			{
+				// 10% 专属武器战技 (Weapon Art: 升龙飞踢)
+				PlannedAttackType = ECWAttackType::WeaponArt;
+				PlannedComboHits = 1;
+				CurrentComboStep = 1;
+				AttackWindupTimer = 0.40f;
+				CombatActionCooldown = FMath::RandRange(3.5f, 4.8f);
+			}
+
+			// 进攻前摇台词挑衅
+			if (CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 40)
+			{
+				int32 BarkIdx = FMath::RandRange(0, CurrentPackage.IdleBarks.Num() - 1);
+				EmitBark(CurrentPackage.IdleBarks[BarkIdx]);
+			}
+		}
+
+		return;
+	}
+
+	// =========================================================================
+	// 分支 B: 白盒 / 无武器 / 基础 NPC 回退逻辑 (保持原有逻辑与向后兼容)
+	// =========================================================================
 	if (NPC->IsAttacking())
 	{
 		SetActionState(ECWAIActionState::Attacking);
