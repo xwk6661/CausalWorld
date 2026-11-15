@@ -12,6 +12,16 @@ class USkeletalMesh;
 class UAnimMontage;
 
 /**
+ * 武器持握类型枚举 (单手武器 vs 双手重武器)
+ */
+UENUM(BlueprintType)
+enum class ECWWeaponGripStyle : uint8
+{
+	OneHanded    UMETA(DisplayName = "单手武器 (One-Handed)"),
+	TwoHanded    UMETA(DisplayName = "双手武器 (Two-Handed)")
+};
+
+/**
  * 类魂武器数据资产 (Dark Souls Style Weapon Data Asset)
  * 核心架构：武器与人物骨骼彻底解耦，武器定义专属 3D 模型、装配插槽与独立招式表 (Moveset)。
  * 支持：轻击 2~3 段平滑连招、重攻击劈砍、黑魂3式专属战技 (Weapon Art)、防御减伤率与物理判定扫掠插槽。
@@ -25,9 +35,17 @@ public:
 	// -------------------------------------------------------------------------
 	// 武器基础身份与视觉装配
 	// -------------------------------------------------------------------------
-	/** 武器唯一 ID 标识 (例如 "Weapon_StraightSword", "Weapon_Greatsword") */
+	/** 武器唯一 ID 标识 (例如 "Weapon_StraightSword", "Weapon_HeavyAxe") */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Identity")
 	FName WeaponID = FName(TEXT("Weapon_StraightSword"));
+
+	/** 武器持握风格：单手武器 (One-Handed) 或 双手重型武器 (Two-Handed) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Identity")
+	ECWWeaponGripStyle GripStyle = ECWWeaponGripStyle::OneHanded;
+
+	/** 是否为双手重型武器 (快捷判定) */
+	UFUNCTION(BlueprintPure, Category = "Weapon|Identity")
+	bool IsTwoHanded() const { return GripStyle == ECWWeaponGripStyle::TwoHanded; }
 
 	/** 武器显示名称 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Identity")
@@ -57,9 +75,33 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Visual")
 	FName AttachSocketName = FName(TEXT("hand_r_socket"));
 
+	/** 武器握柄吸附对齐插槽名称 (默认 "GripSocket"；若武器网格体包含此插槽，系统将自动进行 Socket-to-Socket 精准吸附，无需手动调偏移) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Visual")
+	FName WeaponGripSocketName = FName(TEXT("GripSocket"));
+
+	/** 双手武器左手副握把插槽名称 (仅双手武器有效，默认 "Grip_LeftHand") */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Visual")
+	FName OffhandGripSocketName = FName(TEXT("Grip_LeftHand"));
+
+	/** 双手持握削韧加成倍率 (双手武器劈砍破防能力更强，默认 1.35) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Moveset")
+	float TwoHandedPoiseDamageMultiplier = 1.35f;
+
+	/** 双手持握霸体韧性减免加成 (双手武器出招更难被打断，默认 0.70 即受创韧性损伤减少 30%) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Moveset")
+	float TwoHandedPoiseDefenseMultiplier = 0.70f;
+
 	// -------------------------------------------------------------------------
 	// 物理刀刃切削扫掠插槽 (Precision Trace Sockets)
 	// -------------------------------------------------------------------------
+	/** 刀刃根部物理判定插槽 (默认 "Blade_Base"；与 Blade_Tip 构成真实切削刃线) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Trace")
+	FName BladeBaseSocketName = FName(TEXT("Blade_Base"));
+
+	/** 刀刃尖端物理判定插槽 (默认 "Blade_Tip"；自动根据武器真实物理长度采样判定) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Trace")
+	FName BladeTipSocketName = FName(TEXT("Blade_Tip"));
+
 	/** 武器刀刃物理扫掠插槽列表 (为空时回退至系统沿刃长自适应几何采样) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Trace")
 	TArray<FName> WeaponTraceSockets;
@@ -91,8 +133,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Moveset")
 	FCWAttackData RiposteAttack;
 
+	/** 武器持握待战姿态/待机动画 (Weapon Combat Idle Stance) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Moveset")
+	TObjectPtr<UAnimSequenceBase> IdleAnimSequence;
+
 	// -------------------------------------------------------------------------
-	// 防御属性
+	// 防御属性与动作
 	// -------------------------------------------------------------------------
 	/** 防御物理伤害减免率 (0.0~1.0，默认 0.85 即减免 85% 伤害) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Defense", meta = (ClampMin = "0.0", ClampMax = "1.0"))
@@ -101,4 +147,12 @@ public:
 	/** 防御精力消耗倍率 (数值越小抗击打越稳固) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Defense", meta = (ClampMin = "0.1", ClampMax = "2.0"))
 	float BlockStaminaCostMultiplier = 0.75f;
+
+	/** 该武器专属格挡姿态动画序列 (若为空则回退至战斗组件默认配置) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Defense")
+	TObjectPtr<UAnimSequenceBase> BlockAnimSequence;
+
+	/** 该武器专属弹反/招架动画序列 (若为空则回退至战斗组件默认配置) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Defense")
+	TObjectPtr<UAnimSequenceBase> ParryAnimSequence;
 };

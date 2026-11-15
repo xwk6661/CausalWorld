@@ -14,7 +14,7 @@ echo 【黑魂式武器解耦与招式表控制指南】:
 echo   [鼠标左键]      轻攻击连招 (Light Attack Combo: 2~3 段平滑连击衔接)
 echo   [X 键]          重攻击蓄力劈砍 (Heavy Attack: 高额破防与削韧)
 echo   [V 键]          黑魂3式专属战技 (Weapon Art: 专属霸体突进/回旋战技)
-echo   [Z 键]          更换主手武器 (Swap Weapon: 动态切换直剑/特大剑等招式表)
+echo   [Z 键]          更换主手武器 (Swap Weapon: 动态切换单手直剑/双手重型战斧/徒手搏击招式表)
 echo   [鼠标右键 按住] 举盾防御 (Block: 免伤85%%，受击抵扣精力槽)
 echo   [F 键]          完美弹反/招架 (Parry: 反震敌人兵刃并造成重度削韧)
 echo   [空格 / Alt]    战术翻滚闪避 (Dodge Roll: 0.35s 无敌帧)

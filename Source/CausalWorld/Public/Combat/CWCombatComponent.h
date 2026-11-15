@@ -326,9 +326,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	float RiposteRecoveryTime = 1.1f;
 
-	/** 翻滚闪避基础动画序列 (若无蒙太奇可直接指定 MM_Dash 等序列) */
+	/** 翻滚闪避基础动画序列 (若无蒙太奇可直接指定 MM_Dash / Anim_Roll_Forward 等序列) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	TObjectPtr<UAnimSequenceBase> DodgeAnimSequence;
+
+	/** 招架动作基础动画序列 (若无蒙太奇可直接指定 Anim_Unarmed_Parry 等序列) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimSequenceBase> ParryAnimSequence;
+
+	/** 格挡姿态基础动画序列 (若无蒙太奇可直接指定 Anim_Block_Loop 等序列) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
+	TObjectPtr<UAnimSequenceBase> BlockAnimSequence;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	FCWAttackData DodgeAttack;
@@ -411,6 +419,17 @@ private:
 	FName ActiveAttackSectionName = NAME_None;
 	float ActiveSectionStartTime = 0.0f;
 	float ActiveSectionLength = 0.0f;
+
+	/** 运行时活跃的格挡动态蒙太奇引用 */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveBlockMontage = nullptr;
+
+	/** 运行时活跃的武器待战姿态动态蒙太奇引用 */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveIdleMontage = nullptr;
+
+	/** 更新/播放武器持握待战姿态（当角色站立静止且处于待命状态时自动播放） */
+	void UpdateWeaponIdleAnimation(float DeltaTime);
 
 	bool ExecuteAttack(const FCWAttackData& AttackData);
 };

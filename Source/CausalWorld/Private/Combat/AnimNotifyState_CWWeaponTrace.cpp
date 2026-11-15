@@ -290,6 +290,18 @@ TArray<FVector> UAnimNotifyState_CWWeaponTrace::SampleSocketLocations(USceneComp
 		}
 	}
 
+	// 1.5 若武器网格体拥有 Blade_Base 与 Blade_Tip 刀刃插槽，沿刃长插值生成连续完整的 5 点物理切削刃线
+	if (WeaponComp && WeaponComp != MeshComp && WeaponComp->DoesSocketExist(FName(TEXT("Blade_Base"))) && WeaponComp->DoesSocketExist(FName(TEXT("Blade_Tip"))))
+	{
+		const FVector PBase = WeaponComp->GetSocketLocation(FName(TEXT("Blade_Base")));
+		const FVector PTip  = WeaponComp->GetSocketLocation(FName(TEXT("Blade_Tip")));
+		Locations.Empty();
+		for (int32 i = 0; i < 5; ++i)
+		{
+			Locations.Add(FMath::Lerp(PBase, PTip, (float)i / 4.0f));
+		}
+	}
+
 	// 2. 如果插槽列表未匹配到（例如徒手状态使用默认的 weapon_base/mid/tip，或空列表）
 	// 则基于人体解剖学：自动识别当前是挥拳还是踢腿，沿骨骼发力轴采样 3 个立体判定球
 	if (Locations.Num() == 0 && MeshComp && OwnerActor)

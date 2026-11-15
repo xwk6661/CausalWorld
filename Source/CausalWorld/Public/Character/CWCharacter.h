@@ -88,12 +88,11 @@ public:
 	/**
 	 * @brief 是否允许蒙太奇根运动驱动角色位移
 	 *
-	 * false（默认）= 攻击/闪避动画纯原地播放，胶囊体位移完全由代码控制，
-	 * 可彻底根除官方程式动画根运动与 MovementComponent 相互叠加造成的"滑步 / 人物漂移 / 空中扭转"。
-	 * 关闭后第一段起手前冲与第三段飞踢腾空由 UCWCombatComponent 的 AttackLungeSpeed / FinisherHopVelocity 补偿。
+	 * true（默认）= 开启工业级蒙太奇根运动驱动 (RootMotionFromMontagesOnly)，杜绝原地踏步或脚步滑动。
+	 * 同时配合出招刹车与收招输入阻断，确保动作真实扎实接地。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
-	bool bAllowMontageRootMotion = false;
+	bool bAllowMontageRootMotion = true;
 
 	/** @brief 根运动模式是否已同步到动画实例（动画实例创建晚于 BeginPlay，故在 Tick 中惰性同步一次） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")

@@ -87,21 +87,39 @@ UCWCombatComponent::UCWCombatComponent()
 	// 否则 ExecuteAttack 会以"空蒙太奇"执行 —— 状态机照常走完，但角色毫无挥拳动作、也不产生任何判定，
 	// 玩家侧表现即为"鼠标左键点击与 X 键重击完全无反应"（根因之一）。
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ComboMontageFinder(
-		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
+		TEXT("/Game/Combat/Animations/Common/AM_ComboAttack.AM_ComboAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedMontageFinder(
-		TEXT("/Game/Combat/Animations/AM_ChargedAttack.AM_ChargedAttack"));
+		TEXT("/Game/Combat/Animations/Common/AM_ChargedAttack.AM_ChargedAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashAnimFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Dash.MM_Dash"));
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> RollAnimFinder(
+		TEXT("/Game/Combat/Animations/Common/Anim_Roll_Forward.Anim_Roll_Forward"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> ParryAnimFinder(
+		TEXT("/Game/Combat/Animations/Common/Anim_Unarmed_Parry.Anim_Unarmed_Parry"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> BlockAnimFinder(
+		TEXT("/Game/Combat/Animations/Common/Anim_Block_Loop.Anim_Block_Loop"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+		TEXT("/Game/Characters/Mannequins/Anims/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HeavyHitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Hvy_01.MM_HitReact_Front_Hvy_01"));
+		TEXT("/Game/Characters/Mannequins/Anims/HitReact/MM_HitReact_Front_Hvy_01.MM_HitReact_Front_Hvy_01"));
 
 	UAnimMontage* ComboFallbackMontage = ComboMontageFinder.Succeeded() ? ComboMontageFinder.Object : nullptr;
 	UAnimMontage* ChargedFallbackMontage = ChargedMontageFinder.Succeeded() ? ChargedMontageFinder.Object : nullptr;
-	if (DashAnimFinder.Succeeded())
+	if (RollAnimFinder.Succeeded())
+	{
+		DodgeAnimSequence = RollAnimFinder.Object;
+	}
+	else if (DashAnimFinder.Succeeded())
 	{
 		DodgeAnimSequence = DashAnimFinder.Object;
+	}
+	if (ParryAnimFinder.Succeeded())
+	{
+		ParryAnimSequence = ParryAnimFinder.Object;
+	}
+	if (BlockAnimFinder.Succeeded())
+	{
+		BlockAnimSequence = BlockAnimFinder.Object;
 	}
 	if (HitReactFinder.Succeeded())
 	{
@@ -237,6 +255,9 @@ void UCWCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 	// 5. 战斗碰撞与判定可视化绘制
 	DrawCombatDebugVisuals();
+
+	// 6. 武器专属持握待战姿态更新 (站立静止时自动播放，跑动出招时平滑收起)
+	UpdateWeaponIdleAnimation(DeltaTime);
 }
 
 void UCWCombatComponent::DrawCombatDebugVisuals()
@@ -396,15 +417,45 @@ void UCWCombatComponent::SetCombatState(ECWCombatActionState NewState)
 	bIsParryWindowOpen = (NewState == ECWCombatActionState::Parrying);
 	bIsIFrameActive = (NewState == ECWCombatActionState::Dodge);
 
-	// 离开格挡/招架状态时同步收招，避免姿态蒙太奇残留
-	if (OldState == ECWCombatActionState::Blocking && NewState != ECWCombatActionState::Blocking)
+	// 格挡状态进入与退出：自适应切换为战术缓行步态 (180 cm/s)，避免防御滑步与原速狂奔
+	if (NewState == ECWCombatActionState::Blocking)
+	{
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			if (UCharacterMovementComponent* MoveComp = Char->GetCharacterMovement())
+			{
+				MoveComp->MaxWalkSpeed = 180.0f;
+			}
+		}
+	}
+	else if (OldState == ECWCombatActionState::Blocking && NewState != ECWCombatActionState::Blocking)
 	{
 		StopBlockMontage();
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			if (UCharacterMovementComponent* MoveComp = Char->GetCharacterMovement())
+			{
+				MoveComp->MaxWalkSpeed = 600.0f;
+			}
+		}
 	}
 	if (OldState == ECWCombatActionState::Parrying && NewState != ECWCombatActionState::Parrying)
 	{
 		bIsParryWindowOpen = false;
 		StopParryMontage();
+	}
+
+	// 离开待命状态（如起手攻击、翻滚、受创、格挡）时立即打断待战姿态蒙太奇
+	if (NewState != ECWCombatActionState::Idle && ActiveIdleMontage)
+	{
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+			{
+				AnimInst->Montage_Stop(0.15f, ActiveIdleMontage);
+			}
+		}
+		ActiveIdleMontage = nullptr;
 	}
 
 	OnCombatStateChanged.Broadcast(OldState, NewState);
@@ -547,7 +598,19 @@ void UCWCombatComponent::ApplyPoiseDamage(float PoiseDamage, AActor* Attacker)
 		return;
 	}
 
-	CurrentPoise = FMath::Clamp(CurrentPoise - PoiseDamage, 0.0f, MaxPoise);
+	float EffectivePoiseDamage = PoiseDamage;
+	// 双手重型武器霸体减免：出招期间削韧损伤减免 30%
+	if (CurrentWeapon && CurrentWeapon->IsTwoHanded())
+	{
+		if (CurrentCombatState == ECWCombatActionState::Windup ||
+			CurrentCombatState == ECWCombatActionState::ActiveDamage ||
+			CurrentCombatState == ECWCombatActionState::Executing)
+		{
+			EffectivePoiseDamage *= CurrentWeapon->TwoHandedPoiseDefenseMultiplier;
+		}
+	}
+
+	CurrentPoise = FMath::Clamp(CurrentPoise - EffectivePoiseDamage, 0.0f, MaxPoise);
 	PoiseDelayTimer = PoiseRegenDelay;
 	OnPoiseChanged.Broadcast(CurrentPoise, MaxPoise);
 
@@ -693,7 +756,7 @@ bool UCWCombatComponent::RequestLightAttack()
 
 bool UCWCombatComponent::RequestHeavyAttack()
 {
-	const FCWAttackData& Heavy = (CurrentWeapon && CurrentWeapon->HeavyAttack.Montage) ?
+	const FCWAttackData& Heavy = (CurrentWeapon && (CurrentWeapon->HeavyAttack.Montage || CurrentWeapon->HeavyAttack.AnimSequence)) ?
 		CurrentWeapon->HeavyAttack : HeavyAttack;
 
 	if (CanPerformAttack())
@@ -712,21 +775,21 @@ bool UCWCombatComponent::RequestHeavyAttack()
 	}
 	else
 	{
-		UE_LOG(LogCW, Warning, TEXT("[Combat] 重击被拒绝: 状态=%s 精力=%.1f/%.1f 蒙太奇=%s"),
+		UE_LOG(LogCW, Warning, TEXT("[Combat] 重击被拒绝: 状态=%s 精力=%.1f/%.1f 动画=%s"),
 			CombatStateToText(CurrentCombatState), CurrentStamina, MaxStamina,
-			Heavy.Montage ? TEXT("已配置") : TEXT("缺失"));
+			(Heavy.Montage || Heavy.AnimSequence) ? TEXT("已配置") : TEXT("缺失"));
 	}
 	return false;
 }
 
 bool UCWCombatComponent::RequestWeaponArt()
 {
-	if (!CurrentWeapon || !CurrentWeapon->WeaponArt.Montage)
+	if (!CurrentWeapon || (!CurrentWeapon->WeaponArt.Montage && !CurrentWeapon->WeaponArt.AnimSequence))
 	{
 		UE_LOG(LogCW, Warning,
 			TEXT("[Combat] 战技被拒绝: %s"),
 			!CurrentWeapon ? TEXT("当前没有装配任何武器数据资产 (CurrentWeapon = nullptr)，请在角色蓝图指定 DefaultWeapon / AvailableWeapons")
-			              : TEXT("武器数据资产的 WeaponArt 蒙太奇为空"));
+			              : TEXT("武器数据资产的 WeaponArt 蒙太奇与动画序列均为空"));
 		return false;
 	}
 
@@ -762,17 +825,38 @@ bool UCWCombatComponent::EquipWeapon(UCWWeaponDataAsset* NewWeapon)
 	{
 		LightAttackCombo = NewWeapon->LightAttackCombo;
 	}
-	if (NewWeapon->HeavyAttack.Montage)
+	if (NewWeapon->HeavyAttack.Montage || NewWeapon->HeavyAttack.AnimSequence)
 	{
 		HeavyAttack = NewWeapon->HeavyAttack;
 	}
-	if (NewWeapon->DodgeAttack.Montage)
+	if (NewWeapon->DodgeAttack.Montage || NewWeapon->DodgeAttack.AnimSequence)
 	{
 		DodgeAttack = NewWeapon->DodgeAttack;
 	}
-	if (NewWeapon->RiposteAttack.Montage)
+	if (NewWeapon->RiposteAttack.Montage || NewWeapon->RiposteAttack.AnimSequence)
 	{
 		RiposteAttack = NewWeapon->RiposteAttack;
+	}
+	if (NewWeapon->BlockAnimSequence)
+	{
+		BlockAnimSequence = NewWeapon->BlockAnimSequence;
+	}
+	if (NewWeapon->ParryAnimSequence)
+	{
+		ParryAnimSequence = NewWeapon->ParryAnimSequence;
+	}
+
+	// 切换武器时打断旧武器待战姿态，以便新武器待战姿态顺利接管
+	if (ActiveIdleMontage)
+	{
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+			{
+				AnimInst->Montage_Stop(0.15f, ActiveIdleMontage);
+			}
+		}
+		ActiveIdleMontage = nullptr;
 	}
 
 	OnWeaponEquipped.Broadcast(NewWeapon);
@@ -857,20 +941,26 @@ void UCWCombatComponent::RequestBlock(bool bEnable)
 		{
 			SetCombatState(ECWCombatActionState::Blocking);
 
-			// 格挡姿态：播放蒙太奇并定格在防御姿势（未配置则仅保留状态）
+			// 格挡防御姿态：支持蒙太奇与动画序列动态循环播放，松开右键即刻收招（绝不调用 Montage_Pause 导致全身定格与滑步）
 			if (BlockMontage)
 			{
 				if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 				{
 					Char->PlayAnimMontage(BlockMontage, 1.0f, BlockSectionName);
+				}
+			}
+			else if (BlockAnimSequence)
+			{
+				if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+				{
 					if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
 					{
-						if (!BlockSectionName.IsNone())
-						{
-							AnimInst->Montage_SetNextSection(BlockSectionName, NAME_None, BlockMontage);
-						}
-						AnimInst->Montage_SetPosition(BlockMontage, FMath::Max(0.0f, BlockPoseTime));
-						AnimInst->Montage_Pause(BlockMontage);
+						ActiveBlockMontage = AnimInst->PlaySlotAnimationAsDynamicMontage(
+							BlockAnimSequence,
+							FName(TEXT("DefaultSlot")),
+							0.15f, 0.15f, 1.0f,
+							0 // 0 = 循环播放保持防御姿态
+						);
 					}
 				}
 			}
@@ -896,7 +986,7 @@ bool UCWCombatComponent::RequestParry()
 
 	SetCombatState(ECWCombatActionState::Parrying);
 
-	// 可选招架动画：未配置蒙太奇时仅使用时间窗口
+	// 可选招架动画：若有蒙太奇则播放蒙太奇，若有招架序列则动态播放，否则仅使用时间窗口
 	if (ParryMontage)
 	{
 		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
@@ -908,6 +998,20 @@ bool UCWCombatComponent::RequestParry()
 				{
 					AnimInst->Montage_SetNextSection(ParrySectionName, NAME_None, ParryMontage);
 				}
+			}
+		}
+	}
+	else if (ParryAnimSequence)
+	{
+		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		{
+			if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
+			{
+				AnimInst->PlaySlotAnimationAsDynamicMontage(
+					ParryAnimSequence,
+					FName(TEXT("DefaultSlot")),
+					0.08f, 0.12f, ParryPlayRate
+				);
 			}
 		}
 	}
@@ -1033,16 +1137,31 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 		return false;
 	}
 
-	bIsHyperArmorActive = AttackData.bHasHyperArmor;
+	// 双手重型武器框架强化：双手持握具有高削韧加成与重击/战技天然霸体
+	FCWAttackData EffectiveAttack = AttackData;
+	if (CurrentWeapon && CurrentWeapon->IsTwoHanded())
+	{
+		EffectiveAttack.PoiseDamage *= CurrentWeapon->TwoHandedPoiseDamageMultiplier;
+		if (EffectiveAttack.AttackType == ECWAttackType::HeavyCharged ||
+			EffectiveAttack.AttackType == ECWAttackType::Heavy1 ||
+			EffectiveAttack.AttackType == ECWAttackType::WeaponArt)
+		{
+			EffectiveAttack.bHasHyperArmor = true;
+		}
+	}
+
+	bIsHyperArmorActive = EffectiveAttack.bHasHyperArmor;
 	SetCombatState(ECWCombatActionState::Windup);
-	PendingAttackData = AttackData;
+	PendingAttackData = EffectiveAttack;
 	bIsComboWindowOpen = false;
 
-	UE_LOG(LogCW, Log, TEXT("[Combat] 出招 [%s] 动画=%s 精力=%.1f 当前武器=%s"),
-		*AttackData.AttackName.ToString(),
-		AttackData.Montage ? *AttackData.Montage->GetName() : TEXT("NONE"),
+	UE_LOG(LogCW, Log, TEXT("[Combat] 出招 [%s] 动画=%s 精力=%.1f 当前武器=%s (双手模式=%s 削韧=%.1f)"),
+		*EffectiveAttack.AttackName.ToString(),
+		EffectiveAttack.Montage ? *EffectiveAttack.Montage->GetName() : TEXT("NONE"),
 		CurrentStamina,
-		CurrentWeapon ? *CurrentWeapon->GetName() : TEXT("NONE"));
+		CurrentWeapon ? *CurrentWeapon->GetName() : TEXT("NONE"),
+		(CurrentWeapon && CurrentWeapon->IsTwoHanded()) ? TEXT("TRUE") : TEXT("FALSE"),
+		EffectiveAttack.PoiseDamage);
 
 	if (UWorld* World = GetWorld())
 	{
@@ -1178,8 +1297,9 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 
 		if (bNeedsNativeFallback)
 		{
-			// 无 CWWeaponTrace 通知时，在动作 40% 处开启原生刀锋扫掠判定窗口
-			World->GetTimerManager().SetTimer(FallbackHitTimerHandle, this, &UCWCombatComponent::ExecuteFallbackHitWindow, ActualDuration * 0.40f, false);
+			// 无 CWWeaponTrace 通知时，根据招式配置的 HitWindowStartRatio 开启原生刀锋扫掠判定窗口
+			const float HitRatio = FMath::Clamp(AttackData.HitWindowStartRatio, 0.05f, 0.95f);
+			World->GetTimerManager().SetTimer(FallbackHitTimerHandle, this, &UCWCombatComponent::ExecuteFallbackHitWindow, ActualDuration * HitRatio, false);
 		}
 
 		// 终结飞踢的腾空补偿：动画根运动被关闭后（防止滑步），由代码在起跳帧补一次垂直冲量
@@ -1533,7 +1653,8 @@ void UCWCombatComponent::ExecuteFallbackHitWindow()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FallbackRecoveryTimerHandle);
-		World->GetTimerManager().SetTimer(FallbackRecoveryTimerHandle, this, &UCWCombatComponent::RecoverFromActiveDamage, 0.12f, false);
+		const float ActiveDuration = FMath::Clamp(PendingAttackData.HitWindowDuration, 0.04f, 0.40f);
+		World->GetTimerManager().SetTimer(FallbackRecoveryTimerHandle, this, &UCWCombatComponent::RecoverFromActiveDamage, ActiveDuration, false);
 	}
 }
 
@@ -1586,9 +1707,51 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 		}
 	}
 
+	// 若配置了武器网格体（例如单手直剑/战斧白盒圆柱替代模型或实体武器 Mesh），沿武器刀刃插槽或主轴分布切削采样点
+	FVector StrikeDirection = OwnerActor->GetActorForwardVector();
+
+	FName BladeBaseName = FName(TEXT("Blade_Base"));
+	FName BladeTipName = FName(TEXT("Blade_Tip"));
+	if (CurrentWeapon)
+	{
+		if (!CurrentWeapon->BladeBaseSocketName.IsNone()) BladeBaseName = CurrentWeapon->BladeBaseSocketName;
+		if (!CurrentWeapon->BladeTipSocketName.IsNone()) BladeTipName = CurrentWeapon->BladeTipSocketName;
+	}
+
+	if (WeaponComp && WeaponComp != OwnerMesh && WeaponComp->DoesSocketExist(BladeBaseName) && WeaponComp->DoesSocketExist(BladeTipName))
+	{
+		const FVector PBase = WeaponComp->GetSocketLocation(BladeBaseName);
+		const FVector PTip  = WeaponComp->GetSocketLocation(BladeTipName);
+		Points.Empty();
+		// 沿真实刀刃插槽精准均匀采样 5 个紧密物理判定球，实现完全匹配 3D 几何体的毫米级切削
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const float Alpha = (float)i / 4.0f;
+			Points.Add(FMath::Lerp(PBase, PTip, Alpha));
+		}
+		StrikeDirection = (PTip - PBase).GetSafeNormal();
+	}
+	else if (Points.Num() < 2 && WeaponComp && WeaponComp != OwnerMesh)
+	{
+		if (UStaticMeshComponent* StaticMeshComp = Cast<UStaticMeshComponent>(WeaponComp))
+		{
+			if (StaticMeshComp->GetStaticMesh())
+			{
+				const FTransform& WTransform = StaticMeshComp->GetComponentTransform();
+				// 沿武器主轴从手部握柄到刃尖分布 5 个紧密采样点，构建密实刀刃扫掠包络面
+				const FVector PBase = WTransform.TransformPosition(FVector(0.f, 0.f, -45.f));
+				const FVector PMid1 = WTransform.TransformPosition(FVector(0.f, 0.f, -15.f));
+				const FVector PMid2 = WTransform.TransformPosition(FVector(0.f, 0.f, 20.f));
+				const FVector PTip  = WTransform.TransformPosition(FVector(0.f, 0.f, 50.f));
+				const FVector PExt  = WTransform.TransformPosition(FVector(0.f, 0.f, 75.f)); // 锋刃延伸判定
+				Points = { PBase, PMid1, PMid2, PTip, PExt };
+				StrikeDirection = (PTip - PBase).GetSafeNormal();
+			}
+		}
+	}
+
 	// 徒手 / 未配置武器网格体时的兜底：以骨骼网格体真实发力锚点（右拳/左拳 hand_r/l、右脚/左脚 foot_r/l）向真实出招角度采样。
 	const bool bIsKick = IsAttackKickType(PendingAttackData);
-	FVector StrikeDirection = OwnerActor->GetActorForwardVector();
 
 	if (Points.Num() < 2 && OwnerMesh)
 	{
@@ -1790,30 +1953,38 @@ void UCWCombatComponent::PerformNativeWeaponSweep(float Damage, float PoiseDamag
 
 void UCWCombatComponent::StopBlockMontage()
 {
-	if (!BlockMontage)
-	{
-		return;
-	}
 	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 	{
 		if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
 		{
-			AnimInst->Montage_Stop(0.12f, BlockMontage);
+			if (ActiveBlockMontage)
+			{
+				AnimInst->Montage_Stop(0.15f, ActiveBlockMontage);
+				ActiveBlockMontage = nullptr;
+			}
+			if (BlockMontage)
+			{
+				AnimInst->Montage_Stop(0.15f, BlockMontage);
+			}
+			AnimInst->StopSlotAnimation(0.15f, FName(TEXT("DefaultSlot")));
 		}
 	}
 }
 
 void UCWCombatComponent::StopParryMontage()
 {
-	if (!ParryMontage)
-	{
-		return;
-	}
 	if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 	{
 		if (UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr)
 		{
-			AnimInst->Montage_Stop(0.12f, ParryMontage);
+			if (ParryMontage)
+			{
+				AnimInst->Montage_Stop(0.12f, ParryMontage);
+			}
+			else if (ParryAnimSequence)
+			{
+				AnimInst->StopSlotAnimation(0.12f, FName(TEXT("DefaultSlot")));
+			}
 		}
 	}
 }
@@ -1872,5 +2043,55 @@ void UCWCombatComponent::CommitDamage(AActor* Victim, AActor* Attacker, float Da
 	else if (UCWCombatComponent* VictimCombat = Victim->FindComponentByClass<UCWCombatComponent>())
 	{
 		VictimCombat->ApplyPoiseDamage(PoiseDamage, Attacker);
+	}
+}
+
+void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
+{
+	ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	if (!OwnerChar || !OwnerChar->GetMesh())
+	{
+		return;
+	}
+
+	UAnimInstance* AnimInst = OwnerChar->GetMesh()->GetAnimInstance();
+	if (!AnimInst)
+	{
+		return;
+	}
+
+	// 仅在装备具有专属 Idle 动画的武器时生效
+	UAnimSequenceBase* TargetIdleSeq = (CurrentWeapon && CurrentWeapon->IdleAnimSequence) ? CurrentWeapon->IdleAnimSequence.Get() : nullptr;
+
+	const bool bIsStationary = OwnerChar->GetVelocity().SizeSquared2D() < 100.0f; // 速度 < 10 cm/s
+	const bool bCanPlayIdle = (CurrentCombatState == ECWCombatActionState::Idle) && bIsStationary && (TargetIdleSeq != nullptr);
+
+	if (bCanPlayIdle)
+	{
+		if (!ActiveIdleMontage || !AnimInst->Montage_IsPlaying(ActiveIdleMontage))
+		{
+			// 无正在播放的其它动作蒙太奇（如攻击/翻滚）时平滑接入待战姿态
+			if (!AnimInst->IsAnyMontagePlaying() || ActiveIdleMontage)
+			{
+				ActiveIdleMontage = AnimInst->PlaySlotAnimationAsDynamicMontage(
+					TargetIdleSeq,
+					FName(TEXT("DefaultSlot")),
+					0.30f, 0.25f, 1.0f,
+					0 // 0 = 循环播放
+				);
+			}
+		}
+	}
+	else
+	{
+		// 跑动、受创或出招时平滑停止待战姿态蒙太奇，归还基础奔跑移动控制权
+		if (ActiveIdleMontage)
+		{
+			if (AnimInst->Montage_IsPlaying(ActiveIdleMontage))
+			{
+				AnimInst->Montage_Stop(0.20f, ActiveIdleMontage);
+			}
+			ActiveIdleMontage = nullptr;
+		}
 	}
 }

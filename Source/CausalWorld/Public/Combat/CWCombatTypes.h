@@ -110,6 +110,21 @@ struct CAUSALWORLD_API FCWAttackData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Trace")
 	TArray<FName> CustomTraceSockets;
 
+	/**
+	 * @brief 原生判定窗口触发比例 (0.05~0.95，默认 0.35)
+	 *
+	 * 在未配置 AnimNotifyState_CWWeaponTrace 动画通知时，在动作播放至该时间百分比时触发武器扫掠判定。
+	 * 例如直剑快速下劈可设为 0.28，重型战斧前摇蓄力较长可设为 0.50。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Trace", meta = (ClampMin = "0.05", ClampMax = "0.95"))
+	float HitWindowStartRatio = 0.35f;
+
+	/**
+	 * @brief 原生判定窗口持续时长 (秒，默认 0.14s)
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Trace", meta = (ClampMin = "0.02", ClampMax = "0.50"))
+	float HitWindowDuration = 0.14f;
+
 	FCWAttackData() {}
 };
 
