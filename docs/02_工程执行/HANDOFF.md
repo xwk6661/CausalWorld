@@ -1,6 +1,6 @@
 # HANDOFF — 0.5B 语义路由器 POC 执行进度与交接文档
 
-> **更新时间**：2026-11-13｜**当前阶段**：**P1 阶段滑板切片闭环 + 类魂武器解耦战斗引擎：城镇 6 大 NPC 生态、守卫联防协同机制、多槽位存档系统、官方 Manny 原生运动、沉稳类魂博弈 AI、独立视口输入自愈加固与 14 套全量自动化回归验证 100% PASS**。已完成类魂沉稳战斗调优（解决敌人过度灵活）、V 键战技踢击判定节点切换（右拳 $\to$ 右脚掌）、独立运行模式（`-game`）WASD 移动失灵排查修复，并定稿第三方动画资源委托规约与资产交接流水线。
+> **更新时间**：2026-11-16｜**当前阶段**：**P1 阶段滑板切片闭环 + 类魂武器解耦战斗引擎：彻底清理 Mixamo 探索痕迹、回退至纯净官方 Manny 原生架构与 14 套自动化回归全通（100% PASS）**。已彻底废弃并清除所有 Mixamo/YBot 相关的外部骨骼与重定向探索产物（包括本地备份分支），骨骼网格体与动画体系 100% 恢复为官方纯正标准初始小人（`SKM_Manny_Simple`、`SK_Mannequin`、`ABP_Unarmed`），彻底消除手腕向内折叠畸变与姿态异常；空手移动与连击完全由官方原生八向混合空间与三段连拳驱动；为用户后续自主从头导入第三方动画定稿规范接入流水线。
 > **用途**：任何新会话/新执行方接手前先读完本文档；所有进度状态以本文为准（每完成一个批次/里程碑后更新）。
 > **历史章节口径**：§一 ~ §二十 为按时序记录的历史执行日志，其中出现的旧文件/类名（如 `AIWorld*`、`AAIWorld*`）与旧套件数（11/11）均为**当时状态**，不代表当前代码；现行名称、14 套件与 MCP 状态以 §十六、§二十一及根 `README.md` 为准。
 > **当前 MCP 状态**：UE 侧 EngineWire 已就绪并验证可用；Trae 侧需全局 `%APPDATA%\Trae CN\User\mcp.json` 才生效，已有对话会话不注入工具。后续将由其他 Agent 重新配置，重配要点见 §二十一.2。
@@ -1595,6 +1595,91 @@ Source/CausalWorld/
   2. **蒙太奇装配（AnimMontage）**：建立连击跳转分段（`Melee01~03`）与取消窗口；
   3. **判定通知标定（WeaponTrace Notify）**：在击打关键帧绑定 `AnimNotifyState_CWWeaponTrace`，根据武器类别挂载至手部、脚部或刀刃插槽；
   4. **数据资产热挂载与验收**：在 `Content/Combat/Data/` 下生成 `DA_SwordCombat` 与 `DA_AxeCombat`，通过 `Run_Immersion_Benchmark.bat` 自动化套件 100% 验收。
+
+---
+
+## 三十七、2026-11-16 执行记录（彻底清理 Mixamo 探索痕迹、回滚至纯净官方 Manny 原生架构与用户自主导入指南定稿）
+
+### 1. 彻底回滚背景与根因总结
+在先前阶段，为了扩充武器与战斗动作库，曾尝试引入 Mixamo 原生骨骼底座（Y_Bot）以及将 35 套动作批量重定向给 Manny。在此过程中暴露出虚幻引擎在跨异构骨骼体系下的一系列底层冲突：
+1. **坐标系与参考姿态（Ref Pose）冲突**：Mixamo 默认采用标准 T-Pose（五指平直平摊、掌心朝下、手臂水平），而 UE 官方 Manny 默认采用自然微屈 A-Pose（手臂斜下 45°、五指自然内弯抓握）。在重定向与姿态微调过程中，相对旋转差值计算失衡，且骨架本地朝向被意外改动，导致**手腕向内严重折叠折断、五指过度弯曲穿模**；
+2. **骨骼层级与拓扑差异**：Manny 拥有完整的掌骨（Metacarpal，手指共 4 节），而 Mixamo 直接从指骨开始（仅 3 节有效骨骼 + 末端叶子骨），映射错位导致手掌肌肉塌陷；
+3. **骨骼网格体与动画蓝图污染**：重定向器编辑保存时，本地网格体基准被改动，且为解决 YBot 跑动而在 C++ 中注入了动态蒙太奇抢占，破坏了原本原汁原味的 Manny Locomotion 表现。
+
+**用户决策**：全面废除并清除所有 Mixamo/YBot 相关的尝试、临时改动与备份，彻底硬回滚至导入 Mixamo 前的黄金稳定提交 **`25972ff`**，后续动画由用户自主从头、按规范干净导入。
+
+### 2. 执行的清理与回滚明细
+1. **删除本地备份分支**：
+   - 执行 `git branch -D backup/before-rollback-mixamo`，彻底清除所有 YBot/Mixamo 相关的历史临时提交。
+2. **代码与资产硬回滚（Hard Reset）**：
+   - 执行 `git reset --hard 25972ff`，将全部 C++ 代码、材质、蓝图与数据资产精准回退至导入前的绝对健康状态。
+3. **物理目录与临时脚本彻底清除**：
+   - 彻底删除物理目录 `Content/Characters/Mixamo/`；
+   - 彻底删除残余目录 `Content/Combat/Animations/Mixamo/`；
+   - 清理所有诊断过程中的临时 Python 脚本，工作区除了增量构建批处理 `Scripts/rename_dll_and_build.bat` 外零脏文件，**内容浏览器与工程目录绝对干净整洁**。
+4. **C++ 二进制重新编译**：
+   - 调用 UBT 重新链接生成全新 `UnrealEditor-CausalWorld.dll`，0 Errors，0 Warnings。
+5. **自动化测试 100% 全绿验收**：
+   - 运行全量无头自动化测试 `Run_Immersion_Benchmark.bat`，**14/14 Suites 100% 全部通过（PASS）**。
+
+### 3. 当前工程健康现行状态（权威信源）
+* **角色模型底座**：
+  * 网格体：`Content/Characters/Mannequins/Meshes/SKM_Manny_Simple.uasset`（官方纯净小人）
+  * 骨架：`Content/Characters/Mannequins/Meshes/SK_Mannequin.uasset`（官方原生骨架，手腕、手指生理姿态绝对正常）
+  * 动画蓝图：`Content/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.uasset`（官方原生动画蓝图）
+* **移动与机动体系**：
+  * 八方向走跑：`Content/Characters/Mannequins/Anims/Unarmed/BS_Idle_Walk_Run.uasset`（官方 27 采样点混合空间，双手自然随步伐摆动，无任何僵硬或怪异姿态）
+  * 跳跃系统：`MM_Jump`（起跳）、`MM_Fall_Loop`（下落）、`MM_Land`（落地缓冲）
+  * 战术机动：`MM_Dash`（贴地滑步冲刺，附带 0.35 秒绝对无敌帧）
+* **空手连段战斗**：
+  * 核心数据资产：`Content/Combat/Data/DA_MannyCombat.uasset`
+  * 轻击三连招：右直拳（`MM_Attack_01`）$\rightarrow$ 左勾拳（`MM_Attack_02`）$\rightarrow$ 终结飞踢（`MM_Attack_03`），由官方蒙太奇 `AM_ComboAttack` 驱动
+  * 蓄力重拳：`MM_ChargedAttack`，由官方蒙太奇 `AM_ChargedAttack` 驱动
+  * 专属战技（V键）：`MM_Attack_03` 飞踢，动态智能识别右脚判定
+  * 待机姿态：`MM_Idle` 自然呼吸站姿
+* **测试竞技场与类魂 AI**：
+  * 关卡 `Content/Maps/L_CombatArena.umap` 秒开无报错；
+  * 陪练对手具备类魂侧步踱步、出招红光前摇蓄势、60% 举盾防御、挥空 1.5s 后摇大破绽，刀刀到肉。
+
+---
+
+### 4. 用户自主导入动画极简实操指南（后续导入规范）
+
+后续当您希望引入新的持械（单手剑、双手斧、长枪）或特殊动作时，请遵循以下工业级 4 步接入流程，即可确保 100% 干净、不污染现有 Manny 底座：
+
+#### 步骤一：导入外部 FBX 动作文件
+1. 在内容浏览器中新建规范子目录（例如 `Content/Combat/Animations/Sword/`）；
+2. 将外部 `.fbx` 动作文件拖入该文件夹；
+3. **核心关键**：在弹出的 **FBX Import Options** 窗口中：
+   * 如果下载的动作是专为 UE5 Manny/Quinn 制作的，**【Skeleton】直接选择现有的 `SK_Mannequin`**，点击 `Import All` 即可直接生成原生的 `AnimSequence`；
+   * 如果下载的是外部异构骨骼动作，导入后通过 IK Retargeter 转换时，务必保持 Target 为官方标准 `IK_Mannequin`，且手指/手腕 Translation Mode 设为 `None`。
+
+#### 步骤二：创建动画蒙太奇（AnimMontage）
+1. 右键导入的动画序列（例如 `Anim_Sword_Light_01`） $\rightarrow$ **Create** $\rightarrow$ **Create AnimMontage**，命名为 `AM_Sword_Light_01`；
+2. 打开该蒙太奇，在 **Notifies** 轨道右键：
+   * 选择 **Add Notify State...** $\rightarrow$ **`AnimNotifyState_CWWeaponTrace`**；
+   * 拖拽通知条的两端，精确覆盖武器挥出砍中的几帧（例如 0.25s 至 0.40s）；
+3. 保存蒙太奇。
+
+#### 步骤三：创建/配置武器数据资产（CWWeaponDataAsset）
+1. 在 `Content/Combat/Data/` 目录空白处右键 $\rightarrow$ **Miscellaneous** $\rightarrow$ **Data Asset**；
+2. 选择基类 **`CWWeaponDataAsset`**，命名为 `DA_SwordCombat`；
+3. 打开该资产进行可视化参数配置：
+   * **Visual**：指派武器静态网格体（`WeaponMesh`，如单手剑模型），设置握持插槽（默认 `hand_r_socket`）；
+   * **Moveset**：
+     * `LightAttackCombo`：添加 1~3 段轻击，填入对应的 `AM_Sword_Light` 蒙太奇与伤害/精力消耗；
+     * `HeavyAttack`：配置蓄力重击蒙太奇；
+     * `WeaponArt`：配置武器战技（如居合、旋风斩）；
+     * `IdleAnimSequence`：配置持械待战姿态序列；
+     * `BlockAnimSequence`：配置武器格挡姿态。
+4. 保存数据资产。
+
+#### 步骤四：在角色蓝图装配与实机畅玩
+1. 打开 `Content/Core/Blueprints/BP_CWCharacter`；
+2. 选中根节点 `BP_CWCharacter(Self)`，在 Details 面板的 **Available Weapons** 数组中点击 `+`，添加新建的 `DA_SwordCombat`；
+3. 点击 **Compile** 并 **Save**；
+4. 运行游戏：平时空手出拳，按下 **`Z`** 键即可瞬间在徒手搏击、单手剑、双手武器之间动态热切，招式、模型与打击手感丝滑切换！
+
 
 
 
