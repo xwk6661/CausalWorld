@@ -1,7 +1,7 @@
 # W6 Go/No-Go 决策报告（0.5B 语义路由器 POC · 大纲 §九交付物 8）
 
 > **日期**：2026-10-30｜**呈报对象**：制作人（一页结论）｜**依据**：大纲 §8.1 决策矩阵、§6.3 降级条件
-> **证据链**：`W6_eval_report.md`（评测终报）、`W6_ablation_report.md`（消融）、`W5_performance_report.md`（性能压测）、`W4_evaluation_report.md`（W4 证据链）、`HANDOFF.md`（执行记录）
+> **证据链**：`W6_eval_report.md`（评测终报）、`W6_ablation_report.md`（消融）、`W5_performance_report.md`（性能压测）、`W4_evaluation_report.md`（W4 证据链）、`../06_历史决策/POC执行记录_详细版.md`（POC 执行记录）
 
 ---
 

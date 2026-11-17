@@ -1,5 +1,7 @@
 # W1 执行发现：TDD Token 预算标注不可复现（已定位归因并修复口径）
 
+> **路径说明**：本文中的 `datasets/`、`workspace/`、`reports/` 指已封存的外部 POC 工作区；仓库内对应证据见 [`../04_关键证据/`](../04_关键证据/)。本文为历史实验报告，不代表 UE 主线现状。
+
 > **日期**：2026-10-24｜**触发任务**：TDD §5.2 TODO 1.2（`scripts/verify_tokenizer_budget.py`）
 > **环境**：Qwen2.5-0.5B-Instruct（HF snapshot `7ae5576`）｜transformers 5.20.2 / tokenizers 0.23.3｜Python 3.12.14（uv）
 > **结论**：TDD v2.2 标注的 Token 数（输入 142/154/136、输出 14）**在任何词表配置下均无法复现**；Token 预算承诺成立的真实前提是**词表扩展**。已实测定位并固化通过口径，验证方案 §3.2/§3.3 已同步修订。

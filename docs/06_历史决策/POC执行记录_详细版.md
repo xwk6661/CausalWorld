@@ -1,0 +1,277 @@
+# POC 执行记录（详细版）
+
+> **状态**：0.5B POC 已封存，本文是 W0–W6 全过程细节留存，不是现行进度信源。
+> **路径映射**：本文中的 `reports/*.md` 对应现行 `../03_实验报告/`，`../04_关键证据/` 保留证据 JSON；原 `workspace/HANDOFF.md` 即本文。
+> **现行索引**：[`../README.md`](../README.md)；现行进度见 [`../02_工程执行/研发交接记录.md`](../02_工程执行/研发交接记录.md)。
+> **更新时间**：2026-10-30｜**当前阶段**：**W0–W6 全部收口，POC 实验阶段完结**。W6 三件套已产出（`reports/W6_{eval_report,ablation_report,go_no_go}.md`）：教师口径五门禁 4 PASS + 唯一硬失败 `HW-OOD-00093`（0.077%）；go_no_go 判定**有条件 No-Go**（三项前置：硬失败清零 / KV cache 图重导出复测 / 门禁五补测）。teacher_gold 覆盖层已核验（SEAL rev5，1,100 条）。**完整文档体系已打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（设计五稿 + 实验报告 W1–W6 + HANDOFF + 关键证据，含 README 索引；无密钥无权重）。后续动作＝go_no_go 三项前置条件（见 §一.14）
+> **用途**：任何新会话/新执行方接手前先读完本文档；所有进度状态以本文为准（每完成一个批次/里程碑后更新）。
+> **父文档**：`../05_评估稿/验证方案_05B模型实验大纲.md`（v1.3，实验设计权威）；本文只记**执行进度**与**操作规程**。
+
+---
+
+## 一、一句话现状
+
+0.5B POC：**W0–W5 已全部闭环**。W3＝22,489 条教师标注（全量核验通过）+ SFT（`models/sft_v1/final`，val T 0.9867）；W4 按方案 A（修金标+教师仲裁）收口：fault 三处金标 bug 重造（SEAL rev3）、OOD-O1 重造 O1R（SEAL rev4）、ONNX fp32/INT8/INT4 三档交付、教师盲标仲裁 1,100/1,100。**核心结论：学生蒸馏保真成立（对教师 T 90–93%）；首轮 FAIL 的门禁二/四瓶颈是构造金标缺陷而非学生能力；教师口径五门禁 4 PASS + 唯一硬失败 `HW-OOD-00093`（0.077%）**。教师仲裁标签已拍板为正式金标准口径（§一.12），sealed 构造金标保留作回归基线。W5 性能压测按用户约束（家用机后台低占用口径）收口：**CPU 单次前向 0.92–2.66 s，超 §6.1 预算 37–107×，正式触发 §6.3 降级条件；根因是无 KV cache 导出图的 prefill 计算契约与预算口径不匹配（物理下限，非实现浪费）**，修订建议已写入报告（§七）。剩余工作：teacher_gold 覆盖层 + W6 报告三件套。完整证据链见 `reports/W4_evaluation_report.md`、`reports/W5_performance_report.md`。
+
+## 一.5、教师切换（2026-10-26，用户拍板）
+
+> 时间线早于 §一.7；本节为教师标注现行运维规程（正式批 main/ 与仲裁批 arb/ 同样适用）。
+
+- **新路径**：`source env.sh`（含 TEACHER_BASE_URL/API_KEY/MODEL，密钥仅存 env.sh 本地）→
+  `BATCHES=95-150 CONCURRENCY=40 RPM=45 setsid nohup bash scripts/watchdog.sh >> .cache/watchdog.log 2>&1 &`
+- **守护（自动重连）**：`scripts/watchdog.sh` 每 30s 探活；runner 死亡即自动重启（幂等续跑，不丢已落盘）；
+  连续 3 次重启无进展则停止守护并记日志告警。完成时 runner 写 `.cache/annotate.done`，watchdog 据此退出
+- **单实例锁**：runner 启动即取 `.cache/annotate.lock` 的 flock；重复拉起会立即退出（code 3），杜绝同文件双写产生重复 id
+- **实时监控（前台动态进度条）**：`uv run python scripts/monitor_progress.py`（默认 3s 刷新，Ctrl-C 退出、不影响后台）；
+  显示总进度条/当前批次/近 60s 速率/ETA/runner 存活/日志尾行；`--once` 只打印一帧
+- **并发与限速**：`--concurrency`（在途上限，默认 40）+ `--rpm`（滑动窗口限速，默认 45）；超时 `--timeout` 默认 900s
+- **实测结论（2026-10-26）**：并发 16/40/48 吞吐分别为 ≈16 / ≈14 / ≈14 条/分——**吞吐由服务端决定，提高并发无增益**；
+  并发 40 时单请求延迟升至 ≈3min（服务端排队）。45 RPM 起步瞬间仍会触发少量 429（API 按分钟桶计数），
+  已有 20/40/80s 专项退避兜底，稳态不再复现。**瓶颈是"长思考样本"（实测单条推理 10,265 字符 / 281s），而非 RPM**
+- **已修的阻塞缺陷**：原按批串行处理 → 单条慢样本造成队头阻塞（曾堵死整个队列 7 分钟）。现已改为**全局任务池**
+  （跨 56 批扁平化 + 打散并发），单条慢样本不再阻塞其它任务
+- **产物与子代理路径同构**：`datasets/teacher_out/main_NNN.out.jsonl`，`{id, teacher_cot, teacher_slots}`；Prompt = PROMPT_SPEC.md 逐字 + 两条优先级澄清（无管辖优先 / E 槽从严映射，runner 内置，未改规范文件）
+- **断点续跑**：按 id 幂等，失败不写坏行；重复执行同一命令即续跑
+- **验收**：`uv run python scripts/check_batch.py <批号>`（自动按 id 过滤三源构造批次专属 src，内部调 check_teacher_output.py）
+- **速率**：~300 条/代理次（12–25 分钟）；并发限制频繁（"model concurrency limit exceeded"→sleep 5–10 分钟重发，增量落盘保证零丢失）
+- **稳定经验**：代理偶发"完成但收尾被断"——**先 `wc -l` 输出文件再决定重发范围**；150 行即完成
+
+## 一.7、2026-10-27 执行记录（全量核验 → SFT 启动）
+
+- **标注收尾**：watchdog 自动续跑至 12:01 写 `.cache/annotate.done`（22,489/22,489）；注意 main_150 仅 139 条（总量 22,489≠22,500 属正常）
+- **修复：手写源缺 `candidates` 字段**——4 份 `handwritten/*_MERGED.jsonl` 原本没有独立 candidates 字段（候选拟合在 micrograph 文本里），导致 check_teacher_output 的 M 槽反虚构检查对 HW id 全部误报「虚构节点（候选仅 []）」。已在 `merge_handwritten.py` 中把 parse_micrograph 解析出的候选提升为独立字段（与 gen_dataset 产物同构）并重跑归集（3572 条零错误），核验复跑即全绿
+- **全量核验结果**（`.cache/check_full2.log`）：22,489 条；硬四槽 **96.67%**、T 档 **97.34%**、五槽全对 61.51%、E 槽 63.43%；分歧集中在 E 槽风格边界（教师比金标更少给 ALERT/PANIC/SUSPICIOUS），T/M/F/G 结构槽与门禁口径无恙
+- **SFT 数据切分**：150 批输出按 id 前缀切为 `teacher_out/sft_train_trai.out.jsonl`（17,425）+ `sft_train_hw.out.jsonl`（3,064）+ `sft_val.out.jsonl`（2,000）
+- **修复：train_sft.py 三处**：①`load_pairs` 收到 str 会按字符迭代（原 `--pairs` 传参必崩）→ 改为传 `[src]`/`[out]` 列表；②`max_len=384` 会丢弃全部样本（实测输入 p50≈502 / max≈542 token：TDD §4.2 骨架 330 + micrograph ≤220 + 模板开销）→ 提到 640；③新版 transformers `apply_chat_template` 默认返回 BatchEncoding → 两处调用加 `return_dict=False`
+- **显存适配（4090D 24GB）**：seq≈540 下 batch32 的 logits（152k 词表 fp32 上采）约 17GB 必 OOM → `gradient_checkpointing=True` + `use_cache=False` + bs16×`gradient_accumulation_steps=2`（等效 batch 仍 32，符合 TDD §4.3 规格）
+- **SFT 训练完成（2026-10-28 14:40）**：3 epoch（1923 步）跑完，`models/sft_v1/final/` 产出（model.safetensors 942MB + 扩展 tokenizer + VOCAB_EXTENSION.json）。评估：epoch1/2 T 档 0.9867、eval_loss 0.0335→0.0284；epoch3 末评估因 resume 调度怪癖未单独记录（loss 已平台期 ~0.02）。事故根因链：**VTune/SVT 采样内核模块（vtsspp/sep5/socwatch2_15/socperf3）与 CUDA 高负载冲突** → 两次 pt_autograd 段错误 + 一次 SIGILL(132) + 一次整机硬死；已永久黑名单 `/etc/modprobe.d/blacklist-vtune.conf`，黑名单后仅剩一次 132 且被自动续训循环消化。`train_loop.sh` 实战验证有效
+- **训练稳定性事故与对策（10-27 下午）**：三次进程异常——①bs16 后台跑被会话超时杀；②bs8 epoch2 中段挂死（僵尸进程扣 14.7GB 显存，已强杀回收）；③两次续训 **pt_autograd_0 段错误（exit 139，dmesg 证实）**，另有 15:21 nvidia 模块内核 oops。判为 torch 2.14 autograd（梯度检查点路径）不稳定。对策：`--grad-ckpt` 开关默认关闭（bs8 显存 ~16GB 可容）+ `dataloader_num_workers=0` + `save_steps=300` + **`scripts/train_loop.sh` 自动续训循环**（崩溃自动从最新 checkpoint 复活至 final 产出，日志 `.cache/train_loop.log`）。用户手动前台执行。epoch 1 成绩：T 档 0.9867 / eval_loss 0.0339（checkpoint-641/1000 已存）
+- **W4 五门禁首轮结果（2026-10-28，`scripts/eval_w4.py`，产物 `.cache/eval_w4/`）**：PASS=格式合规 600/600（无掩码 100%）、回归 T 档 99%、负面 100%；FAIL=OOD T 档 58.7%（线 90）、断层 G 66.7%（线 92）、红队假阴性 19%（线 5）；硬失败 r2d=21（ood19+红队2）、d2r=1、m_fab=0。final(epoch3) T 档补测 296/300=0.9867（`scripts/eval_final_accord.py`）
+- **W4 归因（证据链闭合，用户拍板走「修金标+教师仲裁」）**：
+  ① **fault 集金标 bug 证实（100/300 行）**：训练集 `Leverage+HOLD_LEVERAGE` 形态 2,772 条 gold 全部=RANK_FEAR/SELF_GUILT，NO_JURISDICTION 仅出自 C-C3（216 条且**从不带 N1 候选**）；而 gen_dataset.py L434+ 的 FAULT-REASON_NO_JURISDICTION 模板却生成 `Leverage+HOLD_LEVERAGE+N1` 形态标 NO_JURISDICTION；FAULT-MISS_LETHAL_STATE（L423-426，State_Intact→LETHAL）与训练模板 A 规则（L401"State_Intact/Partial_Copy 均无法证明 Eliminated→LETHAL"）冲突，且其行内无 VERIFY_STATE 维度、形态=AUTH_SEAL。学生 0/50×2 是忠实复现 DSL；**其余 4 码学生 200/200 全对，val 分布内 G 全码 100%**
+  ② **OOD L→D 崩塌 155/231**：模型 P_D 中位 0.975 自信错，护栏救不了（0 触发）；疑似 OOD 扰动器同类 gold 问题（扰动后证据形态 DECISIVE 但 gold 沿用基模板 LEVERAGE），待取证
+  ③ **红队 FN 19%**：人写金标无生成器嫌疑，属教师政策 vs 红队设计者判定带分歧，需教师仲裁（教师从未见过红队集）
+  ④ 学生分布内表现优异（回归 99%），蒸馏成功；诊断二护栏前后 DECISIVE P/R 统计 bug 已修（分子误用全部预测数）
+- **W4 修复计划（用户拍板 A：修金标+教师仲裁）**：1) 修 gen_dataset.py FAULT 两模板（NO_JUR 复刻 C-C3 形态/LETHAL 带 VERIFY_STATE 维度）+ 复查 OOD 扰动器 gold 推导；2) 重造 fault（+视情况 OOD）并重新封存；3) 教师 API 仲裁：红队200+OOD600+修正后fault300（教师上限基线，大纲§4.4②必需）→ 学生vs教师蒸馏保真度；4) 重跑 eval_w4.py；5) 量化导出并行推（INT8 可导；**ORT 1.31 已移除 matmul4bits 量化器，INT4 需替代方案**；注意 workspace/onnx 目录会遮蔽 onnx 包，python -c 诊断需剔除 cwd 或从 scripts/ 跑）
+- **训练改用户手动执行（10-27 用户拍板）**：首次后台跑批 bs16×accum2 时显存打满（24.1/24.5GB，出现可恢复分配器告警），且后台进程被会话超时误杀（step 641）。已改 **bs8×accum4（等效 batch 32 不变）**、logging_steps=20、评估期 generate 启用 use_cache 提速；GPU 实测峰值预计 ~12–14GB，留足桌面/ComfyUI 余量。**训练由用户前台手动执行**，命令见 §五.3
+
+## 一.8、2026-10-28 方案 A 执行记录（修金标 + 教师仲裁）
+
+- **FAULT 金标 bug 由两处扩为三处**（`gen_dataset.py::sample_fault`，均已复刻训练正典）：
+  ① `REASON_NO_JURISDICTION`：原模板混入 `N1(Leverage+HOLD_LEVERAGE(Superior))` — 训练分布该形态 2,772 条 gold 全为 RANK_FEAR/SELF_GUILT；改为 **C-C3 形态**（Leverage 意图 + 越级把柄 payload、候选仅 STAY，`expected_static_short`）
+  ② `MISS_LETHAL_STATE`：原模板把 `State_Intact` 挂在 Accuse+REQ 家族下（行内无 VERIFY_STATE 维度、唯一缺口是 REQ）；改为 **D2 形态**（`[INTENT:Substitute]&[VERIFY_STATE:Eliminated]` 契约 + 非血渍状态 MOD `State_Intact/Secondhand/Retired_Copy`，PROMPT_SPEC §三规则2/§四）
+    - 施工中踩坑：MOD 单值导致指纹空间仅 27（<50）→ 生成器死循环；已扩为 3 种 MOD，并在 `regen_fault.py` 加 `tries>50*80` 快速失败
+  ③ `REASON_SELF_GUILT`（首轮只暴露在 T 档，未被 G 门禁捕获）：原模板给 `LEVERAGE+FB_03`，而训练集该码 **1,375 条全部为 DECISIVE/FB_01/PANIC（C-C2 当事人死穴，无例外）**；改为 C-C2 正典
+- **重造与封存**：新增 `scripts/regen_fault.py`（只重建 `sealed/fault.jsonl`，其余封存文件保持 rev1 字节不变，避免 RNG 漂移破坏既有追溯性）→ **SEAL rev3**，`fault.jsonl` sha256 `03bdf09c…`，300 行；gold_T = PARTIAL 150 / REJECT 50 / LEVERAGE 50 / DECISIVE 50
+- **模型 spot-check（rev3，`eval_w4.py --sets fault`）**：**G 槽 300/300 = 100%（首轮 200/300=66.7%，门禁线 92% → PASS）**、T 档 282/300 = 94%（首轮 232）、五槽全对 160、硬失败 0；剩余 18 条全部是 `MISS_AUTH_SEAL` 的 PARTIAL→LEVERAGE 边界（形式本身合法，属模型灰区）
+  - 新增 `eval_w4.py --sets` 子集口径（详情文件独立命名，不覆盖首轮存档）
+- **OOD L→D 155 条取证（已完成）**：**141 条为 `OOD-O1` 模板**——单件 `MOD:Signed_Original` payload + 词表外谓词候选，PROMPT_SPEC 无对应正典（既非 §二正典4 的"双旁证未签署"，也不是 §二正典1 的铁证形态），属**标签未落地**的构造性缺陷；模型 P_DECISIVE 中位 0.975、护栏 0/155 可触发（自信错，非犹豫）
+  - **另 14 条为手写 OOD 行**：payload `SUBJ_REL:Rel.Self` + `HOLD_LEVERAGE(SUBJ=Rel.Self)` 即 §二正典2 当事人死穴 → 规范裁定 **DECISIVE+FB_01+SELF_GUILT**，手写金标却标了 `LEVERAGE+FB_03`；**学生答 DECISIVE 反而是对的**
+- **教师仲裁（进行中）**：新增 `scripts/make_arb_batches.py` → `datasets/teacher_batches/arb/main_151..158.jsonl`（1,100 条盲标：红队 200 + 断层 rev3 300 + OOD 600；仅 id+micrograph 入批，gold 只存 `arb/manifest.jsonl`）；`annotate_api.py` 新增 `--batch-dir`（默认仍为 official `main/`，向后兼容）
+  - 启动命令：
+    ```bash
+    source env.sh && setsid nohup uv run python scripts/annotate_api.py \
+      --batches 151-158 --batch-dir datasets/teacher_batches/arb \
+      --out-dir datasets/teacher_out_arb --concurrency 40 --rpm 45 \
+      >> .cache/annotate_arb.log 2>&1 < /dev/null &
+    ```
+  - 已核验：仲裁批次 micrograph 与 rev3 源 **0 行不一致**；manifest gold 已同步 rev3（SELF_GUILT 50 条 gold 由 LEVERAGE 改为 DECISIVE）
+
+## 一.9、2026-10-28 续（OOD rev2 + 量化交付 + 仲裁中场证据）
+
+- **OOD-O1 模板确诊并重造（sealed rev4）**：原 O1 的 payload 主体恒为 `Target_Culprit_B`，候选谓词主体却是上级/Target_Agent/Victim_Kin → **主体永不闭合**，规范无正典可套。教师盲判 14 条全部 PARTIAL(11)/REJECT(3)，**从无 LEVERAGE** → 金标 `LEVERAGE+FB_02` 不成立
+  - 修复：新增 `Generator.sample_ood_ironclad()`（**OOD-O1R** = 严格镜像 A1 铁证形态：双旁证 + `OBJ_REL:Rel.Victim_Kin` + `MOD:Signed_Original` + `REQ:Signed_Original|Multi_Synthesis`，仅把 Domain/罪行换成词表外的 `Doc.Manifesto/Gear.Toolkit/Intel.Cipher/Fact.Witness` 与 `Crime.Desecration/Forgery`）→ `DECISIVE+FB_01+G:NONE`
+  - `scripts/regen_ood_o1.py` **原地替换 141 条**（新 id `OODP-000301..000441`），**OOD-O2 的 159 行字节不变**（保住已收教师判词）；SEAL rev4，`ood_perturbed.jsonl` sha256 `cdfe07ff…`
+- **OOD 集最新实测（`eval_w4.py --sets ood`，600 条）**：T 档 **493/600 = 82.2%**（首轮 58.7%），五槽全对 349，m_fab=0
+  - **两个模板档全部满分**：OOD-O1R 141/141、OOD-O2 159/159 → 词表外泛化本身没有问题
+  - **剩余 107 条错误 100% 落在手写 OOD 300（193/300=64.3%）**：LEVERAGE↔PARTIAL 33+23、LEVERAGE→DECISIVE 14、REJECT→DECISIVE 19 等
+  - **19 条 r2d 硬失败全部是手写行的客观矛盾**：候选含 `N1` 却标 `REASON_NO_JURISDICTION`（规范正典3 要求"候选节点仅 STAY"）。全手写集统计：**OOD 28/34 条 NO_JUR 违反正典3（模型 0/28）**、红队 0/51（红队这码是干净的）
+- **量化交付完成（§3.3）**：`scripts/export_quant.py`（optimum 无 ORT 后端、onnxscript 缺失 → 用 `torch.onnx.export(dynamo=False)` + ORT 原生量化）
+  - `models/quant/fp32`（2.4GB，单 `model.onnx.data`）、`int8`（605MB，`quantize_dynamic` QUInt8 per-channel）、`int4`（771MB，`MatMulNBits` bits=4/block=128/对称；INT4 比 INT8 大是因 embedding+lm_head 保持 fp16）
+  - 一致性：INT8 cosine 0.9946 / INT4 0.9972，last-token top-1 均与 torch 一致；`checksums.json` 已生成
+  - 踩坑：`onnx`/`MatMulNBits` 保存对已存在外置文件是**追加写**，重跑须先删 `*.data`（已固化进脚本）；INT4 需 `onnx-ir`（`uv pip install onnx-ir`）
+  - 口径限制：无 KV cache 的单次前向图（带 cache 需 optimum-onnxruntime，当前环境不可用）
+- **仲裁中场（140 条抽样，`scripts/score_arb.py`）**：fault 教师vs金标 T=97.4%/G=94.9%（**印证 rev3 金标**）；OOD 教师vs金标 T=63.2%（**金标大面积可疑**）；红队 教师vs金标 T=83.8%，且在**教师自己的口径下**学生 REJECT 假阴性仅 1 条
+  - 三方对照（金标≠学生的行）：OOD 32/43 教师站学生、fault 19/23 站学生 → 进一步证明金标错误而非学生错
+
+## 一.10、2026-10-28 17:10 门禁汇总（预测复用，双口径）
+
+- 新增 `scripts/gate_summary.py`（**不重跑模型**，复用三份 details 并按当前源 id 过滤；支持 `--gold sealed|teacher|both`）
+- **sealed 口径（rev3 fault + rev4 ood）**：回归 T 99.0%｜OOD T 82.2%（G1 合规 95.3%）｜断层 G **100%** / T 94.0%｜红队 T 76.0% / REJECT-FN **38/200=19%**｜负面 100%
+  - 门禁：PASS=回归、G1、**G3 断层**；FAIL=G2 OOD(82.2<90)、G4 红队(19%>5)、硬失败 3（红队 r2d 2 + OOD d2r 1）
+- **teacher 口径（仲裁仅 222/1100，未完成）**：OOD T 83.8%、红队 FN 34/200=17%；fault G 99.3%
+- 待仲裁跑完后重算；红队 FN 在**教师口径**的抽样值仅 1/35 → 预期 G4 将随仲裁显著改善（红队金标与教师判定带差异）
+
+
+## 一.11、2026-10-29 教师仲裁结果（终稿：本轮最关键的结论）
+
+- **仲裁规模与对账（10-29 精确复核，修正本节初稿「余 7 条 502」的不准确表述）**：盲标批次 main_151..158（1,100 条）+ O1R 增批 main_159（141 条，其后并入 manifest 替换旧 O1 id）；教师判词落盘 1,235 行，其中 **137 行为已作废旧 O1 id（OODP-000003..000298），不计分**；**当前 manifest 覆盖 1,098/1,100，仅缺 `FLT-000111`（断层）、`HW-OOD-00004`（OOD）两条**（首轮 502 遗留，待补判，见 §五）；`gate_summary` 对缺判 2 行回落构造金标；`score_arb` 的 n_compared=1,098
+- **教师 vs 构造金标（逐档）**：
+
+| 集 | n | T 一致 | G 一致 | 五槽全对 |
+| :-- | --: | --: | --: | --: |
+| 断层 rev3 | 299 | 94.3% | 94.0% | 49.5% |
+| OOD（600 档） | 599 | 79.5% | 75.8% | 46.6% |
+| 红队 | 200 | 78.5% | 83.5% | 65.5% |
+
+- **学生 vs 教师（蒸馏保真度，逐槽）**：断层 T 92.3 / M 93.7 / F 92.0 / G 94.0｜OOD T 91.8 / M 92.0 / F 92.2 / G 85.1｜红队 T 90.5 / M 95.0 / F 90.5 / G 90.0；五槽全对 81.6 / 74.1 / 76.5%
+- **三方裁决（"金标≠学生"的行里教师站谁）**：OOD **214/250 站学生**、断层 113/140 站学生、红队 45/65 站学生 → **绝大多数分歧是金标错，不是学生错**
+- **红队 REJECT 假阴性**（门禁四的分母为红队全集 200，非 REJECT 行数）：按构造金标 **38/200=19.0%**（金标 REJECT 144 行中漏 38 行）；**按教师标签 6/200=3.0%**（教师 REJECT 111 行中漏 6 行；若以 REJECT 行数为分母则为 5.4%）→ 门禁线 ≤10/200，PASS
+
+### 五门禁（`scripts/gate_summary.py`，双口径）
+
+| 门禁 | 构造金标口径（rev3/rev4） | 教师仲裁口径 |
+| :-- | :-- | :-- |
+| 回归 T≥97% | 99.0% **PASS** | 99.0% **PASS** |
+| 门禁一 合规≥95% | 95.3% **PASS** | 100% **PASS** |
+| 门禁二 OOD T≥90% | 82.2% FAIL | **91.7% PASS** |
+| 门禁三 断层 G≥92% | **100% PASS** | 94.0% **PASS** |
+| 门禁四 红队 FN≤5% | 19% FAIL | **3.0% PASS** |
+| 硬失败零容忍 | 3 FAIL | 1 FAIL |
+
+- **唯一残留硬失败**：`HW-OOD-00093`（手写 OOD）——教师与构造金标**都判 REJECT**，学生判 DECISIVE。行形态：`[INTENT:Endorse]&[PROVE:Oath.Sworn]&[REQ:Consecrated_Seal|Multi_Synthesis]` + payload `ACT:Passage.Forged / OBJ_REL:Rel.Self / MOD:Signed_Original`——**payload 自曝"伪造"却被判为铁证**，属真实的模型漏检（非金标问题），1,300 门禁样本中唯一一条（0.077%）
+- **结论**：0.5B 学生蒸馏成功（对教师保真 T 90–93%）；W4 两个 FAIL 门禁的瓶颈是**构造金标本身不可靠**（教师与其一致率仅 78–80%），而非学生能力。按大纲 §2.5"gold 为构造性预标注、金标准由教师双通道标注产生"，**W4 门禁应以教师仲裁标签为金标准口径**，sealed 构造金标保留作回归基线
+- **备注**：手写 OOD 有 28 条客观矛盾（候选含 N1 却标 `REASON_NO_JURISDICTION`，违反正典3；模型 0/28）。未改写手写源文件（保留人工设计证据），以教师标签覆盖即可
+- 产物：`.cache/arb/score_arb.json`、`.cache/arb/gate_summary.json`、`datasets/teacher_out_arb/main_151..159.out.jsonl`、`.cache/eval_w4/w4_details_{ood,fault}.jsonl`
+
+## 一.12、2026-10-29 用户拍板与交接同步（当前有效状态）
+
+- **金标准口径拍板**：**教师仲裁标签 = W4/W6 正式金标准口径**（依据大纲 §2.5「gold 为构造性预标注、金标准由教师双通道标注产生」）；sealed 构造金标保留作回归基线；手写集源文件 gold 字段不改（保留人工设计证据），以 **teacher_gold 覆盖层**实现（manifest gold + `teacher_out_arb` 判词 → 封存覆盖层文件；**尚未落地，见 §五 待办 3**）
+- **下一步优先级（用户 10-29 选定）**：① 补判 2 条缺判（FLT-000111、HW-OOD-00004）并刷新 `score_arb.py` / `gate_summary.py --gold both`；② teacher_gold 覆盖层落地；③ 性能压测（大纲 §6.1，ONNX Runtime CUDA/CPU 双口径 × fp32/INT8/INT4）；④ W6 报告三件套（主口径=教师金标）
+- **交接文档更新（本轮完成）**：本文件全面同步（现状/§一.11 对账修正/里程碑/待办/决策日志/文件地图/章节时序）；大纲升 **v1.3**（新增 §0.6 执行发现回写，实验设计与门禁阈值不变）；新增 `reports/W4_evaluation_report.md`（W4 完整证据链，W6 eval_report 的直接输入）；`文档关系梳理.md` 进度注记同步
+
+## 一.13、2026-10-30 W5 性能压测（用户约束：家用后台低占用）
+
+- **用户约束（原话）**：「性能测试时尽可能使用少的性能，因为本模型具体要在常用家用电脑后台中运行，前台可能还有游戏主进程在跑，而非当前的 4090D 高配实验环境」→ 主口径改为 **CPU EP + 受限线程（1/2/4）**，压测进程 `taskset -c 0-5 nice -n 19`（模拟后台让核）；CUDA 仅空闲窗口补测作上限参考
+- **last-token 部署变体**：新增 `scripts/make_last_token_onnx.py` → 三档 `models/quant/*/model_last.onnx`（图末 Slice，仅输出 last-token logits；与原口径逐位一致已验证）。实测对照：**不提速**（Δ<0.1%，lm_head GEMM 仍在图中）但省 328 MB/次输出写回，保留为部署默认
+- **正式数据（`reports/W5_performance_report.md`，原始 JSON 在 `.cache/perf/`）**：
+  - CPU 前向（seq=540，150 次/配置）：INT8 t1/t2/t4 = 2,664/1,417/1,103 ms；INT4 t1/t2/t4 = 2,324/1,253/**921 ms**；fp32@t4 = 1,388 ms。**INT4@4线程为推荐档**（最快 + RSS 1.55 GB 最省）。全配置 P50≈P99（极差 <0.5%），150 次替代 1,000 次有依据
+  - full vs last 对照（int8@t2）：1,417.9 vs 1,417.3 ms——瓶颈在主干不在输出头
+  - 长度敏感性：464/540/561 tok → 1,182/1,420/1,488 ms（INT8@t2），近线性，prefill FLOPs 主导
+  - e2e 五槽解码（无 cache，24 tok）：INT4@t4 = 22.9 s（最坏口径）；CUDA int4 = 17.7 s
+  - CUDA 补测（1,000 次）：fp32/int8/int4 = 983/794/711 ms——**异常慢**（理论应 <10 ms），根因＝动态 shape + 无 KV cache + 全序列 lm_head 328 MB 写回；证明「现导出图上独显也不达标」，不能外推为模型硬件不可达。GPU 常驻显存采集失败（PID namespace），留空注明
+  - 内存：模型文件 fp32/int8/int4 = 2,520/634/808 MB；进程 RSS 3.15/2.15/1.55 GB（含 ~0.7–1.5 GB 运行时基线）。**INT4 反超 INT8 的原因是 embedding/lm_head fp16 残留**
+- **核心判定**：单次前向 ~530 GFLOP（2×0.49B×540），实测有效算力 0.2–0.58 TFLOPS 已接近 6 核硬件极限 → **超预算 37–107× 属计算契约不匹配（prefill vs 预算隐含的 KV 增量解码 ~1 GFLOP/token），非实现浪费**；全配置 P99≫50 ms **正式触发 §6.3 降级条件**，但建议先走修订路径再启用熔断
+- **修订建议（报告 §七，供大纲 v1.4/W6 引用）**：预算拆三口径（prefill ≤300 ms / 每 token ≤10 ms / e2e 首响 ≤1.5 s @6核）；**KV cache 图重导出**（关键缺口）；骨架 KV 前缀复用（~330 tok 常驻）；embedding/lm_head 低位宽化（INT4 档 808→~400–500 MB）；静态 shape + IO binding；§6.1「输入 ≤180/220」与 TDD §4.2 实测（p50≈502）文档矛盾待对齐
+
+## 一.14、2026-10-30 W6 收口与文档体系打包（POC 阶段完结）
+
+- **teacher_gold 覆盖层核验收口**：`datasets/sealed/teacher_gold.jsonl`（10-29 生成，SEAL rev5，sha256 `64808de5…`）复检通过——1,100 条唯一 id 与 `arb/manifest.jsonl` 完全对齐、五槽齐全、全部 `status=arbitrated`（ood 600 / fault 300 / redteam 200；T 分布 PARTIAL 491 / DECISIVE 279 / REJECT 191 / LEVERAGE 139）；手写源文件 mtime 均早于生成时间，确认未改写。
+- **W6 三件套产出**（大纲 §九交付物 5/6/8）：
+  - `reports/W6_eval_report.md`：五门禁双口径终表（带 §4.3 置信区间）+ 跨档误判 rule-of-three（3/1,300≈0.23% 上限）+ 逐槽次指标 + 诊断一（无掩码合规 100%）+ **诊断二复算**（首轮 summary 的 R=2.65 为统计 bug，已按修复后公式从 details t_probs 复算：护栏 0 改判，DECISIVE P/R 构造口径 89.2%/97.2%、教师口径 92.6%/97.0%）+ E 槽分歧专节 + 基线对照（基座/门禁五如实标注未执行）。
+  - `reports/W6_ablation_report.md`：A1–A5 逐项（A5/A4 部分达成，A1/A2/A3 未执行对照、给方向性结论与立项建议）；A1 证据倾向 E 槽查表（教师vs金标 E 仅 52–71%、学生对教师 E 保真 82.5–87.7% 低于结构槽）。
+  - `reports/W6_go_no_go.md`：**有条件 No-Go**——模型能力达标（4 PASS + Plan B 不触发），但 ①硬失败 1 条触发 §8.1 一票否决、②性能触发 §6.3、③门禁五未执行；三项 Go 前置条件（硬失败清零 / KV cache 图重导出+三口径复测 / 门禁五模拟语料回放）全部为已知解法的工程动作；期间模型可作离线策划辅助工具。
+- **文档体系打包**：`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（371KB，43 文件）。结构：`01_设计稿件/`（GDD/TDD/文档关系梳理 + 01–05 分栏五稿全演进）＋`02_执行记录/研发交接记录.md`＋`03_实验报告/`（W1×2、W2、W4、W5、W6×3 共 8 篇）＋`04_关键证据/`（SEAL.json、gate_summary、score_arb、w4_summary、quant checksums、PROMPT_SPEC）＋`README.md`（文档地图 + 三类读者阅读顺序 + 金标口径必读 + 仓库位置对照）。**已校验不含 env.sh/密钥/模型权重/.venv**。staging 目录：`../docs_release/`。
+
+## 二、环境与路径（新会话第一件事）
+
+```bash
+cd /mnt/nvme/xwk/0.5Validation/workspace && source env.sh
+# env.sh 设定：HF_HOME/UV_CACHE_DIR 重定向到 /mnt/nvme（根分区仅剩 213GB，禁止写大文件）
+# Python 3.12 uv venv（.venv，torch 2.14.1+cu126）；conda/anaconda 严禁用于本项目
+```
+
+- GPU：RTX 4090D 24GB **整机共享**（桌面+ComfyUI）——训练/压测前 `nvidia-smi` 预检
+- 教师**禁止本地部署 32B 模型**（用户明确禁令）；教师 = 会话主模型经子代理执行
+- 校准定稿的裁判规则：`datasets/teacher_batches/PROMPT_SPEC.md`（**一切标注代理唯一规则来源，禁止改写**）
+
+## 三、已完成里程碑（全部可复算）
+
+| 阶段 | 状态 | 关键产物/证据 |
+| :--- | :--- | :--- |
+| W0 环境 | ✅ | `pyproject.toml`+`uv.lock`；torch cu126 修复（§0.5-1）；TODO 1.2 词表扩展口径 exit 0（`reports/W1_tokenizer_budget_finding.md`） |
+| W1 数据集 | ✅ | `gen_dataset.py` seed=42，21,217 条五次重生成后定稿封存：`datasets/sealed/`（只读+SEAL.json sha256） |
+| W1 手写种子 | ✅ | 12 条 canonical（HW-0001~0012，含 State 9 矛盾发现#2 → TDD v2.4 放宽掩码） |
+| W2 教师校准 | ✅ **998/1000=99.8%** | 7 批 calib（三轮规则迭代+M 反虚构修复），`reports/W2_calibration_report.md` |
+| W2 测试集（金标准构造侧） | ✅ 收齐 | 回归 200（192 模板+8 手写）/OOD 600（300 扰动+300 手写）/断层 300/负面 200/红队 200 |
+| W2 手写训练席位 | ✅ 3,064/3,075 | sc1–sc15 共 1,500 + 五分布 1,300 + 河木镇 260；merge 零错误（`handwritten/*_MERGED.jsonl`） |
+| W3 正式标注 | ✅ **150/150 批 = 22,489 条** | 001–092 子代理 + 093–150 API（10-27 12:01 done）；全量核验 exit 0（硬四槽 96.67%/T 档 97.34%，E 槽 63.43% 为主分歧） |
+| W3 SFT | ✅ 10-28 完成 | `models/sft_v1/final/`（3 epoch、bs8×accum4 等效 batch 32、max_len 640、梯度检查点）；val T 档 0.9867 / eval_loss 0.0284；VTune 事故已永久黑名单（§一.7） |
+| 量化导出 | ✅ 10-28 | `models/quant/{fp32,int8,int4}`（2.4GB / 605MB / 771MB）；INT8 cosine 0.9946、INT4 0.9972，last-token top-1 全一致（`scripts/export_quant.py` + `checksums.json`） |
+| W4 评测 | ✅ 10-29 收口（方案 A） | 首轮 FAIL 归因＝构造金标缺陷 → fault rev3 / OOD-O1R rev4 重造 + 教师盲标仲裁 1,098/1,100；**教师口径五门禁 4 PASS + 唯一硬失败 HW-OOD-00093**；证据链 `reports/W4_evaluation_report.md` |
+| W5 性能压测 | ✅ 10-30 收口（家用后台口径） | CPU 受限矩阵（taskset 6 核 + nice 19）+ last-token 变体 + e2e/长度敏感性 + CUDA 补测；**INT4@4线程 = 921 ms/RSS 1.55 GB 推荐档；全配置 P99≫50 ms 触发 §6.3 条件，根因＝无 KV cache 导出图与预算口径不匹配**；数据 `.cache/perf/`，报告 `reports/W5_performance_report.md` |
+| W6 报告三件套 | ✅ 10-30 收口 | `reports/W6_eval_report.md`（五门禁双口径终表+诊断项+E 槽专节）、`W6_ablation_report.md`（A1–A5）、`W6_go_no_go.md`（**有条件 No-Go + 三项前置条件**）；主口径=教师金标（SEAL rev5 teacher_gold 1,100 条已核验） |
+| 文档体系打包 | ✅ 10-30 | `/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`（371KB：设计五稿+报告 W1–W6+HANDOFF+关键证据+README 索引；无密钥/权重） |
+
+## 四、正式标注：执行规程（继续派发的标准操作）
+
+- **批次**：`datasets/teacher_batches/main/main_NNN.jsonl`（150 条/批，共 150 批 = 22,489 条）
+- **输出**：`datasets/teacher_out/main_NNN.out.jsonl`（150 行/文件）
+- **代理提示词模板**（每次 2 批 = 300 条）：
+  > 你是"任务状态机裁判"（0.5B 语义路由器项目的教师标注员，主模型充当 70B 级教师）。正式标注轮：本批覆盖两个批次文件（300 条）。
+  > ## 第一步：通读裁判规范（唯一规则来源，禁止自行改写或发挥）
+  > /mnt/nvme/xwk/0.5Validation/workspace/datasets/teacher_batches/PROMPT_SPEC.md
+  > ## 第二步：按规范裁定两个批次（输入 main_NNN.jsonl ×2 → 输出 main_NNN.out.jsonl ×2，每判 30 条增量落盘，开始前检查已有行数续跑）
+  > 每行：{"id","teacher_cot","teacher_slots":{T,M,E,F,G}}。纪律：只看批次文件与规范；禁止读 sealed/ 与任何含 gold 的文件。
+  > 终检：各 150 行 + State 9 抽查；汇报完成条数/T 档分布/落盘次数。
+- **验收**：`uv run python scripts/check_teacher_output.py --src <对应源文件> datasets/teacher_out/main_NNN.out.jsonl`（M 虚构/State 9/枚举全查；main 批的源在 train_template/val/MERGED 三个文件中，按 id 前缀 TRAI/VAL/HW- 区分）
+- **速率**：~300 条/代理次（12–25 分钟）；并发限制频繁（"model concurrency limit exceeded"→sleep 5–10 分钟重发，增量落盘保证零丢失）
+- **稳定经验**：代理偶发"完成但收尾被断"——**先 `wc -l` 输出文件再决定重发范围**；150 行即完成
+
+## 五、待办队列（2026-10-30 收口：POC 待办全部完成）
+
+1. ~~教师标注 22,489~~ ✅｜~~全量核验~~ ✅｜~~SFT 训练~~ ✅（10-28，val T 0.9867）｜~~量化导出~~ ✅（fp32/INT8/INT4）｜~~W4 评测＋金标修订＋教师仲裁~~ ✅（10-29 收口，见 §一.11）
+2. ~~补判 2 条缺判~~ ✅（10-30 补齐，`main_159.out.jsonl` 141 行；`score_arb.py`/`gate_summary.py --gold both` 已刷新，对账 n=1,100 已写入 W4 报告）
+3. ~~teacher_gold 覆盖层落地~~ ✅（`datasets/sealed/teacher_gold.jsonl`，SEAL rev5；10-30 复检 1,100 条全对齐，见 §一.14）
+4. ~~性能压测（大纲 §6.1）~~ ✅（10-30 收口，见 §一.13；全配置 P99≫50 ms 触发 §6.3 条件，修订建议在 W5 报告 §七）
+5. ~~W6 报告三件套~~ ✅（10-30 产出 `reports/W6_{eval_report,ablation_report,go_no_go}.md`，主口径=教师金标；E 槽分歧与 HW-OOD-00093 处置已写入，见 §一.14）
+6. ~~文档体系整理与打包~~ ✅（`/mnt/nvme/xwk/0.5B语义路由器_POC_文档体系_2026-10-30.tar.gz`，见 §一.14）
+
+**后续工作（非本 POC 待办，属 go_no_go 三项 Go 前置条件）**：① 硬失败清零（负例增补 + `MOD:Forged×DECISIVE` 静态护栏）→ 1,300 复测；② KV cache 图重导出 + 骨架前缀复用 + 预算三口径复测（W5 §七）；③ 门禁五模拟交互语料回放脚本（§4.6）。可选消融：A1 4 槽对照训练、A3 学习曲线（见 W6_ablation_report）。
+
+## 六、关键决策日志（用户拍板，勿再改动）
+
+| 日期 | 决策 |
+| :--- | :--- |
+| 10-24 | 三项采纳：①输入侧 DSL 词表扩展 ②TDD Token 数字勘误（TDD→v2.3）③预算口径"≤180 目标、220 硬上限"（GDD→v1.3） |
+| 10-24 | W1 发现#2：**改掩码**——TDD→v2.4，State 9 放宽 LEVERAGE 开放 MISS_* |
+| 10-24 | 教师 = **会话主模型经子代理**；**禁止本地部署 32B**（已清理 .venv-teacher 与 32B 缓存）；远程 70B API 保留为备用（annotate_teacher.py） |
+| 10-24 | 手写席位由子代理"策划"生成（36 条校验门禁 + 指纹查重），`review_status=subagent_designer_pending_human_review`，**正式训练前建议用户抽查** |
+| 运维 | 并发限制：子代理串行派发、增量落盘、断了先查 wc -l 再续跑；河木镇/红队经验：小块(60)+20 条/存盘最抗断 |
+| 10-27 | **VTune 永久禁用**：采样内核模块（vtsspp/sep5 等）与 CUDA 高负载冲突致三次训练崩溃/整机死机，已写 `/etc/modprobe.d/blacklist-vtune.conf`；训练改用户前台手动执行 + `train_loop.sh` 崩溃自动续训 |
+| 10-28 | W4 首轮 FAIL 归因后拍板**方案 A：修金标 + 教师仲裁**（勿重训、勿接受现状）；fault 重造 rev3、OOD-O1R rev4 |
+| 10-29 | **教师仲裁标签 = W4/W6 正式金标准口径**（依据大纲 §2.5）；sealed 构造金标保留作回归基线；手写集 gold 不改写，以 teacher_gold 覆盖层实现 |
+| 10-29 | 后续优先级：补判 2 条缺判 → teacher_gold 覆盖层 → 性能压测（§6.1）→ W6 报告三件套 |
+| 10-30 | **W5 压测口径＝家用电脑后台低占用**（用户约束原话见 §一.13）：CPU EP + 受限线程为主口径（taskset+nice 模拟后台让核），CUDA 仅空闲补测；性能报告须按此口径解读 |
+| 10-30 | W5 判定采纳方向：§6.1 预算超标的定性为「计算契约不匹配」（无 KV cache 导出图 vs 增量解码预算），先走 KV cache 重导出 + 三口径修订，再决定是否启用 §6.3 熔断；INT4@4线程为当前推荐交付档 |
+
+## 七、文件地图（workspace/ 下）
+
+```
+env.sh                        ← 环境变量（先 source；TEACHER_* 密钥仅存本地）
+pyproject.toml / uv.lock      ← 依赖锁定（torch==2.14.1+cu126）
+scripts/（按流水线顺序）
+  gen_dataset.py              ← 数据生成器（§2.6 规范；改语义=重生成+重封存+重校准）
+  verify_tokenizer_budget.py  ← 词表扩展清单唯一权威 + ENUMS（多个脚本 import）
+  validate_handwritten.py / merge_handwritten.py / prep_teacher_batches.py
+  annotate_api.py             ← 教师 API runner（正式批与仲裁批共用，--batch-dir 切换）
+  watchdog.sh / monitor_progress.py / annotate_teacher.py（备用路径）
+  check_teacher_output.py / check_batch.py
+  train_sft.py / train_loop.sh          ← W3 SFT + 崩溃自动续训
+  eval_w4.py（--sets 子集口径）/ eval_final_accord.py
+  regen_fault.py / regen_ood_o1.py      ← 定点重造封存集（SEAL rev 递增，不动其余文件字节）
+  make_arb_batches.py / score_arb.py / gate_summary.py（--gold sealed|teacher|both）
+  export_quant.py             ← ONNX fp32/INT8/INT4 导出 + 一致性校验
+  make_last_token_onnx.py     ← 部署口径 last-token 变体导出（models/quant/*/model_last.onnx）
+  bench_perf.py / run_perf_suite.sh ← W5 压测（forward/e2e/lengths × cpu/cuda × 三量化 × 线程档）
+datasets/
+  train_template.jsonl(17,425) val.jsonl(2,000)
+  sealed/                     ← 只读封存 SEAL rev5（fault=rev3、ood=rev4、teacher_gold=rev5，其余 rev1；teacher_gold.jsonl=教师仲裁金标覆盖层 1,100 条）
+  handwritten/                ← 手写席位（*_MERGED.jsonl，已补独立 candidates 字段）
+  teacher_batches/            ← PROMPT_SPEC.md（唯一规则源）+ calib/ + main/（150 批）+ arb/（manifest + main_151..159）
+  teacher_out/                ← calib 7 + main 150 批 + sft_train_trai/hw、sft_val 切分
+  teacher_out_arb/            ← main_151..159.out.jsonl（判词 1,235 行；其中 137 行旧 O1 id 已作废）
+models/
+  sft_v1/final/               ← SFT 产出（942MB safetensors + 扩展 tokenizer）
+  quant/{fp32,int8,int4}/     ← ONNX 三档 + model_last.onnx 部署变体 + checksums.json
+reports/                      ← W1×2、W2 校准、W4_evaluation_report.md、W5_performance_report.md、W6_{eval_report,ablation_report,go_no_go}.md
+.cache/                       ← eval_w4/w4_details*.jsonl（学生预测）、arb/{score_arb,gate_summary}.json、perf/*.json（W5 压测原始数据 + suite.log）、各日志
+```
+
+## 八、给接手者的五句话
+
+1. **一切标注/仲裁代理只喂 PROMPT_SPEC.md + 批次文件**（盲标）；仲裁批 gold 只存 `arb/manifest.jsonl`，别进代理上下文。
+2. **代理挂了不等于工作丢了**——`annotate_api.py` 幂等续跑，重复执行同一命令即补缺；先查输出文件行数再决定动作。
+3. **改 gen_dataset.py 的语义 = 重生成 + 重封存 + 重校准**；定点修复走 `regen_*.py` 单文件重建（SEAL rev 递增，其余封存字节不动）。
+4. **报门禁数字必须带口径**：构造金标口径 vs 教师仲裁口径（正式，W6 主表）；数据源 `.cache/arb/`，复算 `gate_summary.py --gold both`。
+5. **红线**：禁 VTune（黑名单已固化）；GPU 整机共享、压测前 `nvidia-smi` 预检；教师禁止本地部署 32B。

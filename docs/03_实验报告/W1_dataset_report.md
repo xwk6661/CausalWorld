@@ -1,5 +1,7 @@
 # W1 数据集产出报告（gen_dataset.py v1 · seed=42）
 
+> **路径说明**：本文中的 `datasets/`、`workspace/`、`reports/` 指已封存的外部 POC 工作区；仓库内对应证据见 [`../04_关键证据/`](../04_关键证据/)。本文为历史实验报告，不代表 UE 主线现状。
+
 > **日期**：2026-10-24｜**生成器**：`scripts/gen_dataset.py`（验证方案 §2.6 规范）
 > **封存清单**：`datasets/sealed/SEAL.json`（sha256 + 冻结词表 + 计数）
 > **复现**：`cd workspace && source env.sh && uv run python scripts/gen_dataset.py --seed 42 --out datasets`
