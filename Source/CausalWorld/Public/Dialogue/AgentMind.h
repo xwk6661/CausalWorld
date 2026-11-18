@@ -38,7 +38,7 @@ public:
 
 	/** @brief 语义标签匹配器指针（0 成本闭包交集比对） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mind")
-	UTagMatcher* TagMatcher;
+	TObjectPtr<UTagMatcher> TagMatcher;
 
 	/** @brief 初始化推理中枢，注入标签匹配器 */
 	void Initialize(UTagMatcher* InMatcher);

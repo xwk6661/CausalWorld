@@ -1476,10 +1476,14 @@ void ACWAIController::TriggerFlee(AActor* InThreatActor)
 		NPC->CombatTarget = nullptr;
 
 		// 立即朝反方向设定逃脱目标
-		FVector AwayDir = (NPC->GetActorLocation() - InThreatActor->GetActorLocation()).GetSafeNormal2D();
-		if (AwayDir.IsNearlyZero())
+		FVector AwayDir = -NPC->GetActorForwardVector();
+		if (InThreatActor)
 		{
-			AwayDir = -NPC->GetActorForwardVector();
+			AwayDir = (NPC->GetActorLocation() - InThreatActor->GetActorLocation()).GetSafeNormal2D();
+			if (AwayDir.IsNearlyZero())
+			{
+				AwayDir = -NPC->GetActorForwardVector();
+			}
 		}
 		CurrentDestination = NPC->GetActorLocation() + AwayDir * 900.0f;
 	}

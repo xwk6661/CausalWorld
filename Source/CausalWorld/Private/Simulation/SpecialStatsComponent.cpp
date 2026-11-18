@@ -237,16 +237,26 @@ bool USpecialStatsComponent::AddXP(int32 Amount)
 	}
 
 	CurrentXP += Amount;
-	const int32 RequiredXP = CharacterLevel * 100;
-	// 满足升级门槛：等级提升并获得 5 点自由分配技能点
-	if (CurrentXP >= RequiredXP)
+	bool bLeveledUp = false;
+
+	// 连续升级支持：满足门槛则连续升级并每级获得 5 点自由分配技能点
+	while (true)
 	{
-		CurrentXP -= RequiredXP;
-		CharacterLevel++;
-		UnassignedSkillPoints += 5;
-		return true;
+		const int32 RequiredXP = CharacterLevel * 100;
+		if (RequiredXP > 0 && CurrentXP >= RequiredXP)
+		{
+			CurrentXP -= RequiredXP;
+			CharacterLevel++;
+			UnassignedSkillPoints += 5;
+			bLeveledUp = true;
+		}
+		else
+		{
+			break;
+		}
 	}
-	return false;
+
+	return bLeveledUp;
 }
 
 float USpecialStatsComponent::EvaluatePickpocketSuccessChance(

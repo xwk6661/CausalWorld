@@ -358,6 +358,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|HUD")
 	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive; }
 
+	/** @brief 关闭所有模态界面状态，保障状态机单模态互斥 (P1-4) */
+	UFUNCTION(BlueprintCallable, Category = "CW|HUD")
+	void CloseAllModalStates();
+
 	// ==========================================
 	// 战斗反馈与通知横幅
 	// ==========================================

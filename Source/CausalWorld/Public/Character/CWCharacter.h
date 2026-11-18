@@ -201,6 +201,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void PostLoad() override;
 
 	/**
 	 * @brief 将 bAllowMontageRootMotion 同步到当前动画实例的 RootMotionMode
@@ -245,6 +246,12 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "CW|Stealth")
 	EStealthState GetStealthState() const { return CurrentStealthState; }
+
+	/**
+	 * @brief 武器热切换（单手剑 / 双手巨剑 / 双手战斧 / 徒手搏击）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void OnSwapWeapon();
 
 	/**
 	 * @brief 周期刷新周围 NPC 对玩家的感知状态 (驱动 HUD 潜行警戒眼准星)
@@ -339,7 +346,6 @@ protected:
 	void OnDodgeRoll();
 	void OnToggleLockOn();
 	void OnWeaponArt();
-	void OnSwapWeapon();
 
 	UFUNCTION()
 	void HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData);

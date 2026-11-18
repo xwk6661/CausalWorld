@@ -18,7 +18,7 @@ bool UBTDecorator_CWPackageCondition::CalculateRawConditionValue(UBehaviorTreeCo
 
 	const FCWAIPackage& CurrentPkg = Controller->GetCurrentPackage();
 
-	// 匹配指定类型或优先级达标
+	// 匹配指定类型且优先级达标 (Type matches AND priority satisfied)
 	const bool bTypeMatches = (CurrentPkg.PackageType == DesiredPackageType);
 	const bool bPrioritySatisfied = (CurrentPkg.Priority >= MinimumPriority);
 

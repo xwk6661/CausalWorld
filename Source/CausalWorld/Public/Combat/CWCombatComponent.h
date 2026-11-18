@@ -402,8 +402,8 @@ private:
 	void StopBlockMontage();
 	void StopParryMontage();
 
-	/** 无 CWWeaponTrace AnimNotify 时的原生刀锋扫掠判定回退 */
-	bool MontageHasWeaponTraceNotify(const UAnimMontage* Montage) const;
+	/** 无 CWWeaponTrace AnimNotify 时的原生刀锋扫掠判定回退（支持 Montage 与 AnimSequence） */
+	bool HasWeaponTraceNotify(const UAnimSequenceBase* AnimAsset) const;
 	void ExecuteFallbackHitWindow();
 	void PerformNativeWeaponSweep(float Damage, float PoiseDamage);
 

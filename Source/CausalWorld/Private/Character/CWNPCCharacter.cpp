@@ -103,11 +103,11 @@ ACWNPCCharacter::ACWNPCCharacter()
 	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedAnimBPFinder(
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> AttackMontageFinder(
-		TEXT("/Game/Combat/Animations/Common/AM_ComboAttack.AM_ComboAttack"));
+		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> DeathAnimFinder(
 		TEXT("/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
 	static ConstructorHelpers::FObjectFinder<UCWWeaponDataAsset> DefaultMovesetFinder(
 		TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
 
@@ -1074,8 +1074,11 @@ void ACWNPCCharacter::Tick(float DeltaTime)
 				{
 					if (ACWGameModeBase* GM = GetWorld()->GetAuthGameMode<ACWGameModeBase>())
 					{
-						bool bKilled = false;
-						GM->WorldSimulation->ApplyDamage(NPCID, FName(TEXT("Player")), 12.0f, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), bKilled);
+						if (GM->WorldSimulation)
+						{
+							bool bKilled = false;
+							GM->WorldSimulation->ApplyDamage(NPCID, FName(TEXT("Player")), 12.0f, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), bKilled);
+						}
 						PlayerChar->ReceiveDamage(12.0f, this);
 						UE_LOG(LogCW, Log, TEXT("[NPC Combat] %s 命中玩家，造成 12 点近战伤害！"), *NPCID.ToString());
 					}

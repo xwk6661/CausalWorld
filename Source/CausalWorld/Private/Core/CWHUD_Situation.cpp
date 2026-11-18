@@ -416,9 +416,10 @@ void ACWHUD::AddFloatingDamage(float InDamage, bool bInCrit, const FVector& InWo
 
 void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 {
+	const float DeltaTime = (GetWorld() && GetWorld()->GetDeltaSeconds() > 0.0f) ? GetWorld()->GetDeltaSeconds() : 0.016f;
 	if (HitMarkerTimer > 0.0f)
 	{
-		HitMarkerTimer -= 0.016f;
+		HitMarkerTimer -= DeltaTime;
 	}
 
 	APlayerController* PC = GetOwningPlayerController();
@@ -593,7 +594,7 @@ void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 	for (int32 i = ActiveFloatingDamages.Num() - 1; i >= 0; --i)
 	{
 		FFloatingDamage& Dmg = ActiveFloatingDamages[i];
-		Dmg.RemainingLife -= 0.016f;
+		Dmg.RemainingLife -= DeltaTime;
 		if (Dmg.RemainingLife <= 0.0f)
 		{
 			ActiveFloatingDamages.RemoveAt(i);

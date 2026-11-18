@@ -23,6 +23,7 @@
 
 void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 {
+	CloseAllModalStates();
 	bIsDialogueActive = true;
 	CurrentDialogueNPC = InNPC;
 	if (CurrentDialogueNPC)
@@ -216,6 +217,18 @@ void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
 		}
 	}
 
+	int64 Seed = 12345678LL;
+	if (UWorld* World = GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldState)
+			{
+				Seed = GM->WorldState->SaveGameSeed;
+			}
+		}
+	}
+
 	LatestNegotiationResult = UInteractionFlowDispatcher::DispatchInteraction(
 		TargetChannel,
 		PlayerStats,
@@ -223,7 +236,7 @@ void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
 		CurrentDialogueNPC->SmartObject,
 		OfferedPayload,
 		FName(TEXT("Node_NorthGate_Check")),
-		12345678ULL,
+		static_cast<uint64>(Seed),
 		CurrentDialogueNPC->BaseNegotiationDifficulty
 	);
 
@@ -703,15 +716,11 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 void ACWHUD::OpenPickpocketing(ACWNPCCharacter* InNPC)
 {
 	if (!InNPC || InNPC->IsDead()) return;
+	CloseAllModalStates();
 	bIsPickpocketActive = true;
 	CurrentPickpocketNPC = InNPC;
 	HoveredStealItemIndex = -1;
 	bPickpocketCloseHovered = false;
-
-	bIsDialogueActive = false;
-	bIsInventoryActive = false;
-	bIsLootingActive = false;
-	bIsPauseMenuActive = false;
 
 	if (APlayerController* PC = GetOwningPlayerController())
 	{
@@ -782,12 +791,7 @@ void ACWHUD::StealItem(int32 ItemIndex)
 	const float Roll = FMath::FRandRange(0.0f, 100.0f);
 	const bool bSuccess = (Roll <= SuccessChance);
 
-	FString ItemName = TargetStack.ItemID.ToString();
-	if (TargetStack.ItemID == FName(TEXT("Item_IronSword"))) { ItemName = TEXT("精钢直剑"); }
-	else if (TargetStack.ItemID == FName(TEXT("Item_GateKey"))) { ItemName = TEXT("关卡手谕钥匙"); }
-	else if (TargetStack.ItemID == FName(TEXT("Item_GoldCoin"))) { ItemName = TEXT("领地金币"); }
-	else if (TargetStack.ItemID == FName(TEXT("Item_Ration"))) { ItemName = TEXT("士兵干粮配给"); }
-	else if (TargetStack.ItemID == FName(TEXT("Item_HealthPotion"))) { ItemName = TEXT("强效金创药水"); }
+	const FString ItemName = FCWItemUtils::GetItemDisplayName(TargetStack.ItemID).ToString();
 
 	if (bSuccess)
 	{
@@ -968,12 +972,7 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 				DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, IndigoBorder, 1.2f);
 			}
 
-			FString ItemNameStr = Stack.ItemID.ToString();
-			if (Stack.ItemID == FName(TEXT("Item_IronSword"))) { ItemNameStr = TEXT("精钢直剑 (近战长兵)"); }
-			else if (Stack.ItemID == FName(TEXT("Item_GateKey"))) { ItemNameStr = TEXT("关卡手谕钥匙 (通关凭据)"); }
-			else if (Stack.ItemID == FName(TEXT("Item_GoldCoin"))) { ItemNameStr = TEXT("领地军饷金币 (通用货币)"); }
-			else if (Stack.ItemID == FName(TEXT("Item_Ration"))) { ItemNameStr = TEXT("士兵野战干粮 (口粮配给)"); }
-			else if (Stack.ItemID == FName(TEXT("Item_HealthPotion"))) { ItemNameStr = TEXT("强效金创药水 (急救药品)"); }
+			const FString ItemNameStr = FCWItemUtils::GetItemDisplayName(Stack.ItemID).ToString();
 
 			const FString NameLabel = FString::Printf(TEXT("• %s   x%d"), *ItemNameStr, Stack.Count);
 			DrawText(NameLabel, bItemHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White, RowX + 12.0f, ItemY + 12.0f, nullptr, 0.88f);

@@ -24,15 +24,12 @@
 void ACWHUD::OpenLooting(ACWNPCCharacter* InNPC)
 {
 	if (!InNPC) return;
+	CloseAllModalStates();
 	bIsLootingActive = true;
 	CurrentLootingNPC = InNPC;
 	HoveredLootItemIndex = -1;
 	bLootTakeAllHovered = false;
 	bLootCloseHovered = false;
-
-	bIsDialogueActive = false;
-	bIsInventoryActive = false;
-	bIsPauseMenuActive = false;
 
 	if (APlayerController* PC = GetOwningPlayerController())
 	{
@@ -94,11 +91,7 @@ void ACWHUD::LootItem(int32 ItemIndex)
 
 	if (bOk)
 	{
-		FString ItemName = TargetStack.ItemID.ToString();
-		if (TargetStack.ItemID == FName(TEXT("Item_IronSword"))) { ItemName = TEXT("精钢直剑"); }
-		else if (TargetStack.ItemID == FName(TEXT("Item_GateKey"))) { ItemName = TEXT("哨卡通行手谕钥匙"); }
-		else if (TargetStack.ItemID == FName(TEXT("Item_GoldCoin"))) { ItemName = TEXT("领地金币"); }
-		else if (TargetStack.ItemID == FName(TEXT("Item_Ration"))) { ItemName = TEXT("士兵干粮配给"); }
+		const FString ItemName = FCWItemUtils::GetItemDisplayName(TargetStack.ItemID).ToString();
 
 		ShowNotification(FString::Printf(TEXT("【战利品拾取】获得 %s x%d"), *ItemName, TargetStack.Count), FLinearColor(1.0f, 0.88f, 0.35f));
 
@@ -253,11 +246,7 @@ void ACWHUD::DrawLootingModal(float ScreenWidth, float ScreenHeight)
 				DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, GoldBorder, 1.2f);
 			}
 
-			FString ItemNameStr = Stack.ItemID.ToString();
-			if (Stack.ItemID == FName(TEXT("Item_IronSword"))) { ItemNameStr = TEXT("精钢直剑 (近战长兵)"); }
-			else if (Stack.ItemID == FName(TEXT("Item_GateKey"))) { ItemNameStr = TEXT("关卡手谕钥匙 (关隘通行凭据)"); }
-			else if (Stack.ItemID == FName(TEXT("Item_GoldCoin"))) { ItemNameStr = TEXT("领地军饷金币 (通用货币)"); }
-			else if (Stack.ItemID == FName(TEXT("Item_Ration"))) { ItemNameStr = TEXT("士兵野战干粮 (口粮补给)"); }
+			const FString ItemNameStr = FCWItemUtils::GetItemDisplayName(Stack.ItemID).ToString();
 
 			const FString NameLabel = FString::Printf(TEXT("• %s   x%d"), *ItemNameStr, Stack.Count);
 			DrawText(NameLabel, bItemHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White, RowX + 12.0f, ItemY + 11.0f, nullptr, 0.90f);

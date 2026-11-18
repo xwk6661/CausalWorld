@@ -359,7 +359,7 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 						if (bWitness)
 						{
 							AIHUD->ShowNotification(
-								FString::Printf(TEXT("【盗窃目击！】守卫发现了你的窃取行径，通缉悬赏 +50！")),
+								TEXT("【盗窃目击！】守卫发现了你的窃取行径，通缉悬赏 +50！"),
 								FLinearColor(1.0f, 0.2f, 0.2f), 3.5f);
 						}
 						else

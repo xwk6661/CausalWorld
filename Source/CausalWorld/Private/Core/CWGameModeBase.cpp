@@ -138,44 +138,49 @@ void ACWGameModeBase::StartPlay()
 	}
 	else
 	{
-		FString MapName = GetWorld() ? GetWorld()->GetMapName() : TEXT("");
-		MapName.RemoveFromStart(GetWorld()->StreamingLevelsPrefix);
+		UWorld* World = GetWorld();
+		FString MapName = World ? World->GetMapName() : TEXT("");
+		if (World)
+		{
+			MapName.RemoveFromStart(World->StreamingLevelsPrefix);
+		}
 		if (MapName.Contains(TEXT("CombatArena")))
 		{
 			SetupCombatArenaScene();
 
 			// 启动自检：玩家 Pawn 的实际控制权与战斗装配状态（3 秒后输出，覆盖登录/占控完成时点）
-			FTimerHandle StartupProbeHandle;
-			GetWorld()->GetTimerManager().SetTimer(StartupProbeHandle, [this]()
+			if (World)
 			{
-				UWorld* ProbeWorld = GetWorld();
-				APlayerController* PC = ProbeWorld ? ProbeWorld->GetFirstPlayerController() : nullptr;
-				APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
-
-				UE_LOG(LogCW, Log, TEXT("[StartupProbe] 玩家控制器=%s 受控 Pawn=%s 类=%s"),
-					PC ? TEXT("已创建") : TEXT("缺失"),
-					PlayerPawn ? *PlayerPawn->GetName() : TEXT("缺失"),
-					PlayerPawn ? *PlayerPawn->GetClass()->GetName() : TEXT("无"));
-
-				if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PlayerPawn))
+				FTimerHandle StartupProbeHandle;
+				World->GetTimerManager().SetTimer(StartupProbeHandle, [this]()
 				{
-					UCWCombatComponent* Combat = PlayerChar->GetCombatComponent();
+					UWorld* ProbeWorld = GetWorld();
+					APlayerController* PC = ProbeWorld ? ProbeWorld->GetFirstPlayerController() : nullptr;
+					APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
 
-					UE_LOG(LogCW, Log, TEXT("[StartupProbe] 战斗组件=%s 武器=%s 轻击招式=%d 段 重击蒙太奇=%s 战技蒙太奇=%s"),
-						Combat ? TEXT("有效") : TEXT("缺失"),
-						(Combat && Combat->GetCurrentWeapon()) ? *Combat->GetCurrentWeapon()->GetName() : TEXT("NONE"),
-						Combat ? Combat->LightAttackCombo.Num() : 0,
-						(Combat && Combat->HeavyAttack.Montage) ? *Combat->HeavyAttack.Montage->GetName() : TEXT("NONE"),
-						(Combat && Combat->GetCurrentWeapon() && Combat->GetCurrentWeapon()->WeaponArt.Montage)
-							? *Combat->GetCurrentWeapon()->WeaponArt.Montage->GetName() : TEXT("NONE"));
+					UE_LOG(LogCW, Log, TEXT("[StartupProbe] 玩家控制器=%s 受控 Pawn=%s 类=%s"),
+						PC ? TEXT("已创建") : TEXT("缺失"),
+						PlayerPawn ? *PlayerPawn->GetName() : TEXT("缺失"),
+						PlayerPawn ? *PlayerPawn->GetClass()->GetName() : TEXT("无"));
 
-					// 可选端到端战斗探针：命令行加 -cwcombatprobe 时自动模拟一次完整三段连招，
-					// 并沿途抓取引擎截图 + 记录位移，用于无人值守验证"跟手度 / 滑步 / 飞踢姿态"。
-					if (FParse::Param(FCommandLine::Get(), TEXT("cwcombatprobe")) && Combat)
+					if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PlayerPawn))
 					{
-						TWeakObjectPtr<ACWGameModeBase> WeakThis(this);
-						RunCombatVisualProbe();
-					}
+						UCWCombatComponent* Combat = PlayerChar->GetCombatComponent();
+
+						UE_LOG(LogCW, Log, TEXT("[StartupProbe] 战斗组件=%s 武器=%s 轻击招式=%d 段 重击蒙太奇=%s 战技蒙太奇=%s"),
+							Combat ? TEXT("有效") : TEXT("缺失"),
+							(Combat && Combat->GetCurrentWeapon()) ? *Combat->GetCurrentWeapon()->GetName() : TEXT("NONE"),
+							Combat ? Combat->LightAttackCombo.Num() : 0,
+							(Combat && Combat->HeavyAttack.Montage) ? *Combat->HeavyAttack.Montage->GetName() : TEXT("NONE"),
+							(Combat && Combat->GetCurrentWeapon() && Combat->GetCurrentWeapon()->WeaponArt.Montage)
+								? *Combat->GetCurrentWeapon()->WeaponArt.Montage->GetName() : TEXT("NONE"));
+
+						// 可选端到端战斗探针：命令行加 -cwcombatprobe 时自动模拟一次完整三段连招，
+						// 并沿途抓取引擎截图 + 记录位移，用于无人值守验证"跟手度 / 滑步 / 飞踢姿态"。
+						if (FParse::Param(FCommandLine::Get(), TEXT("cwcombatprobe")) && Combat)
+						{
+							RunCombatVisualProbe();
+						}
 
 					// 确保 ArenaEnemy 已与玩家完成战斗锁定与战术 AI 激活
 					for (TActorIterator<ACWNPCCharacter> It(ProbeWorld); It; ++It)
@@ -202,6 +207,7 @@ void ACWGameModeBase::StartPlay()
 					UE_LOG(LogCW, Error, TEXT("[StartupProbe] 玩家控制器存在但没有任何受控 Pawn —— 输入将无处投递，攻击必然无响应！"));
 				}
 			}, 3.0f, false);
+			}
 		}
 		else
 		{

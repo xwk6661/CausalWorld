@@ -23,13 +23,10 @@
 
 void ACWHUD::OpenPauseMenu()
 {
+	CloseAllModalStates();
 	bIsPauseMenuActive = true;
 	PauseSubMenuMode = EPauseSubMenuMode::Main;
 	HoveredPauseMenuItem = -1;
-
-	bIsDialogueActive = false;
-	bIsInventoryActive = false;
-	bIsLootingActive = false;
 
 	if (APlayerController* PC = GetOwningPlayerController())
 	{

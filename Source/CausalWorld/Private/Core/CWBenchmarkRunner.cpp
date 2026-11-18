@@ -2827,6 +2827,116 @@ bool UCWBenchmarkRunner::RunSuite_SoulsCombatAndPrecisionTrace()
 		UE_LOG(LogCW, Display, TEXT("  ✔ 14.5 Souls Camera Lock-On Algorithm Verified."));
 	}
 
+	// 14.6 多武器数据资产装配、Z键热切与类魂防御动作 (Weapon Data Assets, Hot-Swap & Defensive Anims)
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+		ACWCharacter* PlayerChar = World->SpawnActor<ACWCharacter>(ACWCharacter::StaticClass(), FVector(0.f, 0.f, 1500.f), FRotator::ZeroRotator, SpawnParams);
+		if (!PlayerChar || !PlayerChar->GetCombatComponent())
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: Could not spawn PlayerChar!"));
+			if (PlayerChar) PlayerChar->Destroy();
+			return false;
+		}
+
+		UCWCombatComponent* CombatComp = PlayerChar->GetCombatComponent();
+
+		// 验证三种武器数据资产的存在与加载
+		UCWWeaponDataAsset* SwordAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_SwordCombat.DA_SwordCombat"));
+		UCWWeaponDataAsset* GreatSwordAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_GreatSwordCombat.DA_GreatSwordCombat"));
+		UCWWeaponDataAsset* MannyAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
+
+		if (!SwordAsset || !GreatSwordAsset || !MannyAsset)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: Essential weapon data assets missing from /Game/Combat/Data/! (Sword=%s, GreatSword=%s, Manny=%s)"),
+				SwordAsset ? TEXT("OK") : TEXT("Missing"),
+				GreatSwordAsset ? TEXT("OK") : TEXT("Missing"),
+				MannyAsset ? TEXT("OK") : TEXT("Missing"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		// 验证单手直剑配置
+		if (SwordAsset->GripStyle != ECWWeaponGripStyle::OneHanded || SwordAsset->LightAttackCombo.Num() != 3 || !SwordAsset->BlockAnimSequence)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: DA_SwordCombat moveset or block anim invalid!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		// 验证双手巨剑配置
+		if (GreatSwordAsset->GripStyle != ECWWeaponGripStyle::TwoHanded || GreatSwordAsset->LightAttackCombo.Num() != 3 || !GreatSwordAsset->BlockAnimSequence)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: DA_GreatSwordCombat moveset or block anim invalid!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		// 验证徒手搏击专属格挡动作
+		if (!MannyAsset->BlockAnimSequence)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: DA_MannyCombat BlockAnimSequence should not be null!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		// 验证武器装配与招式同步
+		CombatComp->EquipWeapon(SwordAsset);
+		if (CombatComp->GetCurrentWeapon() != SwordAsset || CombatComp->BlockAnimSequence != SwordAsset->BlockAnimSequence)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: EquipWeapon(SwordAsset) failed to sync BlockAnimSequence!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		CombatComp->EquipWeapon(GreatSwordAsset);
+		if (CombatComp->GetCurrentWeapon() != GreatSwordAsset || CombatComp->BlockAnimSequence != GreatSwordAsset->BlockAnimSequence)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: EquipWeapon(GreatSwordAsset) failed to sync BlockAnimSequence!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		// 验证 [Z] 键轮换逻辑 (OnSwapWeapon)
+		PlayerChar->AvailableWeapons.Empty();
+		PlayerChar->AvailableWeapons.Add(SwordAsset);
+		PlayerChar->AvailableWeapons.Add(GreatSwordAsset);
+		PlayerChar->AvailableWeapons.Add(MannyAsset);
+		PlayerChar->CurrentWeaponIndex = 0;
+		CombatComp->EquipWeapon(PlayerChar->AvailableWeapons[0]);
+
+		// 第 1 次切刀：单手剑 -> 双手巨剑
+		PlayerChar->OnSwapWeapon();
+		if (PlayerChar->CurrentWeaponIndex != 1 || CombatComp->GetCurrentWeapon() != GreatSwordAsset)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: OnSwapWeapon step 1 should switch to GreatSword!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		// 第 2 次切刀：双手巨剑 -> 徒手
+		PlayerChar->OnSwapWeapon();
+		if (PlayerChar->CurrentWeaponIndex != 2 || CombatComp->GetCurrentWeapon() != MannyAsset)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: OnSwapWeapon step 2 should switch to Manny/Unarmed!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		// 第 3 次切刀：徒手 -> 循环回单手剑
+		PlayerChar->OnSwapWeapon();
+		if (PlayerChar->CurrentWeaponIndex != 0 || CombatComp->GetCurrentWeapon() != SwordAsset)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: OnSwapWeapon step 3 should loop back to Sword!"));
+			PlayerChar->Destroy();
+			return false;
+		}
+
+		PlayerChar->Destroy();
+		UE_LOG(LogCW, Display, TEXT("  ✔ 14.6 Multi-Weapon Movesets, [Z] Hot-Swap & Defensive Anims Verified."));
+	}
+
 	UE_LOG(LogCW, Display, TEXT("✔ Suite 14 PASSED: Souls-Like Combat System, Precision Blade Trace, Poise & Lock-On 100%% verified."));
 	return true;
 }

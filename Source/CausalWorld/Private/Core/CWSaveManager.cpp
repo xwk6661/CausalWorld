@@ -64,6 +64,7 @@ void UCWSaveManager::Initialize(UWorld* InWorld)
 {
 	CachedWorld = InWorld;
 	AccumulatedPlayTime = 0.0f;
+	IFileManager::Get().MakeDirectory(*GetSaveDirectory(), true);
 }
 
 void UCWSaveManager::TickPlayTime(float DeltaSeconds)
@@ -76,9 +77,7 @@ void UCWSaveManager::TickPlayTime(float DeltaSeconds)
 
 FString UCWSaveManager::GetSaveDirectory() const
 {
-	FString SaveDir = FPaths::ProjectSavedDir() / TEXT("SaveGames");
-	IFileManager::Get().MakeDirectory(*SaveDir, true);
-	return SaveDir;
+	return FPaths::ProjectSavedDir() / TEXT("SaveGames");
 }
 
 FString UCWSaveManager::GetSaveFilePath(const FString& SlotName) const
@@ -175,26 +174,43 @@ bool UCWSaveManager::ReadSaveHeader(const FString& FilePath, FCWSaveSlotMetadata
 
 	// 情况 A: 现代老滚式结构化 Header 头部解析
 	const TSharedPtr<FJsonObject>* HeaderObj;
-	if (RootObject->TryGetObjectField(TEXT("Header"), HeaderObj) && HeaderObj->IsValid())
+	if (RootObject->TryGetObjectField(TEXT("Header"), HeaderObj) && HeaderObj && (*HeaderObj).IsValid())
 	{
-		OutMeta.SaveVersion = (*HeaderObj)->GetIntegerField(TEXT("SaveVersion"));
-		OutMeta.SlotName = (*HeaderObj)->GetStringField(TEXT("SlotName"));
-		FString TypeStr = (*HeaderObj)->GetStringField(TEXT("SaveType"));
+		int32 SaveVer = 2;
+		(*HeaderObj)->TryGetNumberField(TEXT("SaveVersion"), SaveVer);
+		OutMeta.SaveVersion = SaveVer;
+
+		(*HeaderObj)->TryGetStringField(TEXT("SlotName"), OutMeta.SlotName);
+		FString TypeStr;
+		(*HeaderObj)->TryGetStringField(TEXT("SaveType"), TypeStr);
 		if (TypeStr == TEXT("Quick")) OutMeta.SaveType = ESaveSlotType::Quick;
 		else if (TypeStr == TEXT("Auto")) OutMeta.SaveType = ESaveSlotType::Auto;
 		else OutMeta.SaveType = ESaveSlotType::Manual;
 
-		OutMeta.DisplayName = (*HeaderObj)->GetStringField(TEXT("DisplayName"));
-		OutMeta.RealTimestamp = static_cast<int64>((*HeaderObj)->GetNumberField(TEXT("RealTimestamp")));
-		OutMeta.DateFormatted = (*HeaderObj)->GetStringField(TEXT("DateFormatted"));
-		OutMeta.PlayTimeSeconds = static_cast<float>((*HeaderObj)->GetNumberField(TEXT("PlayTimeSeconds")));
-		OutMeta.PlayTimeFormatted = (*HeaderObj)->GetStringField(TEXT("PlayTimeFormatted"));
-		OutMeta.CharacterName = (*HeaderObj)->GetStringField(TEXT("CharacterName"));
-		OutMeta.CharacterLevel = (*HeaderObj)->GetIntegerField(TEXT("CharacterLevel"));
-		OutMeta.Health = static_cast<float>((*HeaderObj)->GetNumberField(TEXT("Health")));
-		OutMeta.MaxHealth = static_cast<float>((*HeaderObj)->GetNumberField(TEXT("MaxHealth")));
-		OutMeta.LocationName = (*HeaderObj)->GetStringField(TEXT("LocationName"));
-		OutMeta.ActiveQuestSummary = (*HeaderObj)->GetStringField(TEXT("ActiveQuestSummary"));
+		(*HeaderObj)->TryGetStringField(TEXT("DisplayName"), OutMeta.DisplayName);
+		double RealTime = 0.0;
+		(*HeaderObj)->TryGetNumberField(TEXT("RealTimestamp"), RealTime);
+		OutMeta.RealTimestamp = static_cast<int64>(RealTime);
+		(*HeaderObj)->TryGetStringField(TEXT("DateFormatted"), OutMeta.DateFormatted);
+
+		double PlayTimeSec = 0.0;
+		(*HeaderObj)->TryGetNumberField(TEXT("PlayTimeSeconds"), PlayTimeSec);
+		OutMeta.PlayTimeSeconds = static_cast<float>(PlayTimeSec);
+		(*HeaderObj)->TryGetStringField(TEXT("PlayTimeFormatted"), OutMeta.PlayTimeFormatted);
+
+		(*HeaderObj)->TryGetStringField(TEXT("CharacterName"), OutMeta.CharacterName);
+		int32 CharLevel = 1;
+		(*HeaderObj)->TryGetNumberField(TEXT("CharacterLevel"), CharLevel);
+		OutMeta.CharacterLevel = CharLevel;
+
+		double HealthNum = 100.0, MaxHealthNum = 100.0;
+		(*HeaderObj)->TryGetNumberField(TEXT("Health"), HealthNum);
+		(*HeaderObj)->TryGetNumberField(TEXT("MaxHealth"), MaxHealthNum);
+		OutMeta.Health = static_cast<float>(HealthNum);
+		OutMeta.MaxHealth = static_cast<float>(MaxHealthNum);
+
+		(*HeaderObj)->TryGetStringField(TEXT("LocationName"), OutMeta.LocationName);
+		(*HeaderObj)->TryGetStringField(TEXT("ActiveQuestSummary"), OutMeta.ActiveQuestSummary);
 		OutMeta.bIsCorrupted = false;
 		return true;
 	}
@@ -236,7 +252,7 @@ void UCWSaveManager::EnumerateSaveSlots(TArray<FCWSaveSlotMetadata>& OutSlots, b
 	for (const FString& FileName : FoundFiles)
 	{
 		// 忽略临时文件与备份文件
-		if (FileName.EndsWith(TEXT(".tmp")) || FileName.EndsWith(TEXT(".bak")))
+		if (FileName.Contains(TEXT(".tmp")) || FileName.Contains(TEXT(".bak")))
 		{
 			continue;
 		}
@@ -561,6 +577,9 @@ bool UCWSaveManager::SaveGame(const FString& SlotName, ESaveSlotType SaveType, c
 	FString TempFilePath = TargetFilePath + TEXT(".tmp");
 	FString BakFilePath = TargetFilePath + TEXT(".bak");
 
+	// 确保存档根目录存在
+	IFileManager::Get().MakeDirectory(*GetSaveDirectory(), true);
+
 	// 步骤一：先写入临时文件，杜绝写入中断导致源文件损坏
 	if (!FFileHelper::SaveStringToFile(FullJsonString, *TempFilePath))
 	{
@@ -651,12 +670,43 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 
 	TSharedPtr<FJsonObject> RootObject;
 	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonContent);
-	if (!FJsonSerializer::Deserialize(Reader, RootObject) || !RootObject.IsValid())
+	bool bDeserializeSuccess = FJsonSerializer::Deserialize(Reader, RootObject) && RootObject.IsValid();
+
+	// P0-3: 校验和检查 (Checksum Validation)
+	bool bChecksumMatch = true;
+	if (bDeserializeSuccess)
 	{
-		// 主文件损坏时自动尝试从 .bak 容灾恢复
+		const TSharedPtr<FJsonObject>* HeaderCheckObj;
+		if (RootObject->TryGetObjectField(TEXT("Header"), HeaderCheckObj) && HeaderCheckObj && (*HeaderCheckObj).IsValid())
+		{
+			double StoredChecksumVal = 0.0;
+			if ((*HeaderCheckObj)->TryGetNumberField(TEXT("Checksum"), StoredChecksumVal) && StoredChecksumVal != 0.0)
+			{
+				const uint32 StoredChecksum = static_cast<uint32>(StoredChecksumVal);
+				const TSharedPtr<FJsonObject>* PayloadCheckObj;
+				if (RootObject->TryGetObjectField(TEXT("Payload"), PayloadCheckObj) && PayloadCheckObj && (*PayloadCheckObj).IsValid())
+				{
+					FString LoadedPayloadString;
+					TSharedRef<TJsonWriter<>> PayloadWriter = TJsonWriterFactory<>::Create(&LoadedPayloadString);
+					FJsonSerializer::Serialize((*PayloadCheckObj).ToSharedRef(), PayloadWriter);
+					const uint32 ComputedChecksum = ComputePayloadChecksum(LoadedPayloadString);
+					if (ComputedChecksum != StoredChecksum)
+					{
+						UE_LOG(LogCW, Warning, TEXT("[SaveManager] 存档校验和不匹配 (存储值: %u, 计算值: %u)，触发备份恢复: %s"),
+							StoredChecksum, ComputedChecksum, *SlotName);
+						bChecksumMatch = false;
+					}
+				}
+			}
+		}
+	}
+
+	if (!bDeserializeSuccess || !bChecksumMatch)
+	{
+		// 主文件损坏或校验和失败时自动尝试从 .bak 容灾恢复
 		if (FPaths::FileExists(BakFilePath))
 		{
-			UE_LOG(LogCW, Warning, TEXT("[SaveManager] 主存档文件已损坏，启动自动容灾恢复: %s"), *BakFilePath);
+			UE_LOG(LogCW, Warning, TEXT("[SaveManager] 主存档已损坏或被篡改，启动自动容灾恢复: %s"), *BakFilePath);
 			FFileHelper::LoadFileToString(JsonContent, *BakFilePath);
 			Reader = TJsonReaderFactory<>::Create(JsonContent);
 			if (!FJsonSerializer::Deserialize(Reader, RootObject) || !RootObject.IsValid())
@@ -669,7 +719,7 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 		}
 		else
 		{
-			UE_LOG(LogCW, Error, TEXT("[SaveManager] 反序列化 JSON 失败: %s"), *TargetFilePath);
+			UE_LOG(LogCW, Error, TEXT("[SaveManager] 反序列化 JSON 失败且无备份: %s"), *TargetFilePath);
 			return false;
 		}
 	}
@@ -712,40 +762,51 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 			if ((*PayloadObj)->TryGetObjectField(TEXT("Player"), PlayerJson) && PlayerJson->IsValid())
 			{
 				bPlayerHandledFromPayload = true;
-				FVector Pos(
-					(*PlayerJson)->GetNumberField(TEXT("LocX")),
-					(*PlayerJson)->GetNumberField(TEXT("LocY")),
-					(*PlayerJson)->GetNumberField(TEXT("LocZ"))
-				);
-				FRotator Rot(
-					(*PlayerJson)->GetNumberField(TEXT("Pitch")),
-					(*PlayerJson)->GetNumberField(TEXT("Yaw")),
-					(*PlayerJson)->GetNumberField(TEXT("Roll"))
-				);
+				double PLocX = 0, PLocY = 0, PLocZ = 0;
+				(*PlayerJson)->TryGetNumberField(TEXT("LocX"), PLocX);
+				(*PlayerJson)->TryGetNumberField(TEXT("LocY"), PLocY);
+				(*PlayerJson)->TryGetNumberField(TEXT("LocZ"), PLocZ);
+				FVector Pos(PLocX, PLocY, PLocZ);
+
+				double PPitch = 0, PYaw = 0, PRoll = 0;
+				(*PlayerJson)->TryGetNumberField(TEXT("Pitch"), PPitch);
+				(*PlayerJson)->TryGetNumberField(TEXT("Yaw"), PYaw);
+				(*PlayerJson)->TryGetNumberField(TEXT("Roll"), PRoll);
+				FRotator Rot(PPitch, PYaw, PRoll);
 				PlayerChar->SetActorLocationAndRotation(Pos, Rot, false, nullptr, ETeleportType::ResetPhysics);
 
 				if (PlayerChar->GetCharacterMovement())
 				{
-					uint8 Mode = static_cast<uint8>((*PlayerJson)->GetIntegerField(TEXT("MovementMode")));
-					PlayerChar->GetCharacterMovement()->SetMovementMode(static_cast<EMovementMode>(Mode));
+					int32 Mode = 1;
+					if ((*PlayerJson)->TryGetNumberField(TEXT("MovementMode"), Mode))
+					{
+						PlayerChar->GetCharacterMovement()->SetMovementMode(static_cast<EMovementMode>(Mode));
+					}
 				}
 
 				if (PlayerChar->SpecialStats)
 				{
-					PlayerChar->SpecialStats->Strength = (*PlayerJson)->GetIntegerField(TEXT("Strength"));
-					PlayerChar->SpecialStats->Perception = (*PlayerJson)->GetIntegerField(TEXT("Perception"));
-					PlayerChar->SpecialStats->Endurance = (*PlayerJson)->GetIntegerField(TEXT("Endurance"));
-					PlayerChar->SpecialStats->Charisma = (*PlayerJson)->GetIntegerField(TEXT("Charisma"));
-					PlayerChar->SpecialStats->Intelligence = (*PlayerJson)->GetIntegerField(TEXT("Intelligence"));
-					PlayerChar->SpecialStats->Agility = (*PlayerJson)->GetIntegerField(TEXT("Agility"));
-					PlayerChar->SpecialStats->Luck = (*PlayerJson)->GetIntegerField(TEXT("Luck"));
+					(*PlayerJson)->TryGetNumberField(TEXT("Strength"), PlayerChar->SpecialStats->Strength);
+					(*PlayerJson)->TryGetNumberField(TEXT("Perception"), PlayerChar->SpecialStats->Perception);
+					(*PlayerJson)->TryGetNumberField(TEXT("Endurance"), PlayerChar->SpecialStats->Endurance);
+					(*PlayerJson)->TryGetNumberField(TEXT("Charisma"), PlayerChar->SpecialStats->Charisma);
+					(*PlayerJson)->TryGetNumberField(TEXT("Intelligence"), PlayerChar->SpecialStats->Intelligence);
+					(*PlayerJson)->TryGetNumberField(TEXT("Agility"), PlayerChar->SpecialStats->Agility);
+					(*PlayerJson)->TryGetNumberField(TEXT("Luck"), PlayerChar->SpecialStats->Luck);
 
-					PlayerChar->SpecialStats->CharacterLevel = (*PlayerJson)->GetIntegerField(TEXT("CharacterLevel"));
-					PlayerChar->SpecialStats->CurrentXP = (*PlayerJson)->GetIntegerField(TEXT("CurrentXP"));
-					PlayerChar->SpecialStats->UnassignedSkillPoints = (*PlayerJson)->GetIntegerField(TEXT("UnassignedSkillPoints"));
+					(*PlayerJson)->TryGetNumberField(TEXT("CharacterLevel"), PlayerChar->SpecialStats->CharacterLevel);
+					(*PlayerJson)->TryGetNumberField(TEXT("CurrentXP"), PlayerChar->SpecialStats->CurrentXP);
+					(*PlayerJson)->TryGetNumberField(TEXT("UnassignedSkillPoints"), PlayerChar->SpecialStats->UnassignedSkillPoints);
 
-					PlayerChar->SpecialStats->CurrentHealth = static_cast<float>((*PlayerJson)->GetNumberField(TEXT("CurrentHealth")));
-					PlayerChar->SpecialStats->CurrentActionPoints = static_cast<float>((*PlayerJson)->GetNumberField(TEXT("CurrentActionPoints")));
+					double PHPVal = 100.0, PAPVal = 100.0;
+					if ((*PlayerJson)->TryGetNumberField(TEXT("CurrentHealth"), PHPVal))
+					{
+						PlayerChar->SpecialStats->CurrentHealth = static_cast<float>(PHPVal);
+					}
+					if ((*PlayerJson)->TryGetNumberField(TEXT("CurrentActionPoints"), PAPVal))
+					{
+						PlayerChar->SpecialStats->CurrentActionPoints = static_cast<float>(PAPVal);
+					}
 
 					const TSharedPtr<FJsonObject>* SkillUpObj;
 					if ((*PlayerJson)->TryGetObjectField(TEXT("SkillLevelUpPoints"), SkillUpObj))
@@ -832,48 +893,81 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 				TSharedPtr<FJsonObject> NPCObj = Val->AsObject();
 				if (!NPCObj.IsValid()) continue;
 
-				FName InID = FName(*NPCObj->GetStringField(TEXT("NPCID")));
+				FString InIDStr;
+				if (!NPCObj->TryGetStringField(TEXT("NPCID"), InIDStr)) continue;
+				FName InID(*InIDStr);
+
 				for (TActorIterator<ACWNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
 				{
 					ACWNPCCharacter* NPC = *NPCIt;
 					if (NPC && NPC->NPCID == InID)
 					{
-						FVector Pos(
-							NPCObj->GetNumberField(TEXT("LocX")),
-							NPCObj->GetNumberField(TEXT("LocY")),
-							NPCObj->GetNumberField(TEXT("LocZ"))
-						);
-						FRotator Rot(
-							NPCObj->GetNumberField(TEXT("Pitch")),
-							NPCObj->GetNumberField(TEXT("Yaw")),
-							NPCObj->GetNumberField(TEXT("Roll"))
-						);
+						double NLocX = 0, NLocY = 0, NLocZ = 0;
+						NPCObj->TryGetNumberField(TEXT("LocX"), NLocX);
+						NPCObj->TryGetNumberField(TEXT("LocY"), NLocY);
+						NPCObj->TryGetNumberField(TEXT("LocZ"), NLocZ);
+						FVector Pos(NLocX, NLocY, NLocZ);
+
+						double NPitch = 0, NYaw = 0, NRoll = 0;
+						NPCObj->TryGetNumberField(TEXT("Pitch"), NPitch);
+						NPCObj->TryGetNumberField(TEXT("Yaw"), NYaw);
+						NPCObj->TryGetNumberField(TEXT("Roll"), NRoll);
+						FRotator Rot(NPitch, NYaw, NRoll);
 						NPC->SetActorLocationAndRotation(Pos, Rot, false, nullptr, ETeleportType::ResetPhysics);
 
-						bool bDead = NPCObj->GetBoolField(TEXT("bIsDead"));
+						bool bDead = false;
+						NPCObj->TryGetBoolField(TEXT("bIsDead"), bDead);
 						if (bDead && !NPC->IsDead())
 						{
 							NPC->Die();
+							if (GM && GM->WorldState)
+							{
+								GM->WorldState->DeadEntities.Add(NPC->NPCID);
+								GM->WorldState->SetEntityHealth(NPC->NPCID, 0.0f);
+							}
 						}
 						else if (!bDead && NPC->IsDead())
 						{
+							// P1-1: 读档复活同步权威世界状态
 							NPC->Revive();
+							if (GM && GM->WorldState)
+							{
+								GM->WorldState->DeadEntities.Remove(NPC->NPCID);
+								const float RevivedHealth = NPC->SpecialStats ? NPC->SpecialStats->GetMaxHealth() : 100.0f;
+								GM->WorldState->SetEntityHealth(NPC->NPCID, RevivedHealth);
+							}
 						}
 
 						if (NPCObj->HasField(TEXT("CurrentHealth")) && NPC->SpecialStats)
 						{
-							NPC->SpecialStats->CurrentHealth = static_cast<float>(NPCObj->GetNumberField(TEXT("CurrentHealth")));
+							double NpcHP = 100.0;
+							if (NPCObj->TryGetNumberField(TEXT("CurrentHealth"), NpcHP))
+							{
+								NPC->SpecialStats->CurrentHealth = static_cast<float>(NpcHP);
+								if (!bDead && GM && GM->WorldState)
+								{
+									GM->WorldState->SetEntityHealth(NPC->NPCID, NPC->SpecialStats->CurrentHealth);
+								}
+							}
 						}
 
 						if (NPCObj->HasField(TEXT("BehaviorPackage")))
 						{
-							ENPCBehaviorPackage Pkg = static_cast<ENPCBehaviorPackage>(NPCObj->GetIntegerField(TEXT("BehaviorPackage")));
-							NPC->DispatchBehaviorPackage(Pkg);
+							int32 PkgVal = 0;
+							if (NPCObj->TryGetNumberField(TEXT("BehaviorPackage"), PkgVal))
+							{
+								ENPCBehaviorPackage Pkg = static_cast<ENPCBehaviorPackage>(PkgVal);
+								NPC->DispatchBehaviorPackage(Pkg);
+							}
 						}
 
 						if (NPCObj->HasField(TEXT("CurrentDialogueNode")))
 						{
-							NPC->CurrentDialogueNode = FName(*NPCObj->GetStringField(TEXT("CurrentDialogueNode")));
+							FString NodeStr;
+							if (NPCObj->TryGetStringField(TEXT("CurrentDialogueNode"), NodeStr))
+							{
+								NPC->CurrentDialogueNode = FName(*NodeStr);
+							}
 						}
 
 						if (NPCObj->HasField(TEXT("bHasYielded")))

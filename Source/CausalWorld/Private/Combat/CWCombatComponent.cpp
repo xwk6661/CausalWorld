@@ -87,35 +87,23 @@ UCWCombatComponent::UCWCombatComponent()
 	// 否则 ExecuteAttack 会以"空蒙太奇"执行 —— 状态机照常走完，但角色毫无挥拳动作、也不产生任何判定，
 	// 玩家侧表现即为"鼠标左键点击与 X 键重击完全无反应"（根因之一）。
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ComboMontageFinder(
-		TEXT("/Game/Combat/Animations/Common/AM_ComboAttack.AM_ComboAttack"));
+		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedMontageFinder(
-		TEXT("/Game/Combat/Animations/Common/AM_ChargedAttack.AM_ChargedAttack"));
+		TEXT("/Game/Combat/Animations/AM_ChargedAttack.AM_ChargedAttack"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashAnimFinder(
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> RollAnimFinder(
-		TEXT("/Game/Combat/Animations/Common/Anim_Roll_Forward.Anim_Roll_Forward"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> ParryAnimFinder(
-		TEXT("/Game/Combat/Animations/Common/Anim_Unarmed_Parry.Anim_Unarmed_Parry"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> BlockAnimFinder(
-		TEXT("/Game/Combat/Animations/Common/Anim_Block_Loop.Anim_Block_Loop"));
+		TEXT("/Game/Combat/Animations/Unarmed/MM_Blocking_2.MM_Blocking_2"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
+		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> HeavyHitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/HitReact/MM_HitReact_Front_Hvy_01.MM_HitReact_Front_Hvy_01"));
+		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Hvy_01.MM_HitReact_Front_Hvy_01"));
 
 	UAnimMontage* ComboFallbackMontage = ComboMontageFinder.Succeeded() ? ComboMontageFinder.Object : nullptr;
 	UAnimMontage* ChargedFallbackMontage = ChargedMontageFinder.Succeeded() ? ChargedMontageFinder.Object : nullptr;
-	if (RollAnimFinder.Succeeded())
-	{
-		DodgeAnimSequence = RollAnimFinder.Object;
-	}
-	else if (DashAnimFinder.Succeeded())
+	if (DashAnimFinder.Succeeded())
 	{
 		DodgeAnimSequence = DashAnimFinder.Object;
-	}
-	if (ParryAnimFinder.Succeeded())
-	{
-		ParryAnimSequence = ParryAnimFinder.Object;
 	}
 	if (BlockAnimFinder.Succeeded())
 	{
@@ -1210,9 +1198,16 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 
 		UAnimInstance* AnimInst = Char->GetMesh() ? Char->GetMesh()->GetAnimInstance() : nullptr;
 
+		// 出招时平滑打断旧的武器待战动作，避免待战动画干扰出招姿态
+		if (ActiveIdleMontage && AnimInst && AnimInst->Montage_IsPlaying(ActiveIdleMontage))
+		{
+			AnimInst->Montage_Stop(0.15f, ActiveIdleMontage);
+			ActiveIdleMontage = nullptr;
+		}
+
 		if (AttackData.Montage)
 		{
-			bNeedsNativeFallback = !MontageHasWeaponTraceNotify(AttackData.Montage);
+			bNeedsNativeFallback = !HasWeaponTraceNotify(AttackData.Montage);
 
 			// 精确获取当前分段的时长与起始时间（若指定了 SectionName），杜绝以整段蒙太奇总长计算定时器
 			float SectionLength = AttackData.Montage->GetPlayLength();
@@ -1251,17 +1246,23 @@ bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 		}
 		else if (AttackData.AnimSequence)
 		{
+			bNeedsNativeFallback = !HasWeaponTraceNotify(AttackData.AnimSequence);
+
 			if (AnimInst)
 			{
+				// 攻击连携平滑融合：0.18s 既能快速衔接，又能避免姿态硬切造成的视觉跳变
 				UAnimMontage* DynMontage = AnimInst->PlaySlotAnimationAsDynamicMontage(
 					AttackData.AnimSequence,
 					FName(TEXT("DefaultSlot")),
-					0.12f, 0.12f,
+					0.18f, 0.20f,
 					AttackRate
 				);
 				if (DynMontage)
 				{
 					MontageLength = DynMontage->GetPlayLength();
+					ActiveAttackMontage = DynMontage;
+					ActiveSectionStartTime = 0.0f;
+					ActiveSectionLength = MontageLength;
 				}
 			}
 		}
@@ -1401,10 +1402,10 @@ void UCWCombatComponent::ProcessPrecisionHit(const FHitResult& SweepHit, const F
 				const float BlockStaminaCost = Damage * StaminaMult;
 				if (!VictimCombat->ConsumeStamina(BlockStaminaCost))
 				{
-					// 防御精力耗尽：破防崩架势并承受全额伤害
+					// 防御精力耗尽：破防崩架势并承受全额伤害（Poise 设为 0，防止 CommitDamage 重复施加削韧）
 					VictimCombat->ApplyPoiseDamage(100.0f, Attacker);
 					Result.bPoiseBroken = true;
-					CommitDamage(Victim, Attacker, Damage, PoiseDamage);
+					CommitDamage(Victim, Attacker, Damage, 0.0f);
 				}
 				else
 				{
@@ -1623,14 +1624,14 @@ void UCWCombatComponent::RecoverFromActiveDamage()
 	}
 }
 
-bool UCWCombatComponent::MontageHasWeaponTraceNotify(const UAnimMontage* Montage) const
+bool UCWCombatComponent::HasWeaponTraceNotify(const UAnimSequenceBase* AnimAsset) const
 {
-	if (!Montage)
+	if (!AnimAsset)
 	{
 		return false;
 	}
 
-	for (const FAnimNotifyEvent& Notify : Montage->Notifies)
+	for (const FAnimNotifyEvent& Notify : AnimAsset->Notifies)
 	{
 		if (Notify.NotifyStateClass && Notify.NotifyStateClass->GetClass()->GetName().Contains(TEXT("CWWeaponTrace")))
 		{
@@ -2068,17 +2069,25 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 
 	if (bCanPlayIdle)
 	{
-		if (!ActiveIdleMontage || !AnimInst->Montage_IsPlaying(ActiveIdleMontage))
+		// 出招或受创中禁止待战姿态打断
+		const bool bIsAttackOrOtherPlaying = (ActiveAttackMontage.IsValid() && AnimInst->Montage_IsPlaying(ActiveAttackMontage.Get())) ||
+			(CurrentCombatState != ECWCombatActionState::Idle);
+
+		if (!bIsAttackOrOtherPlaying)
 		{
-			// 无正在播放的其它动作蒙太奇（如攻击/翻滚）时平滑接入待战姿态
-			if (!AnimInst->IsAnyMontagePlaying() || ActiveIdleMontage)
+			if (!ActiveIdleMontage || !AnimInst->Montage_IsPlaying(ActiveIdleMontage))
 			{
 				ActiveIdleMontage = AnimInst->PlaySlotAnimationAsDynamicMontage(
 					TargetIdleSeq,
 					FName(TEXT("DefaultSlot")),
-					0.30f, 0.25f, 1.0f,
-					0 // 0 = 循环播放
+					0.35f, 0.25f, 1.0f,
+					1
 				);
+				if (ActiveIdleMontage && ActiveIdleMontage->CompositeSections.Num() > 0)
+				{
+					// 循环自连，实现无缝待战呼吸循环
+					ActiveIdleMontage->CompositeSections[0].NextSectionName = ActiveIdleMontage->CompositeSections[0].SectionName;
+				}
 			}
 		}
 	}

@@ -130,17 +130,9 @@ ACWCharacter::ACWCharacter()
 		CombatComponent->DodgeAnimSequence = DashFinder.Object;
 	}
 
-	// 默认格挡/招架姿态动画：装载通用魂类防御动画资产
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> SoulsParryFinder(
-		TEXT("/Game/Combat/Animations/Common/Anim_Unarmed_Parry.Anim_Unarmed_Parry"));
-	if (SoulsParryFinder.Succeeded() && CombatComponent)
-	{
-		CombatComponent->ParryAnimSequence = SoulsParryFinder.Object;
-		CombatComponent->ParryPlayRate = 1.4f;
-	}
-
+	// 默认格挡姿态动画：装载通用徒手防御动画序列
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> SoulsBlockFinder(
-		TEXT("/Game/Combat/Animations/Common/Anim_Block_Loop.Anim_Block_Loop"));
+		TEXT("/Game/Combat/Animations/Unarmed/MM_Blocking_2.MM_Blocking_2"));
 	if (SoulsBlockFinder.Succeeded() && CombatComponent)
 	{
 		CombatComponent->BlockAnimSequence = SoulsBlockFinder.Object;
@@ -219,11 +211,12 @@ void ACWCharacter::BeginPlay()
 
 		CombatComponent->OnWeaponEquipped.AddDynamic(this, &ACWCharacter::HandleWeaponEquipped);
 
-		// 武器轮换库自动装配：默认手持单手骑士直剑，支持 Z 键在单手直剑、双手战斧与徒手搏击之间快速轮换
+		// 武器轮换库自动装配：默认手持单手骑士直剑，支持 Z 键在单手直剑、双手巨剑/双手战斧与徒手搏击之间快速轮换
 		if (AvailableWeapons.Num() == 0)
 		{
 			static const TCHAR* WeaponPaths[] = {
 				TEXT("/Game/Combat/Data/DA_SwordCombat.DA_SwordCombat"),
+				TEXT("/Game/Combat/Data/DA_GreatSwordCombat.DA_GreatSwordCombat"),
 				TEXT("/Game/Combat/Data/DA_AxeCombat.DA_AxeCombat"),
 				TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat")
 			};
@@ -231,7 +224,10 @@ void ACWCharacter::BeginPlay()
 			{
 				if (UCWWeaponDataAsset* WeaponAsset = LoadObject<UCWWeaponDataAsset>(nullptr, Path))
 				{
-					AvailableWeapons.Add(WeaponAsset);
+					if (!AvailableWeapons.Contains(WeaponAsset))
+					{
+						AvailableWeapons.Add(WeaponAsset);
+					}
 				}
 			}
 		}
@@ -315,6 +311,17 @@ void ACWCharacter::PossessedBy(AController* NewController)
 		FInputModeGameOnly InputMode;
 		InputMode.SetConsumeCaptureMouseDown(false);
 		PC->SetInputMode(InputMode);
+	}
+}
+
+void ACWCharacter::PostLoad()
+{
+	Super::PostLoad();
+
+	// 蓝图 CDO 序列化自愈：若蓝图资产历史序列化了 nullptr，按组件类回查挂接，保证编辑器 Details 面板正常展示配置项
+	if (!CombatComponent)
+	{
+		CombatComponent = FindComponentByClass<UCWCombatComponent>();
 	}
 }
 
@@ -1745,6 +1752,10 @@ void ACWCharacter::OnSwapWeapon()
 		if (AvailableWeapons.IsValidIndex(CurrentWeaponIndex))
 		{
 			CombatComponent->EquipWeapon(AvailableWeapons[CurrentWeaponIndex]);
+			UE_LOG(LogCW, Log, TEXT("[Combat] [Z] 武器切换：索引=%d 武器=%s (%s)"),
+				CurrentWeaponIndex,
+				*AvailableWeapons[CurrentWeaponIndex]->DisplayName.ToString(),
+				*AvailableWeapons[CurrentWeaponIndex]->WeaponID.ToString());
 		}
 	}
 }
@@ -1759,11 +1770,16 @@ void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 		{
 			EquippedWeaponMesh->SetStaticMesh(WeaponData->WeaponMesh);
 			FName SocketToUse = WeaponData->AttachSocketName;
-			if (GetMesh() && !SocketToUse.IsNone() && !GetMesh()->DoesSocketExist(SocketToUse))
+			// 智能插槽优先判定：若配置的是 hand_r 骨骼且骨架上存在微调过的 hand_r_socket，优先依附 hand_r_socket
+			if (SocketToUse == FName(TEXT("hand_r")) && GetMesh() && GetMesh()->DoesSocketExist(FName(TEXT("hand_r_socket"))))
+			{
+				SocketToUse = FName(TEXT("hand_r_socket"));
+			}
+			else if (GetMesh() && !SocketToUse.IsNone() && !GetMesh()->DoesSocketExist(SocketToUse))
 			{
 				SocketToUse = FName(TEXT("hand_r"));
 			}
-			EquippedWeaponMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketToUse);
+			EquippedWeaponMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetIncludingScale, SocketToUse);
 
 			// 工业级 Socket-to-Socket 自动吸附与相对变换对齐：
 			// 若武器网格体中定义了 GripSocket，则自动计算逆变换使 GripSocket 与角色手部插槽 (hand_r_socket) 完美贴合，
@@ -1795,6 +1811,11 @@ void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 				{
 					// 骑士直剑：银白微蓝冷兵器光泽
 					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.7f, 0.85f, 1.0f));
+				}
+				else if (WeaponData->WeaponID == FName(TEXT("Weapon_GreatSword")))
+				{
+					// 双手巨剑：暗红陨铁霸气光泽
+					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.25f, 0.15f));
 				}
 				else if (WeaponData->WeaponID == FName(TEXT("Weapon_HeavyAxe")) || WeaponData->WeaponID == FName(TEXT("Weapon_TwoHandStaff")))
 				{

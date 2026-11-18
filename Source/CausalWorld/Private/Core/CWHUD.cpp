@@ -45,6 +45,15 @@ ACWHUD::ACWHUD()
 	bCloseButtonHovered = false;
 }
 
+void ACWHUD::CloseAllModalStates()
+{
+	bIsDialogueActive = false;
+	bIsInventoryActive = false;
+	bIsLootingActive = false;
+	bIsPickpocketActive = false;
+	bIsPauseMenuActive = false;
+}
+
 void ACWHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color)
 {
 	// 若已存在同名地标，更新其坐标与着色

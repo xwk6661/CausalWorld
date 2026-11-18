@@ -292,7 +292,8 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 
 	TSharedRef<FJsonObject> RootObject = MakeShared<FJsonObject>();
 	RootObject->SetNumberField(TEXT("SaveTimestamp"), static_cast<double>(FPlatformTime::Seconds()));
-	RootObject->SetNumberField(TEXT("SaveGameSeed"), static_cast<double>(AuthoritativeState->SaveGameSeed));
+	RootObject->SetStringField(TEXT("SaveGameSeed"), FString::Printf(TEXT("%lld"), AuthoritativeState->SaveGameSeed));
+	RootObject->SetNumberField(TEXT("SaveGameSeed_Num"), static_cast<double>(AuthoritativeState->SaveGameSeed));
 
 	// 1. 序列化全图容器 Containers
 	TSharedRef<FJsonObject> ContainersObj = MakeShared<FJsonObject>();
@@ -348,7 +349,7 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetArrayField(TEXT("DeadEntities"), DeadArray);
 
-	// 5. 序列化世界事实 GlobalFacts (保障任务进度无损恢复)
+	// 5. 序列化世界事实 GlobalFacts (保障任务进度与证据链无损恢复)
 	TSharedRef<FJsonObject> FactsObj = MakeShared<FJsonObject>();
 	for (const auto& Pair : AuthoritativeState->GlobalFacts)
 	{
@@ -365,6 +366,37 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 		{
 			FactObj->SetStringField(TEXT("QuestTag"), Pair.Value.QuestTag.ToString());
 		}
+
+		// P0-2: 序列化 NativeFuncTags, AtomicTuple, ForgeryFlawTag
+		TArray<TSharedPtr<FJsonValue>> NativeTagsArray;
+		for (const FGameplayTag& Tag : Pair.Value.NativeFuncTags)
+		{
+			NativeTagsArray.Add(MakeShared<FJsonValueString>(Tag.ToString()));
+		}
+		FactObj->SetArrayField(TEXT("NativeFuncTags"), NativeTagsArray);
+
+		if (Pair.Value.ForgeryFlawTag.IsValid())
+		{
+			FactObj->SetStringField(TEXT("ForgeryFlawTag"), Pair.Value.ForgeryFlawTag.ToString());
+		}
+
+		TSharedRef<FJsonObject> TupleObj = MakeShared<FJsonObject>();
+		if (Pair.Value.AtomicTuple.CategoryTag.IsValid())
+		{
+			TupleObj->SetStringField(TEXT("CategoryTag"), Pair.Value.AtomicTuple.CategoryTag.ToString());
+		}
+		TupleObj->SetStringField(TEXT("SubjectEntityID"), Pair.Value.AtomicTuple.SubjectEntityID.ToString());
+		if (Pair.Value.AtomicTuple.ActionOrEffectTag.IsValid())
+		{
+			TupleObj->SetStringField(TEXT("ActionOrEffectTag"), Pair.Value.AtomicTuple.ActionOrEffectTag.ToString());
+		}
+		TupleObj->SetStringField(TEXT("ObjectEntityID"), Pair.Value.AtomicTuple.ObjectEntityID.ToString());
+		if (Pair.Value.AtomicTuple.StateOrAuthTag.IsValid())
+		{
+			TupleObj->SetStringField(TEXT("StateOrAuthTag"), Pair.Value.AtomicTuple.StateOrAuthTag.ToString());
+		}
+		FactObj->SetObjectField(TEXT("AtomicTuple"), TupleObj);
+
 		FactsObj->SetObjectField(Pair.Key.ToString(), FactObj);
 	}
 	RootObject->SetObjectField(TEXT("GlobalFacts"), FactsObj);
@@ -395,17 +427,47 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		return false;
 	}
 
+	// P0-1: 还原随机种子 SaveGameSeed (支持字符串无损与历史数值容错)
+	FString SeedStr;
+	if (RootObject->TryGetStringField(TEXT("SaveGameSeed"), SeedStr))
+	{
+		AuthoritativeState->SaveGameSeed = FCString::Atoi64(*SeedStr);
+	}
+	else
+	{
+		double SeedVal = 0.0;
+		if (RootObject->TryGetNumberField(TEXT("SaveGameSeed"), SeedVal) || RootObject->TryGetNumberField(TEXT("SaveGameSeed_Num"), SeedVal))
+		{
+			AuthoritativeState->SaveGameSeed = static_cast<int64>(SeedVal);
+		}
+	}
+
+	// P2-2: 事务性恢复——先反序列化至临时局部变量，成功后再原子赋予权威状态，避免半途失败留下半清空世界
+	TMap<FName, FItemStackContainer> TempContainers;
+	TMap<FName, int32> TempBounty;
+	TArray<FActorDeltaRecord> TempDeltas;
+	TSet<FName> TempDead;
+	TMap<FName, FSemanticEntry> TempFacts;
+	TMap<FName, float> TempHealth;
+
+	bool bHasContainers = false;
+	bool bHasBounty = false;
+	bool bHasDeltas = false;
+	bool bHasDead = false;
+	bool bHasFacts = false;
+	bool bHasHealth = false;
+
 	// 1. 还原 Containers
 	const TSharedPtr<FJsonObject>* ContainersObj;
-	if (RootObject->TryGetObjectField(TEXT("Containers"), ContainersObj))
+	if (RootObject->TryGetObjectField(TEXT("Containers"), ContainersObj) && ContainersObj && (*ContainersObj).IsValid())
 	{
-		AuthoritativeState->Containers.Empty();
+		bHasContainers = true;
 		for (const auto& Pair : (*ContainersObj)->Values)
 		{
 			FName ContainerName(*Pair.Key);
-			FItemStackContainer& NewContainer = AuthoritativeState->Containers.FindOrAdd(ContainerName);
+			FItemStackContainer& NewContainer = TempContainers.FindOrAdd(ContainerName);
 			const TArray<TSharedPtr<FJsonValue>>* StacksArray;
-			if (Pair.Value->TryGetArray(StacksArray))
+			if (Pair.Value->TryGetArray(StacksArray) && StacksArray)
 			{
 				for (const TSharedPtr<FJsonValue>& Val : *StacksArray)
 				{
@@ -413,17 +475,35 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 					if (StackObj.IsValid())
 					{
 						FItemStack Stack;
-						Stack.ItemID = FName(*StackObj->GetStringField(TEXT("ItemID")));
-						Stack.Count = StackObj->GetIntegerField(TEXT("Count"));
-						Stack.bIsStolen = StackObj->GetBoolField(TEXT("bIsStolen"));
-						Stack.OriginalOwnerID = FName(*StackObj->GetStringField(TEXT("OriginalOwnerID")));
-						if (StackObj->HasField(TEXT("UnitWeight")))
+						FString ItemIDStr;
+						if (StackObj->TryGetStringField(TEXT("ItemID"), ItemIDStr))
 						{
-							Stack.UnitWeight = StackObj->GetNumberField(TEXT("UnitWeight"));
+							Stack.ItemID = FName(*ItemIDStr);
 						}
-						if (StackObj->HasField(TEXT("UnitValue")))
+						int32 CountVal = 1;
+						if (StackObj->TryGetNumberField(TEXT("Count"), CountVal))
 						{
-							Stack.UnitValue = StackObj->GetIntegerField(TEXT("UnitValue"));
+							Stack.Count = CountVal;
+						}
+						bool bStolenVal = false;
+						if (StackObj->TryGetBoolField(TEXT("bIsStolen"), bStolenVal))
+						{
+							Stack.bIsStolen = bStolenVal;
+						}
+						FString OwnerStr;
+						if (StackObj->TryGetStringField(TEXT("OriginalOwnerID"), OwnerStr))
+						{
+							Stack.OriginalOwnerID = FName(*OwnerStr);
+						}
+						double WeightVal = 0.0;
+						if (StackObj->TryGetNumberField(TEXT("UnitWeight"), WeightVal))
+						{
+							Stack.UnitWeight = static_cast<float>(WeightVal);
+						}
+						int32 ValueVal = 0;
+						if (StackObj->TryGetNumberField(TEXT("UnitValue"), ValueVal))
+						{
+							Stack.UnitValue = ValueVal;
 						}
 						NewContainer.Stacks.Add(Stack);
 					}
@@ -434,88 +514,212 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 
 	// 2. 还原 BountyLedger
 	const TSharedPtr<FJsonObject>* BountyObj;
-	if (RootObject->TryGetObjectField(TEXT("BountyLedger"), BountyObj))
+	if (RootObject->TryGetObjectField(TEXT("BountyLedger"), BountyObj) && BountyObj && (*BountyObj).IsValid())
 	{
-		AuthoritativeState->BountyLedger.Empty();
+		bHasBounty = true;
 		for (const auto& Pair : (*BountyObj)->Values)
 		{
-			AuthoritativeState->BountyLedger.Add(FName(*Pair.Key), static_cast<int32>(Pair.Value->AsNumber()));
+			double BountyNum = 0.0;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(BountyNum))
+			{
+				TempBounty.Add(FName(*Pair.Key), static_cast<int32>(BountyNum));
+			}
 		}
 	}
 
 	// 3. 还原 ActorDeltas
 	const TArray<TSharedPtr<FJsonValue>>* DeltasArray;
-	if (RootObject->TryGetArrayField(TEXT("ActorDeltas"), DeltasArray))
+	if (RootObject->TryGetArrayField(TEXT("ActorDeltas"), DeltasArray) && DeltasArray)
 	{
-		AuthoritativeState->ActorDeltas.Empty();
+		bHasDeltas = true;
 		for (const auto& Val : *DeltasArray)
 		{
 			TSharedPtr<FJsonObject> RecObj = Val->AsObject();
 			if (RecObj.IsValid())
 			{
 				FActorDeltaRecord Rec;
-				Rec.ActorPersistentID = FName(*RecObj->GetStringField(TEXT("ActorID")));
-				Rec.bPickedUp = RecObj->GetBoolField(TEXT("bPickedUp"));
-				Rec.bPositionModified = RecObj->GetBoolField(TEXT("bPositionModified"));
-				Rec.ModifiedLocation.X = RecObj->GetNumberField(TEXT("LocX"));
-				Rec.ModifiedLocation.Y = RecObj->GetNumberField(TEXT("LocY"));
-				Rec.ModifiedLocation.Z = RecObj->GetNumberField(TEXT("LocZ"));
-				Rec.ModifiedRotation.Pitch = RecObj->GetNumberField(TEXT("Pitch"));
-				Rec.ModifiedRotation.Yaw = RecObj->GetNumberField(TEXT("Yaw"));
-				Rec.ModifiedRotation.Roll = RecObj->GetNumberField(TEXT("Roll"));
-				AuthoritativeState->ActorDeltas.Add(Rec);
+				FString ActorIDStr;
+				if (RecObj->TryGetStringField(TEXT("ActorID"), ActorIDStr))
+				{
+					Rec.ActorPersistentID = FName(*ActorIDStr);
+				}
+				RecObj->TryGetBoolField(TEXT("bPickedUp"), Rec.bPickedUp);
+				RecObj->TryGetBoolField(TEXT("bPositionModified"), Rec.bPositionModified);
+				RecObj->TryGetNumberField(TEXT("LocX"), Rec.ModifiedLocation.X);
+				RecObj->TryGetNumberField(TEXT("LocY"), Rec.ModifiedLocation.Y);
+				RecObj->TryGetNumberField(TEXT("LocZ"), Rec.ModifiedLocation.Z);
+				RecObj->TryGetNumberField(TEXT("Pitch"), Rec.ModifiedRotation.Pitch);
+				RecObj->TryGetNumberField(TEXT("Yaw"), Rec.ModifiedRotation.Yaw);
+				RecObj->TryGetNumberField(TEXT("Roll"), Rec.ModifiedRotation.Roll);
+				TempDeltas.Add(Rec);
 			}
 		}
 	}
 
 	// 4. 还原 DeadEntities
 	const TArray<TSharedPtr<FJsonValue>>* DeadArray;
-	if (RootObject->TryGetArrayField(TEXT("DeadEntities"), DeadArray))
+	if (RootObject->TryGetArrayField(TEXT("DeadEntities"), DeadArray) && DeadArray)
 	{
-		AuthoritativeState->DeadEntities.Empty();
+		bHasDead = true;
 		for (const auto& Val : *DeadArray)
 		{
-			AuthoritativeState->DeadEntities.Add(FName(*Val->AsString()));
+			if (Val.IsValid())
+			{
+				TempDead.Add(FName(*Val->AsString()));
+			}
 		}
 	}
 
-	// 5. 还原 GlobalFacts
+	// 5. 还原 GlobalFacts (P0-2: 完整恢复 NativeFuncTags, AtomicTuple, ForgeryFlawTag)
 	const TSharedPtr<FJsonObject>* FactsObj;
-	if (RootObject->TryGetObjectField(TEXT("GlobalFacts"), FactsObj))
+	if (RootObject->TryGetObjectField(TEXT("GlobalFacts"), FactsObj) && FactsObj && (*FactsObj).IsValid())
 	{
-		AuthoritativeState->GlobalFacts.Empty();
+		bHasFacts = true;
 		for (const auto& Pair : (*FactsObj)->Values)
 		{
 			const TSharedPtr<FJsonObject> FactObj = Pair.Value->AsObject();
 			if (FactObj.IsValid())
 			{
 				FSemanticEntry Fact;
-				Fact.EntryID = FName(*FactObj->GetStringField(TEXT("EntryID")));
-				Fact.PayloadType = static_cast<EPayloadType>(FactObj->GetIntegerField(TEXT("PayloadType")));
-				Fact.DisplayName = FText::FromString(FactObj->GetStringField(TEXT("DisplayName")));
-				Fact.StackCount = FactObj->GetIntegerField(TEXT("StackCount"));
-				Fact.LeveragePower = FactObj->GetIntegerField(TEXT("LeveragePower"));
-				Fact.bConcealed = FactObj->GetBoolField(TEXT("bConcealed"));
-				Fact.AuthenticityTag = static_cast<EAuthenticityTag>(FactObj->GetIntegerField(TEXT("AuthenticityTag")));
-				Fact.PayloadForm = static_cast<EPayloadForm>(FactObj->GetIntegerField(TEXT("PayloadForm")));
-				if (FactObj->HasField(TEXT("QuestTag")))
+				FString EntryIDStr;
+				if (FactObj->TryGetStringField(TEXT("EntryID"), EntryIDStr))
 				{
-					Fact.QuestTag = FGameplayTag::RequestGameplayTag(FName(*FactObj->GetStringField(TEXT("QuestTag"))), false);
+					Fact.EntryID = FName(*EntryIDStr);
 				}
-				AuthoritativeState->GlobalFacts.Add(Fact.EntryID, Fact);
+				else
+				{
+					Fact.EntryID = FName(*Pair.Key);
+				}
+
+				int32 PTypeVal = 0;
+				if (FactObj->TryGetNumberField(TEXT("PayloadType"), PTypeVal))
+				{
+					Fact.PayloadType = static_cast<EPayloadType>(PTypeVal);
+				}
+
+				FString DispNameStr;
+				if (FactObj->TryGetStringField(TEXT("DisplayName"), DispNameStr))
+				{
+					Fact.DisplayName = FText::FromString(DispNameStr);
+				}
+
+				FactObj->TryGetNumberField(TEXT("StackCount"), Fact.StackCount);
+				FactObj->TryGetNumberField(TEXT("LeveragePower"), Fact.LeveragePower);
+				FactObj->TryGetBoolField(TEXT("bConcealed"), Fact.bConcealed);
+
+				int32 AuthTagVal = 0;
+				if (FactObj->TryGetNumberField(TEXT("AuthenticityTag"), AuthTagVal))
+				{
+					Fact.AuthenticityTag = static_cast<EAuthenticityTag>(AuthTagVal);
+				}
+
+				int32 PFormVal = 0;
+				if (FactObj->TryGetNumberField(TEXT("PayloadForm"), PFormVal))
+				{
+					Fact.PayloadForm = static_cast<EPayloadForm>(PFormVal);
+				}
+
+				FString QuestTagStr;
+				if (FactObj->TryGetStringField(TEXT("QuestTag"), QuestTagStr) && !QuestTagStr.IsEmpty())
+				{
+					Fact.QuestTag = FGameplayTag::RequestGameplayTag(FName(*QuestTagStr), false);
+				}
+
+				// P0-2: 还原 NativeFuncTags
+				const TArray<TSharedPtr<FJsonValue>>* NativeTagsArray;
+				if (FactObj->TryGetArrayField(TEXT("NativeFuncTags"), NativeTagsArray) && NativeTagsArray)
+				{
+					for (const auto& TagVal : *NativeTagsArray)
+					{
+						if (TagVal.IsValid())
+						{
+							FString TStr = TagVal->AsString();
+							if (!TStr.IsEmpty())
+							{
+								Fact.NativeFuncTags.AddTag(FGameplayTag::RequestGameplayTag(FName(*TStr), false));
+							}
+						}
+					}
+				}
+
+				// P0-2: 还原 ForgeryFlawTag
+				FString FlawTagStr;
+				if (FactObj->TryGetStringField(TEXT("ForgeryFlawTag"), FlawTagStr) && !FlawTagStr.IsEmpty())
+				{
+					Fact.ForgeryFlawTag = FGameplayTag::RequestGameplayTag(FName(*FlawTagStr), false);
+				}
+
+				// P0-2: 还原 5D AtomicTuple
+				const TSharedPtr<FJsonObject>* TupleObj;
+				if (FactObj->TryGetObjectField(TEXT("AtomicTuple"), TupleObj) && TupleObj && (*TupleObj).IsValid())
+				{
+					FString CatStr, SubStr, ActStr, ObjStr, StateStr;
+					if ((*TupleObj)->TryGetStringField(TEXT("CategoryTag"), CatStr) && !CatStr.IsEmpty())
+					{
+						Fact.AtomicTuple.CategoryTag = FGameplayTag::RequestGameplayTag(FName(*CatStr), false);
+					}
+					if ((*TupleObj)->TryGetStringField(TEXT("SubjectEntityID"), SubStr))
+					{
+						Fact.AtomicTuple.SubjectEntityID = FName(*SubStr);
+					}
+					if ((*TupleObj)->TryGetStringField(TEXT("ActionOrEffectTag"), ActStr) && !ActStr.IsEmpty())
+					{
+						Fact.AtomicTuple.ActionOrEffectTag = FGameplayTag::RequestGameplayTag(FName(*ActStr), false);
+					}
+					if ((*TupleObj)->TryGetStringField(TEXT("ObjectEntityID"), ObjStr))
+					{
+						Fact.AtomicTuple.ObjectEntityID = FName(*ObjStr);
+					}
+					if ((*TupleObj)->TryGetStringField(TEXT("StateOrAuthTag"), StateStr) && !StateStr.IsEmpty())
+					{
+						Fact.AtomicTuple.StateOrAuthTag = FGameplayTag::RequestGameplayTag(FName(*StateStr), false);
+					}
+				}
+
+				TempFacts.Add(Fact.EntryID, Fact);
 			}
 		}
 	}
 
 	// 6. 还原 EntityHealth
 	const TSharedPtr<FJsonObject>* HealthObj;
-	if (RootObject->TryGetObjectField(TEXT("EntityHealth"), HealthObj))
+	if (RootObject->TryGetObjectField(TEXT("EntityHealth"), HealthObj) && HealthObj && (*HealthObj).IsValid())
 	{
-		AuthoritativeState->EntityHealth.Empty();
+		bHasHealth = true;
 		for (const auto& Pair : (*HealthObj)->Values)
 		{
-			AuthoritativeState->EntityHealth.Add(FName(*Pair.Key), static_cast<float>(Pair.Value->AsNumber()));
+			double HealthVal = 100.0;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(HealthVal))
+			{
+				TempHealth.Add(FName(*Pair.Key), static_cast<float>(HealthVal));
+			}
 		}
+	}
+
+	// P2-2: 全部解析成功，安全应用至 AuthoritativeState
+	if (bHasContainers)
+	{
+		AuthoritativeState->Containers = MoveTemp(TempContainers);
+	}
+	if (bHasBounty)
+	{
+		AuthoritativeState->BountyLedger = MoveTemp(TempBounty);
+	}
+	if (bHasDeltas)
+	{
+		AuthoritativeState->ActorDeltas = MoveTemp(TempDeltas);
+	}
+	if (bHasDead)
+	{
+		AuthoritativeState->DeadEntities = MoveTemp(TempDead);
+	}
+	if (bHasFacts)
+	{
+		AuthoritativeState->GlobalFacts = MoveTemp(TempFacts);
+	}
+	if (bHasHealth)
+	{
+		AuthoritativeState->EntityHealth = MoveTemp(TempHealth);
 	}
 
 	// 广播读档恢复事件 Act.Save.Restored

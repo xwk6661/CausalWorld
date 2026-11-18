@@ -811,7 +811,7 @@ void UDialogueSession::DispatchEvent(FName EventTag)
 	// 2. 黑市销赃事务 (弗里茨): 扣除领主银烛台 -> 增加 120 金币 + 清除玩家通缉悬赏
 	else if (EventTag == FName(TEXT("Act.Item.Fenced")))
 	{
-		if (GM && GM->WorldSimulation)
+		if (GM && GM->WorldSimulation && GM->WorldState)
 		{
 			GM->WorldSimulation->RemoveItemStack(PlayerInvID, FName(TEXT("Item_Silver_Candlestick")), 1);
 
@@ -846,7 +846,7 @@ void UDialogueSession::DispatchEvent(FName EventTag)
 	// 3. 催债办结事务 (库尼什): 获得 35 金币 + 木箱钥匙
 	else if (EventTag == FName(TEXT("Act.Debt.Settled")))
 	{
-		if (GM && GM->WorldSimulation)
+		if (GM && GM->WorldSimulation && GM->WorldState)
 		{
 			FItemStack DebtGold(FName(TEXT("Item_GoldCoin")), 35, false, NAME_None, 0.01f, 1);
 			GM->WorldSimulation->AddItemStack(PlayerInvID, DebtGold);
@@ -913,7 +913,7 @@ void UDialogueSession::DispatchEvent(FName EventTag)
 	// 5. 治安官签发特别通行手谕事务 (拉迪姆): 获得手谕道具 + 北门所有守卫放行
 	else if (EventTag == FName(TEXT("Act.Permit.Issued")))
 	{
-		if (GM && GM->WorldSimulation)
+		if (GM && GM->WorldSimulation && GM->WorldState)
 		{
 			FItemStack PermitStack(FName(TEXT("Item_PassagePermit")), 1, false, NAME_None, 0.1f, 100);
 			GM->WorldSimulation->AddItemStack(PlayerInvID, PermitStack);

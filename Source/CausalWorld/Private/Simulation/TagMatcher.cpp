@@ -45,12 +45,24 @@ FGameplayTagContainer UTagMatcher::ExpandTagsWithEquivalence(const FSemanticEntr
 		Container.AddTag(Payload.AtomicTuple.StateOrAuthTag);
 	}
 
-	// 3. 应用等价规则库进行闭包展开推导
-	for (const FEquivalenceRule& Rule : EquivalenceRules)
+	// 3. 应用等价规则库进行闭包展开推导（不动点迭代，支持传递闭包 A=>B=>C）
+	bool bAddedNewTag = true;
+	int32 IterationCount = 0;
+	const int32 MaxIterations = 16;
+	while (bAddedNewTag && IterationCount < MaxIterations)
 	{
-		if (Container.HasAll(Rule.RequiredInputTags))
+		bAddedNewTag = false;
+		IterationCount++;
+		for (const FEquivalenceRule& Rule : EquivalenceRules)
 		{
-			Container.AddTag(Rule.EquivalentOutputTag);
+			if (Container.HasAll(Rule.RequiredInputTags))
+			{
+				if (!Container.HasTagExact(Rule.EquivalentOutputTag))
+				{
+					Container.AddTag(Rule.EquivalentOutputTag);
+					bAddedNewTag = true;
+				}
+			}
 		}
 	}
 

@@ -40,6 +40,7 @@ void ACWHUD::OpenInventory()
 		return;
 	}
 
+	CloseAllModalStates();
 	bIsInventoryActive = true;
 	bCloseButtonHovered = false;
 
@@ -116,22 +117,7 @@ void ACWHUD::DropInventoryItem(int32 ItemIndex)
 		DroppedActor->bIsStolen = bStolen;
 		DroppedActor->OriginalOwnerID = OriginalOwner;
 
-		if (ItemID == FName(TEXT("Item_Bronze_Dagger")))
-		{
-			DroppedActor->DisplayName = FText::FromString(TEXT("古铜短剑"));
-		}
-		else if (ItemID == FName(TEXT("Item_Silver_Candlestick")))
-		{
-			DroppedActor->DisplayName = FText::FromString(TEXT("领主银质烛台"));
-		}
-		else if (ItemID == FName(TEXT("Item_Woodcutter_Axe")))
-		{
-			DroppedActor->DisplayName = FText::FromString(TEXT("木工伐木斧"));
-		}
-		else
-		{
-			DroppedActor->DisplayName = FText::FromName(ItemID);
-		}
+		DroppedActor->DisplayName = FCWItemUtils::GetItemDisplayName(ItemID);
 
 		DroppedActor->DropFrom(SpawnLoc, LaunchVel);
 	}
@@ -450,15 +436,7 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 				DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, FLinearColor(0.35f, 0.7f, 1.0f, 0.5f), 1.0f);
 			}
 
-			FString ItemNameStr = Stack.ItemID.ToString();
-			if (Stack.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { ItemNameStr = TEXT("古铜短剑"); }
-			else if (Stack.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { ItemNameStr = TEXT("领主银质烛台"); }
-			else if (Stack.ItemID == FName(TEXT("Item_Woodcutter_Axe"))) { ItemNameStr = TEXT("木工伐木斧"); }
-			else if (Stack.ItemID == FName(TEXT("Item_GoldCoin")) || Stack.ItemID == FName(TEXT("item_gold_coin"))) { ItemNameStr = TEXT("流通金币"); }
-			else if (Stack.ItemID == FName(TEXT("Item_Potion_Health")) || Stack.ItemID == FName(TEXT("item_potion_health"))) { ItemNameStr = TEXT("金创药水"); }
-			else if (Stack.ItemID == FName(TEXT("Item_Ration")) || Stack.ItemID == FName(TEXT("item_ration"))) { ItemNameStr = TEXT("干粮便当"); }
-			else if (Stack.ItemID == FName(TEXT("Item_PassagePermit"))) { ItemNameStr = TEXT("北门通行手谕"); }
-			else if (Stack.ItemID == FName(TEXT("Item_GateKey")) || Stack.ItemID == FName(TEXT("item_chest_key"))) { ItemNameStr = TEXT("哨卡/木箱钥匙"); }
+			const FString ItemNameStr = FCWItemUtils::GetItemDisplayName(Stack.ItemID).ToString();
 
 			const FString NameLabel = FString::Printf(TEXT("• %s  x%d"), *ItemNameStr, Stack.Count);
 			DrawText(NameLabel, FLinearColor::White, RowX + 8.0f, ItemY + 9.0f, nullptr, 0.85f);
