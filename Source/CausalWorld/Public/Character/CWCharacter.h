@@ -296,6 +296,48 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Gameplay")
 	void UpdateMovementConstraints();
 
+	// ==========================================
+	// 移动模式与速度调控 (Movement Mode & Speed Control)
+	// ==========================================
+
+	/** 是否处于慢速步行模式 (Toggle between Walk and Jog, 默认 false 为标准慢跑) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Movement")
+	bool bIsWalking = false;
+
+	/** 切换步行/慢跑模式 (按 [CapsLock] 触发) */
+	UFUNCTION(BlueprintCallable, Exec, Category = "CW|Movement")
+	void ToggleWalkRun();
+
+	/** 显式设置步行模式 */
+	UFUNCTION(BlueprintCallable, Exec, Category = "CW|Movement")
+	void SetWalking(bool bEnable);
+
+	/** 手动微调当前模式基础移动速度 (+20 或 -20) */
+	UFUNCTION(BlueprintCallable, Exec, Category = "CW|Movement")
+	void AdjustCurrentMovementSpeed(float DeltaSpeed);
+
+	/** 快捷键：调低速度 (按 [ 触发) */
+	void OnSpeedDecreaseKey();
+
+	/** 快捷键：调高速度 (按 ] 触发) */
+	void OnSpeedIncreaseKey();
+
+	/** 控制台指令：设置步行基础速度: cw.SetWalkSpeed <value> */
+	UFUNCTION(Exec, Category = "CW|Movement")
+	void SetWalkSpeed(float NewSpeed);
+
+	/** 控制台指令：设置慢跑基础速度: cw.SetJogSpeed <value> */
+	UFUNCTION(Exec, Category = "CW|Movement")
+	void SetJogSpeed(float NewSpeed);
+
+	/** 控制台指令：设置潜行基础速度: cw.SetCrouchSpeed <value> */
+	UFUNCTION(Exec, Category = "CW|Movement")
+	void SetCrouchSpeed(float NewSpeed);
+
+	/** 控制台指令：设置全局移速乘数: cw.SetSpeedMultiplier <value> */
+	UFUNCTION(Exec, Category = "CW|Movement")
+	void SetSpeedMultiplier(float NewMultiplier);
+
 	/** @brief 探索阶段里程碑标记：北门哨卡是否已突破并跨越边界 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Milestone")
 	bool bReachedNorthGateMilestone = false;

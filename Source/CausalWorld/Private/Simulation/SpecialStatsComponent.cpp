@@ -234,7 +234,11 @@ float USpecialStatsComponent::CalculateDerivedMovementSpeed(
 	bool bStealth, 
 	float AdditionalMultiplier) const
 {
-	const float EffectiveBase = (InBaseSpeed > 0.0f) ? InBaseSpeed : BaseWalkSpeed;
+	float EffectiveBase = InBaseSpeed;
+	if (EffectiveBase <= 0.0f)
+	{
+		EffectiveBase = bStealth ? SneakWalkSpeed : BaseWalkSpeed;
+	}
 
 	// 1. 多属性基数加权 (Attribute Factor)
 	// 敏捷 (Agility): 主移速影响属性，每点敏捷相对于基线 5 提供 ±3% 修正
@@ -271,7 +275,8 @@ float USpecialStatsComponent::CalculateDerivedMovementSpeed(
 	}
 
 	// 3. 潜行状态衰减 (Stealth Factor)
-	const float StealthFactor = bStealth ? StealthSpeedMultiplier : 1.0f;
+	// 当传入 InBaseSpeed > 0 时直接视为该模式指定基速，不额外乘以衰减乘数；若使用全局 BaseWalkSpeed 则折算 StealthSpeedMultiplier
+	const float StealthFactor = (bStealth && InBaseSpeed <= 0.0f) ? StealthSpeedMultiplier : 1.0f;
 
 	// 4. 综合计算派生移动速度
 	float FinalSpeed = EffectiveBase * AttributeFactor * EncumbranceFactor * StealthFactor * CustomSpeedMultiplier * AdditionalMultiplier;

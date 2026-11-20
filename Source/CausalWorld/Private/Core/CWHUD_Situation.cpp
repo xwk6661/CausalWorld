@@ -287,8 +287,8 @@ void ACWHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 {
 	const float LeftX = 24.0f;
-	const float CardW = 425.0f;
-	const float CardH = 212.0f;
+	const float CardW = 435.0f;
+	const float CardH = 228.0f;
 	const float BottomY = ScreenHeight - CardH - 24.0f;
 
 	// Dark semi-transparent card with subtle border
@@ -308,9 +308,9 @@ void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [空格 Space / Alt] 战术翻滚闪避 (0.35s 无敌帧)"), FLinearColor(0.3f, 1.0f, 0.9f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [W/A/S/D] 角色移动 (锁定下八向平移) | [C] 潜行绕背扒窃"), FLinearColor(0.85f, 0.88f, 0.92f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
+	DrawText(TEXT("• [W/A/S/D] 角色移动 | [CapsLock] 步行/慢跑 | [ [ / ] ] 微调移速"), FLinearColor(0.85f, 0.88f, 0.92f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	DrawText(TEXT("• [E] 拾取/对白交涉 | [Tab] SPECIAL行囊 | [Esc] 暂停菜单"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
+	DrawText(TEXT("• [C] 潜行下蹲绕背扒窃 | [E] 拾取/交涉 | [Tab] SPECIAL行囊"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
 	DrawText(TEXT("• [G] 慢放模式 (0.2x/0.05x) | [B] 碰撞箱可视化 | [N] 感知图例"), FLinearColor(0.2f, 0.95f, 0.85f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 }

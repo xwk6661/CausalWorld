@@ -26,6 +26,118 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimInstance.h"
+
+static FAutoConsoleCommand CCmdSetWalkSpeed(
+	TEXT("cw.SetWalkSpeed"),
+	TEXT("设置玩家步行基础速度 (cm/s). 示例: cw.SetWalkSpeed 220"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		if (Args.Num() > 0)
+		{
+			const float Val = FCString::Atof(*Args[0]);
+			if (Val > 0.0f && GEngine)
+			{
+				for (const FWorldContext& Context : GEngine->GetWorldContexts())
+				{
+					if (UWorld* World = Context.World())
+					{
+						if (APlayerController* PC = World->GetFirstPlayerController())
+						{
+							if (ACWCharacter* CWChar = Cast<ACWCharacter>(PC->GetPawn()))
+							{
+								CWChar->SetWalkSpeed(Val);
+								break;
+							}
+						}
+					}
+				}
+			}
+		}
+	})
+);
+
+static FAutoConsoleCommand CCmdSetJogSpeed(
+	TEXT("cw.SetJogSpeed"),
+	TEXT("设置玩家慢跑基础速度 (cm/s). 示例: cw.SetJogSpeed 480"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		if (Args.Num() > 0)
+		{
+			const float Val = FCString::Atof(*Args[0]);
+			if (Val > 0.0f && GEngine)
+			{
+				for (const FWorldContext& Context : GEngine->GetWorldContexts())
+				{
+					if (UWorld* World = Context.World())
+					{
+						if (APlayerController* PC = World->GetFirstPlayerController())
+						{
+							if (ACWCharacter* CWChar = Cast<ACWCharacter>(PC->GetPawn()))
+							{
+								CWChar->SetJogSpeed(Val);
+								break;
+							}
+						}
+					}
+				}
+			}
+		}
+	})
+);
+
+static FAutoConsoleCommand CCmdSetCrouchSpeed(
+	TEXT("cw.SetCrouchSpeed"),
+	TEXT("设置玩家潜行基础速度 (cm/s). 示例: cw.SetCrouchSpeed 160"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		if (Args.Num() > 0)
+		{
+			const float Val = FCString::Atof(*Args[0]);
+			if (Val > 0.0f && GEngine)
+			{
+				for (const FWorldContext& Context : GEngine->GetWorldContexts())
+				{
+					if (UWorld* World = Context.World())
+					{
+						if (APlayerController* PC = World->GetFirstPlayerController())
+						{
+							if (ACWCharacter* CWChar = Cast<ACWCharacter>(PC->GetPawn()))
+							{
+								CWChar->SetCrouchSpeed(Val);
+								break;
+							}
+						}
+					}
+				}
+			}
+		}
+	})
+);
+
+static FAutoConsoleCommand CCmdToggleWalk(
+	TEXT("cw.ToggleWalk"),
+	TEXT("切换玩家步行/慢跑状态"),
+	FConsoleCommandDelegate::CreateLambda([]()
+	{
+		if (GEngine)
+		{
+			for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			{
+				if (UWorld* World = Context.World())
+				{
+					if (APlayerController* PC = World->GetFirstPlayerController())
+					{
+						if (ACWCharacter* CWChar = Cast<ACWCharacter>(PC->GetPawn()))
+						{
+							CWChar->ToggleWalkRun();
+							break;
+						}
+					}
+				}
+			}
+		}
+	})
+);
 #include "Kismet/GameplayStatics.h"
 
 ACWCharacter::ACWCharacter()
@@ -386,6 +498,11 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &ACWCharacter::ToggleStealthMode);
 	PlayerInputComponent->BindKey(EKeys::LeftControl, IE_Pressed, this, &ACWCharacter::ToggleStealthMode);
 
+	// 移动模式切换与手动调速按键 (CapsLock 步行/慢跑，[ 调低移速 / ] 调高移速)
+	PlayerInputComponent->BindKey(EKeys::CapsLock, IE_Pressed, this, &ACWCharacter::ToggleWalkRun);
+	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &ACWCharacter::OnSpeedDecreaseKey);
+	PlayerInputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &ACWCharacter::OnSpeedIncreaseKey);
+
 	// ===== 类魂战斗按键 =====
 	// 【重要】只允许「Action 映射」与「物理按键」其中之一绑定同一个键！
 	// UPlayerInput::ProcessInputStack 会先把 ActionMappings 派生的 chord 与 KeyBindings 派生的 chord
@@ -728,6 +845,22 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 	UpdateMovementConstraints();
 	UpdateLocomotionAnimInstance();
 
+	// 顺滑播放过渡动画：站立->蹲下 (MM_Stand_To_Crouch) 或 蹲下->站立 (MM_Crouch_To_Stand)
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
+		{
+			const TCHAR* TransitionSeqPath = bIsStealthMode ?
+				TEXT("/Game/Combat/Animations/Crouch/MM_Stand_To_Crouch.MM_Stand_To_Crouch") :
+				TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
+
+			if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, TransitionSeqPath))
+			{
+				AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.10f, 0.15f, 1.15f);
+			}
+		}
+	}
+
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD)
@@ -795,7 +928,21 @@ void ACWCharacter::UpdateMovementConstraints()
 		return;
 	}
 
-	const float DerivedSpeed = SpecialStats->CalculateDerivedMovementSpeed(-1.0f, bIsStealthMode);
+	float TargetBaseSpeed = -1.0f;
+	if (bIsStealthMode)
+	{
+		TargetBaseSpeed = SpecialStats->SneakWalkSpeed;
+	}
+	else if (bIsWalking)
+	{
+		TargetBaseSpeed = SpecialStats->WalkSpeed;
+	}
+	else
+	{
+		TargetBaseSpeed = SpecialStats->JogSpeed;
+	}
+
+	const float DerivedSpeed = SpecialStats->CalculateDerivedMovementSpeed(TargetBaseSpeed, bIsStealthMode);
 	GetCharacterMovement()->MaxWalkSpeed = DerivedSpeed;
 
 	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减，禁用跳跃；潜行时亦禁用跳跃以保隐匿
@@ -808,6 +955,128 @@ void ACWCharacter::UpdateMovementConstraints()
 	else
 	{
 		GetCharacterMovement()->JumpZVelocity = bIsStealthMode ? 0.0f : 500.0f;
+	}
+}
+
+void ACWCharacter::ToggleWalkRun()
+{
+	if (IsInputBlockedForUI()) return;
+	SetWalking(!bIsWalking);
+}
+
+void ACWCharacter::SetWalking(bool bEnable)
+{
+	bIsWalking = bEnable;
+	UpdateMovementConstraints();
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD)
+	{
+		const float CurrentSpeed = GetCharacterMovement() ? GetCharacterMovement()->MaxWalkSpeed : 0.0f;
+		if (bIsWalking)
+		{
+			AIHUD->ShowNotification(FString::Printf(TEXT("【移动模式】已切换为：沉稳步行 (Walk: %.0f cm/s)"), CurrentSpeed), FLinearColor(0.3f, 0.85f, 0.45f), 2.0f);
+		}
+		else
+		{
+			AIHUD->ShowNotification(FString::Printf(TEXT("【移动模式】已切换为：标准慢跑 (Jog: %.0f cm/s)"), CurrentSpeed), FLinearColor(0.9f, 0.75f, 0.3f), 2.0f);
+		}
+	}
+}
+
+void ACWCharacter::AdjustCurrentMovementSpeed(float DeltaSpeed)
+{
+	if (!SpecialStats) return;
+
+	FString ModeName;
+	float NewBase = 0.0f;
+
+	if (bIsStealthMode)
+	{
+		ModeName = TEXT("潜行 (Stealth)");
+		SpecialStats->SneakWalkSpeed = FMath::Clamp(SpecialStats->SneakWalkSpeed + DeltaSpeed, 40.0f, 220.0f);
+		NewBase = SpecialStats->SneakWalkSpeed;
+	}
+	else if (bIsWalking)
+	{
+		ModeName = TEXT("步行 (Walk)");
+		SpecialStats->WalkSpeed = FMath::Clamp(SpecialStats->WalkSpeed + DeltaSpeed, 40.0f, 400.0f);
+		NewBase = SpecialStats->WalkSpeed;
+	}
+	else
+	{
+		ModeName = TEXT("慢跑 (Jog)");
+		SpecialStats->JogSpeed = FMath::Clamp(SpecialStats->JogSpeed + DeltaSpeed, 100.0f, 1000.0f);
+		NewBase = SpecialStats->JogSpeed;
+	}
+
+	UpdateMovementConstraints();
+
+	const float Effective = GetCharacterMovement() ? GetCharacterMovement()->MaxWalkSpeed : NewBase;
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD)
+	{
+		AIHUD->ShowNotification(
+			FString::Printf(TEXT("【移速微调】模式: %s | 设定: %.0f cm/s (实际派生: %.0f cm/s)"), *ModeName, NewBase, Effective),
+			FLinearColor(0.25f, 0.85f, 1.0f), 
+			1.5f
+		);
+	}
+	UE_LOG(LogCW, Log, TEXT("[MovementSpeed] Mode: %s, Base: %.1f, Derived: %.1f"), *ModeName, NewBase, Effective);
+}
+
+void ACWCharacter::OnSpeedDecreaseKey()
+{
+	if (IsInputBlockedForUI()) return;
+	AdjustCurrentMovementSpeed(-20.0f);
+}
+
+void ACWCharacter::OnSpeedIncreaseKey()
+{
+	if (IsInputBlockedForUI()) return;
+	AdjustCurrentMovementSpeed(20.0f);
+}
+
+void ACWCharacter::SetWalkSpeed(float NewSpeed)
+{
+	if (SpecialStats && NewSpeed > 0.0f)
+	{
+		SpecialStats->WalkSpeed = NewSpeed;
+		UpdateMovementConstraints();
+		AdjustCurrentMovementSpeed(0.0f);
+	}
+}
+
+void ACWCharacter::SetJogSpeed(float NewSpeed)
+{
+	if (SpecialStats && NewSpeed > 0.0f)
+	{
+		SpecialStats->JogSpeed = NewSpeed;
+		UpdateMovementConstraints();
+		AdjustCurrentMovementSpeed(0.0f);
+	}
+}
+
+void ACWCharacter::SetCrouchSpeed(float NewSpeed)
+{
+	if (SpecialStats && NewSpeed > 0.0f)
+	{
+		SpecialStats->SneakWalkSpeed = FMath::Clamp(NewSpeed, 40.0f, 220.0f);
+		UpdateMovementConstraints();
+		AdjustCurrentMovementSpeed(0.0f);
+	}
+}
+
+void ACWCharacter::SetSpeedMultiplier(float NewMultiplier)
+{
+	if (SpecialStats && NewMultiplier > 0.0f)
+	{
+		SpecialStats->CustomSpeedMultiplier = NewMultiplier;
+		UpdateMovementConstraints();
+		AdjustCurrentMovementSpeed(0.0f);
 	}
 }
 

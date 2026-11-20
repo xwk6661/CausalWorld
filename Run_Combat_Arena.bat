@@ -21,14 +21,16 @@ echo   [空格 / Alt]    战术翻滚闪避 (Dodge Roll: 0.35s 无敌帧)
 echo   [Q / 鼠标中键]  目标锁定 (Lock-On: 镜头自适应对准前锋敌人，八向平移)
 echo.
 echo 【系统与角色操作】:
-echo   [W/A/S/D] 角色移动控制 (锁定状态下为环绕敌人的八向平移)
-echo   [B 键]    开启/关闭战斗碰撞盒与立体扫掠框可视化
-echo   [G 键]    切换时间流速慢放 (1.0x -^> 0.2x -^> 0.05x -^> 1.0x)
-echo   [N 键]    切换NPC视野与感知范围可视化
-echo   [C/Ctrl]  切换潜行姿态
-echo   [E]       与假人/守卫交互
-echo   [Tab/I]   开启角色属性与随身行囊面板
-echo   [Esc]     系统暂停菜单
+echo   [W/A/S/D]   角色移动控制 (锁定状态下为环绕敌人的八向平移)
+echo   [CapsLock]  切换移动步态 (沉稳步行 200cm/s ^<--^> 标准慢跑 480cm/s)
+echo   [ [ / ] ]   实时微调当前模式移速 (步进 ±20 cm/s，屏幕浮字显示)
+echo   [C / Ctrl]  切换潜行下蹲 (顺滑过渡动作下蹲与站起，专用蹲姿待机 Idle)
+echo   [B 键]      开启/关闭战斗碰撞盒与立体扫掠框可视化
+echo   [G 键]      切换时间流速慢放 (1.0x -^> 0.2x -^> 0.05x -^> 1.0x)
+echo   [N 键]      切换NPC视野与感知范围可视化
+echo   [E]         与假人/守卫交互
+echo   [Tab/I]     开启角色属性与随身行囊面板
+echo   [Esc]       系统暂停菜单
 echo ================================================================
 
 set "ENGINE_EXE=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor.exe"

@@ -166,9 +166,21 @@ public:
 	// 移动速度定制化方案与数值派生 (Movement Speed Customization Scheme)
 	// ---------------------------------------------------------------------------
 
-	/** 基础移动速度 (Base Walk Speed, 默认 500.0 cm/s) */
+	/** 基础移动速度 (Base Walk Speed, 默认 500.0 cm/s，保留供通用计算) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
 	float BaseWalkSpeed = 500.0f;
+
+	/** 正常漫步速度 (Walk Speed, 默认 200.0 cm/s，契合标准 Mixamo 步行动画踏步步频，无滑步) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float WalkSpeed = 200.0f;
+
+	/** 慢跑/奔跑速度 (Jog Speed, 默认 480.0 cm/s，契合慢跑/冲刺步频) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float JogSpeed = 480.0f;
+
+	/** 潜行移动速度 (Sneak Speed, 默认 160.0 cm/s，契合潜行步行动画) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float SneakWalkSpeed = 160.0f;
 
 	/** 敏捷对移速的加成权重 (每点敏捷相对于基准 5 修正百分比，默认 0.03 = ±3%/点) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
