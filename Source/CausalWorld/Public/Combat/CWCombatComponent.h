@@ -432,4 +432,11 @@ private:
 	void UpdateWeaponIdleAnimation(float DeltaTime);
 
 	bool ExecuteAttack(const FCWAttackData& AttackData);
+
+#if WITH_EDITOR
+public:
+	/** 修复并将 Mixamo 步行动画与蹲伏动画注入到 Sword、GreatSword、Crouch 对应的 BlendSpace 资源中并保存到磁盘 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Animation")
+	static bool FixupLocomotionBlendSpaces();
+#endif
 };

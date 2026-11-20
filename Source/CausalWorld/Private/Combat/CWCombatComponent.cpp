@@ -24,6 +24,11 @@
 #include "Components/CapsuleComponent.h"
 #include "EngineUtils.h"
 
+#if WITH_EDITOR
+#include "Animation/BlendSpace.h"
+#include "FileHelpers.h"
+#endif
+
 bool UCWCombatComponent::bGlobalCombatDebugEnabled = false;
 
 void UCWCombatComponent::ToggleGlobalCombatDebug()
@@ -2129,3 +2134,156 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 		}
 	}
 }
+
+#if WITH_EDITOR
+bool UCWCombatComponent::FixupLocomotionBlendSpaces()
+{
+	UE_LOG(LogCW, Warning, TEXT("=================================================="));
+	UE_LOG(LogCW, Warning, TEXT("[Animation] Starting FixupLocomotionBlendSpaces..."));
+	UE_LOG(LogCW, Warning, TEXT("=================================================="));
+
+	TArray<UPackage*> PackagesToSave;
+
+	auto LoadAnim = [](const TCHAR* Path) -> UAnimSequence*
+	{
+		UAnimSequence* Anim = Cast<UAnimSequence>(StaticLoadObject(UAnimSequence::StaticClass(), nullptr, Path));
+		if (!Anim)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Animation] Failed to load AnimSequence: %s"), Path);
+		}
+		return Anim;
+	};
+
+	auto LoadBS = [](const TCHAR* Path) -> UBlendSpace*
+	{
+		UBlendSpace* BS = Cast<UBlendSpace>(StaticLoadObject(UBlendSpace::StaticClass(), nullptr, Path));
+		if (!BS)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Animation] Failed to load BlendSpace: %s"), Path);
+		}
+		return BS;
+	};
+
+	// 1. Sword Locomotion
+	UAnimSequence* SwordIdle = LoadAnim(TEXT("/Game/Combat/Animations/Sword/MM_Sword_And_Shield_Idle_4.MM_Sword_And_Shield_Idle_4"));
+	UAnimSequence* SwordWalk = LoadAnim(TEXT("/Game/Combat/Animations/Sword/MM_Sword_And_Shield_Walk.MM_Sword_And_Shield_Walk"));
+	UAnimSequence* SwordRun  = LoadAnim(TEXT("/Game/Combat/Animations/Sword/MM_Sword_And_Shield_Run.MM_Sword_And_Shield_Run"));
+	UBlendSpace* BSSword     = LoadBS(TEXT("/Game/Combat/Animations/Sword/BS_Sword_Locomotion.BS_Sword_Locomotion"));
+
+	if (BSSword && SwordIdle && SwordWalk && SwordRun)
+	{
+		const int32 NumSamples = BSSword->GetNumberOfBlendSamples();
+		for (int32 i = 0; i < NumSamples; ++i)
+		{
+			const float Speed = BSSword->GetBlendSample(i).SampleValue.Y;
+			if (FMath::IsNearlyZero(Speed, 10.0f))
+			{
+				BSSword->ReplaceSampleAnimation(i, SwordIdle);
+			}
+			else if (Speed < 450.0f)
+			{
+				BSSword->ReplaceSampleAnimation(i, SwordWalk);
+			}
+			else
+			{
+				BSSword->ReplaceSampleAnimation(i, SwordRun);
+			}
+		}
+		BSSword->ValidateSampleData();
+		BSSword->ResampleData();
+		BSSword->MarkPackageDirty();
+		PackagesToSave.Add(BSSword->GetPackage());
+		UE_LOG(LogCW, Warning, TEXT("[Animation] BS_Sword_Locomotion updated with %d samples."), NumSamples);
+	}
+
+	// 2. GreatSword Locomotion
+	UAnimSequence* GSIdle = LoadAnim(TEXT("/Game/Combat/Animations/GreatSword/MM_Great_Sword_Idle.MM_Great_Sword_Idle"));
+	UAnimSequence* GSWalk = LoadAnim(TEXT("/Game/Combat/Animations/GreatSword/MM_Great_Sword_Walk.MM_Great_Sword_Walk"));
+	UAnimSequence* GSRun  = LoadAnim(TEXT("/Game/Combat/Animations/GreatSword/MM_Great_Sword_Run.MM_Great_Sword_Run"));
+	UBlendSpace* BSGS     = LoadBS(TEXT("/Game/Combat/Animations/GreatSword/BS_GreatSword_Locomotion.BS_GreatSword_Locomotion"));
+
+	if (BSGS && GSIdle && GSWalk && GSRun)
+	{
+		const int32 NumSamples = BSGS->GetNumberOfBlendSamples();
+		for (int32 i = 0; i < NumSamples; ++i)
+		{
+			const float Speed = BSGS->GetBlendSample(i).SampleValue.Y;
+			if (FMath::IsNearlyZero(Speed, 10.0f))
+			{
+				BSGS->ReplaceSampleAnimation(i, GSIdle);
+			}
+			else if (Speed < 450.0f)
+			{
+				BSGS->ReplaceSampleAnimation(i, GSWalk);
+			}
+			else
+			{
+				BSGS->ReplaceSampleAnimation(i, GSRun);
+			}
+		}
+		BSGS->ValidateSampleData();
+		BSGS->ResampleData();
+		BSGS->MarkPackageDirty();
+		PackagesToSave.Add(BSGS->GetPackage());
+		UE_LOG(LogCW, Warning, TEXT("[Animation] BS_GreatSword_Locomotion updated with %d samples."), NumSamples);
+	}
+
+	// 3. Crouch Locomotion
+	UAnimSequence* CrouchIdle     = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Idle_3.MM_Crouch_Idle_3"));
+	UAnimSequence* CrouchSneak    = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Sneak_Walk.MM_Sneak_Walk"));
+	UAnimSequence* CrouchWalkFwd  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walking.MM_Crouch_Walking"));
+	UAnimSequence* CrouchWalkBwd  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walking_Backwards.MM_Crouch_Walking_Backwards"));
+	UAnimSequence* CrouchStrafeL  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walk_Strafe_Left.MM_Crouch_Walk_Strafe_Left"));
+	UAnimSequence* CrouchStrafeR  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walk_Strafe_Right.MM_Crouch_Walk_Strafe_Right"));
+	UBlendSpace* BSCrouch         = LoadBS(TEXT("/Game/Combat/Animations/Crouch/BS_Crouch_Locomotion.BS_Crouch_Locomotion"));
+
+	if (BSCrouch && CrouchIdle && CrouchSneak && CrouchWalkFwd && CrouchWalkBwd && CrouchStrafeL && CrouchStrafeR)
+	{
+		const int32 NumSamples = BSCrouch->GetNumberOfBlendSamples();
+		for (int32 i = 0; i < NumSamples; ++i)
+		{
+			const float Speed = BSCrouch->GetBlendSample(i).SampleValue.Y;
+			const float Direction = BSCrouch->GetBlendSample(i).SampleValue.X;
+
+			if (FMath::IsNearlyZero(Speed, 10.0f))
+			{
+				BSCrouch->ReplaceSampleAnimation(i, CrouchIdle);
+			}
+			else
+			{
+				if (FMath::Abs(Direction) <= 22.5f)
+				{
+					BSCrouch->ReplaceSampleAnimation(i, (Speed < 450.0f) ? CrouchSneak : CrouchWalkFwd);
+				}
+				else if (FMath::Abs(Direction) >= 135.0f)
+				{
+					BSCrouch->ReplaceSampleAnimation(i, CrouchWalkBwd);
+				}
+				else if (Direction < 0.0f)
+				{
+					BSCrouch->ReplaceSampleAnimation(i, CrouchStrafeL);
+				}
+				else
+				{
+					BSCrouch->ReplaceSampleAnimation(i, CrouchStrafeR);
+				}
+			}
+		}
+		BSCrouch->ValidateSampleData();
+		BSCrouch->ResampleData();
+		BSCrouch->MarkPackageDirty();
+		PackagesToSave.Add(BSCrouch->GetPackage());
+		UE_LOG(LogCW, Warning, TEXT("[Animation] BS_Crouch_Locomotion updated with %d samples."), NumSamples);
+	}
+
+	bool bSaved = false;
+	if (PackagesToSave.Num() > 0)
+	{
+		bSaved = UEditorLoadingAndSavingUtils::SavePackages(PackagesToSave, false);
+		UE_LOG(LogCW, Warning, TEXT("[Animation] SavePackages result: %s (Saved %d packages)"),
+			bSaved ? TEXT("SUCCESS") : TEXT("FAILED"), PackagesToSave.Num());
+	}
+
+	return bSaved;
+}
+#endif

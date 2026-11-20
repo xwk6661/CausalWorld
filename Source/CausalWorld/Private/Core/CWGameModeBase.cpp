@@ -122,6 +122,15 @@ void ACWGameModeBase::StartPlay()
 		GEngine->Exec(GetWorld(), TEXT("DisableAllScreenMessages"));
 	}
 
+#if WITH_EDITOR
+	if (FParse::Param(FCommandLine::Get(), TEXT("cwfixupblendspaces")))
+	{
+		UCWCombatComponent::FixupLocomotionBlendSpaces();
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+#endif
+
 	if (FParse::Param(FCommandLine::Get(), TEXT("cwbench")) || FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
 	{
 		FString Scenario = TEXT("tes_features");

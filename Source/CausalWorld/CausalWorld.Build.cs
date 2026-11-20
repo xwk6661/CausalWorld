@@ -48,5 +48,12 @@ public class CausalWorld : ModuleRules
 			"SlateCore",
 			"UMG"
 		});
+
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] {
+				"UnrealEd"
+			});
+		}
 	}
 }

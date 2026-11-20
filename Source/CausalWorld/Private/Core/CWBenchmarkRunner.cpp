@@ -25,6 +25,7 @@
 #include "Inventory/CWItemActor.h"
 #include "Interaction/CWInteractionComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerStart.h"
