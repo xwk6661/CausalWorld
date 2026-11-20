@@ -2069,6 +2069,23 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 		return;
 	}
 
+	// 潜行半蹲状态下由 ABP_Crouch 呈现潜行蹲伏姿态，禁止站立持械待战蒙太奇覆盖
+	if (ACWCharacter* CWChar = Cast<ACWCharacter>(OwnerChar))
+	{
+		if (CWChar->IsInStealthMode())
+		{
+			if (ActiveIdleMontage)
+			{
+				if (AnimInst->Montage_IsPlaying(ActiveIdleMontage))
+				{
+					AnimInst->Montage_Stop(0.20f, ActiveIdleMontage);
+				}
+				ActiveIdleMontage = nullptr;
+			}
+			return;
+		}
+	}
+
 	// 仅在装备具有专属 Idle 动画的武器时生效
 	UAnimSequenceBase* TargetIdleSeq = (CurrentWeapon && CurrentWeapon->IdleAnimSequence) ? CurrentWeapon->IdleAnimSequence.Get() : nullptr;
 

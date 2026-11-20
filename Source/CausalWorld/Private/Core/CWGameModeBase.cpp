@@ -943,6 +943,12 @@ void ACWGameModeBase::SetupCombatArenaScene()
 		ArenaEnemy->bIsTrainingDummy = false;
 		ArenaEnemy->DisplayName = FText::FromString(TEXT("角斗试炼武士"));
 
+		// 为角斗场敌人装配骑士单手剑招式 (全套类魂轻重连击、格挡与单手剑专属移动 BlendSpace)
+		if (UCWWeaponDataAsset* SwordWeapon = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_SwordCombat.DA_SwordCombat")))
+		{
+			ArenaEnemy->EquipWeapon(SwordWeapon);
+		}
+
 		// 任务 2 需求 1: 增加 NPC 血量，以便进行更充分的战斗测试
 		if (ArenaEnemy->SpecialStats)
 		{

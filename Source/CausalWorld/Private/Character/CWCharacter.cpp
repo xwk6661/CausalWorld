@@ -150,6 +150,21 @@ ACWCharacter::ACWCharacter()
 
 	// 11. 目标锁定镜头组件 (TargetingComponent)
 	TargetingComponent = CreateDefaultSubobject<UCWTargetingComponent>(TEXT("TargetingComponent"));
+
+	// 12. 移动与姿态动画蓝图预加载 (Unarmed / Crouch)
+	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedBPFinder(
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
+	if (UnarmedBPFinder.Succeeded())
+	{
+		UnarmedAnimBPClass = UnarmedBPFinder.Class;
+	}
+
+	static ConstructorHelpers::FClassFinder<UAnimInstance> CrouchBPFinder(
+		TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch"));
+	if (CrouchBPFinder.Succeeded())
+	{
+		CrouchAnimBPClass = CrouchBPFinder.Class;
+	}
 }
 
 void ACWCharacter::BeginPlay()
@@ -268,6 +283,8 @@ void ACWCharacter::BeginPlay()
 			CombatComponent->LightAttackCombo.Num(),
 			CombatComponent->HeavyAttack.Montage ? *CombatComponent->HeavyAttack.Montage->GetName() : TEXT("NONE"),
 			(GetMesh() && GetMesh()->GetSkeletalMeshAsset()) ? TEXT("已挂载") : TEXT("缺失"));
+
+		UpdateLocomotionAnimInstance();
 	}
 
 	if (MeleeWeaponMesh)
@@ -668,6 +685,10 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 		{
 			// 潜行半蹲姿态：胶囊体半高从 96cm 压缩至 56cm
 			Capsule->SetCapsuleHalfHeight(56.0f, true);
+			if (GetMesh())
+			{
+				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -56.f));
+			}
 			if (AvatarMesh)
 			{
 				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -40.f));
@@ -682,6 +703,10 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 		{
 			// 恢复正常站立姿态
 			Capsule->SetCapsuleHalfHeight(96.0f, true);
+			if (GetMesh())
+			{
+				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+			}
 			if (AvatarMesh)
 			{
 				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
@@ -695,6 +720,7 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 	}
 
 	UpdateMovementConstraints();
+	UpdateLocomotionAnimInstance();
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
@@ -1840,5 +1866,76 @@ void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 			*GripInfo,
 			WeaponData->LightAttackCombo.Num());
 		HUD->ShowNotification(Msg, WeaponData->IsTwoHanded() ? FLinearColor(1.0f, 0.55f, 0.15f) : FLinearColor(0.2f, 0.85f, 1.0f), 2.2f);
+	}
+
+	UpdateLocomotionAnimInstance();
+}
+
+void ACWCharacter::UpdateLocomotionAnimInstance()
+{
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	if (!MeshComp)
+	{
+		return;
+	}
+
+	TSubclassOf<UAnimInstance> TargetClass = nullptr;
+
+	if (bIsStealthMode)
+	{
+		TargetClass = CrouchAnimBPClass;
+		if (!TargetClass)
+		{
+			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch.ABP_Crouch_C"));
+		}
+	}
+	else if (CombatComponent && CombatComponent->GetCurrentWeapon())
+	{
+		UCWWeaponDataAsset* Weapon = CombatComponent->GetCurrentWeapon();
+		if (Weapon->WeaponAnimBP)
+		{
+			TargetClass = Weapon->WeaponAnimBP;
+		}
+		else
+		{
+			// 自动智能推导：根据武器持握类型或武器 ID 自动选择
+			if (Weapon->WeaponID == FName(TEXT("Weapon_StraightSword")) || Weapon->GripStyle == ECWWeaponGripStyle::OneHanded)
+			{
+				TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/Sword/ABP_Sword.ABP_Sword_C"));
+			}
+			else if (Weapon->WeaponID == FName(TEXT("Weapon_GreatSword")) || Weapon->GripStyle == ECWWeaponGripStyle::TwoHanded)
+			{
+				TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/GreatSword/ABP_GreatSword.ABP_GreatSword_C"));
+			}
+			else
+			{
+				TargetClass = UnarmedAnimBPClass;
+			}
+		}
+	}
+	else
+	{
+		TargetClass = UnarmedAnimBPClass;
+	}
+
+	if (!TargetClass)
+	{
+		TargetClass = UnarmedAnimBPClass;
+		if (!TargetClass)
+		{
+			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
+		}
+	}
+
+	if (TargetClass && TargetClass != CurrentAppliedAnimBPClass)
+	{
+		MeshComp->SetAnimInstanceClass(TargetClass);
+		CurrentAppliedAnimBPClass = TargetClass;
+		bRootMotionModeApplied = false;
+		ApplyRootMotionMode();
+		UE_LOG(LogCW, Log, TEXT("[Combat] 角色移动动画蓝图已切换: %s (潜行=%s, 武器=%s)"),
+			*TargetClass->GetName(),
+			bIsStealthMode ? TEXT("True") : TEXT("False"),
+			(CombatComponent && CombatComponent->GetCurrentWeapon()) ? *CombatComponent->GetCurrentWeapon()->GetName() : TEXT("None"));
 	}
 }

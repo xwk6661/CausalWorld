@@ -248,6 +248,24 @@ public:
 	EStealthState GetStealthState() const { return CurrentStealthState; }
 
 	/**
+	 * @brief 动态刷新当前移动与姿态动画蓝图 (Weapon AnimBP / Crouch AnimBP / Unarmed AnimBP)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Animation")
+	void UpdateLocomotionAnimInstance();
+
+	/** @brief 潜行/蹲伏专属动画蓝图类 (ABP_Crouch) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Animation")
+	TSubclassOf<UAnimInstance> CrouchAnimBPClass;
+
+	/** @brief 徒手基础移动动画蓝图类 (ABP_Unarmed) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Animation")
+	TSubclassOf<UAnimInstance> UnarmedAnimBPClass;
+
+	/** @brief 当前已生效的动画蓝图类（避免每帧重复调用 SetAnimInstanceClass 重建管线） */
+	UPROPERTY(Transient)
+	TSubclassOf<UAnimInstance> CurrentAppliedAnimBPClass;
+
+	/**
 	 * @brief 武器热切换（单手剑 / 双手巨剑 / 双手战斧 / 徒手搏击）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")

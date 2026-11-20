@@ -10,6 +10,7 @@
 class UStaticMesh;
 class USkeletalMesh;
 class UAnimMontage;
+class UAnimInstance;
 
 /**
  * 武器持握类型枚举 (单手武器 vs 双手重武器)
@@ -136,6 +137,10 @@ public:
 	/** 武器持握待战姿态/待机动画 (Weapon Combat Idle Stance) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Moveset")
 	TObjectPtr<UAnimSequenceBase> IdleAnimSequence;
+
+	/** 该武器专属移动/持握动画蓝图 (Weapon Locomotion Anim Blueprint) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Moveset")
+	TSubclassOf<UAnimInstance> WeaponAnimBP;
 
 	// -------------------------------------------------------------------------
 	// 防御属性与动作

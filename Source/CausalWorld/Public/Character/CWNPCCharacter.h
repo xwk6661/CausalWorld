@@ -68,7 +68,8 @@ public:
 	// ==========================================
 	/** @brief 获取战斗组件（指针为空时按组件类回查兜底，防止蓝图 CDO 序列化残留导致战斗静默失效） */
 	virtual UCWCombatComponent* GetCombatComponent() const override;
-	virtual USceneComponent* GetWeaponMeshComponent() const override { return MeleeWeaponMesh; }
+	virtual USceneComponent* GetWeaponMeshComponent() const override;
+	virtual TArray<FName> GetWeaponTraceSockets() const override;
 	virtual bool CanBeLockedOn() const override { return !IsDead(); }
 	virtual FVector GetLockOnTargetLocation() const override;
 	virtual void OnPoiseBreak(AActor* Attacker) override;
@@ -110,6 +111,10 @@ public:
 	/** @brief 近战武器圆柱网格组件（白盒挥砍与战斗姿态表现） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
+
+	/** @brief 骨骼网格体挂接的真实武器网格组件 (与玩家同款) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> EquippedWeaponMesh;
 
 	// ==========================================
 	// 战斗状态与近战 AI
@@ -178,6 +183,26 @@ public:
 	/** @brief 默认装备的类魂武器招式数据资产（开箱即用，与玩家同款） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Combat")
 	TObjectPtr<UCWWeaponDataAsset> DefaultMovesetAsset;
+
+	/** @brief 为 NPC 装备指定武器数据资产并同步骨骼网格与招式表 (与玩家同款) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
+	void EquipWeapon(UCWWeaponDataAsset* WeaponData);
+
+	/** @brief 武器装配回调 */
+	UFUNCTION()
+	void HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData);
+
+	/** @brief 动态刷新 NPC 移动动画蓝图 (Weapon AnimBP / Unarmed AnimBP) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Animation")
+	void UpdateLocomotionAnimInstance();
+
+	/** @brief 徒手基础移动动画蓝图类 (ABP_Unarmed) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Animation")
+	TSubclassOf<UAnimInstance> UnarmedAnimBPClass;
+
+	/** @brief 当前已生效的动画蓝图类 */
+	UPROPERTY(Transient)
+	TSubclassOf<UAnimInstance> CurrentAppliedAnimBPClass;
 
 	/** @brief 触发近战攻击挥砍表现与判定 (由 AIController 或动作系统调用) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
