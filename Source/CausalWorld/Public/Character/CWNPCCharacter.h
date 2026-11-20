@@ -355,6 +355,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|Pickpocket")
 	FName GetPocketContainerID() const;
 
+	/** @brief 获取当前角色关联的背包容器标识 (统一 RPG 框架契约，复用随身口袋容器) */
+	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
+	FName GetInventoryContainerID() const { return GetPocketContainerID(); }
+
+	/**
+	 * @brief 根据当前随身口袋载重与 SPECIAL 核心属性，动态派生并同步 NPC 移动速度与物理约束
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Gameplay")
+	void UpdateMovementConstraints();
+
 	/** @brief 初始化 NPC 随身携带的可扒窃道具口袋容器 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
 	void InitializePocketContainer();

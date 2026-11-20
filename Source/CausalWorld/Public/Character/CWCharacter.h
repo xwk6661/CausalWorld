@@ -268,6 +268,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Gameplay")
 	void DropTestItem();
 
+	/** @brief 获取当前角色关联的背包容器标识 (统一 RPG 框架契约，玩家固定为 Player_Inventory) */
+	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
+	virtual FName GetInventoryContainerID() const { return FName(TEXT("Player_Inventory")); }
+
 	/**
 	 * @brief 根据当前背包载重与 SPECIAL 力量上限，动态调节角色移动速度与跳跃高度（超重限制）
 	 */

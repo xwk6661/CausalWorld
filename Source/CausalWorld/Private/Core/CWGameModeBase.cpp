@@ -943,6 +943,19 @@ void ACWGameModeBase::SetupCombatArenaScene()
 		ArenaEnemy->bIsTrainingDummy = false;
 		ArenaEnemy->DisplayName = FText::FromString(TEXT("角斗试炼武士"));
 
+		// 任务 2 需求 1: 增加 NPC 血量，以便进行更充分的战斗测试
+		if (ArenaEnemy->SpecialStats)
+		{
+			ArenaEnemy->SpecialStats->Endurance = 46; // 80 + 46 * 20 = 1000 HP 充沛血量，支持多轮充分测试
+			ArenaEnemy->SpecialStats->CurrentHealth = ArenaEnemy->SpecialStats->GetMaxHealth();
+			// 任务 2 需求 4: 将当前竞技场战斗所使用的 NPC 移动速度降低 50%
+			ArenaEnemy->SpecialStats->CustomSpeedMultiplier = 0.5f;
+		}
+		if (WorldState)
+		{
+			WorldState->SetEntityHealth(ArenaEnemy->NPCID, ArenaEnemy->SpecialStats ? ArenaEnemy->SpecialStats->GetMaxHealth() : 1000.0f);
+		}
+
 		if (ACWAIController* AICon = ArenaEnemy->GetCWAIController())
 		{
 			FCWAIPackage CombatPkg;
@@ -951,7 +964,7 @@ void ACWGameModeBase::SetupCombatArenaScene()
 			CombatPkg.CombatMode = ECWCombatMode::Melee;
 			CombatPkg.CombatEngagementDistance = 240.0f;
 			CombatPkg.AttackCooldownDuration = 2.4f;
-			CombatPkg.MovementSpeed = 170.0f;
+			CombatPkg.MovementSpeed = 85.0f; // 竞技场 NPC 移速降低 50% (原 170.0f -> 85.0f)
 			CombatPkg.AcceptanceRadius = 160.0f;
 			CombatPkg.Priority = 100;
 			CombatPkg.IdleBarks = {
@@ -969,6 +982,8 @@ void ACWGameModeBase::SetupCombatArenaScene()
 				AICon->TriggerHostileCombat(PlayerPawn);
 			}
 		}
+
+		ArenaEnemy->UpdateMovementConstraints();
 
 		UE_LOG(LogCW, Log, TEXT("[CombatArena] 角斗场类魂高阶战斗对手就绪: %s (战术环绕、连招与即时防御反制激活)"), 
 			*ArenaEnemy->GetName());

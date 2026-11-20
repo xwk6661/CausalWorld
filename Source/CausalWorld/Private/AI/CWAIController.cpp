@@ -934,7 +934,8 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 		// 8. 空间与距离管理：对峙戒备步态 (Tactical Standoff & Circling)
 		FVector TangentDir = FVector::CrossProduct(ToTarget, FVector::UpVector) * (float)StrafeDirection;
 		const float OptimalMeleeDist = 155.0f; // 缩短对峙距离至 155cm，确保处于真实近战肉搏射程
-		const float DuelMoveSpeed = 120.0f; // 沉稳的类魂决斗移速，步步为营
+		const float BaseDuelSpeed = 60.0f; // 沉稳的类魂决斗移速降低 50% (原 120.0f -> 60.0f)
+		const float DuelMoveSpeed = (NPC && NPC->SpecialStats) ? NPC->SpecialStats->CalculateDerivedMovementSpeed(BaseDuelSpeed, false) : BaseDuelSpeed;
 
 		// 巡游中周期性主动架盾警戒
 		GuardStanceTimer -= DeltaTime;

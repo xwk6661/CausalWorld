@@ -162,6 +162,46 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Survival")
 	void RecalculateCarryWeight(const TArray<FItemStack>& Stacks);
 
+	// ---------------------------------------------------------------------------
+	// 移动速度定制化方案与数值派生 (Movement Speed Customization Scheme)
+	// ---------------------------------------------------------------------------
+
+	/** 基础移动速度 (Base Walk Speed, 默认 500.0 cm/s) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float BaseWalkSpeed = 500.0f;
+
+	/** 敏捷对移速的加成权重 (每点敏捷相对于基准 5 修正百分比，默认 0.03 = ±3%/点) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float AgilitySpeedModifierPerPoint = 0.03f;
+
+	/** 耐力对移速的加成权重 (每点耐力相对于基准 5 修正百分比，默认 0.01 = ±1%/点) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float EnduranceSpeedModifierPerPoint = 0.01f;
+
+	/** 潜行状态移速衰减乘数 (默认 0.44f，将 500cm/s 映射为 220cm/s 潜行步速) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float StealthSpeedMultiplier = 0.44f;
+
+	/** 自定义/外部移速调节乘数 (默认 1.0f，支持环境/Debuff/AI包/角斗场配置，如 0.5f 降低 50%) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float CustomSpeedMultiplier = 1.0f;
+
+	/**
+	 * @brief 综合多属性 (敏捷/耐力/力量)、负重比例与环境/潜行因素计算最终派生移动速度
+	 * 
+	 * 数学模型：
+	 * 1. 属性基数加权: AttributeFactor = 1.0 + (Agility - 5) * AgilityWeight + (Endurance - 5) * EnduranceWeight
+	 * 2. 负重比例分段衰减:
+	 *    - Ratio <= 0.50: 1.0 (轻载，无惩罚)
+	 *    - 0.50 < Ratio <= 0.75: 1.0 - (Ratio - 0.50) * 0.2 (中载微调)
+	 *    - 0.75 < Ratio <= 1.00: 0.95 - (Ratio - 0.75) * 0.6 (重载衰减)
+	 *    - Ratio > 1.00: 0.35 (超重惩罚，严重减速)
+	 * 3. 潜行乘数: bStealth ? StealthSpeedMultiplier : 1.0
+	 * 4. 最终速度: Clamp(BaseSpeed * AttributeFactor * EncumbranceFactor * StealthFactor * CustomSpeedMultiplier * AdditionalMultiplier, 40.0, 1500.0)
+	 */
+	UFUNCTION(BlueprintPure, Category = "SPECIAL|Movement")
+	float CalculateDerivedMovementSpeed(float InBaseSpeed = -1.0f, bool bStealth = false, float AdditionalMultiplier = 1.0f) const;
+
 	/** 增加经验值；达成升级门槛后自动提升等级并赋予技能点 */
 	UFUNCTION(BlueprintCallable, Category = "Progression")
 	bool AddXP(int32 Amount);

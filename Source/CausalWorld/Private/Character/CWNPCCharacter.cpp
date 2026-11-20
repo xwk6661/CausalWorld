@@ -225,6 +225,51 @@ void ACWNPCCharacter::BeginPlay()
 			WepMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.7f, 0.75f, 0.85f));
 		}
 	}
+
+	// 统一生命值上限与当前生命值 (RPG 框架统一)
+	if (SpecialStats)
+	{
+		SpecialStats->CurrentHealth = SpecialStats->GetMaxHealth();
+	}
+
+	// 注册到 WorldState，确保 WorldSimulation 与全局因果模拟认可 NPC 真实血量
+	if (ACWGameModeBase* GM = Cast<ACWGameModeBase>(GetWorld()->GetAuthGameMode()))
+	{
+		if (GM->WorldState)
+		{
+			if (!GM->WorldState->EntityHealth.Contains(NPCID))
+			{
+				GM->WorldState->SetEntityHealth(NPCID, SpecialStats ? SpecialStats->GetMaxHealth() : 100.0f);
+			}
+		}
+	}
+
+	UpdateMovementConstraints();
+}
+
+void ACWNPCCharacter::UpdateMovementConstraints()
+{
+	if (!SpecialStats || !GetCharacterMovement())
+	{
+		return;
+	}
+
+	float TargetBaseSpeed = -1.0f;
+	if (ACWAIController* CWAI = GetCWAIController())
+	{
+		if (CWAI->CurrentPackage.MovementSpeed > 0.0f)
+		{
+			TargetBaseSpeed = CWAI->CurrentPackage.MovementSpeed;
+		}
+	}
+
+	const float DerivedSpeed = SpecialStats->CalculateDerivedMovementSpeed(TargetBaseSpeed, false);
+	GetCharacterMovement()->MaxWalkSpeed = DerivedSpeed;
+
+	if (SpecialStats->IsOverencumbered())
+	{
+		GetCharacterMovement()->JumpZVelocity = 0.0f;
+	}
 }
 
 void ACWNPCCharacter::SetAvatarColor(FLinearColor NewColor)
@@ -962,8 +1007,17 @@ void ACWNPCCharacter::InitializePocketContainer()
 	}
 
 	GM->WorldState->Containers.Add(PocketID, PocketContainer);
-	UE_LOG(LogCW, Log, TEXT("[Pickpocket] 成功初始化 %s 的随身口袋容器 %s (包含 %d 堆叠道具)"),
-		*NPCID.ToString(), *PocketID.ToString(), PocketContainer.Stacks.Num());
+
+	// 计算随身口袋道具对 NPC 的负重累积并同步移动约束 (RPG 统一框架)
+	if (SpecialStats)
+	{
+		SpecialStats->RecalculateCarryWeight(PocketContainer.Stacks);
+		UpdateMovementConstraints();
+	}
+
+	UE_LOG(LogCW, Log, TEXT("[Pickpocket] 成功初始化 %s 的随身口袋容器 %s (包含 %d 堆叠道具, 初始负重: %.2f kg)"),
+		*NPCID.ToString(), *PocketID.ToString(), PocketContainer.Stacks.Num(),
+		SpecialStats ? SpecialStats->CurrentCarryWeight : 0.0f);
 }
 
 void ACWNPCCharacter::Revive()
@@ -1239,6 +1293,9 @@ void ACWNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage)
 	default:
 		break;
 	}
+
+	// 行为包切换后同步刷新移动速度约束
+	UpdateMovementConstraints();
 }
 
 void ACWNPCCharacter::DrawPerceptionDebug(float DeltaTime)

@@ -229,6 +229,63 @@ void USpecialStatsComponent::RecalculateCarryWeight(const TArray<FItemStack>& St
 	CurrentCarryWeight = Total;
 }
 
+float USpecialStatsComponent::CalculateDerivedMovementSpeed(
+	float InBaseSpeed, 
+	bool bStealth, 
+	float AdditionalMultiplier) const
+{
+	const float EffectiveBase = (InBaseSpeed > 0.0f) ? InBaseSpeed : BaseWalkSpeed;
+
+	// 1. 多属性基数加权 (Attribute Factor)
+	// 敏捷 (Agility): 主移速影响属性，每点敏捷相对于基线 5 提供 ±3% 修正
+	// 耐力 (Endurance): 辅助移速影响属性，每点耐力相对于基线 5 提供 ±1% 修正
+	const float AgilityDelta = static_cast<float>(Agility - 5);
+	const float EnduranceDelta = static_cast<float>(Endurance - 5);
+	const float AttributeFactor = FMath::Max(0.5f, 1.0f + (AgilityDelta * AgilitySpeedModifierPerPoint) + (EnduranceDelta * EnduranceSpeedModifierPerPoint));
+
+	// 2. 负重比例分段惩罚 (Encumbrance Factor)
+	// 力量 (Strength): 间接提升最大负重上限 (GetMaxCarryWeight = 120 + Strength * 15)，从而稀释负重比
+	const float MaxWeight = FMath::Max(1.0f, GetMaxCarryWeight());
+	const float EncumbranceRatio = CurrentCarryWeight / MaxWeight;
+	float EncumbranceFactor = 1.0f;
+
+	if (EncumbranceRatio <= 0.50f)
+	{
+		// 轻载 (0% ~ 50%): 行动自如，无衰减
+		EncumbranceFactor = 1.0f;
+	}
+	else if (EncumbranceRatio <= 0.75f)
+	{
+		// 中载 (50% ~ 75%): 轻度阻力，线性递减至 0.95
+		EncumbranceFactor = 1.0f - ((EncumbranceRatio - 0.50f) * 0.20f);
+	}
+	else if (EncumbranceRatio <= 1.00f)
+	{
+		// 重载 (75% ~ 100%): 负重显著，线性衰减至 0.80
+		EncumbranceFactor = 0.95f - ((EncumbranceRatio - 0.75f) * 0.60f);
+	}
+	else
+	{
+		// 超重 (> 100%): 严重惩罚，强制限制为 35% 移速
+		EncumbranceFactor = 0.35f;
+	}
+
+	// 3. 潜行状态衰减 (Stealth Factor)
+	const float StealthFactor = bStealth ? StealthSpeedMultiplier : 1.0f;
+
+	// 4. 综合计算派生移动速度
+	float FinalSpeed = EffectiveBase * AttributeFactor * EncumbranceFactor * StealthFactor * CustomSpeedMultiplier * AdditionalMultiplier;
+
+	// 若处于潜行模式，确保硬性上限不超过 220.0f (契约规约保底)
+	if (bStealth)
+	{
+		FinalSpeed = FMath::Min(FinalSpeed, 220.0f);
+	}
+
+	// 保护下限与上限：最低保底 40 cm/s，最高封顶 1500 cm/s
+	return FMath::Clamp(FinalSpeed, 40.0f, 1500.0f);
+}
+
 bool USpecialStatsComponent::AddXP(int32 Amount)
 {
 	if (Amount <= 0)

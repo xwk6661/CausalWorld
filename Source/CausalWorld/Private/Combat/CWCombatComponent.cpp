@@ -419,7 +419,15 @@ void UCWCombatComponent::SetCombatState(ECWCombatActionState NewState)
 	else if (OldState == ECWCombatActionState::Blocking && NewState != ECWCombatActionState::Blocking)
 	{
 		StopBlockMontage();
-		if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
+		if (ACWCharacter* CWChar = Cast<ACWCharacter>(GetOwner()))
+		{
+			CWChar->UpdateMovementConstraints();
+		}
+		else if (ACWNPCCharacter* CWNPC = Cast<ACWNPCCharacter>(GetOwner()))
+		{
+			CWNPC->UpdateMovementConstraints();
+		}
+		else if (ACharacter* Char = Cast<ACharacter>(GetOwner()))
 		{
 			if (UCharacterMovementComponent* MoveComp = Char->GetCharacterMovement())
 			{

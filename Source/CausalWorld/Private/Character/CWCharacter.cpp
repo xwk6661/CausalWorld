@@ -763,18 +763,18 @@ void ACWCharacter::UpdateMovementConstraints()
 		return;
 	}
 
-	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减，禁用跳跃
+	const float DerivedSpeed = SpecialStats->CalculateDerivedMovementSpeed(-1.0f, bIsStealthMode);
+	GetCharacterMovement()->MaxWalkSpeed = DerivedSpeed;
+
+	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减，禁用跳跃；潜行时亦禁用跳跃以保隐匿
 	if (SpecialStats->IsOverencumbered())
 	{
-		GetCharacterMovement()->MaxWalkSpeed = bIsStealthMode ? 100.0f : 160.0f;
 		GetCharacterMovement()->JumpZVelocity = 0.0f;
-		UE_LOG(LogCW, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed limited, Jump disabled)"),
-			SpecialStats->CurrentCarryWeight, SpecialStats->GetMaxCarryWeight());
+		UE_LOG(LogCW, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed: %.1f cm/s, Jump disabled)"),
+			SpecialStats->CurrentCarryWeight, SpecialStats->GetMaxCarryWeight(), DerivedSpeed);
 	}
 	else
 	{
-		// 潜行时移速降至 220（慢步潜行），避免跳跃以保隐匿
-		GetCharacterMovement()->MaxWalkSpeed = bIsStealthMode ? 220.0f : 500.0f;
 		GetCharacterMovement()->JumpZVelocity = bIsStealthMode ? 0.0f : 500.0f;
 	}
 }
