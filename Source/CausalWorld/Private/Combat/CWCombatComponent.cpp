@@ -26,6 +26,12 @@
 
 #if WITH_EDITOR
 #include "Animation/BlendSpace.h"
+#include "Animation/AnimBlueprint.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraph/EdGraphNode.h"
+#include "EdGraph/EdGraphPin.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
 #include "FileHelpers.h"
 #endif
 
@@ -2136,6 +2142,111 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 }
 
 #if WITH_EDITOR
+static bool BypassControlRigInAnimBP(const TCHAR* Path, TArray<UPackage*>& OutPackagesToSave)
+{
+	UAnimBlueprint* AnimBP = Cast<UAnimBlueprint>(StaticLoadObject(UAnimBlueprint::StaticClass(), nullptr, Path));
+	if (!AnimBP)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Animation] Failed to load AnimBlueprint: %s"), Path);
+		return false;
+	}
+
+	bool bModified = false;
+	TArray<UEdGraph*> Graphs;
+	AnimBP->GetAllGraphs(Graphs);
+
+	for (UEdGraph* Graph : Graphs)
+	{
+		TArray<UEdGraphNode*> NodesToRemove;
+		for (UEdGraphNode* Node : Graph->Nodes)
+		{
+			if (!Node) continue;
+			
+			// Detect ControlRig node
+			if (Node->GetClass()->GetName().Contains(TEXT("ControlRig")))
+			{
+				UE_LOG(LogCW, Warning, TEXT("[Animation] Found ControlRig Node '%s' in Graph '%s' of %s"),
+					*Node->GetName(), *Graph->GetName(), Path);
+
+				UEdGraphPin* PoseInputPin = nullptr;
+				UEdGraphPin* PoseOutputPin = nullptr;
+
+				for (UEdGraphPin* Pin : Node->Pins)
+				{
+					if (!Pin) continue;
+					if (Pin->Direction == EGPD_Input && (Pin->PinName == FName(TEXT("SourcePose")) || Pin->PinName == FName(TEXT("ComponentPose")) || Pin->PinName == FName(TEXT("Pose"))))
+					{
+						PoseInputPin = Pin;
+					}
+					else if (Pin->Direction == EGPD_Output && (Pin->PinName == FName(TEXT("Pose")) || Pin->PinName == FName(TEXT("ComponentPose"))))
+					{
+						PoseOutputPin = Pin;
+					}
+				}
+
+				if (!PoseInputPin || !PoseOutputPin)
+				{
+					for (UEdGraphPin* Pin : Node->Pins)
+					{
+						if (!Pin) continue;
+						if (Pin->Direction == EGPD_Input && !PoseInputPin && Pin->PinType.PinCategory == TEXT("struct"))
+						{
+							PoseInputPin = Pin;
+						}
+						else if (Pin->Direction == EGPD_Output && !PoseOutputPin && Pin->PinType.PinCategory == TEXT("struct"))
+						{
+							PoseOutputPin = Pin;
+						}
+					}
+				}
+
+				if (PoseInputPin && PoseOutputPin)
+				{
+					UE_LOG(LogCW, Warning, TEXT("[Animation] PoseInputPin: %s (Linked: %d), PoseOutputPin: %s (Linked: %d)"),
+						*PoseInputPin->PinName.ToString(), PoseInputPin->LinkedTo.Num(),
+						*PoseOutputPin->PinName.ToString(), PoseOutputPin->LinkedTo.Num());
+
+					if (PoseInputPin->LinkedTo.Num() > 0 && PoseOutputPin->LinkedTo.Num() > 0)
+					{
+						UEdGraphPin* UpstreamPin = PoseInputPin->LinkedTo[0];
+						TArray<UEdGraphPin*> DownstreamPins = PoseOutputPin->LinkedTo;
+
+						UE_LOG(LogCW, Warning, TEXT("[Animation] Bypassing ControlRig: Linking Upstream [%s:%s] directly to Downstream [%s:%s]"),
+							*UpstreamPin->GetOwningNode()->GetName(), *UpstreamPin->PinName.ToString(),
+							*DownstreamPins[0]->GetOwningNode()->GetName(), *DownstreamPins[0]->PinName.ToString());
+
+						Node->BreakAllNodeLinks();
+
+						for (UEdGraphPin* DownstreamPin : DownstreamPins)
+						{
+							UpstreamPin->MakeLinkTo(DownstreamPin);
+						}
+
+						NodesToRemove.Add(Node);
+						bModified = true;
+					}
+				}
+			}
+		}
+
+		for (UEdGraphNode* NodeToRemove : NodesToRemove)
+		{
+			Graph->RemoveNode(NodeToRemove);
+		}
+	}
+
+	if (bModified)
+	{
+		FBlueprintEditorUtils::MarkBlueprintAsModified(AnimBP);
+		FKismetEditorUtilities::CompileBlueprint(AnimBP);
+		AnimBP->MarkPackageDirty();
+		OutPackagesToSave.Add(AnimBP->GetPackage());
+		UE_LOG(LogCW, Warning, TEXT("[Animation] Successfully bypassed ControlRig and recompiled %s"), Path);
+	}
+
+	return bModified;
+}
+
 bool UCWCombatComponent::FixupLocomotionBlendSpaces()
 {
 	UE_LOG(LogCW, Warning, TEXT("=================================================="));
@@ -2275,6 +2386,11 @@ bool UCWCombatComponent::FixupLocomotionBlendSpaces()
 		PackagesToSave.Add(BSCrouch->GetPackage());
 		UE_LOG(LogCW, Warning, TEXT("[Animation] BS_Crouch_Locomotion updated with %d samples."), NumSamples);
 	}
+
+	// 4. Bypass FootIK Control Rig on retargeted Mixamo AnimBPs (removes 45-degree lean, foot-pinning, and rubber-band stretching)
+	BypassControlRigInAnimBP(TEXT("/Game/Combat/Animations/Sword/ABP_Sword.ABP_Sword"), PackagesToSave);
+	BypassControlRigInAnimBP(TEXT("/Game/Combat/Animations/GreatSword/ABP_GreatSword.ABP_GreatSword"), PackagesToSave);
+	BypassControlRigInAnimBP(TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch.ABP_Crouch"), PackagesToSave);
 
 	bool bSaved = false;
 	if (PackagesToSave.Num() > 0)

@@ -52,7 +52,9 @@ public class CausalWorld : ModuleRules
 		if (Target.bBuildEditor)
 		{
 			PrivateDependencyModuleNames.AddRange(new string[] {
-				"UnrealEd"
+				"UnrealEd",
+				"AnimGraph",
+				"BlueprintGraph"
 			});
 		}
 	}

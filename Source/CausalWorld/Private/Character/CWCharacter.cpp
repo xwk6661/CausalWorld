@@ -687,9 +687,11 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 		{
 			// 潜行半蹲姿态：胶囊体半高从 96cm 压缩至 56cm
 			Capsule->SetCapsuleHalfHeight(56.0f, true);
+			// 胶囊体中心保持底面贴地：半高缩减 40cm，角色中心下移 40cm 杜绝离地掉落震颤
+			AddActorWorldOffset(FVector(0.f, 0.f, -40.f), false);
 			if (GetMesh())
 			{
-				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -56.f));
+				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -50.f));
 			}
 			if (AvatarMesh)
 			{
@@ -705,6 +707,8 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 		{
 			// 恢复正常站立姿态
 			Capsule->SetCapsuleHalfHeight(96.0f, true);
+			// 胶囊体恢复 96cm，角色中心上移 40cm 杜绝穿地卡顿
+			AddActorWorldOffset(FVector(0.f, 0.f, 40.f), false);
 			if (GetMesh())
 			{
 				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
