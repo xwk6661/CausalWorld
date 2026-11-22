@@ -101,6 +101,30 @@ enum class EFeedback : uint8
 };
 
 /**
+ * @enum EDispositionLevel
+ * @brief NPC 对玩家或交互对象的社会关系好恶与处境态度层级 (NPC Dynamic Disposition Level)
+ * 支撑 RPG 阵营声望、恩怨记忆与 0.5B 语义路由器对 NPC 心理状态的先验建模。
+ */
+UENUM(BlueprintType)
+enum class EDispositionLevel : uint8
+{
+	/** 友善盟友：高度信任，提供内幕线索、大幅交易优惠与直接通关支持 */
+	Friendly     UMETA(DisplayName = "友善盟友"),
+
+	/** 中立公办：秉公办事，遵循标准交涉难度与常规市价 */
+	Neutral      UMETA(DisplayName = "中立公办"),
+
+	/** 起疑戒备：心怀戒心，交涉难度增加，需要强效物证或更高属性 */
+	Suspicious   UMETA(DisplayName = "起疑戒备"),
+
+	/** 敌对反感：仇视反感，拒绝常规交涉，除非出示致命把柄封口 */
+	Hostile      UMETA(DisplayName = "敌对反感"),
+
+	/** 威慑屈服：受力量威压或把柄死穴逼迫，不得不妥协配合 */
+	Intimidated  UMETA(DisplayName = "威慑屈服")
+};
+
+/**
  * 槽位 5：[G] 解释断层或逻辑归因代码 (Gap or justification reason codes)
  * 解释为何产生特定反馈的底层因果逻辑理由。
  */
@@ -378,6 +402,79 @@ struct FSemanticEntry
 	/** 谈判博弈杠杆权重加成 (+15 / +25 / +35) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticEntry")
 	int32 LeveragePower = 15;
+
+	/** 便捷构造实物道具载荷 (EntityItem) */
+	static FSemanticEntry MakeItem(
+		FName InID,
+		const FText& InName,
+		FGameplayTag CategoryTag,
+		FName Subj,
+		FGameplayTag ActionTag,
+		FName Obj,
+		FGameplayTag StateTag,
+		int32 InLeverage = 15)
+	{
+		FSemanticEntry E;
+		E.EntryID = InID;
+		E.DisplayName = InName;
+		E.PayloadType = EPayloadType::Item;
+		E.PayloadForm = EPayloadForm::EntityItem;
+		E.AtomicTuple.CategoryTag = CategoryTag;
+		E.AtomicTuple.SubjectEntityID = Subj;
+		E.AtomicTuple.ActionOrEffectTag = ActionTag;
+		E.AtomicTuple.ObjectEntityID = Obj;
+		E.AtomicTuple.StateOrAuthTag = StateTag;
+		E.LeveragePower = InLeverage;
+		return E;
+	}
+
+	/** 便捷构造非实物情报线索载荷 (EventFact / Clue) */
+	static FSemanticEntry MakeClue(
+		FName InID,
+		const FText& InName,
+		FGameplayTag CategoryTag,
+		FName Subj,
+		FGameplayTag ActionTag,
+		FName Obj,
+		FGameplayTag StateTag,
+		int32 InLeverage = 20)
+	{
+		FSemanticEntry E;
+		E.EntryID = InID;
+		E.DisplayName = InName;
+		E.PayloadType = EPayloadType::Clue;
+		E.PayloadForm = EPayloadForm::EventFact;
+		E.AtomicTuple.CategoryTag = CategoryTag;
+		E.AtomicTuple.SubjectEntityID = Subj;
+		E.AtomicTuple.ActionOrEffectTag = ActionTag;
+		E.AtomicTuple.ObjectEntityID = Obj;
+		E.AtomicTuple.StateOrAuthTag = StateTag;
+		E.LeveragePower = InLeverage;
+		return E;
+	}
+
+	/** 便捷构造既定客观世界事实载荷 (WorldFact) */
+	static FSemanticEntry MakeFact(
+		FName InID,
+		const FText& InName,
+		FGameplayTag CategoryTag,
+		FName Subj,
+		FGameplayTag ActionTag,
+		FName Obj,
+		FGameplayTag StateTag)
+	{
+		FSemanticEntry E;
+		E.EntryID = InID;
+		E.DisplayName = InName;
+		E.PayloadType = EPayloadType::WorldFact;
+		E.PayloadForm = EPayloadForm::EventFact;
+		E.AtomicTuple.CategoryTag = CategoryTag;
+		E.AtomicTuple.SubjectEntityID = Subj;
+		E.AtomicTuple.ActionOrEffectTag = ActionTag;
+		E.AtomicTuple.ObjectEntityID = Obj;
+		E.AtomicTuple.StateOrAuthTag = StateTag;
+		return E;
+	}
 };
 
 /**
@@ -400,6 +497,10 @@ struct FMemoryEntry
 	/** 事件因果标签 (如 Act.Crime.Theft, Act.Crime.Assault) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
 	FGameplayTag EventTag;
+
+	/** 事件文本描述或本地化简述 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")
+	FText Description;
 
 	/** 严重度梯次：100(生死背叛), 80(重大盗窃), 60(把柄), 50(摩擦) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Memory")

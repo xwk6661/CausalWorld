@@ -234,6 +234,81 @@ FRouterOutput UAgentMind::RouteInteraction(
 		}
 	}
 
+	// =========================================================================
+	// 用例 4: 《城镇暗流：失窃烛台与哨卡戒严》实战全景多实体语义路由 (Town Intrigue)
+	// =========================================================================
+	const FName TargetRole = TargetNPC ? TargetNPC->RoleName : NAME_None;
+
+	// 4.1 出示治安官特别手谕 (Item_PassagePermit)
+	for (const FSemanticEntry& P : Payloads)
+	{
+		if (P.EntryID == FName(TEXT("Item_PassagePermit")) ||
+			P.AtomicTuple.ActionOrEffectTag == FGameplayTag::RequestGameplayTag(TEXT("Act.Permit.Issued"), false))
+		{
+			Parse5SlotString(TEXT("[T:DECISIVE][M:N1][E:CALM][F:FB_01][G:NONE]"), Result);
+			Result.TargetNodeID = N1.NodeID;
+			return Result;
+		}
+	}
+
+	// 4.2 双重实体凭证合流：失窃领主烛台 (Item_Silver_Candlestick) + 秘密债务账本 (Clue_Secret_Ledger)
+	bool bHasCandlestick = false;
+	bool bHasLedger = false;
+	for (const FSemanticEntry& P : Payloads)
+	{
+		if (P.EntryID == FName(TEXT("Item_Silver_Candlestick")) ||
+			P.AtomicTuple.ObjectEntityID == FName(TEXT("Item_Silver_Candlestick")))
+		{
+			bHasCandlestick = true;
+		}
+		if (P.EntryID == FName(TEXT("Clue_Secret_Ledger")) ||
+			P.AtomicTuple.SubjectEntityID == FName(TEXT("NPC_Kunesh")))
+		{
+			bHasLedger = true;
+		}
+	}
+
+	if (bHasCandlestick && bHasLedger)
+	{
+		// 双重证据链闭环：证实木工借款未还铤而走险窃取烛台的完整因果链条
+		// 守卫与治安官均认定为决定性立功大破案，立即放行或奖赏！
+		Parse5SlotString(TEXT("[T:DECISIVE][M:N1][E:PANIC][F:FB_01][G:NONE]"), Result);
+		Result.TargetNodeID = N1.NodeID;
+		return Result;
+	}
+
+	// 4.3 单独出示领主银烛台 (无来源证明)
+	if (bHasCandlestick)
+	{
+		// 对黑市掮客弗里茨：贪婪接盘销赃 (FB_01 决定性收购)
+		if (TargetRole == FName(TEXT("NPC_Fritz")) || (TargetNPC && TargetNPC->FactionTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Faction.Outlaw"), false))))
+		{
+			Parse5SlotString(TEXT("[T:DECISIVE][M:N1][E:GREED][F:FB_01][G:NONE]"), Result);
+			Result.TargetNodeID = N1.NodeID;
+			return Result;
+		}
+		// 对北门守卫：证实赃物但怀疑玩家是贼 (FB_02 缺责任人归属绑定)
+		Parse5SlotString(TEXT("[T:LEVERAGE][M:N1][E:SUSPICIOUS][F:FB_02][G:MISS_IDENTITY_LINK]"), Result);
+		Result.TargetNodeID = N1.NodeID;
+		return Result;
+	}
+
+	// 4.4 单独出示秘密债务账本
+	if (bHasLedger)
+	{
+		// 对老赖木工库尼什：自身死穴暴露引发恐慌 (FB_03 妥协交出钥匙和金币)
+		if (TargetRole == FName(TEXT("NPC_Kunesh")))
+		{
+			Parse5SlotString(TEXT("[T:LEVERAGE][M:N1][E:PANIC][F:FB_03][G:REASON_SELF_GUILT]"), Result);
+			Result.TargetNodeID = N1.NodeID;
+			return Result;
+		}
+		// 对其他守卫/平民：方向有价值但需进一步实锤
+		Parse5SlotString(TEXT("[T:PARTIAL][M:N1][E:ALERT][F:FB_02][G:MISS_AUTH_SEAL]"), Result);
+		Result.TargetNodeID = N1.NodeID;
+		return Result;
+	}
+
 	// 默认保底：线索不足，停驻原位
 	Parse5SlotString(TEXT("[T:PARTIAL][M:STAY][E:CALM][F:FB_04][G:MISS_IDENTITY_LINK]"), Result);
 	Result.TargetNodeID = NAME_None;

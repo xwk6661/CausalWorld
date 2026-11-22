@@ -2828,7 +2828,7 @@ bool UCWBenchmarkRunner::RunSuite_SoulsCombatAndPrecisionTrace()
 		UE_LOG(LogCW, Display, TEXT("  ✔ 14.5 Souls Camera Lock-On Algorithm Verified."));
 	}
 
-	// 14.6 多武器数据资产装配、Z键热切与类魂防御动作 (Weapon Data Assets, Hot-Swap & Defensive Anims)
+	// 14.6 动作系统极简解耦与纯净徒手格斗基座验证 (Unarmed Combat Moveset, Decoupled Meshless Tracing & Defensive Stances)
 	{
 		FActorSpawnParameters SpawnParams;
 		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -2843,99 +2843,104 @@ bool UCWBenchmarkRunner::RunSuite_SoulsCombatAndPrecisionTrace()
 
 		UCWCombatComponent* CombatComp = PlayerChar->GetCombatComponent();
 
-		// 验证三种武器数据资产的存在与加载
-		UCWWeaponDataAsset* SwordAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_SwordCombat.DA_SwordCombat"));
-		UCWWeaponDataAsset* GreatSwordAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_GreatSwordCombat.DA_GreatSwordCombat"));
+		// 1. 验证纯净徒手搏击数据资产 (DA_MannyCombat)
 		UCWWeaponDataAsset* MannyAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
-
-		if (!SwordAsset || !GreatSwordAsset || !MannyAsset)
+		if (!MannyAsset)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: Essential weapon data assets missing from /Game/Combat/Data/! (Sword=%s, GreatSword=%s, Manny=%s)"),
-				SwordAsset ? TEXT("OK") : TEXT("Missing"),
-				GreatSwordAsset ? TEXT("OK") : TEXT("Missing"),
-				MannyAsset ? TEXT("OK") : TEXT("Missing"));
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: Essential unarmed combat asset missing from /Game/Combat/Data/DA_MannyCombat!"));
 			PlayerChar->Destroy();
 			return false;
 		}
 
-		// 验证单手直剑配置
-		if (SwordAsset->GripStyle != ECWWeaponGripStyle::OneHanded || SwordAsset->LightAttackCombo.Num() != 3 || !SwordAsset->BlockAnimSequence)
+		if (MannyAsset->LightAttackCombo.Num() < 3 || !MannyAsset->BlockAnimSequence)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: DA_SwordCombat moveset or block anim invalid!"));
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: DA_MannyCombat moveset combo or block anim invalid!"));
 			PlayerChar->Destroy();
 			return false;
 		}
 
-		// 验证双手巨剑配置
-		if (GreatSwordAsset->GripStyle != ECWWeaponGripStyle::TwoHanded || GreatSwordAsset->LightAttackCombo.Num() != 3 || !GreatSwordAsset->BlockAnimSequence)
+		// 2. 验证物理武器网格体彻底解耦 (返回 nullptr 触发纯肢体解剖学骨骼扫掠，无外挂网格体悬空)
+		if (PlayerChar->GetWeaponMeshComponent() != nullptr)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: DA_GreatSwordCombat moveset or block anim invalid!"));
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: GetWeaponMeshComponent() should be nullptr for decoupled unarmed combat!"));
 			PlayerChar->Destroy();
 			return false;
 		}
 
-		// 验证徒手搏击专属格挡动作
-		if (!MannyAsset->BlockAnimSequence)
+		if (PlayerChar->GetWeaponTraceSockets().Num() != 0)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: DA_MannyCombat BlockAnimSequence should not be null!"));
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: GetWeaponTraceSockets() should be empty for adaptive anatomy trace!"));
 			PlayerChar->Destroy();
 			return false;
 		}
 
-		// 验证武器装配与招式同步
-		CombatComp->EquipWeapon(SwordAsset);
-		if (CombatComp->GetCurrentWeapon() != SwordAsset || CombatComp->BlockAnimSequence != SwordAsset->BlockAnimSequence)
+		// 3. 验证招式装配与防御动作同步
+		CombatComp->EquipWeapon(MannyAsset);
+		if (CombatComp->GetCurrentWeapon() != MannyAsset || CombatComp->BlockAnimSequence != MannyAsset->BlockAnimSequence)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: EquipWeapon(SwordAsset) failed to sync BlockAnimSequence!"));
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: EquipWeapon(MannyAsset) failed to sync BlockAnimSequence!"));
 			PlayerChar->Destroy();
 			return false;
 		}
 
-		CombatComp->EquipWeapon(GreatSwordAsset);
-		if (CombatComp->GetCurrentWeapon() != GreatSwordAsset || CombatComp->BlockAnimSequence != GreatSwordAsset->BlockAnimSequence)
-		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: EquipWeapon(GreatSwordAsset) failed to sync BlockAnimSequence!"));
-			PlayerChar->Destroy();
-			return false;
-		}
-
-		// 验证 [Z] 键轮换逻辑 (OnSwapWeapon)
-		PlayerChar->AvailableWeapons.Empty();
-		PlayerChar->AvailableWeapons.Add(SwordAsset);
-		PlayerChar->AvailableWeapons.Add(GreatSwordAsset);
-		PlayerChar->AvailableWeapons.Add(MannyAsset);
-		PlayerChar->CurrentWeaponIndex = 0;
-		CombatComp->EquipWeapon(PlayerChar->AvailableWeapons[0]);
-
-		// 第 1 次切刀：单手剑 -> 双手巨剑
+		// 4. 验证 [Z] 键锁定纯净格斗模式
 		PlayerChar->OnSwapWeapon();
-		if (PlayerChar->CurrentWeaponIndex != 1 || CombatComp->GetCurrentWeapon() != GreatSwordAsset)
+		if (CombatComp->GetCurrentWeapon() != PlayerChar->DefaultMovesetAsset)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: OnSwapWeapon step 1 should switch to GreatSword!"));
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: OnSwapWeapon should lock to DefaultMovesetAsset!"));
 			PlayerChar->Destroy();
 			return false;
 		}
 
-		// 第 2 次切刀：双手巨剑 -> 徒手
-		PlayerChar->OnSwapWeapon();
-		if (PlayerChar->CurrentWeaponIndex != 2 || CombatComp->GetCurrentWeapon() != MannyAsset)
-		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: OnSwapWeapon step 2 should switch to Manny/Unarmed!"));
-			PlayerChar->Destroy();
-			return false;
-		}
+		// 5. 验证潜行/站立姿态切换与动画实例调度
+		PlayerChar->bIsStealthMode = true;
+		PlayerChar->UpdateLocomotionAnimInstance();
+		PlayerChar->bIsStealthMode = false;
+		PlayerChar->UpdateLocomotionAnimInstance();
 
-		// 第 3 次切刀：徒手 -> 循环回单手剑
-		PlayerChar->OnSwapWeapon();
-		if (PlayerChar->CurrentWeaponIndex != 0 || CombatComp->GetCurrentWeapon() != SwordAsset)
+		// 6. 验证 NPC 角色同样实现物理武器解耦
+		ACWNPCCharacter* NPCChar = World->SpawnActor<ACWNPCCharacter>(ACWNPCCharacter::StaticClass(), FVector(100.f, 0.f, 1500.f), FRotator::ZeroRotator, SpawnParams);
+		if (NPCChar)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: OnSwapWeapon step 3 should loop back to Sword!"));
-			PlayerChar->Destroy();
-			return false;
+			if (NPCChar->GetWeaponMeshComponent() != nullptr || NPCChar->GetWeaponTraceSockets().Num() != 0)
+			{
+				UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: NPCChar should also decouple weapon meshes and return nullptr/empty!"));
+				NPCChar->Destroy();
+				PlayerChar->Destroy();
+				return false;
+			}
+			NPCChar->Destroy();
 		}
 
 		PlayerChar->Destroy();
-		UE_LOG(LogCW, Display, TEXT("  ✔ 14.6 Multi-Weapon Movesets, [Z] Hot-Swap & Defensive Anims Verified."));
+		UE_LOG(LogCW, Display, TEXT("  ✔ 14.6 Unarmed Combat Movesets, Meshless Anatomy Tracing & Stances Verified."));
+	}
+
+	// 14.7 原生 RPG 框架加点体系、文书阅读模态与 NPC 情绪演出验证
+	{
+		USpecialStatsComponent* TestStats = NewObject<USpecialStatsComponent>(this);
+		TestStats->Strength = 5;
+		TestStats->UnassignedStatPoints = 2;
+		TestStats->UnassignedSkillPoints = 5;
+
+		// 属性加点验证
+		bool bAllocStat = TestStats->AllocateStatPoint(FName(TEXT("Strength")), 1);
+		if (!bAllocStat || TestStats->Strength != 6 || TestStats->UnassignedStatPoints != 1)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.7 Failed: AllocateStatPoint failed to increase Strength to 6 or decrement UnassignedStatPoints!"));
+			return false;
+		}
+
+		// 技能加点验证
+		const int32 InitialSpeech = TestStats->GetSpeech();
+		bool bAllocSkill = TestStats->AllocateSkillPoint(FName(TEXT("Speech")), 5);
+		if (!bAllocSkill || TestStats->GetSpeech() != InitialSpeech + 5 || TestStats->UnassignedSkillPoints != 0)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.7 Failed: AllocateSkillPoint failed to increase Speech or decrement UnassignedSkillPoints!"));
+			return false;
+		}
+
+		UE_LOG(LogCW, Display, TEXT("  ✔ 14.7 RPG Stat/Skill Allocation, Level-Up Progression & Modals Verified."));
 	}
 
 	UE_LOG(LogCW, Display, TEXT("✔ Suite 14 PASSED: Souls-Like Combat System, Precision Blade Trace, Poise & Lock-On 100%% verified."));

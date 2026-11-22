@@ -52,6 +52,7 @@ void ACWHUD::CloseAllModalStates()
 	bIsLootingActive = false;
 	bIsPickpocketActive = false;
 	bIsPauseMenuActive = false;
+	bIsReadingDocument = false;
 }
 
 void ACWHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color)
@@ -252,6 +253,17 @@ void ACWHUD::DrawHUD()
 			DrawLoadGameBrowserModal(ScreenWidth, ScreenHeight);
 		}
 	}
+	else if (bIsReadingDocument)
+	{
+		float MouseX = 0.f, MouseY = 0.f;
+		bDocumentCloseHovered = false;
+		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		{
+			const FVector2D MousePos(MouseX, MouseY);
+			bDocumentCloseHovered = DocumentCloseButtonRect.bIsValid && DocumentCloseButtonRect.IsInside(MousePos);
+		}
+		DrawDocumentReaderModal(ScreenWidth, ScreenHeight);
+	}
 	else if (bIsLootingActive)
 	{
 		// Update Looting Hover State
@@ -362,6 +374,26 @@ void ACWHUD::DrawHUD()
 				if (InventoryUseButtonRects[i].bIsValid && InventoryUseButtonRects[i].IsInside(MousePos))
 				{
 					HoveredUseItemIndex = i;
+					break;
+				}
+			}
+
+			HoveredStatPlusName = NAME_None;
+			for (const auto& Pair : StatPlusButtonRects)
+			{
+				if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
+				{
+					HoveredStatPlusName = Pair.Key;
+					break;
+				}
+			}
+
+			HoveredSkillPlusName = NAME_None;
+			for (const auto& Pair : SkillPlusButtonRects)
+			{
+				if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
+				{
+					HoveredSkillPlusName = Pair.Key;
 					break;
 				}
 			}
@@ -619,6 +651,17 @@ void ACWHUD::HandleMouseClick()
 		return;
 	}
 
+	// Case 2.5: Document reading modal is open
+	if (bIsReadingDocument)
+	{
+		if (bDocumentCloseHovered || (DocumentCloseButtonRect.bIsValid && DocumentCloseButtonRect.IsInside(MousePos)))
+		{
+			CloseDocumentReader();
+			return;
+		}
+		return;
+	}
+
 	// Case 3: Inventory is open
 	if (bIsInventoryActive)
 	{
@@ -627,6 +670,48 @@ void ACWHUD::HandleMouseClick()
 		{
 			CloseInventory();
 			return;
+		}
+
+		// Check Stat [+] buttons
+		for (const auto& Pair : StatPlusButtonRects)
+		{
+			if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
+			{
+				if (APawn* Pawn = PC ? PC->GetPawn() : nullptr)
+				{
+					if (USpecialStatsComponent* Stats = Pawn->FindComponentByClass<USpecialStatsComponent>())
+					{
+						if (Stats->AllocateStatPoint(Pair.Key))
+						{
+							ShowNotification(FString::Printf(TEXT("【属性提升】%s 属性已提升！剩余属性点: %d"),
+								*Pair.Key.ToString(), Stats->UnassignedStatPoints),
+								FLinearColor(1.0f, 0.88f, 0.25f), 2.5f);
+							return;
+						}
+					}
+				}
+			}
+		}
+
+		// Check Skill [+] buttons
+		for (const auto& Pair : SkillPlusButtonRects)
+		{
+			if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
+			{
+				if (APawn* Pawn = PC ? PC->GetPawn() : nullptr)
+				{
+					if (USpecialStatsComponent* Stats = Pawn->FindComponentByClass<USpecialStatsComponent>())
+					{
+						if (Stats->AllocateSkillPoint(Pair.Key))
+						{
+							ShowNotification(FString::Printf(TEXT("【技能强化】%s 技能已提升至 %d！剩余技能点: %d"),
+								*Pair.Key.ToString(), Stats->GetDerivedSkill(Pair.Key), Stats->UnassignedSkillPoints),
+								FLinearColor(0.2f, 0.9f, 0.45f), 2.5f);
+							return;
+						}
+					}
+				}
+			}
 		}
 
 		// 2. Check Item Use & Drop buttons

@@ -56,6 +56,7 @@ void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 				CurrentDialogueNPC,
 				PlayerPawn
 			);
+			CurrentDialogueNPC->PlayGesture(FName(TEXT("Talking")), 1.0f);
 		}
 	}
 
@@ -154,6 +155,28 @@ void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
 		if (bOk)
 		{
 			DialogueScrollOffset = 0;
+			const FDialogueNode* CurrentNode = CurrentDialogueNPC->DialogueSession->GetCurrentNode();
+			if (CurrentNode)
+			{
+				const FString NodeIDStr = CurrentNode->NodeID.ToString().ToLower();
+				if (NodeIDStr.Contains(TEXT("panic")) || NodeIDStr.Contains(TEXT("candlestick")) || NodeIDStr.Contains(TEXT("threaten")))
+				{
+					CurrentDialogueNPC->PlayGesture(FName(TEXT("Pain_Gesture")), 1.2f);
+				}
+				else if (NodeIDStr.Contains(TEXT("gate")) || NodeIDStr.Contains(TEXT("pass")) || NodeIDStr.Contains(TEXT("open")))
+				{
+					CurrentDialogueNPC->PlayGesture(FName(TEXT("Pointing_Gesture")), 1.1f);
+				}
+				else if (CurrentNode->Emotion == EEmotion::Rage || CurrentNode->Emotion == EEmotion::Suspicious)
+				{
+					CurrentDialogueNPC->PlayGesture(FName(TEXT("Dismissing_Gesture")), 1.0f);
+				}
+				else
+				{
+					CurrentDialogueNPC->PlayGesture(FName(TEXT("Head_Nod_Yes")), 1.1f);
+				}
+			}
+
 			if (CurrentDialogueNPC->DialogueSession->bIsEnded)
 			{
 				CloseDialogue();

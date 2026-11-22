@@ -421,6 +421,15 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		FVector GroundedPlayerPos = SnapCharacterToGround(SpawnOrigin);
 		PC->GetPawn()->SetActorLocation(GroundedPlayerPos);
 		SpawnOrigin = GroundedPlayerPos;
+
+		if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn()))
+		{
+			if (PlayerChar->SpecialStats)
+			{
+				PlayerChar->SpecialStats->RoleName = FName(TEXT("Player"));
+				PlayerChar->SpecialStats->FactionTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Faction.Civilian")), false);
+			}
+		}
 	}
 
 	// 0. Clean up any pre-existing or duplicate NPC characters in town map to ensure a pristine slate
@@ -568,6 +577,34 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		WorldState->Containers.FindOrAdd(FName(TEXT("Player_Inventory")));
 	}
 
+	// 向单写者世界模拟器注册测试场景核心因果事实底账 (5D Semantic Fact Table)
+	if (WorldSimulation)
+	{
+		WorldSimulation->AddGlobalFact(FSemanticEntry::MakeItem(
+			FName(TEXT("Item_Bronze_Dagger")), FText::FromString(TEXT("古铜短剑")),
+			FGameplayTag::RequestGameplayTag(TEXT("Item.Weapon"), false),
+			FName(TEXT("Player")), FGameplayTag::RequestGameplayTag(TEXT("Act.Item.Possess"), false),
+			FName(TEXT("Item_Bronze_Dagger")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Weapon"), false), 10));
+
+		WorldSimulation->AddGlobalFact(FSemanticEntry::MakeItem(
+			FName(TEXT("Item_Silver_Candlestick")), FText::FromString(TEXT("领主银质烛台")),
+			FGameplayTag::RequestGameplayTag(TEXT("Item.Valuable"), false),
+			FName(TEXT("Lord_Manor")), FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Theft"), false),
+			FName(TEXT("Item_Silver_Candlestick")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Stolen"), false), 35));
+
+		WorldSimulation->AddGlobalFact(FSemanticEntry::MakeClue(
+			FName(TEXT("Clue_Secret_Ledger")), FText::FromString(TEXT("库尼什的隐秘欠据账本")),
+			FGameplayTag::RequestGameplayTag(TEXT("Clue.Theft"), false),
+			FName(TEXT("NPC_Kunesh")), FGameplayTag::RequestGameplayTag(TEXT("Act.Debt.Overdue"), false),
+			FName(TEXT("Item_DebtContract")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Confidential"), false), 25));
+
+		WorldSimulation->AddGlobalFact(FSemanticEntry::MakeItem(
+			FName(TEXT("Item_PassagePermit")), FText::FromString(TEXT("治安官公堂通行手谕")),
+			FGameplayTag::RequestGameplayTag(TEXT("Item.Official"), false),
+			FName(TEXT("NPC_Radim")), FGameplayTag::RequestGameplayTag(TEXT("Act.Permit.Issued"), false),
+			FName(TEXT("Item_PassagePermit")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Official"), false), 30));
+	}
+
 	// 3. Populate Town with Distinct Characters (Guards, Bailiff, Carpenter, Merchant, Outlaw)
 	auto SpawnTownNPC = [&](FName InID, const FString& InName, FName InRole, const FString& InDialoguePath,
 		FVector InLocation, FRotator InRotation, FLinearColor InColor, FName InSmartObjID, FName InTraitTag = NAME_None) -> ACWNPCCharacter*
@@ -586,6 +623,7 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 			if (NewNPC->SpecialStats)
 			{
 				NewNPC->SpecialStats->RoleName = InRole;
+				NewNPC->SpecialStats->FactionTag = FGameplayTag::RequestGameplayTag(InRole, false);
 				if (InTraitTag != NAME_None)
 				{
 					NewNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(InTraitTag, false));
@@ -711,6 +749,24 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		{
 			CWAI->RegisterPackages(DebtorKunesh->InlineAIPackages);
 		}
+
+		// 在木工坊工作台放置欠据线索道具 (Clue_Secret_Ledger)
+		FVector PosLedger = SnapItemToGround(PosKunesh + Forward * 60.0f + Right * 50.0f);
+		ACWItemActor* ItemLedger = World->SpawnActor<ACWItemActor>(
+			ACWItemActor::StaticClass(), PosLedger, FRotator::ZeroRotator, SpawnParams);
+		if (ItemLedger)
+		{
+			ItemLedger->ItemUniqueId = FName(TEXT("Clue_Secret_Ledger"));
+			ItemLedger->DisplayName = FText::FromString(TEXT("木工库尼什的隐秘欠据账本"));
+			ItemLedger->OriginalOwnerID = FName(TEXT("NPC_Kunesh"));
+			ItemLedger->bIsStolen = false;
+			ItemLedger->PutPhysicalItemToSleep();
+			if (WorldState)
+			{
+				WorldState->Containers.FindOrAdd(FName(TEXT("Ground"))).Stacks.Add(
+					FItemStack(ItemLedger->ItemUniqueId, 1, false, ItemLedger->OriginalOwnerID));
+			}
+		}
 	}
 
 	// 3.3 Town Merchant: Alena (Marketplace Stall on Southwest Street)
@@ -785,6 +841,24 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		if (ACWAIController* CWAI = BailiffRadim->GetCWAIController())
 		{
 			CWAI->RegisterPackages(BailiffRadim->InlineAIPackages);
+		}
+
+		// 在执政司公堂案几放置公堂文书手谕 (Item_PassagePermit)
+		FVector PosPermit = SnapItemToGround(PosRadim + Forward * 70.0f - Right * 40.0f);
+		ACWItemActor* ItemPermit = World->SpawnActor<ACWItemActor>(
+			ACWItemActor::StaticClass(), PosPermit, FRotator::ZeroRotator, SpawnParams);
+		if (ItemPermit)
+		{
+			ItemPermit->ItemUniqueId = FName(TEXT("Item_PassagePermit"));
+			ItemPermit->DisplayName = FText::FromString(TEXT("治安官公堂通行手谕"));
+			ItemPermit->OriginalOwnerID = FName(TEXT("NPC_Radim"));
+			ItemPermit->bIsStolen = false;
+			ItemPermit->PutPhysicalItemToSleep();
+			if (WorldState)
+			{
+				WorldState->Containers.FindOrAdd(FName(TEXT("Ground"))).Stacks.Add(
+					FItemStack(ItemPermit->ItemUniqueId, 1, false, ItemPermit->OriginalOwnerID));
+			}
 		}
 	}
 
@@ -862,6 +936,74 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 			BarrierMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.28f, 0.18f, 0.10f));
 		}
 		UE_LOG(LogCW, Display, TEXT("   Spawned North Gate Barricade at: %s"), *BarrierPos.ToString());
+	}
+
+	// 4. 预置《城镇暗流：失窃烛台与哨卡戒严》声明式任务图谱 (Declarative Quest Graph)
+	if (QuestSubsystem)
+	{
+		QuestSubsystem->RegisteredNodes.Empty();
+		QuestSubsystem->LinearNodeOrder.Empty();
+		QuestSubsystem->NodeStates.Empty();
+
+		// 阶段 0: 调查起点 - 城镇漫游与哨卡戒严现状
+		FQuestCandidateNode NodeStart;
+		NodeStart.NodeID = FName(TEXT("Node_NorthGate_Start"));
+		NodeStart.TargetNPCID = NAME_None;
+		NodeStart.NodeHintText = FText::FromString(TEXT("城镇哨卡戒严，探寻通关出城的途径。"));
+		QuestSubsystem->RegisterNode(NodeStart);
+
+		// 阶段 1: 线索支线 - 西街木工坊查访 (库尼什)
+		FQuestCandidateNode NodeKunesh;
+		NodeKunesh.NodeID = FName(TEXT("Node_Investigate_Kunesh"));
+		NodeKunesh.TargetNPCID = FName(TEXT("NPC_Kunesh"));
+		NodeKunesh.JumpablePolicy = EJumpablePolicy::Full;
+		NodeKunesh.NodeHintText = FText::FromString(TEXT("西街木工坊的库尼什神色慌张，可搜查工作台欠据或当面对质。"));
+		NodeKunesh.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Inquire"), false));
+		NodeKunesh.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Accuse"), false));
+		QuestSubsystem->RegisterNode(NodeKunesh);
+
+		// 阶段 2: 官方途径 - 执政司审讯与领主悬赏 (拉迪姆)
+		FQuestCandidateNode NodeRadim;
+		NodeRadim.NodeID = FName(TEXT("Node_Approach_Bailiff"));
+		NodeRadim.TargetNPCID = FName(TEXT("NPC_Radim"));
+		NodeRadim.JumpablePolicy = EJumpablePolicy::Full;
+		NodeRadim.NodeHintText = FText::FromString(TEXT("治安官拉迪姆正在悬赏失窃银烛台，可呈递赃物换取合规通行手谕。"));
+		NodeRadim.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Negotiate"), false));
+		NodeRadim.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Inquire"), false));
+		QuestSubsystem->RegisterNode(NodeRadim);
+
+		// 阶段 3: 黑市走私 - 暗巷掮客弗里茨 (弗里茨)
+		FQuestCandidateNode NodeFritz;
+		NodeFritz.NodeID = FName(TEXT("Node_Fence_Blackmarket"));
+		NodeFritz.TargetNPCID = FName(TEXT("NPC_Fritz"));
+		NodeFritz.JumpablePolicy = EJumpablePolicy::Full;
+		NodeFritz.NodeHintText = FText::FromString(TEXT("东巷黑市掮客弗里茨愿意接盘银烛台，换取大额金币与脱逃路线。"));
+		NodeFritz.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Bribe"), false));
+		NodeFritz.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Negotiate"), false));
+		QuestSubsystem->RegisterNode(NodeFritz);
+
+		// 阶段 4: 终局收束 - 北门哨卡放行检定 (Forbidden 叙事危机关键节点)
+		FQuestCandidateNode NodeGate;
+		NodeGate.NodeID = FName(TEXT("Node_Confront_NorthGate"));
+		NodeGate.TargetNPCID = FName(TEXT("Guard_Greg"));
+		NodeGate.JumpablePolicy = EJumpablePolicy::Forbidden;
+		NodeGate.NodeHintText = FText::FromString(TEXT("北门哨卡：出示公堂手谕、双重证据闭环、金钱买通或徒手武力迫使其放行。"));
+		NodeGate.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Persuade"), false));
+		NodeGate.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Intimidate"), false));
+		NodeGate.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Bribe"), false));
+		QuestSubsystem->RegisterNode(NodeGate);
+
+		// 阶段 5: 最终通关 - 城门大开
+		FQuestCandidateNode NodeSuccess;
+		NodeSuccess.NodeID = FName(TEXT("Node_Gate_Passed"));
+		NodeSuccess.TargetNPCID = NAME_None;
+		NodeSuccess.JumpablePolicy = EJumpablePolicy::Full;
+		NodeSuccess.NodeHintText = FText::FromString(TEXT("北门哨卡路障已撤除，顺利通关出城！"));
+		QuestSubsystem->RegisterNode(NodeSuccess);
+
+		QuestSubsystem->CurrentActiveNodeID = FName(TEXT("Node_NorthGate_Start"));
+		QuestSubsystem->CurrentStage = 1;
+		UE_LOG(LogCW, Display, TEXT("   Pre-registered 5 Parallel Solution Nodes into DeclarativeQuestSubsystem for NorthGatePass."));
 	}
 
 	// Trigger initial AutoSave (Skyrim-style: milestone save upon starting/entering world)

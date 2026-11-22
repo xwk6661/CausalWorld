@@ -164,46 +164,13 @@ UCWCombatComponent* ACWNPCCharacter::GetCombatComponent() const
 
 USceneComponent* ACWNPCCharacter::GetWeaponMeshComponent() const
 {
-	if (EquippedWeaponMesh)
-	{
-		return EquippedWeaponMesh;
-	}
-	return MeleeWeaponMesh;
+	// 动作系统极简解耦：移除物理武器网格体挂载，返回 nullptr 触发纯人体解剖学骨骼扫掠 (拳峰/脚尖自适应追踪)
+	return nullptr;
 }
 
 TArray<FName> ACWNPCCharacter::GetWeaponTraceSockets() const
 {
-	if (CombatComponent)
-	{
-		if (UCWWeaponDataAsset* CurrentWeapon = CombatComponent->GetCurrentWeapon())
-		{
-			if (CurrentWeapon->WeaponTraceSockets.Num() > 0)
-			{
-				return CurrentWeapon->WeaponTraceSockets;
-			}
-			if (EquippedWeaponMesh && EquippedWeaponMesh->GetStaticMesh())
-			{
-				if (EquippedWeaponMesh->DoesSocketExist(CurrentWeapon->BladeBaseSocketName) &&
-					EquippedWeaponMesh->DoesSocketExist(CurrentWeapon->BladeTipSocketName))
-				{
-					return { CurrentWeapon->BladeBaseSocketName, CurrentWeapon->BladeTipSocketName };
-				}
-			}
-		}
-	}
-
-	if (EquippedWeaponMesh && EquippedWeaponMesh->GetStaticMesh())
-	{
-		static const TArray<FName> WeaponSockets = { FName(TEXT("Blade_Base")), FName(TEXT("Blade_Tip")), FName(TEXT("weapon_base")), FName(TEXT("weapon_tip")) };
-		for (const FName& SName : WeaponSockets)
-		{
-			if (EquippedWeaponMesh->DoesSocketExist(SName))
-			{
-				return WeaponSockets;
-			}
-		}
-	}
-
+	// 徒手攻击：由人体解剖学骨骼自适应判定（返回空让采样器自适应走人体解剖学精准骨骼采样）
 	return TArray<FName>();
 }
 
@@ -245,6 +212,12 @@ void ACWNPCCharacter::BeginPlay()
 		{
 			MeleeWeaponMesh->SetVisibility(false);
 			MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+		if (EquippedWeaponMesh)
+		{
+			EquippedWeaponMesh->SetStaticMesh(nullptr);
+			EquippedWeaponMesh->SetVisibility(false);
+			EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
 	}
 
@@ -1611,47 +1584,17 @@ void ACWNPCCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 {
 	if (!WeaponData) return;
 
+	// 动作系统极简：物理武器网格体全部解耦移除，NPC 保持纯净 Manny 空手人体
 	if (EquippedWeaponMesh)
 	{
-		if (WeaponData->WeaponMesh)
-		{
-			EquippedWeaponMesh->SetStaticMesh(WeaponData->WeaponMesh);
-			FName SocketToUse = WeaponData->AttachSocketName;
-			if (SocketToUse == FName(TEXT("hand_r")) && GetMesh() && GetMesh()->DoesSocketExist(FName(TEXT("hand_r_socket"))))
-			{
-				SocketToUse = FName(TEXT("hand_r_socket"));
-			}
-			else if (GetMesh() && !SocketToUse.IsNone() && !GetMesh()->DoesSocketExist(SocketToUse))
-			{
-				SocketToUse = FName(TEXT("hand_r"));
-			}
-			EquippedWeaponMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetIncludingScale, SocketToUse);
-
-			if (EquippedWeaponMesh->GetStaticMesh() && !WeaponData->WeaponGripSocketName.IsNone() && EquippedWeaponMesh->DoesSocketExist(WeaponData->WeaponGripSocketName))
-			{
-				const FTransform GripTransform = EquippedWeaponMesh->GetSocketTransform(WeaponData->WeaponGripSocketName, RTS_Component);
-				const FTransform InverseGrip = GripTransform.Inverse();
-				const FTransform AdditionalOffset(WeaponData->RelativeRotation, WeaponData->RelativeLocation, WeaponData->RelativeScale);
-				const FTransform FinalTransform = AdditionalOffset * InverseGrip;
-
-				EquippedWeaponMesh->SetRelativeLocation(FinalTransform.GetLocation());
-				EquippedWeaponMesh->SetRelativeRotation(FinalTransform.GetRotation());
-				EquippedWeaponMesh->SetRelativeScale3D(FinalTransform.GetScale3D());
-			}
-			else
-			{
-				EquippedWeaponMesh->SetRelativeLocation(WeaponData->RelativeLocation);
-				EquippedWeaponMesh->SetRelativeRotation(WeaponData->RelativeRotation);
-				EquippedWeaponMesh->SetRelativeScale3D(WeaponData->RelativeScale);
-			}
-
-			EquippedWeaponMesh->SetVisibility(true);
-		}
-		else
-		{
-			EquippedWeaponMesh->SetStaticMesh(nullptr);
-			EquippedWeaponMesh->SetVisibility(false);
-		}
+		EquippedWeaponMesh->SetStaticMesh(nullptr);
+		EquippedWeaponMesh->SetVisibility(false);
+		EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	if (MeleeWeaponMesh)
+	{
+		MeleeWeaponMesh->SetVisibility(false);
+		MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
 	UpdateLocomotionAnimInstance();
@@ -1665,43 +1608,10 @@ void ACWNPCCharacter::UpdateLocomotionAnimInstance()
 		return;
 	}
 
-	TSubclassOf<UAnimInstance> TargetClass = nullptr;
-
-	if (CombatComponent && CombatComponent->GetCurrentWeapon())
-	{
-		UCWWeaponDataAsset* Weapon = CombatComponent->GetCurrentWeapon();
-		if (Weapon->WeaponAnimBP)
-		{
-			TargetClass = Weapon->WeaponAnimBP;
-		}
-		else
-		{
-			if (Weapon->WeaponID == FName(TEXT("Weapon_StraightSword")) || Weapon->GripStyle == ECWWeaponGripStyle::OneHanded)
-			{
-				TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/Sword/ABP_Sword.ABP_Sword_C"));
-			}
-			else if (Weapon->WeaponID == FName(TEXT("Weapon_GreatSword")) || Weapon->GripStyle == ECWWeaponGripStyle::TwoHanded)
-			{
-				TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/GreatSword/ABP_GreatSword.ABP_GreatSword_C"));
-			}
-			else
-			{
-				TargetClass = UnarmedAnimBPClass;
-			}
-		}
-	}
-	else
-	{
-		TargetClass = UnarmedAnimBPClass;
-	}
-
+	TSubclassOf<UAnimInstance> TargetClass = UnarmedAnimBPClass;
 	if (!TargetClass)
 	{
-		TargetClass = UnarmedAnimBPClass;
-		if (!TargetClass)
-		{
-			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
-		}
+		TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
 	}
 
 	if (TargetClass && TargetClass != CurrentAppliedAnimBPClass)
@@ -1711,4 +1621,53 @@ void ACWNPCCharacter::UpdateLocomotionAnimInstance()
 		UE_LOG(LogCW, Log, TEXT("[NPCCombat] NPC [%s] 移动动画蓝图已切换: %s"),
 			*GetName(), *TargetClass->GetName());
 	}
+}
+
+bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate)
+{
+	if (!GetMesh() || !GetMesh()->GetAnimInstance() || bIsDead)
+	{
+		return false;
+	}
+
+	FString AnimPath;
+	const FString NameStr = GestureName.ToString().ToLower();
+	if (NameStr.Contains(TEXT("talk")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Talking.MM_Talking");
+	}
+	else if (NameStr.Contains(TEXT("nod")) || NameStr.Contains(TEXT("agree")) || NameStr.Contains(TEXT("yes")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Head_Nod_Yes.MM_Head_Nod_Yes");
+	}
+	else if (NameStr.Contains(TEXT("dismiss")) || NameStr.Contains(TEXT("reject")) || NameStr.Contains(TEXT("refuse")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Dismissing_Gesture.MM_Dismissing_Gesture");
+	}
+	else if (NameStr.Contains(TEXT("point")) || NameStr.Contains(TEXT("gate")) || NameStr.Contains(TEXT("pass")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Pointing_Gesture.MM_Pointing_Gesture");
+	}
+	else if (NameStr.Contains(TEXT("pain")) || NameStr.Contains(TEXT("panic")) || NameStr.Contains(TEXT("scared")) || NameStr.Contains(TEXT("threaten")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Pain_Gesture.MM_Pain_Gesture");
+	}
+	else if (NameStr.Contains(TEXT("bow")) || NameStr.Contains(TEXT("formal")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Quick_Formal_Bow.MM_Quick_Formal_Bow");
+	}
+	else
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Talking.MM_Talking");
+	}
+
+	if (UAnimSequence* AnimSeq = LoadObject<UAnimSequence>(nullptr, *AnimPath))
+	{
+		GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
+			AnimSeq, FName(TEXT("DefaultSlot")), 0.15f, 0.20f, PlayRate);
+		UE_LOG(LogCW, Log, TEXT("[NPC Gesture] %s 成功播放表演动画: %s (速率: %.2f)"),
+			*NPCID.ToString(), *AnimPath, PlayRate);
+		return true;
+	}
+	return false;
 }

@@ -2339,10 +2339,10 @@ bool UCWCombatComponent::FixupLocomotionBlendSpaces()
 		UE_LOG(LogCW, Warning, TEXT("[Animation] BS_GreatSword_Locomotion updated with %d samples."), NumSamples);
 	}
 
-	// 3. Crouch Locomotion
-	UAnimSequence* CrouchIdle     = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Idle_3.MM_Crouch_Idle_3"));
-	UAnimSequence* CrouchSneak    = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Sneak_Walk.MM_Sneak_Walk"));
-	UAnimSequence* CrouchWalkFwd  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walking.MM_Crouch_Walking"));
+	// 3. Crouch Locomotion (100% 纯正空手自然蹲伏待机与潜行步态，坚决根除持枪姿态)
+	UAnimSequence* CrouchIdle     = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Idle.MM_Crouch_Idle"));
+	UAnimSequence* CrouchSneak    = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouched_Walking_2.MM_Crouched_Walking_2"));
+	UAnimSequence* CrouchWalkFwd  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouched_Walking_2.MM_Crouched_Walking_2"));
 	UAnimSequence* CrouchWalkBwd  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walking_Backwards.MM_Crouch_Walking_Backwards"));
 	UAnimSequence* CrouchStrafeL  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walk_Strafe_Left.MM_Crouch_Walk_Strafe_Left"));
 	UAnimSequence* CrouchStrafeR  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walk_Strafe_Right.MM_Crouch_Walk_Strafe_Right"));

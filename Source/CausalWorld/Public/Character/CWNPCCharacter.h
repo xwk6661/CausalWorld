@@ -244,6 +244,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Combat")
 	void Revive();
 
+	/**
+	 * @brief 播放指定的 NPC 社交、任务或情绪反应手势表演蒙太奇
+	 * @param GestureName 手势名称 (Talking, Head_Nod_Yes, Dismissing_Gesture, Pointing_Gesture, Pain_Gesture, Quick_Formal_Bow)
+	 * @param PlayRate 播放速率
+	 * @return 是否成功触发播放
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|NPC|Animation")
+	bool PlayGesture(FName GestureName, float PlayRate = 1.0f);
+
 	/** @brief 获取是否阵亡 */
 	UFUNCTION(BlueprintPure, Category = "CW|Combat")
 	bool IsDead() const { return bIsDead; }

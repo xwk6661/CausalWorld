@@ -250,6 +250,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
 	bool IsInventoryOpen() const { return bIsInventoryActive; }
 
+	/** @brief 获取文书阅读界面是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
+	bool IsReadingDocumentOpen() const { return bIsReadingDocument; }
+
+	/** @brief 打开文书阅读模态 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void OpenDocumentReader(const FText& InTitle, const FText& InBody);
+
+	/** @brief 关闭文书阅读模态 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void CloseDocumentReader();
+
 	// ==========================================
 	// 老滚式尸体搜刮面板状态
 	// ==========================================
@@ -441,6 +453,21 @@ private:
 	int32 HoveredDropItemIndex = -1;
 	TArray<FBox2D> InventoryUseButtonRects;
 	int32 HoveredUseItemIndex = -1;
+
+	// 属性与技能加点交互命中包围盒
+	TMap<FName, FBox2D> StatPlusButtonRects;
+	FName HoveredStatPlusName = NAME_None;
+	TMap<FName, FBox2D> SkillPlusButtonRects;
+	FName HoveredSkillPlusName = NAME_None;
+
+	// 书信文书阅读模态 (Document / Book Reader Modal)
+	bool bIsReadingDocument = false;
+	FText ActiveDocumentTitle;
+	FText ActiveDocumentBody;
+	FBox2D DocumentCloseButtonRect;
+	bool bDocumentCloseHovered = false;
+
+	void DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight);
 
 	// 搜刮交互命中包围盒
 	TArray<FBox2D> LootItemButtonRects;

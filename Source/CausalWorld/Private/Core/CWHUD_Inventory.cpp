@@ -210,9 +210,59 @@ void ACWHUD::UseInventoryItem(int32 ItemIndex)
 		bConsumed = true;
 		ConsumedMsg = FString::Printf(TEXT("【补给食用】食用了干粮便当，补充了 %.0f 点行动力！(当前 AP: %.0f/%.0f)"), RestoreAmount, Stats->CurrentActionPoints, MaxAP);
 	}
+	else if (ItemID == FName(TEXT("Item_KunishLedger")) || ItemID == FName(TEXT("Clue_Secret_Ledger")) || ItemID == FName(TEXT("Item_DebtContract")))
+	{
+		OpenDocumentReader(
+			FText::FromString(TEXT("【库尼什的隐秘欠据账本】")),
+			FText::FromString(TEXT(
+				"【债务凭据与抵押契约】\n\n"
+				"立字据人：木工 库尼什\n"
+				"兹欠东市行会商人哈根白银二十两，约定麦收之月归还本息。\n"
+				"因手头紧迫逾期未付，特以工坊全套刨锯铁具、北门哨卡备用锁匙一枚作为抵押押于哈根处……\n\n"
+				"附言密记：『北门哨卫马库斯喜饮黑麦烧酒，入夜第二巡查时常打瞌睡，持有铜匙者轻推门闩即可出入……』\n\n"
+				"证人画押：斯卡利茨木匠 库尼什\n"
+				"（物证评定：具有极高交涉把柄价值，可令木工恐慌求饶或向治安官告发）"
+			))
+		);
+		if (GM->WorldSimulation)
+		{
+			GM->WorldSimulation->AddGlobalFact(FSemanticEntry::MakeClue(
+				FName(TEXT("Clue_Secret_Ledger")), FText::FromString(TEXT("库尼什的隐秘欠据账本")),
+				FGameplayTag::RequestGameplayTag(TEXT("Clue.Theft"), false),
+				FName(TEXT("NPC_Kunesh")), FGameplayTag::RequestGameplayTag(TEXT("Act.Debt.Overdue"), false),
+				FName(TEXT("Item_DebtContract")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Confidential"), false), 25));
+		}
+		ShowNotification(TEXT("【阅读线索】你仔细研读了秘密账本，获得了关于木工债务与北门铜匙的因果把柄！"), FLinearColor(0.2f, 0.9f, 0.4f), 3.5f);
+		return;
+	}
+	else if (ItemID == FName(TEXT("Item_TownClearance")) || ItemID == FName(TEXT("Item_PassagePermit")))
+	{
+		OpenDocumentReader(
+			FText::FromString(TEXT("【城镇公堂特别通行手谕】")),
+			FText::FromString(TEXT(
+				"【斯卡利茨城镇执政司 通行教谕】\n\n"
+				"奉城镇治安官拉迪姆·冯·斯卡利茨阁下之命：\n\n"
+				"兹证明手谕持有者受命执行城镇特别公务。城镇四方守卫队、北门哨卡及巡逻哨兵，"
+				"凡遇执此手谕者，应予立即放行，免受通缉搜检，并提供一切必要便利。\n\n"
+				"阻挠此手谕者，按公堂抗令罪严惩不贷！\n\n"
+				"签发人：城镇治安官 拉迪姆·冯·斯卡利茨（公堂火漆金印）\n"
+				"（官方凭证：出示给北门守卫马库斯即可依法直接放行通行）"
+			))
+		);
+		if (GM->WorldSimulation)
+		{
+			GM->WorldSimulation->AddGlobalFact(FSemanticEntry::MakeItem(
+				FName(TEXT("Item_PassagePermit")), FText::FromString(TEXT("治安官公堂通行手谕")),
+				FGameplayTag::RequestGameplayTag(TEXT("Item.Official"), false),
+				FName(TEXT("NPC_Radim")), FGameplayTag::RequestGameplayTag(TEXT("Act.Permit.Issued"), false),
+				FName(TEXT("Item_PassagePermit")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Official"), false), 30));
+		}
+		ShowNotification(TEXT("【阅读手谕】你阅读了治安官公堂通行手谕，确信凭借此物可通行全城！"), FLinearColor(0.2f, 0.85f, 1.0f), 3.5f);
+		return;
+	}
 	else
 	{
-		ShowNotification(FString::Printf(TEXT("【使用提示】%s 不是可直接消耗的物品。"), *ItemID.ToString()), FLinearColor(0.8f, 0.8f, 0.8f), 3.0f);
+		ShowNotification(FString::Printf(TEXT("【使用提示】%s 不是可直接消耗或阅读的物品。"), *ItemID.ToString()), FLinearColor(0.8f, 0.8f, 0.8f), 3.0f);
 		return;
 	}
 
@@ -323,30 +373,95 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 
 	if (Stats)
 	{
-		DrawText(FString::Printf(TEXT("• 角色等级: Lv.%d   |   经验值: %d / %d   |   未分配点数: %d"),
-			Stats->CharacterLevel, Stats->CurrentXP, Stats->CharacterLevel * 100, Stats->UnassignedSkillPoints),
+		StatPlusButtonRects.Empty();
+		SkillPlusButtonRects.Empty();
+
+		DrawText(FString::Printf(TEXT("• 角色等级: Lv.%d  |  经验: %d/%d  |  属性点: %d  |  技能点: %d"),
+			Stats->CharacterLevel, Stats->CurrentXP, Stats->CharacterLevel * 100,
+			Stats->UnassignedStatPoints, Stats->UnassignedSkillPoints),
 			FLinearColor(1.0f, 0.9f, 0.45f), LeftX + 12.0f, CurY, nullptr, 0.82f);
-		CurY += 22.0f;
+		CurY += 20.0f;
 
-		// Attribute rows
-		const FString AttrStr1 = FString::Printf(TEXT("[S] 力量: %2d  ->  近战伤害 +%.0f  |  负重上限 +%.0f kg"), Stats->Strength, Stats->GetMeleeDamage(), Stats->GetMaxCarryWeight());
-		const FString AttrStr2 = FString::Printf(TEXT("[P] 感知: %2d  ->  高敏侦测精度 & 察觉力"), Stats->Perception);
-		const FString AttrStr3 = FString::Printf(TEXT("[E] 耐力: %2d  ->  生命上限: %.0f HP"), Stats->Endurance, Stats->GetMaxHealth());
-		const FString AttrStr4 = FString::Printf(TEXT("[C] 魅力: %2d  ->  基础口才: %d  |  议价: %d"), Stats->Charisma, Stats->GetSpeech(), Stats->GetBarter());
-		const FString AttrStr5 = FString::Printf(TEXT("[I] 智力: %2d  ->  升级技能点倍率 & 战术推演"), Stats->Intelligence);
-		const FString AttrStr6 = FString::Printf(TEXT("[A] 敏捷: %2d  ->  行动力 AP: %.0f  |  潜行: %d"), Stats->Agility, Stats->GetMaxActionPoints(), Stats->GetSneak());
-		const FString AttrStr7 = FString::Printf(TEXT("[L] 幸运: %2d  ->  暴击率: %.1f%%  |  防S/L投骰加成"), Stats->Luck, Stats->GetCriticalChance());
+		// Attribute rows with interactive [+] buttons
+		const FName AttrKeys[] = {
+			FName(TEXT("Strength")), FName(TEXT("Perception")), FName(TEXT("Endurance")),
+			FName(TEXT("Charisma")), FName(TEXT("Intelligence")), FName(TEXT("Agility")), FName(TEXT("Luck"))
+		};
+		const int32 AttrVals[] = {
+			Stats->Strength, Stats->Perception, Stats->Endurance,
+			Stats->Charisma, Stats->Intelligence, Stats->Agility, Stats->Luck
+		};
+		const FString AttrDescs[] = {
+			FString::Printf(TEXT("[S] 力量: %2d (伤害+%.0f | 负重+%.0f)"), Stats->Strength, Stats->GetMeleeDamage(), Stats->GetMaxCarryWeight()),
+			FString::Printf(TEXT("[P] 感知: %2d (视听精度 & 识破伪证)"), Stats->Perception),
+			FString::Printf(TEXT("[E] 耐力: %2d (生命上限: %.0f HP)"), Stats->Endurance, Stats->GetMaxHealth()),
+			FString::Printf(TEXT("[C] 魅力: %2d (口才: %d | 议价: %d)"), Stats->Charisma, Stats->GetSpeech(), Stats->GetBarter()),
+			FString::Printf(TEXT("[I] 智力: %2d (战术推演 & 线索研判)"), Stats->Intelligence),
+			FString::Printf(TEXT("[A] 敏捷: %2d (行动AP: %.0f | 潜行: %d)"), Stats->Agility, Stats->GetMaxActionPoints(), Stats->GetSneak()),
+			FString::Printf(TEXT("[L] 幸运: %2d (暴击率: %.1f%% | 投骰加成)"), Stats->Luck, Stats->GetCriticalChance())
+		};
 
-		const TCHAR* Attrs[] = { *AttrStr1, *AttrStr2, *AttrStr3, *AttrStr4, *AttrStr5, *AttrStr6, *AttrStr7 };
 		for (int32 i = 0; i < 7; ++i)
 		{
-			DrawText(Attrs[i], FLinearColor(0.85f, 0.9f, 0.95f), LeftX + 12.0f, CurY, nullptr, 0.78f);
-			CurY += 19.0f;
+			DrawText(AttrDescs[i], FLinearColor(0.85f, 0.9f, 0.95f), LeftX + 12.0f, CurY, nullptr, 0.74f);
+
+			if (Stats->UnassignedStatPoints > 0 && AttrVals[i] < 10)
+			{
+				const float BtnW = 46.0f;
+				const float BtnH = 15.0f;
+				const float BtnX = LeftX + LeftW - BtnW - 14.0f;
+				const float BtnY = CurY + 1.0f;
+				const FBox2D BtnBox(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH));
+				StatPlusButtonRects.Add(AttrKeys[i], BtnBox);
+
+				const bool bHov = (HoveredStatPlusName == AttrKeys[i]);
+				DrawRect(bHov ? FLinearColor(0.95f, 0.75f, 0.15f, 0.95f) : FLinearColor(0.28f, 0.38f, 0.15f, 0.85f), BtnX, BtnY, BtnW, BtnH);
+				DrawText(TEXT("+加点"), FLinearColor::White, BtnX + 6.0f, BtnY + 1.0f, nullptr, 0.68f);
+			}
+			CurY += 17.0f;
 		}
 
-		CurY += 8.0f;
+		CurY += 4.0f;
 		DrawLine(LeftX + 12.0f, CurY, LeftX + LeftW - 12.0f, CurY, FLinearColor(0.2f, 0.4f, 0.6f, 0.4f), 1.0f);
-		CurY += 10.0f;
+		CurY += 6.0f;
+
+		// Skills Section (7 Derived RPG Skills)
+		DrawText(TEXT("◆ 核心派生技能 (7大博弈与探索技能)"), FLinearColor(0.35f, 0.85f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.80f);
+		CurY += 18.0f;
+
+		const FName SkillKeys[] = {
+			FName(TEXT("Speech")), FName(TEXT("Barter")), FName(TEXT("Sneak")),
+			FName(TEXT("Lockpick")), FName(TEXT("Sleight")), FName(TEXT("Melee")), FName(TEXT("Observation"))
+		};
+		const TCHAR* SkillChinese[] = {
+			TEXT("口才"), TEXT("议价"), TEXT("潜行"), TEXT("开锁"), TEXT("妙手"), TEXT("近战"), TEXT("侦测")
+		};
+
+		for (int32 s = 0; s < 7; ++s)
+		{
+			const int32 SkVal = Stats->GetDerivedSkill(SkillKeys[s]);
+			const FString SkStr = FString::Printf(TEXT("• %s (%s): %2d"), SkillChinese[s], *SkillKeys[s].ToString(), SkVal);
+			DrawText(SkStr, FLinearColor(0.80f, 0.90f, 0.85f), LeftX + 12.0f, CurY, nullptr, 0.73f);
+
+			if (Stats->UnassignedSkillPoints > 0 && SkVal < 100)
+			{
+				const float BtnW = 46.0f;
+				const float BtnH = 15.0f;
+				const float BtnX = LeftX + LeftW - BtnW - 14.0f;
+				const float BtnY = CurY + 1.0f;
+				const FBox2D BtnBox(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH));
+				SkillPlusButtonRects.Add(SkillKeys[s], BtnBox);
+
+				const bool bHov = (HoveredSkillPlusName == SkillKeys[s]);
+				DrawRect(bHov ? FLinearColor(0.2f, 0.85f, 0.45f, 0.95f) : FLinearColor(0.12f, 0.35f, 0.25f, 0.85f), BtnX, BtnY, BtnW, BtnH);
+				DrawText(TEXT("+提升"), FLinearColor::White, BtnX + 6.0f, BtnY + 1.0f, nullptr, 0.68f);
+			}
+			CurY += 16.0f;
+		}
+
+		CurY += 4.0f;
+		DrawLine(LeftX + 12.0f, CurY, LeftX + LeftW - 12.0f, CurY, FLinearColor(0.2f, 0.4f, 0.6f, 0.4f), 1.0f);
+		CurY += 6.0f;
 
 		// Carry Weight Meter
 		const float MaxW = Stats->GetMaxCarryWeight();
@@ -461,13 +576,19 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 
 			float LeftAnchorX = DropBtnX;
 
-			// Interactive Use Button [使用] for consumables
+			// Interactive Use Button [使用] for consumables OR [阅读] for readable documents
 			const bool bIsConsumable = (Stack.ItemID == FName(TEXT("Item_Potion_Health")) ||
 				Stack.ItemID == FName(TEXT("item_potion_health")) ||
 				Stack.ItemID == FName(TEXT("Item_Ration")) ||
 				Stack.ItemID == FName(TEXT("item_ration")));
 
-			if (bIsConsumable)
+			const bool bIsReadable = (Stack.ItemID == FName(TEXT("Item_KunishLedger")) ||
+				Stack.ItemID == FName(TEXT("Clue_Secret_Ledger")) ||
+				Stack.ItemID == FName(TEXT("Item_DebtContract")) ||
+				Stack.ItemID == FName(TEXT("Item_TownClearance")) ||
+				Stack.ItemID == FName(TEXT("Item_PassagePermit")));
+
+			if (bIsConsumable || bIsReadable)
 			{
 				const float UseBtnW = 56.0f;
 				const float UseBtnH = 24.0f;
@@ -477,11 +598,13 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 				InventoryUseButtonRects[i] = FBox2D(FVector2D(UseBtnX, UseBtnY), FVector2D(UseBtnX + UseBtnW, UseBtnY + UseBtnH));
 
 				const bool bUseHovered = (HoveredUseItemIndex == i);
-				const FLinearColor UseBtnBgCol = bUseHovered ? FLinearColor(0.2f, 0.75f, 0.35f, 0.95f) : FLinearColor(0.12f, 0.45f, 0.22f, 0.85f);
+				const FLinearColor UseBtnBgCol = bIsReadable ?
+					(bUseHovered ? FLinearColor(0.95f, 0.75f, 0.2f, 0.95f) : FLinearColor(0.48f, 0.35f, 0.12f, 0.85f)) :
+					(bUseHovered ? FLinearColor(0.2f, 0.75f, 0.35f, 0.95f) : FLinearColor(0.12f, 0.45f, 0.22f, 0.85f));
 				DrawRect(UseBtnBgCol, UseBtnX, UseBtnY, UseBtnW, UseBtnH);
-				DrawLine(UseBtnX, UseBtnY, UseBtnX + UseBtnW, UseBtnY, FLinearColor(0.35f, 0.9f, 0.45f, 0.5f), 1.0f);
-				DrawLine(UseBtnX, UseBtnY + UseBtnH, UseBtnX + UseBtnW, UseBtnY + UseBtnH, FLinearColor(0.35f, 0.9f, 0.45f, 0.5f), 1.0f);
-				DrawText(TEXT("使用"), FLinearColor::White, UseBtnX + 14.0f, UseBtnY + 5.0f, nullptr, 0.78f);
+				DrawLine(UseBtnX, UseBtnY, UseBtnX + UseBtnW, UseBtnY, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
+				DrawLine(UseBtnX, UseBtnY + UseBtnH, UseBtnX + UseBtnW, UseBtnY + UseBtnH, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
+				DrawText(bIsReadable ? TEXT("阅读") : TEXT("使用"), FLinearColor::White, UseBtnX + 14.0f, UseBtnY + 5.0f, nullptr, 0.78f);
 
 				LeftAnchorX = UseBtnX;
 			}
@@ -510,4 +633,72 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 	// 4. Footer Hint
 	DrawText(TEXT("• 提示: 点击物品右侧 [丢弃] 可将其掷回现实场景 | 移动时按 [R] 快捷抛掷 | 点击右上角 [✕ 关闭] 或按 [I/Esc] 恢复自由移动"),
 		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
+}
+
+void ACWHUD::OpenDocumentReader(const FText& InTitle, const FText& InBody)
+{
+	bIsReadingDocument = true;
+	ActiveDocumentTitle = InTitle;
+	ActiveDocumentBody = InBody;
+
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->bShowMouseCursor = true;
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PC->SetInputMode(InputMode);
+	}
+}
+
+void ACWHUD::CloseDocumentReader()
+{
+	bIsReadingDocument = false;
+	LastUIClosedTime = FPlatformTime::Seconds();
+}
+
+void ACWHUD::DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight)
+{
+	if (!bIsReadingDocument) return;
+
+	const float ModalW = 740.0f;
+	const float ModalH = 500.0f;
+	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
+	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
+
+	// Backdrop shadow
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 8.0f, ModalY + 8.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.10f, 0.08f, 0.06f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+	// Antique parchment texture background
+	DrawRect(FLinearColor(0.92f, 0.87f, 0.74f, 0.95f), ModalX + 6.0f, ModalY + 6.0f, ModalW - 12.0f, ModalH - 12.0f);
+
+	// Antique border
+	DrawLine(ModalX + 6.0f, ModalY + 6.0f, ModalX + ModalW - 6.0f, ModalY + 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+	DrawLine(ModalX + 6.0f, ModalY + ModalH - 6.0f, ModalX + ModalW - 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+	DrawLine(ModalX + 6.0f, ModalY + 6.0f, ModalX + 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+	DrawLine(ModalX + ModalW - 6.0f, ModalY + 6.0f, ModalX + ModalW - 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+
+	// Header Seal Banner
+	DrawText(ActiveDocumentTitle.ToString(), FLinearColor(0.28f, 0.12f, 0.05f), ModalX + 28.0f, ModalY + 22.0f, nullptr, 1.15f);
+	DrawLine(ModalX + 28.0f, ModalY + 54.0f, ModalX + ModalW - 28.0f, ModalY + 54.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+
+	// Body Paragraphs
+	TArray<FString> BodyLines;
+	ActiveDocumentBody.ToString().ParseIntoArrayLines(BodyLines);
+	float TextY = ModalY + 70.0f;
+	for (const FString& LineStr : BodyLines)
+	{
+		DrawText(LineStr, FLinearColor(0.18f, 0.12f, 0.07f), ModalX + 32.0f, TextY, nullptr, 0.88f);
+		TextY += 24.0f;
+	}
+
+	// Close Button [✕ 放入行囊 (Esc)]
+	const float CloseW = 160.0f;
+	const float CloseH = 34.0f;
+	const float CloseX = ModalX + (ModalW - CloseW) * 0.5f;
+	const float CloseY = ModalY + ModalH - CloseH - 20.0f;
+	DocumentCloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
+
+	const FLinearColor CloseBgCol = bDocumentCloseHovered ? FLinearColor(0.85f, 0.25f, 0.18f, 0.95f) : FLinearColor(0.38f, 0.24f, 0.12f, 0.9f);
+	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
+	DrawText(TEXT("✕ 放入行囊 [Esc]"), FLinearColor(0.96f, 0.94f, 0.88f), CloseX + 20.0f, CloseY + 8.0f, nullptr, 0.85f);
 }

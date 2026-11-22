@@ -310,6 +310,7 @@ bool USpecialStatsComponent::AddXP(int32 Amount)
 			CurrentXP -= RequiredXP;
 			CharacterLevel++;
 			UnassignedSkillPoints += 5;
+			UnassignedStatPoints += 1;
 			bLeveledUp = true;
 		}
 		else
@@ -319,6 +320,72 @@ bool USpecialStatsComponent::AddXP(int32 Amount)
 	}
 
 	return bLeveledUp;
+}
+
+bool USpecialStatsComponent::AllocateStatPoint(FName StatName, int32 Points)
+{
+	if (Points <= 0 || UnassignedStatPoints < Points)
+	{
+		return false;
+	}
+
+	const FString StatStr = StatName.ToString().ToLower();
+	if (StatStr == TEXT("strength") || StatStr == TEXT("s"))
+	{
+		Strength = FMath::Clamp(Strength + Points, 1, 10);
+	}
+	else if (StatStr == TEXT("perception") || StatStr == TEXT("p"))
+	{
+		Perception = FMath::Clamp(Perception + Points, 1, 10);
+	}
+	else if (StatStr == TEXT("endurance") || StatStr == TEXT("e"))
+	{
+		const float OldMaxHealth = GetMaxHealth();
+		Endurance = FMath::Clamp(Endurance + Points, 1, 10);
+		CurrentHealth += (GetMaxHealth() - OldMaxHealth);
+	}
+	else if (StatStr == TEXT("charisma") || StatStr == TEXT("c"))
+	{
+		Charisma = FMath::Clamp(Charisma + Points, 1, 10);
+	}
+	else if (StatStr == TEXT("intelligence") || StatStr == TEXT("i"))
+	{
+		Intelligence = FMath::Clamp(Intelligence + Points, 1, 10);
+	}
+	else if (StatStr == TEXT("agility") || StatStr == TEXT("a"))
+	{
+		const float OldMaxAP = GetMaxActionPoints();
+		Agility = FMath::Clamp(Agility + Points, 1, 10);
+		CurrentActionPoints += (GetMaxActionPoints() - OldMaxAP);
+	}
+	else if (StatStr == TEXT("luck") || StatStr == TEXT("l"))
+	{
+		Luck = FMath::Clamp(Luck + Points, 1, 10);
+	}
+	else
+	{
+		return false;
+	}
+
+	UnassignedStatPoints -= Points;
+	UE_LOG(LogCW, Log, TEXT("[Stats] 已成功分配基础属性点: %s +%d (剩余点数: %d)"),
+		*StatName.ToString(), Points, UnassignedStatPoints);
+	return true;
+}
+
+bool USpecialStatsComponent::AllocateSkillPoint(FName SkillName, int32 Points)
+{
+	if (Points <= 0 || UnassignedSkillPoints < Points)
+	{
+		return false;
+	}
+
+	int32 CurrentAlloc = SkillLevelUpPoints.FindOrAdd(SkillName);
+	SkillLevelUpPoints[SkillName] = FMath::Clamp(CurrentAlloc + Points, 0, 100);
+	UnassignedSkillPoints -= Points;
+	UE_LOG(LogCW, Log, TEXT("[Stats] 已成功分配派生技能点: %s +%d (当前技能值: %d, 剩余点数: %d)"),
+		*SkillName.ToString(), Points, GetDerivedSkill(SkillName), UnassignedSkillPoints);
+	return true;
 }
 
 float USpecialStatsComponent::EvaluatePickpocketSuccessChance(
@@ -353,4 +420,112 @@ float USpecialStatsComponent::EvaluatePickpocketSuccessChance(
 
 	// 经典 CRPG / D&D 规则保护区间：保留 5% 绝对失手率与 5% 奇迹成功率 (5% ~ 95%)
 	return FMath::Clamp(Chance, 5.0f, 95.0f);
+}
+
+int32 USpecialStatsComponent::GetFactionReputation(FGameplayTag InFaction) const
+{
+	if (const int32* Found = FactionReputations.Find(InFaction))
+	{
+		return *Found;
+	}
+	return 0;
+}
+
+void USpecialStatsComponent::ModifyFactionReputation(FGameplayTag InFaction, int32 Delta)
+{
+	int32 Current = GetFactionReputation(InFaction);
+	FactionReputations.Add(InFaction, FMath::Clamp(Current + Delta, -100, 100));
+}
+
+EDispositionLevel USpecialStatsComponent::GetDispositionLevelTowards(const USpecialStatsComponent* OtherChar, int32 BountyAmount) const
+{
+	// 1. 若角色具备怯懦特质 (Trait.Craven) 且对方力量高强 (>=6)，直接陷入威慑屈服
+	if (Traits.HasTag(FGameplayTag::RequestGameplayTag(TEXT("Trait.Craven"), false)))
+	{
+		if (OtherChar && OtherChar->Strength >= 6)
+		{
+			return EDispositionLevel::Intimidated;
+		}
+	}
+
+	// 2. 检查底账仇恨记忆 (AnchorLedger: 铭心恩怨)
+	if (OtherChar)
+	{
+		FName OtherID = OtherChar->RoleName;
+		for (const FMemoryEntry& Mem : AnchorLedger)
+		{
+			if (Mem.SubjectID == OtherID || Mem.SubjectID == FName(TEXT("Player")))
+			{
+				if (Mem.Severity >= 50)
+				{
+					return EDispositionLevel::Hostile;
+				}
+			}
+		}
+	}
+
+	// 3. 通缉犯处置：若是守卫阵营且玩家有悬赏，直接转入敌对或高度警觉
+	if (FactionTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Faction.Guard"), false)))
+	{
+		if (BountyAmount >= 100)
+		{
+			return EDispositionLevel::Hostile;
+		}
+		else if (BountyAmount > 0)
+		{
+			return EDispositionLevel::Suspicious;
+		}
+	}
+
+	// 4. 阵营声望综合推算
+	int32 NetScore = 0;
+	if (OtherChar && OtherChar->FactionTag.IsValid())
+	{
+		NetScore += GetFactionReputation(OtherChar->FactionTag);
+	}
+
+	// 对方魅力与口才提供正向好感加成 (口才每 10 点 +5 初始好感)
+	if (OtherChar)
+	{
+		NetScore += (OtherChar->Charisma - 5) * 5;
+		NetScore += (OtherChar->GetSpeech() / 10) * 5;
+	}
+
+	// 5. 分级映射
+	if (NetScore >= 35)
+	{
+		return EDispositionLevel::Friendly;
+	}
+	else if (NetScore <= -35)
+	{
+		return EDispositionLevel::Hostile;
+	}
+	else if (NetScore < -10)
+	{
+		return EDispositionLevel::Suspicious;
+	}
+
+	return EDispositionLevel::Neutral;
+}
+
+void USpecialStatsComponent::RecordGrievance(FName InSourceEntity, FText InDescription, int32 Severity)
+{
+	FMemoryEntry NewEntry;
+	NewEntry.Timestamp = FDateTime::UtcNow().ToUnixTimestamp();
+	NewEntry.SubjectID = InSourceEntity;
+	NewEntry.EventTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Grievance"), false);
+	NewEntry.Description = InDescription;
+	NewEntry.Severity = FMath::Clamp(Severity, 1, 100);
+	AddMemory(NewEntry);
+}
+
+void USpecialStatsComponent::RecordFavor(FName InSourceEntity, FText InDescription, int32 Benefit)
+{
+	FMemoryEntry NewEntry;
+	NewEntry.Timestamp = FDateTime::UtcNow().ToUnixTimestamp();
+	NewEntry.SubjectID = InSourceEntity;
+	NewEntry.EventTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Favor.Received"), false);
+	NewEntry.Description = InDescription;
+	NewEntry.Severity = FMath::Clamp(Benefit, 1, 100);
+	AddMemory(NewEntry);
 }

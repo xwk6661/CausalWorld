@@ -340,54 +340,23 @@ void ACWCharacter::BeginPlay()
 
 		CombatComponent->OnWeaponEquipped.AddDynamic(this, &ACWCharacter::HandleWeaponEquipped);
 
-		// 武器轮换库自动装配：默认手持单手骑士直剑，支持 Z 键在单手直剑、双手巨剑/双手战斧与徒手搏击之间快速轮换
-		if (AvailableWeapons.Num() == 0)
+		// 动作系统极简解耦：开局 100% 默认锁定纯徒手搏击招式体系 (DA_MannyCombat)
+		// 物理武器挂载已剥离解耦（详见 docs/02_工程执行/武器系统剥离与重新装载指南.md）
+		AvailableWeapons.Empty();
+		if (DefaultMovesetAsset)
 		{
-			static const TCHAR* WeaponPaths[] = {
-				TEXT("/Game/Combat/Data/DA_SwordCombat.DA_SwordCombat"),
-				TEXT("/Game/Combat/Data/DA_GreatSwordCombat.DA_GreatSwordCombat"),
-				TEXT("/Game/Combat/Data/DA_AxeCombat.DA_AxeCombat"),
-				TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat")
-			};
-			for (const TCHAR* Path : WeaponPaths)
-			{
-				if (UCWWeaponDataAsset* WeaponAsset = LoadObject<UCWWeaponDataAsset>(nullptr, Path))
-				{
-					if (!AvailableWeapons.Contains(WeaponAsset))
-					{
-						AvailableWeapons.Add(WeaponAsset);
-					}
-				}
-			}
+			AvailableWeapons.Add(DefaultMovesetAsset);
 		}
+		CurrentWeaponIndex = 0;
 
-		// 武器装配三级兜底：AvailableWeapons[0] -> 组件 DefaultWeapon（蓝图指派） -> 内置默认招式资产。
-		// 缺一不可：战斗组件的轻击/重击招式表必须来源于武器数据资产，否则出招只会执行无动画的空招式。
-		UCWWeaponDataAsset* WeaponToEquip = nullptr;
-		if (AvailableWeapons.Num() > 0 && AvailableWeapons.IsValidIndex(CurrentWeaponIndex) && AvailableWeapons[CurrentWeaponIndex])
-		{
-			WeaponToEquip = AvailableWeapons[CurrentWeaponIndex];
-		}
-		else if (CombatComponent->GetCurrentWeapon())
-		{
-			WeaponToEquip = CombatComponent->GetCurrentWeapon();
-		}
-		else if (DefaultMovesetAsset)
-		{
-			WeaponToEquip = DefaultMovesetAsset;
-			UE_LOG(LogCW, Warning,
-				TEXT("[Combat] BP_CWCharacter 未指派 DefaultWeapon/AvailableWeapons，已自动兜底装配默认招式资产 [%s]。"),
-				*DefaultMovesetAsset->GetName());
-		}
-
+		UCWWeaponDataAsset* WeaponToEquip = DefaultMovesetAsset ? DefaultMovesetAsset : (AvailableWeapons.Num() > 0 ? AvailableWeapons[0] : nullptr);
 		if (WeaponToEquip)
 		{
-			// EquipWeapon 内部会广播 OnWeaponEquipped，由 HandleWeaponEquipped 完成网格体挂接与 HUD 提示
 			CombatComponent->EquipWeapon(WeaponToEquip);
 		}
 		else
 		{
-			UE_LOG(LogCW, Error, TEXT("[Combat] 玩家角色未能装配任何武器数据资产，轻击/重击/战技将无法正常表现！"));
+			UE_LOG(LogCW, Error, TEXT("[Combat] 玩家角色未能装配任何徒手招式资产！"));
 		}
 
 		// 战斗就绪自检日志：一眼确认"武器数据资产 / 轻击招式表 / 重击蒙太奇 / 骨骼网格体"四项是否齐备
@@ -470,6 +439,7 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ACWCharacter::OnInteract).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ACWCharacter::OnDropItem).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::I, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 
 	// 对话通道数字键快速选择
@@ -630,7 +600,12 @@ void ACWCharacter::OnInteract()
 	// 若当前有模态 UI 开启，按 [E] 优先关闭对应模态窗口
 	if (AIHUD)
 	{
-		if (AIHUD->IsPickpocketOpen())
+		if (AIHUD->IsReadingDocumentOpen())
+		{
+			AIHUD->CloseDocumentReader();
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed document reader modal."));
+		}
+		else if (AIHUD->IsPickpocketOpen())
 		{
 			AIHUD->ClosePickpocketing();
 			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed pickpocket modal."));
@@ -720,7 +695,12 @@ void ACWCharacter::OnKeyEscape()
 	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD)
 	{
-		if (AIHUD->IsPickpocketOpen())
+		if (AIHUD->IsReadingDocumentOpen())
+		{
+			AIHUD->CloseDocumentReader();
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed document reader modal."));
+		}
+		else if (AIHUD->IsPickpocketOpen())
 		{
 			AIHUD->ClosePickpocketing();
 			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed pickpocket modal."));
@@ -845,18 +825,24 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 	UpdateMovementConstraints();
 	UpdateLocomotionAnimInstance();
 
-	// 顺滑播放过渡动画：站立->蹲下 (MM_Stand_To_Crouch) 或 蹲下->站立 (MM_Crouch_To_Stand)
+	// 顺滑播放过渡动画：站立->蹲下 (MM_Standing_To_Crouch) 或 蹲下->站立 (MM_Crouch_To_Stand)
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
 		{
-			const TCHAR* TransitionSeqPath = bIsStealthMode ?
-				TEXT("/Game/Combat/Animations/Crouch/MM_Stand_To_Crouch.MM_Stand_To_Crouch") :
-				TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
-
-			if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, TransitionSeqPath))
+			const float CurrentSpeed2D = GetVelocity().Size2D();
+			// 原地静止时播放利落的屈膝蹲伏/起立过渡动态蒙太奇，移动中则由 BlendSpace 自动跨步混合
+			if (CurrentSpeed2D < 50.0f)
 			{
-				AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.10f, 0.15f, 1.15f);
+				const TCHAR* TransitionSeqPath = bIsStealthMode ?
+					TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch") :
+					TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
+
+				const float PlayRate = bIsStealthMode ? 1.8f : 3.0f;
+				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, TransitionSeqPath))
+				{
+					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.10f, 0.15f, PlayRate);
+				}
 			}
 		}
 	}
@@ -1727,50 +1713,13 @@ UCWCombatComponent* ACWCharacter::GetCombatComponent() const
 
 USceneComponent* ACWCharacter::GetWeaponMeshComponent() const
 {
-	// 无论是否挂载武器 StaticMesh，EquippedWeaponMesh 均依附在 hand_r_socket 掌心，确保挥拳/持械攻击扫掠均来自右手真实位置
-	if (EquippedWeaponMesh)
-	{
-		return EquippedWeaponMesh;
-	}
-	return GetMesh();
+	// 动作系统极简解耦：移除所有物理武器网格体挂载，返回 nullptr 触发纯肢体解剖学骨骼扫掠 (右手拳峰/左勾拳/踢击脚尖)
+	return nullptr;
 }
 
 TArray<FName> ACWCharacter::GetWeaponTraceSockets() const
 {
-	// 1. 若当前装备武器配置了专属判定插槽，或网格体上存在 Blade_Base 与 Blade_Tip
-	if (CombatComponent)
-	{
-		if (UCWWeaponDataAsset* CurrentWeapon = CombatComponent->GetCurrentWeapon())
-		{
-			if (CurrentWeapon->WeaponTraceSockets.Num() > 0)
-			{
-				return CurrentWeapon->WeaponTraceSockets;
-			}
-			if (EquippedWeaponMesh && EquippedWeaponMesh->GetStaticMesh())
-			{
-				if (EquippedWeaponMesh->DoesSocketExist(CurrentWeapon->BladeBaseSocketName) &&
-					EquippedWeaponMesh->DoesSocketExist(CurrentWeapon->BladeTipSocketName))
-				{
-					return { CurrentWeapon->BladeBaseSocketName, CurrentWeapon->BladeTipSocketName };
-				}
-			}
-		}
-	}
-
-	// 2. 兜底通用插槽名称
-	if (EquippedWeaponMesh && EquippedWeaponMesh->GetStaticMesh())
-	{
-		static const TArray<FName> WeaponSockets = { FName(TEXT("Blade_Base")), FName(TEXT("Blade_Tip")), FName(TEXT("weapon_base")), FName(TEXT("weapon_tip")) };
-		for (const FName& SName : WeaponSockets)
-		{
-			if (EquippedWeaponMesh->DoesSocketExist(SName))
-			{
-				return WeaponSockets;
-			}
-		}
-	}
-
-	// 徒手攻击：由战斗状态自适应判定（返回空让采样器自适应走人体解剖学精准骨骼采样）
+	// 徒手攻击：由人体解剖学骨骼自适应判定（返回空让采样器自适应走人体解剖学精准骨骼采样）
 	return TArray<FName>();
 }
 
@@ -2047,100 +1996,59 @@ void ACWCharacter::OnSwapWeapon()
 {
 	if (IsInputBlockedForUI()) return;
 
-	if (AvailableWeapons.Num() > 1 && CombatComponent)
+	// 动作系统极简解耦：仅保留空手搏击与肢体动作体系（服务于开放世界因果模拟与 0.5B 语义路由规划）
+	// 直接移除外挂武器网格体与多武器挂载复杂性
+	if (EquippedWeaponMesh)
 	{
-		CurrentWeaponIndex = (CurrentWeaponIndex + 1) % AvailableWeapons.Num();
-		if (AvailableWeapons.IsValidIndex(CurrentWeaponIndex))
-		{
-			CombatComponent->EquipWeapon(AvailableWeapons[CurrentWeaponIndex]);
-			UE_LOG(LogCW, Log, TEXT("[Combat] [Z] 武器切换：索引=%d 武器=%s (%s)"),
-				CurrentWeaponIndex,
-				*AvailableWeapons[CurrentWeaponIndex]->DisplayName.ToString(),
-				*AvailableWeapons[CurrentWeaponIndex]->WeaponID.ToString());
-		}
+		EquippedWeaponMesh->SetStaticMesh(nullptr);
+		EquippedWeaponMesh->SetVisibility(false);
+		EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
+	if (MeleeWeaponMesh)
+	{
+		MeleeWeaponMesh->SetVisibility(false);
+		MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	if (CombatComponent && DefaultMovesetAsset)
+	{
+		CombatComponent->EquipWeapon(DefaultMovesetAsset);
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->ShowNotification(
+			TEXT("【纯净格斗模式】当前采用纯徒手搏击与肢体动作体系（为 0.5B 语义路由与因果世界解耦）"),
+			FLinearColor(0.2f, 0.85f, 1.0f), 2.5f);
+	}
+
+	UpdateLocomotionAnimInstance();
 }
 
 void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 {
 	if (!WeaponData) return;
 
+	// 动作系统极简：物理武器网格体全部解耦移除，角色保持纯净 Manny 空手人体
 	if (EquippedWeaponMesh)
 	{
-		if (WeaponData->WeaponMesh)
-		{
-			EquippedWeaponMesh->SetStaticMesh(WeaponData->WeaponMesh);
-			FName SocketToUse = WeaponData->AttachSocketName;
-			// 智能插槽优先判定：若配置的是 hand_r 骨骼且骨架上存在微调过的 hand_r_socket，优先依附 hand_r_socket
-			if (SocketToUse == FName(TEXT("hand_r")) && GetMesh() && GetMesh()->DoesSocketExist(FName(TEXT("hand_r_socket"))))
-			{
-				SocketToUse = FName(TEXT("hand_r_socket"));
-			}
-			else if (GetMesh() && !SocketToUse.IsNone() && !GetMesh()->DoesSocketExist(SocketToUse))
-			{
-				SocketToUse = FName(TEXT("hand_r"));
-			}
-			EquippedWeaponMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetIncludingScale, SocketToUse);
-
-			// 工业级 Socket-to-Socket 自动吸附与相对变换对齐：
-			// 若武器网格体中定义了 GripSocket，则自动计算逆变换使 GripSocket 与角色手部插槽 (hand_r_socket) 完美贴合，
-			// 美术/策划只需在 StaticMesh 编辑器或动画视口中直观微调 GripSocket 坐标，彻底摆脱盲猜填表！
-			if (EquippedWeaponMesh->GetStaticMesh() && !WeaponData->WeaponGripSocketName.IsNone() && EquippedWeaponMesh->DoesSocketExist(WeaponData->WeaponGripSocketName))
-			{
-				const FTransform GripTransform = EquippedWeaponMesh->GetSocketTransform(WeaponData->WeaponGripSocketName, RTS_Component);
-				const FTransform InverseGrip = GripTransform.Inverse();
-				const FTransform AdditionalOffset(WeaponData->RelativeRotation, WeaponData->RelativeLocation, WeaponData->RelativeScale);
-				const FTransform FinalTransform = AdditionalOffset * InverseGrip;
-
-				EquippedWeaponMesh->SetRelativeLocation(FinalTransform.GetLocation());
-				EquippedWeaponMesh->SetRelativeRotation(FinalTransform.GetRotation());
-				EquippedWeaponMesh->SetRelativeScale3D(FinalTransform.GetScale3D());
-			}
-			else
-			{
-				EquippedWeaponMesh->SetRelativeLocation(WeaponData->RelativeLocation);
-				EquippedWeaponMesh->SetRelativeRotation(WeaponData->RelativeRotation);
-				EquippedWeaponMesh->SetRelativeScale3D(WeaponData->RelativeScale);
-			}
-
-			EquippedWeaponMesh->SetVisibility(true);
-
-			// 为白盒替代模型赋予差异化材质色彩，增强视觉辨识度
-			if (UMaterialInstanceDynamic* DynMat = EquippedWeaponMesh->CreateAndSetMaterialInstanceDynamic(0))
-			{
-				if (WeaponData->WeaponID == FName(TEXT("Weapon_StraightSword")))
-				{
-					// 骑士直剑：银白微蓝冷兵器光泽
-					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.7f, 0.85f, 1.0f));
-				}
-				else if (WeaponData->WeaponID == FName(TEXT("Weapon_GreatSword")))
-				{
-					// 双手巨剑：暗红陨铁霸气光泽
-					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.25f, 0.15f));
-				}
-				else if (WeaponData->WeaponID == FName(TEXT("Weapon_HeavyAxe")) || WeaponData->WeaponID == FName(TEXT("Weapon_TwoHandStaff")))
-				{
-					// 双手长棍 / 重兵刃：金铜檀木质感
-					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.85f, 0.55f, 0.20f));
-				}
-			}
-		}
-		else
-		{
-			EquippedWeaponMesh->SetStaticMesh(nullptr);
-			EquippedWeaponMesh->SetVisibility(false);
-		}
+		EquippedWeaponMesh->SetStaticMesh(nullptr);
+		EquippedWeaponMesh->SetVisibility(false);
+		EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	if (MeleeWeaponMesh)
+	{
+		MeleeWeaponMesh->SetVisibility(false);
+		MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
 	{
-		const FString GripInfo = WeaponData->IsTwoHanded() ? TEXT("双手重型武器 | 霸体削韧加成") : TEXT("单手武器 | 灵动三段连击");
-		FString Msg = FString::Printf(TEXT("【更换武器】%s (%s | 轻击连招: %d 段)"),
-			*WeaponData->DisplayName.ToString(),
-			*GripInfo,
-			WeaponData->LightAttackCombo.Num());
-		HUD->ShowNotification(Msg, WeaponData->IsTwoHanded() ? FLinearColor(1.0f, 0.55f, 0.15f) : FLinearColor(0.2f, 0.85f, 1.0f), 2.2f);
+		HUD->ShowNotification(
+			TEXT("【纯净格斗模式】徒手搏击已激活 (直拳->勾拳->飞踢 | 霸体蓄力拳 | 升龙回旋踢)"),
+			FLinearColor(0.2f, 0.85f, 1.0f), 2.2f);
 	}
 
 	UpdateLocomotionAnimInstance();
@@ -2164,33 +2072,13 @@ void ACWCharacter::UpdateLocomotionAnimInstance()
 			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch.ABP_Crouch_C"));
 		}
 	}
-	else if (CombatComponent && CombatComponent->GetCurrentWeapon())
-	{
-		UCWWeaponDataAsset* Weapon = CombatComponent->GetCurrentWeapon();
-		if (Weapon->WeaponAnimBP)
-		{
-			TargetClass = Weapon->WeaponAnimBP;
-		}
-		else
-		{
-			// 自动智能推导：根据武器持握类型或武器 ID 自动选择
-			if (Weapon->WeaponID == FName(TEXT("Weapon_StraightSword")) || Weapon->GripStyle == ECWWeaponGripStyle::OneHanded)
-			{
-				TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/Sword/ABP_Sword.ABP_Sword_C"));
-			}
-			else if (Weapon->WeaponID == FName(TEXT("Weapon_GreatSword")) || Weapon->GripStyle == ECWWeaponGripStyle::TwoHanded)
-			{
-				TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/GreatSword/ABP_GreatSword.ABP_GreatSword_C"));
-			}
-			else
-			{
-				TargetClass = UnarmedAnimBPClass;
-			}
-		}
-	}
 	else
 	{
 		TargetClass = UnarmedAnimBPClass;
+		if (!TargetClass)
+		{
+			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
+		}
 	}
 
 	if (!TargetClass)
@@ -2208,9 +2096,8 @@ void ACWCharacter::UpdateLocomotionAnimInstance()
 		CurrentAppliedAnimBPClass = TargetClass;
 		bRootMotionModeApplied = false;
 		ApplyRootMotionMode();
-		UE_LOG(LogCW, Log, TEXT("[Combat] 角色移动动画蓝图已切换: %s (潜行=%s, 武器=%s)"),
+		UE_LOG(LogCW, Log, TEXT("[Combat] 角色移动动画蓝图已更新: %s (潜行=%s, 纯徒手基座)"),
 			*TargetClass->GetName(),
-			bIsStealthMode ? TEXT("True") : TEXT("False"),
-			(CombatComponent && CombatComponent->GetCurrentWeapon()) ? *CombatComponent->GetCurrentWeapon()->GetName() : TEXT("None"));
+			bIsStealthMode ? TEXT("True") : TEXT("False"));
 	}
 }

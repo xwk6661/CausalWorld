@@ -81,9 +81,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
 	int32 CurrentXP = 0;
 
-	/** 未分配的可用技能点数 */
+	/** 未分配的可用基础属性点数 (SPECIAL 属性自由加点) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
-	int32 UnassignedSkillPoints = 0;
+	int32 UnassignedStatPoints = 1;
+
+	/** 未分配的可用技能点数 (7大派生技能加点) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
+	int32 UnassignedSkillPoints = 5;
 
 	/** 当前实时生命值 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Survival")
@@ -214,9 +218,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "SPECIAL|Movement")
 	float CalculateDerivedMovementSpeed(float InBaseSpeed = -1.0f, bool bStealth = false, float AdditionalMultiplier = 1.0f) const;
 
-	/** 增加经验值；达成升级门槛后自动提升等级并赋予技能点 */
+	/** 增加经验值；达成升级门槛后自动提升等级并赋予技能点与属性点 */
 	UFUNCTION(BlueprintCallable, Category = "Progression")
 	bool AddXP(int32 Amount);
+
+	/**
+	 * @brief 分配基础属性点数 (SPECIAL: Strength, Perception, Endurance, Charisma, Intelligence, Agility, Luck)
+	 * @param StatName 属性名称 (如 "Strength", "Endurance")
+	 * @param Points 分配点数（默认 1）
+	 * @return 是否分配成功
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SPECIAL|Progression")
+	bool AllocateStatPoint(FName StatName, int32 Points = 1);
+
+	/**
+	 * @brief 分配技能点数 (Speech, Barter, Sneak, Lockpick, Sleight, Melee, Observation)
+	 * @param SkillName 技能名称 (如 "Speech", "Sneak")
+	 * @param Points 分配点数（默认 1）
+	 * @return 是否分配成功
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SPECIAL|Progression")
+	bool AllocateSkillPoint(FName SkillName, int32 Points = 1);
 
 	// ---------------------------------------------------------------------------
 	// 人格特质、身份与对白状态
@@ -241,6 +263,41 @@ public:
 	/** NPC 身份/角色名称 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Identity")
 	FName RoleName;
+
+	// ---------------------------------------------------------------------------
+	// 阵营声望与动态社交好恶体系 (Faction & Dynamic Disposition)
+	// ---------------------------------------------------------------------------
+
+	/** 角色归属阵营标签 (如 Faction.Guard, Faction.Civilian, Faction.Merchant, Faction.Outlaw) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Faction")
+	FGameplayTag FactionTag;
+
+	/** 阵营声望账本 (FactionTag -> 关系声望数值，区间: -100 ~ +100，默认 0 中立) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Faction")
+	TMap<FGameplayTag, int32> FactionReputations;
+
+	/** 查询对指定阵营的当前声望数值 */
+	UFUNCTION(BlueprintPure, Category = "Faction")
+	int32 GetFactionReputation(FGameplayTag InFaction) const;
+
+	/** 修改对指定阵营的声望变动 */
+	UFUNCTION(BlueprintCallable, Category = "Faction")
+	void ModifyFactionReputation(FGameplayTag InFaction, int32 Delta);
+
+	/**
+	 * @brief 动态推导当前角色对目标对象的心理处境态度 (Disposition Level)
+	 * 综合阵营声望、目标口才魅力、犯罪通缉悬赏与双层记忆恩怨，驱动 0.5B 语义路由先验
+	 */
+	UFUNCTION(BlueprintPure, Category = "Faction")
+	EDispositionLevel GetDispositionLevelTowards(const USpecialStatsComponent* OtherChar, int32 BountyAmount = 0) const;
+
+	/** 便捷记录一条铭心仇恨/恩怨到底账 (AnchorLedger) */
+	UFUNCTION(BlueprintCallable, Category = "Memory")
+	void RecordGrievance(FName InSourceEntity, FText InDescription, int32 Severity = 60);
+
+	/** 便捷记录一条感激善举到近期记忆 (RecentWindow) */
+	UFUNCTION(BlueprintCallable, Category = "Memory")
+	void RecordFavor(FName InSourceEntity, FText InDescription, int32 Benefit = 40);
 
 	// ---------------------------------------------------------------------------
 	// 双层情境记忆系统 (Dual-Layer Memory)
