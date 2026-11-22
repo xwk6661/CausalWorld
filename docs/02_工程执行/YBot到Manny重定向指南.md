@@ -3,7 +3,7 @@
 > **环境**：Unreal Engine 5.6，项目 `E:\llmUsage\CausalWorld`。全程图形界面手动操作。  
 > **用法**：14 步，编号 `S001`–`S014`；故障编号 `F001`–`F012`；验收门编号 `G-A`–`G-E`。每步一条确定路径。  
 > **反馈格式**：`S0xx / 实际操作 / 实际现象 / Output Log 红字 / 截图路径`。卡住时先查附录 A 报 `F0xx`。  
-> **更新日期**：2026-11-16（v2）｜**信源等级**：权威信源（本项目 Mixamo → Manny 的唯一操作口径）。  
+> **更新日期**：2026-11-21（v3）｜**信源等级**：权威信源（本项目 Mixamo → Manny 的唯一操作口径）。  
 > **原理不明先读**：[`骨骼动画重定向通用指南.md`](骨骼动画重定向通用指南.md)。本文只讲"在本项目怎么点"，那份讲"为什么"，换任何骨架都适用。  
 > **关联文档**：[`动画资源委托与交接规约.md`](动画资源委托与交接规约.md)（动作采购验收）、[`类魂战斗系统配置指南.md`](类魂战斗系统配置指南.md)（动画如何接进战斗）、[`../文档撰写与更新守则.md`](../文档撰写与更新守则.md)。
 
@@ -477,14 +477,15 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
   2. 双击新资产，确认 **Skeleton = `SK_Mannequin`**，播放正常。
   3. 按目录批量导出，每批走右键 `Retarget Animation Assets` → `IRT_YBotToManny` → Export：
 
-     | 源目录 | 导出目录 | 前缀 |
-     |---|---|---|
-     | `空手` | `Anims_Manny/Unarmed` | `Manny_` |
-     | `单手` | `Anims_Manny/OneHanded` | `Manny_` |
-     | `双手` | `Anims_Manny/TwoHanded` | `Manny_` |
+     | 动作类别 | 源目录 / 关键资产 | 导出目录 | 规范命名 | 说明 |
+     |---|---|---|---|---|
+     | `空手招式` | `空手/` | `Content/Combat/Animations/Unarmed` | `AM_Unarmed_*` / `MM_*` | 拳击、飞踢、受击硬直、格挡 |
+     | `单手剑步态与招式` | `单手/`（含 `Sword And Shield` 系列） | `Content/Combat/Animations/Sword` | `MM_Sword_And_Shield_*` | 包含 Walk / Run / Idle_4 及三连斩、刺击蒙太奇 |
+     | `双手大剑步态与招式`| `双手/`（含 `Great Sword` 系列） | `Content/Combat/Animations/GreatSword` | `MM_Great_Sword_*` | 包含 Walk / Run / Idle 及三连斩、跳劈、旋风斩 |
+     | `潜行步态与姿态` | `潜行/`（Crouch 系列） | `Content/Combat/Animations/Crouch` | `MM_Crouch_*` | 包含 Forward / Backward / Strafe_Left / Right、`MM_Crouch_Idle` 纯静止，以及 `MM_Stand_To_Crouch` / `MM_Crouch_To_Stand` 姿态过渡 |
 
      - **重新导出时勾选 `Overwrite Existing Files`**，否则会生成 `Manny_Fighting_Idle_1` 这类副本，游戏引用的还是旧的弯手指版本。
-  4. 核对总数约 37，抽检 3 个（含过顶动作）；`Ctrl+S`。
+  4. 核对总数约 50+（含新增 Locomotion 与姿态序列），抽检 3 个（含过顶动作与持械步态）；`Ctrl+S`。
   5. **本步是修完 S010 后的必做项**：只要 S008 / S010 动过 pose，就必须整批重导，不能只重导一个。
 
 ### S013 — 接入战斗系统
@@ -531,6 +532,7 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
 | F010 | 预览正常、进游戏动作不对 | 蒙太奇 Slot / 骨架 / 数据资产引用错 | 核 `Skeleton = SK_Mannequin`、Slot = `UpperBody` | S013 |
 | F011 | `Auto Align` 后手臂又歪了 | 对齐覆盖了之前的 S008 手调 | 重做 S008 第 6–8 步（手臂/脚微调） | S008 |
 | F012 | 只有一只手正常，另一只弯/不动 | 单侧链缺失，或 `_L/_R` 命名不对称 | 回 G-B，补建缺失侧链并重新映射 | S004 / S005 |
+| **F013** | **持械或潜行移动时角色 45° 倾斜、双脚锁死钉在地面、下肢严重拉伸变形（橡皮人）** | 官方动画蓝图底层接入了 `CR_Mannequin_FootIK` (ControlRig)。Mixamo 重定向出的步态动画原生缺失 `ik_foot_root`/`ik_foot_l`/`ik_foot_r` 骨骼曲线，ControlRig 采样失败时强制将双脚锁定至世界原点 (0,0,0)，拉扯骨盆与双脚 | 为持械与潜行构建变体动画蓝图（`ABP_Sword`、`ABP_GreatSword`、`ABP_Crouch`），在 AnimGraph 中彻底旁路（Bypass）`ControlRig` 节点，使混合空间直通 DefaultSlot / Output Pose | S013 |
 
 **通用排查顺序**（任何"某部位不对"都按这个走，能省 80% 时间）：
 
@@ -577,3 +579,4 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
 |---|---|---|---|
 | v1 | 2026-11-16 | 14 步初版：`Auto Align`（S008）排在手指建链（S010）之前 | —— |
 | v2 | 2026-11-16 | ① 手指链前移到 S004/S005，与身体链一次建齐；② S007 强制 `Translation Mode = None`；③ S008 新增掌骨手动摆正与手指基准检查；④ S010 改为"验收与修复"并加入三秒判定法；⑤ 新增 G-A~G-E 五道验收门；⑥ 新增 F001–F012 故障速查；⑦ S012 强调 `Overwrite` 与整批重导 | 按 v1 执行后手指持续弯曲，定位为"链晚于对齐 + 未设 Translation Mode + 掌骨未对齐"三重叠加 |
+| v3 | 2026-11-21 | ① S012 资产表增补单手剑、双手大剑与潜行多向 Locomotion 步态、`MM_Crouch_Idle` 纯静止待机与 `MM_Stand_To_Crouch`/`MM_Crouch_To_Stand` 姿态过渡资产清单；② 附录 A 收录 F013，彻底剖析 Mixamo 步态缺少 IK 曲线导致 ControlRig FootIK 骨骼拉伸 45° 倾斜与双脚锁死根因，确立变体动画蓝图 Bypass ControlRig 规约 | 闭环持械与潜行步态接入、解决下半身拉伸严重畸变 |
