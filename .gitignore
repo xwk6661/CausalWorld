@@ -22,3 +22,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# Local Backup
+docs_backup_pre_pivot/
+
+
