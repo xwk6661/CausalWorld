@@ -21,12 +21,20 @@ Run_Combat_Arena.bat
   - `[鼠标左键]`：轻攻击 3 连招（直拳 25 $\to$ 勾拳 30 $\to$ 终结飞踢 45，结合 `AttackLungeSpeed = 220cm/s` 自然前跨垫步与 14cm 宽容判定，彻底告别原地挥空打空气；一次点击只出一招）；
   - `[X 键]`：蓄力重击（Heavy Attack: `AM_ChargedAttack`，霸体出招，高额伤害 60 与削韧 85）；
   - `[V 键]`：专属战技（Weapon Art: 已配置 `Art_SpinUpper` 升龙回旋踢，霸体出招，Base Damage 75，Poise Damage 100；判定节点已由智能裁决器动态切换至右脚掌/脚尖 `foot_r` / `ball_r`，数据资产支持编辑器显式勾选 `bIsKickAttack` 与自定义插槽）；
-  - `[Z 键]`：切换手持武器（支持 4 套武器资产环形热切：徒手 `DA_MannyCombat`、精钢直剑 `DA_SwordCombat`、陨铁大剑 `DA_GreatSwordCombat`、开山战斧 `DA_AxeCombat`，动态响应骨骼插槽、StaticMesh 与银蓝/深红/古铜动态材质色调）；
+  - `[Z 键]`：切换手持武器（支持 4 套武器资产环形热切：徒手 `DA_MannyCombat`、精钢直剑 `DA_SwordCombat`、陨铁大剑 `DA_GreatSwordCombat`、开山战斧 `DA_AxeCombat`，动态响应骨骼插槽、StaticMesh、专属持械步态与银蓝/深红/古铜动态材质色调）；
   - `[鼠标右键 按住]`：专属武器防御（Block: 徒手 60% / 直剑 70% / 大剑 85% 伤害减免与强韧削韧，配备专属武器格挡动画，受击扣减精力条）；
   - `[F 键]`：完美弹反/招架（Parry: 120ms 弹反帧，专属反手招架动作，反震敌人兵刃并造成重度削韧破防）；
   - `[空格 / Alt]`：战术滑步/翻滚闪避（Dodge Roll: 0.35s 无敌帧，官方 `MM_Dash` 动画）；
   - `[Q / 鼠标中键]`：目标锁定（Lock-On Camera: 镜头自适应跟随，移动自动切为八向环绕平移）；
-  - `[W/A/S/D]`：角色自然移动与八向奔跑（告别 T-Pose 与偏头斜跑，官方 Manny 原生运动混合空间；已加固独立运行 `-game` 模式下的 Legacy 轴映射修复与物理按键自愈兜底机制）。
+  - `[CapsLock]`：切换步行模式（Walk / 约 200 cm/s，自然迈步，适合持械巡逻与优雅对峙）与慢跑模式（Jog / 约 480 cm/s）；
+  - `[ [ / ] ]`：微调当前移动模式速度（每按一次 ±20 cm/s），屏幕即时浮现 HUD 调速通知与当前移速读数；
+  - `[W/A/S/D]`：角色自然移动与八向步态（告别 T-Pose 与偏头斜跑，根据持械与潜行状态无缝动态切换 `ABP_Unarmed`、`ABP_Sword`、`ABP_GreatSword`、`ABP_Crouch` 及专属混合空间；旁路 ControlRig FootIK 彻底根治 Mixamo 步态 45° 倾斜与双脚锁死缺陷；加固独立运行 `-game` 模式下的 Legacy 轴映射修复与物理按键自愈兜底机制）。
+- **控制台调速指令**：
+  - `cw.SetWalkSpeed <速度>`：设置步行基准速度（默认 200 cm/s）；
+  - `cw.SetJogSpeed <速度>`：设置慢跑基准速度（默认 480 cm/s）；
+  - `cw.SetCrouchSpeed <速度>`：设置潜行半蹲基准速度（默认 160 cm/s）；
+  - `cw.SetSpeedMultiplier <倍率>`：设置角色全局移动速度倍率（默认 1.0）；
+  - `cw.ToggleWalk`：切换走/跑模式（等价于按 CapsLock）。
 
 ### 2. 运行可玩滑板切片体验 Demo（Playable Skateboard Demo）
 双击运行根目录批处理脚本（主城镇关卡：`L_Town`）：
@@ -36,7 +44,9 @@ Run_Playable_Demo.bat
 - **城镇探索与 RPG 交互操作指南**：
   - `[W/A/S/D]`：角色移动控制；
   - `[鼠标]`：第三人称越肩视口环顾；
-  - `[C / Ctrl]`：切换潜行与正常站立姿态（半蹲消音、降低脚步声压制 NPC 听觉视距，动态驱动 HUD 潜行警戒眼准星）；
+  - `[CapsLock]`：切换步行模式（Walk / 200 cm/s）与慢跑模式（Jog / 480 cm/s）；
+  - `[ [ / ] ]`：微调当前模式移动速度（步进 ±20 cm/s）；
+  - `[C / Ctrl]`：切换潜行与正常站立姿态（进入/退出平滑播放 `MM_Stand_To_Crouch` / `MM_Crouch_To_Stand` 姿态过渡蒙太奇，移动接入多向潜行步态混合空间 `BS_Crouch_Locomotion`，纯静止保持 `MM_Crouch_Idle`，胶囊体压缩 $96\text{ cm} \to 56\text{ cm}$ 配合足底贴地补偿，半蹲消音、降低脚步声压制 NPC 听觉视距，动态驱动 HUD 潜行警戒眼准星）；
   - `[E]`：对准地面物品拾取 / 对准活体 NPC 开启交涉对话 / 潜行绕背活体 NPC 开启顺手牵羊窃取 / 对准 NPC 遗体搜刮战利品；
   - `[1/2/3]`：交涉对话模式下选择交涉方案；
   - `[Tab / I]`：开启角色属性与随身行囊面板（SPECIAL 属性与负重系统）；
@@ -80,7 +90,7 @@ Run_Immersion_Benchmark.bat
    - 规则与物理视线驱动：任一守卫遭受攻击，立即向周围广播告警；
    - 视距 $850\text{ cm}$、视锥 $135^\circ$ 的射线无遮挡判定，以及 $350\text{ cm}$ 听觉警戒圈；目击盟友（或听见动静）的友善守卫立即介入协同合围，0 复杂行为树开销。
 4. **沉浸式潜行姿态与活体顺手牵羊/偷窃系统（Stealth & Theft Authority）**：
-   - **潜行姿态压缩与消音**：按 `[C / Ctrl]` 切换半蹲（胶囊体 $96\text{ cm} \to 56\text{ cm}$，网格沉降，移速限速 $220\text{ cm/s}$）；脚步声压制使 NPC 听觉察知范围从 $350\text{ cm}$ 骤降至 $75\text{ cm}$ 贴身碰撞圈，潜行技能缩减视线探测距离；
+   - **潜行姿态压缩与消音**：按 `[C / Ctrl]` 切换半蹲，平滑播放 `MM_Stand_To_Crouch` / `MM_Crouch_To_Stand` 姿态过渡蒙太奇（胶囊体 $96\text{ cm} \to 56\text{ cm}$ 伴随足底贴地补偿，消除抽搐下沉与悬空；潜行基准移速 $160\text{ cm/s}$）；脚步声压制使 NPC 听觉察知范围从 $350\text{ cm}$ 骤降至 $75\text{ cm}$ 贴身碰撞圈，潜行技能缩减视线探测距离；
    - **动态警戒准星 UX**：HUD 准星实时呈现 `[ · ] 潜行隐蔽`（青绿）、`[ (·) ] 警觉察知`（琥珀金）与 `[ <·> ] 暴露曝光`（猩红）；
    - **背身活体顺手牵羊**：在未被发现且处于目标身后（视线夹角 $\ge 78.5^\circ$）时，按 `[E]` 唤起暗色调顺手牵羊窃取模态；
    - **CRPG / D&D 对抗数学模型**：$45\% + \text{AGI}\times 3 + \text{Sleight}\times 0.5 - \text{PER}\times 4 - \text{OBS}\times 0.25 - \text{Weight}\times 6 - \text{Value}\times 0.05$，严格双向钳位 $[5\%, 95\%]$；
@@ -129,6 +139,18 @@ Run_Immersion_Benchmark.bat
       - **战技与腿法动态识别**：智能多级裁决器（`IsAttackKickType`）结合数据资产 `bIsKickAttack`，自动将 V 键战技与终结飞踢切换至右脚掌/脚尖（`foot_r` / `ball_r`），彻底解决回旋踢判定粘在右手上的历史缺陷；
       - 角色网格体开启 `QueryOnly` 物理碰撞，配合 75cm（终结技 110cm）`spine_03` 脊柱核心穿透双重校验，杜绝胶囊体外边缘蹭碰的空气刀；
     - **姿态与朝向自适应对齐**：构造函数与 `BeginPlay` 强制将骨骼网格体校准为 `Yaw = -90.0°` 与 `Z = -90.0cm`，使小人面朝正前方笔直奔跑；
+    - **多武器专属 Locomotion 与变体动画蓝图动态切换**：
+      - 基于当前持械类型（徒手 / 单手剑 / 双手大剑）与潜行状态，`ACWCharacter::UpdateLocomotionAnimInstance()` 动态无缝切换 `ABP_Unarmed`、`ABP_Sword`、`ABP_GreatSword`、`ABP_Crouch`；
+      - 专属混合空间（`BS_Sword_Locomotion`、`BS_GreatSword_Locomotion`、`BS_Crouch_Locomotion`）内置专属持握、静止待机与走跑步态；
+      - **ControlRig FootIK 旁路架构**：攻克 Mixamo 步态重定向缺少 `ik_foot` 曲线导致的骨盆倾斜 45°、双脚世界原点钉死与下肢拉扯变形硬伤，在变体动画蓝图中彻底旁路 `CR_Mannequin_FootIK`，实现丝滑纯正的自然步态；
+    - **移动速度多阶调校与运行时调速体系**：
+      - 建立 `WalkSpeed`（200 cm/s，自然脚步步频）、`JogSpeed`（480 cm/s，慢跑巡航）、`SneakWalkSpeed`（160 cm/s，半蹲静音）分级基准体系；
+      - 深度集成 SPECIAL 敏捷、耐力加成与背包负重超重阶梯惩罚；
+      - 支持 `CapsLock` 一键切换走/跑，`[` 和 `]` 实时微调（±20 cm/s）带 HUD 屏显通知，并提供完整控制台调速指令；
+    - **NPC RPG 属性统一与竞技场沉浸对决调校**：
+      - `ACWNPCCharacter` 统一复用与玩家完全一致的 `USpecialStatsComponent` 属性计算与背包/战利品容器框架；
+      - 竞技场陪练守卫血量扩充至 **500 HP**，支持高强度多轮连招、战技与重击测试；
+      - 竞技场守卫移动速度削减 50%（`CustomSpeedMultiplier = 0.5f`），走位沉稳扎实，为玩家提供清晰的前摇预警与战术周旋博弈空间；
     - **类魂博弈 AI 与静止木桩双模**：敌人默认搭载沉稳对峙、0.45s 显著前摇警示、架盾防御与 1.5s 挥空后摇大破绽的类魂 AI，拒绝泥鳅式无脑后撤；同时支持勾选 `bIsTrainingDummy` 切回静止吸招木桩模式；
     - **独立视口输入双重自愈保障**：重置 `DefaultInput.ini` 原生输入驱动类，全生命周期锁定 `FInputModeGameOnly`，并在 `Tick` 中加入原生物理键态兜底，彻底杜绝 `-game` 独立启动时 WASD 失灵的现象；
     - **PIE 编译报错根治**：清理 `Variant_Combat` 中 16 个依赖缺失插件 `TP_ThirdPerson` 的孤立模板资产；标准蓝图 `BP_CWCharacter`、`BP_CWNPCCharacter`、`BP_CWGameMode`、`BP_CWHUD` 编译零错误，PIE 告别弹窗报错，一键即开；
