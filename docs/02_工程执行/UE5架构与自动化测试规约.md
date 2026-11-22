@@ -500,7 +500,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | **Suite 11** | `P1CoreFrameworkAndMechanics` | 多槽位SaveManager、标头快速解析、FIFO轮换、.bak容错恢复、双轨交涉与NPC行为包 | **100% PASS** |
 | **Suite 12** | `StealthPerceptionAndTheft` | 潜行姿态HalfHeight压缩、NPC听觉衰减与近距离触觉、视线阻挡判定、摸包概率梯度与销赃悬赏 | **100% PASS** |
 | **Suite 13** | `GenericAIAndBehaviorPackages` | 上古卷轴式昼夜日程 Packages、行为树黑板驱动、仇恨追踪与视线警戒巡逻、单写者交接 | **100% PASS** |
-| **Suite 14** | `SoulsCombatAndPrecisionTrace` | 解耦武器动作、动态 Combo Section 连击分支、耐力/韧性削减、翻滚无敌帧与高精度盒体扫掠判定 | **100% PASS** |
+| **Suite 14** | `SoulsCombatAndPrecisionTrace` | 动作状态机、输入缓冲、韧性削减、解剖学骨骼扫掠、纯徒手格斗连招与招式解耦判定 (14.6)、RPG属性加点与文书阅读模态 (14.7) | **100% PASS** |
 
 ---
 

@@ -22,8 +22,6 @@ echo   BENCHMARK RUN SUMMARY
 echo ================================================================
 if exist "%~dp0Saved\CausalWorld\Regression_Summary.json" (
     type "%~dp0Saved\CausalWorld\Regression_Summary.json"
-) else if exist "%~dp0Saved\AIWorld\Regression_Summary.json" (
-    type "%~dp0Saved\AIWorld\Regression_Summary.json"
 ) else (
     echo [ERROR] Regression_Summary.json was not generated!
 )
@@ -31,8 +29,6 @@ if exist "%~dp0Saved\CausalWorld\Regression_Summary.json" (
 echo.
 if exist "%~dp0Saved\CausalWorld\SEAL_BENCHMARK_CERT.txt" (
     type "%~dp0Saved\CausalWorld\SEAL_BENCHMARK_CERT.txt"
-) else if exist "%~dp0Saved\AIWorld\SEAL_BENCHMARK_CERT.txt" (
-    type "%~dp0Saved\AIWorld\SEAL_BENCHMARK_CERT.txt"
 )
 
 echo ================================================================

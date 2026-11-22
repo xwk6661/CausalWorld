@@ -266,7 +266,7 @@ public:
 	TSubclassOf<UAnimInstance> CurrentAppliedAnimBPClass;
 
 	/**
-	 * @brief 武器热切换（单手剑 / 双手巨剑 / 双手战斧 / 徒手搏击）
+	 * @brief 武器热切换（现行基线锁定为纯徒手 DA_MannyCombat；备用架构支持单手剑/双手大剑/战斧扩展）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void OnSwapWeapon();

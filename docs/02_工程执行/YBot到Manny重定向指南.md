@@ -482,7 +482,8 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
      | `空手招式` | `空手/` | `Content/Combat/Animations/Unarmed` | `AM_Unarmed_*` / `MM_*` | 拳击、飞踢、受击硬直、格挡 |
      | `单手剑步态与招式` | `单手/`（含 `Sword And Shield` 系列） | `Content/Combat/Animations/Sword` | `MM_Sword_And_Shield_*` | 包含 Walk / Run / Idle_4 及三连斩、刺击蒙太奇 |
      | `双手大剑步态与招式`| `双手/`（含 `Great Sword` 系列） | `Content/Combat/Animations/GreatSword` | `MM_Great_Sword_*` | 包含 Walk / Run / Idle 及三连斩、跳劈、旋风斩 |
-     | `潜行步态与姿态` | `潜行/`（Crouch 系列） | `Content/Combat/Animations/Crouch` | `MM_Crouch_*` | 包含 Forward / Backward / Strafe_Left / Right、`MM_Crouch_Idle` 纯静止，以及 `MM_Stand_To_Crouch` / `MM_Crouch_To_Stand` 姿态过渡 |
+     | `潜行步态与姿态` | `潜行/`（Crouch 系列） | `Content/Combat/Animations/Crouch` | `MM_Crouch_*` | 包含自然前行 `MM_Crouched_Walking_2`、纯空手半蹲静止 `MM_Crouch_Idle`，以及姿态过渡蒙太奇 |
+     | `NPC剧情演出手势` | `09-gestures/` | `Content/Combat/Animations/Gestures` | `MM_*_Gesture` / `MM_Talking` 等 | 包含交谈、点头赞许、挥手驱赶、引路、抱头恐慌、躬身行礼 6 套表演手势 |
 
      - **重新导出时勾选 `Overwrite Existing Files`**，否则会生成 `Manny_Fighting_Idle_1` 这类副本，游戏引用的还是旧的弯手指版本。
   4. 核对总数约 50+（含新增 Locomotion 与姿态序列），抽检 3 个（含过顶动作与持械步态）；`Ctrl+S`。
@@ -580,3 +581,4 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
 | v1 | 2026-11-16 | 14 步初版：`Auto Align`（S008）排在手指建链（S010）之前 | —— |
 | v2 | 2026-11-16 | ① 手指链前移到 S004/S005，与身体链一次建齐；② S007 强制 `Translation Mode = None`；③ S008 新增掌骨手动摆正与手指基准检查；④ S010 改为"验收与修复"并加入三秒判定法；⑤ 新增 G-A~G-E 五道验收门；⑥ 新增 F001–F012 故障速查；⑦ S012 强调 `Overwrite` 与整批重导 | 按 v1 执行后手指持续弯曲，定位为"链晚于对齐 + 未设 Translation Mode + 掌骨未对齐"三重叠加 |
 | v3 | 2026-11-21 | ① S012 资产表增补单手剑、双手大剑与潜行多向 Locomotion 步态、`MM_Crouch_Idle` 纯静止待机与 `MM_Stand_To_Crouch`/`MM_Crouch_To_Stand` 姿态过渡资产清单；② 附录 A 收录 F013，彻底剖析 Mixamo 步态缺少 IK 曲线导致 ControlRig FootIK 骨骼拉伸 45° 倾斜与双脚锁死根因，确立变体动画蓝图 Bypass ControlRig 规约 | 闭环持械与潜行步态接入、解决下半身拉伸严重畸变 |
+| v4 | 2026-11-22 | ① 增补 6 套 NPC 表演手势重定向记录（`Content/Combat/Animations/Gestures/`，含交谈、点头、驱赶、引路、恐慌、行礼）；② 纠正潜行移动步态资产绑定（纯空手自然行走姿态 `MM_Crouched_Walking_2`）；③ 联动《客户端架构演进与大厂求职战略纲要.md》与纯徒手格斗基线锁定 | 丰富 NPC 剧情演出并彻底消除潜行持枪姿态违和感 |
