@@ -38,7 +38,17 @@ public:
 
 	virtual UWorld* GetWorld() const override;
 
+	/** @brief UMG 测试委托回调 */
+	UFUNCTION()
+	void OnTestStatsChangedCallback() { bBenchStatsDelegateFired = true; }
+
+	/** @brief UMG 负重委托回调 */
+	UFUNCTION()
+	void OnTestCarryWeightChangedCallback(float NewWeight, float MaxWeight) { bBenchWeightDelegateFired = true; }
+
 private:
+	bool bBenchStatsDelegateFired = false;
+	bool bBenchWeightDelegateFired = false;
 	bool RunSuite_SimulationAuthority();
 	bool RunSuite_SpecialStatsAndMath();
 	bool RunSuite_TagMatcherAndEquivalence();

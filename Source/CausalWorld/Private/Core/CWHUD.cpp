@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/CWHUD.h"
+#include "UI/CWInventoryWidget.h"
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
@@ -53,6 +54,12 @@ void ACWHUD::CloseAllModalStates()
 	bIsPickpocketActive = false;
 	bIsPauseMenuActive = false;
 	bIsReadingDocument = false;
+
+	if (ActiveInventoryWidget && ActiveInventoryWidget->IsInViewport())
+	{
+		ActiveInventoryWidget->OnModalClosed();
+		ActiveInventoryWidget->RemoveFromParent();
+	}
 }
 
 void ACWHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color)

@@ -10,6 +10,9 @@
 
 class UWorldState;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSpecialStatsChangedSignature);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCarryWeightChangedSignature, float, CurrentWeight, float, MaxWeight);
+
 /**
  * USpecialStatsComponent
  * 角色核心属性与数值派生组件（SPECIAL 属性体系、三层技能公式、双层情境记忆、防 S/L 随机种子与负重计算）。
@@ -28,6 +31,18 @@ class CAUSALWORLD_API USpecialStatsComponent : public UActorComponent
 
 public:
 	USpecialStatsComponent();
+
+	// ---------------------------------------------------------------------------
+	// 现代 UMG / Slate 事件驱动委托 (MVVM Event-Driven Delegates)
+	// ---------------------------------------------------------------------------
+
+	/** 属性/技能点变动或升级事件通知 (用于驱动 UMG/Slate 事件绑定，彻底消灭 Tick 轮询) */
+	UPROPERTY(BlueprintAssignable, Category = "SPECIAL|Events")
+	FOnSpecialStatsChangedSignature OnSpecialStatsChanged;
+
+	/** 负重变动事件通知 (用于驱动 UMG/Slate 进度条与超重警示更新) */
+	UPROPERTY(BlueprintAssignable, Category = "SPECIAL|Events")
+	FOnCarryWeightChangedSignature OnCarryWeightChanged;
 
 	// ---------------------------------------------------------------------------
 	// SPECIAL 核心基础属性 (取值区间: 1 ~ 10)

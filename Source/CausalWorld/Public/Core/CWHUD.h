@@ -10,6 +10,7 @@
 #include "CWHUD.generated.h"
 
 class ACWNPCCharacter;
+class UCWInventoryWidget;
 
 /**
  * @enum EPauseSubMenuMode
@@ -179,6 +180,14 @@ public:
 	/** @brief 背包与角色面板是否激活 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Inventory")
 	bool bIsInventoryActive = false;
+
+	/** @brief 现代化 UMG 角色与背包控件类 (若配置则替代 Canvas 绘制，遵循现代 Slate 渲染树与 InvalidationBox) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI")
+	TSubclassOf<UCWInventoryWidget> InventoryWidgetClass;
+
+	/** @brief 当前处于激活状态的 UMG 背包控件实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|UI")
+	TObjectPtr<UCWInventoryWidget> ActiveInventoryWidget = nullptr;
 
 	/** @brief 注册罗盘地标兴趣点 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Compass")

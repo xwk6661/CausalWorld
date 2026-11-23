@@ -20,7 +20,8 @@ public class CausalWorld : ModuleRules
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Simulation", "Quest"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "Interaction"),
 			System.IO.Path.Combine(ModuleDirectory, "Public", "AI"),
-			System.IO.Path.Combine(ModuleDirectory, "Public", "Combat")
+			System.IO.Path.Combine(ModuleDirectory, "Public", "Combat"),
+			System.IO.Path.Combine(ModuleDirectory, "Public", "UI")
 		});
 
 		PrivateIncludePaths.AddRange(new string[]
@@ -40,13 +41,13 @@ public class CausalWorld : ModuleRules
 			"GameplayTasks",
 			"HTTP",
 			"Json",
-			"JsonUtilities"
-		});
-
-		PrivateDependencyModuleNames.AddRange(new string[] {
+			"JsonUtilities",
 			"Slate",
 			"SlateCore",
 			"UMG"
+		});
+
+		PrivateDependencyModuleNames.AddRange(new string[] {
 		});
 
 		if (Target.bBuildEditor)

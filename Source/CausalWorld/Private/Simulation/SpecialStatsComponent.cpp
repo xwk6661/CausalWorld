@@ -227,6 +227,7 @@ void USpecialStatsComponent::RecalculateCarryWeight(const TArray<FItemStack>& St
 		Total += (Stack.UnitWeight * static_cast<float>(Stack.Count));
 	}
 	CurrentCarryWeight = Total;
+	OnCarryWeightChanged.Broadcast(CurrentCarryWeight, GetMaxCarryWeight());
 }
 
 float USpecialStatsComponent::CalculateDerivedMovementSpeed(
@@ -319,6 +320,11 @@ bool USpecialStatsComponent::AddXP(int32 Amount)
 		}
 	}
 
+	if (bLeveledUp)
+	{
+		OnSpecialStatsChanged.Broadcast();
+	}
+
 	return bLeveledUp;
 }
 
@@ -368,6 +374,7 @@ bool USpecialStatsComponent::AllocateStatPoint(FName StatName, int32 Points)
 	}
 
 	UnassignedStatPoints -= Points;
+	OnSpecialStatsChanged.Broadcast();
 	UE_LOG(LogCW, Log, TEXT("[Stats] 已成功分配基础属性点: %s +%d (剩余点数: %d)"),
 		*StatName.ToString(), Points, UnassignedStatPoints);
 	return true;
@@ -383,6 +390,7 @@ bool USpecialStatsComponent::AllocateSkillPoint(FName SkillName, int32 Points)
 	int32 CurrentAlloc = SkillLevelUpPoints.FindOrAdd(SkillName);
 	SkillLevelUpPoints[SkillName] = FMath::Clamp(CurrentAlloc + Points, 0, 100);
 	UnassignedSkillPoints -= Points;
+	OnSpecialStatsChanged.Broadcast();
 	UE_LOG(LogCW, Log, TEXT("[Stats] 已成功分配派生技能点: %s +%d (当前技能值: %d, 剩余点数: %d)"),
 		*SkillName.ToString(), Points, GetDerivedSkill(SkillName), UnassignedSkillPoints);
 	return true;

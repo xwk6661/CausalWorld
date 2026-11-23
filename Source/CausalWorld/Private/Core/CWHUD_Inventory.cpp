@@ -1,6 +1,8 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/CWHUD.h"
+#include "UI/CWInventoryWidget.h"
+#include "Blueprint/UserWidget.h"
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
@@ -56,6 +58,23 @@ void ACWHUD::OpenInventory()
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		InputMode.SetHideCursorDuringCapture(false);
 		PC->SetInputMode(InputMode);
+
+		// 现代化 UMG 控件托管与装配
+		if (InventoryWidgetClass)
+		{
+			if (!ActiveInventoryWidget)
+			{
+				ActiveInventoryWidget = CreateWidget<UCWInventoryWidget>(PC, InventoryWidgetClass);
+			}
+			if (ActiveInventoryWidget)
+			{
+				if (!ActiveInventoryWidget->IsInViewport())
+				{
+					ActiveInventoryWidget->AddToViewport(10);
+				}
+				ActiveInventoryWidget->OnModalOpened();
+			}
+		}
 	}
 }
 
@@ -292,6 +311,12 @@ void ACWHUD::CloseInventory()
 	bIsInventoryActive = false;
 	bCloseButtonHovered = false;
 
+	if (ActiveInventoryWidget && ActiveInventoryWidget->IsInViewport())
+	{
+		ActiveInventoryWidget->OnModalClosed();
+		ActiveInventoryWidget->RemoveFromParent();
+	}
+
 	LastUIClosedTime = FPlatformTime::Seconds();
 	if (APlayerController* MyPC = GetOwningPlayerController())
 	{
@@ -311,6 +336,12 @@ void ACWHUD::CloseInventory()
 
 void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 {
+	// 若存在处于视口中的现代 UMG 控件，直接旁路穿透，彻底消除过时 Canvas 绘制消耗与冲突
+	if (ActiveInventoryWidget && ActiveInventoryWidget->IsInViewport())
+	{
+		return;
+	}
+
 	const float ModalW = 940.0f;
 	const float ModalH = 520.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;

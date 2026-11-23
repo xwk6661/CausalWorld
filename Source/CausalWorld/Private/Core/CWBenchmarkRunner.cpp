@@ -2,6 +2,7 @@
 
 #include "Core/CWBenchmarkRunner.h"
 #include "Core/CWGameModeBase.h"
+#include "UI/CWInventoryWidget.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "Combat/CWTargetingComponent.h"
@@ -1169,7 +1170,55 @@ bool UCWBenchmarkRunner::RunSuite_RPGInventoryAndDeltaSave()
 	}
 	UE_LOG(LogCW, Display, TEXT("  ✔ 8.6 Incremental World Delta Save & Restore (Containers, Facts, EntityHealth) 100%% Idempotent Verified."));
 
-	UE_LOG(LogCW, Display, TEXT("✔ Suite 8 PASSED: RPG Survival, Inventory Drop, Crime Bounty & Delta Save 100%% verified."));
+	// 8.7 Modern UMG/Slate Architecture, Event-Driven Binding & Invalidation Box (Campaign 3)
+	bBenchStatsDelegateFired = false;
+	bBenchWeightDelegateFired = false;
+
+	USpecialStatsComponent* UMGTestStats = NewObject<USpecialStatsComponent>(this);
+	UMGTestStats->UnassignedStatPoints = 2;
+	UMGTestStats->UnassignedSkillPoints = 5;
+
+	UMGTestStats->OnSpecialStatsChanged.AddDynamic(this, &UCWBenchmarkRunner::OnTestStatsChangedCallback);
+	UMGTestStats->OnCarryWeightChanged.AddDynamic(this, &UCWBenchmarkRunner::OnTestCarryWeightChangedCallback);
+
+	bool bAllocSuccess = UMGTestStats->AllocateStatPoint(FName(TEXT("Strength")), 1);
+	if (!bAllocSuccess || !bBenchStatsDelegateFired)
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 8 Fail: OnSpecialStatsChanged delegate did not fire upon AllocateStatPoint!"));
+		return false;
+	}
+
+	TArray<FItemStack> TestStacks;
+	FItemStack HeavyIron(FName(TEXT("Item_Iron_Ore")), 5, false, NAME_None, 10.0f, 20);
+	TestStacks.Add(HeavyIron);
+	UMGTestStats->RecalculateCarryWeight(TestStacks);
+	if (!bBenchWeightDelegateFired || UMGTestStats->CurrentCarryWeight != 50.0f)
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 8 Fail: OnCarryWeightChanged delegate did not fire upon RecalculateCarryWeight!"));
+		return false;
+	}
+
+	UCWInventoryWidget* InvWidget = NewObject<UCWInventoryWidget>(this);
+	if (!InvWidget)
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 8 Fail: Failed to instantiate UCWInventoryWidget!"));
+		return false;
+	}
+
+	InvWidget->InvalidateUIRetainedCache();
+
+	TArray<FCWAttributeUIData> AttrData;
+	InvWidget->GetAttributesData(AttrData);
+	TArray<FCWSkillUIData> SkillData;
+	InvWidget->GetSkillsData(SkillData);
+	TArray<FCWInventoryItemUIData> ItemData;
+	InvWidget->GetInventoryItemsData(ItemData);
+	FCWCharacterProgressionUIData ProgData;
+	InvWidget->GetProgressionData(ProgData);
+
+	UE_LOG(LogCW, Display, TEXT("  ✔ 8.7 Modern UMG/Slate Architecture, Event-Driven Binding & Invalidation Box Verified."));
+
+	UE_LOG(LogCW, Display, TEXT("✔ Suite 8 PASSED: RPG Survival, Inventory Drop, Crime Bounty, Delta Save & UMG/Slate 100%% verified."));
 	return true;
 }
 

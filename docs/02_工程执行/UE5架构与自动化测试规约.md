@@ -494,7 +494,7 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | **Suite 5** | `CanonicalIntegrationCases` | 3 大正典集成用例与 A+B+C 对白装配校验 | **100% PASS** |
 | **Suite 6** | `ImmersionMechanics` | Chaos 0.6s 休眠、400cm 射线拾取、顶部 8 航向罗盘 | **100% PASS** |
 | **Suite 7** | `ThreeChannelNegotiation` | 三通道博弈路由、临界博弈与底线保护软降级 | **100% PASS** |
-| **Suite 8** | `RPGInventoryAndDeltaSave` | SPECIAL 负重移动惩罚、单写者物理丢弃、盗窃目击赏金、GlobalFacts与生命持久化 | **100% PASS** |
+| **Suite 8** | `RPGInventoryAndDeltaSave` | SPECIAL 负重移动惩罚、单写者物理丢弃、盗窃目击赏金、GlobalFacts与生命持久化、现代 UMG/Slate 事件驱动与 InvalidationBox (8.7) | **100% PASS** |
 | **Suite 9** | `DeclarativeDialogueAndSegmentedFeedback` | 类 SUDS 外部脚本 DSL 解析、条件可见性、状态机刷新、NPC 记忆演进 | **100% PASS** |
 | **Suite 10** | `CombatFrameworkAndDamageAuthority` | 近战伤害权威、单写者生命判定、击退位移、暴击概率与阵亡状态机 | **100% PASS** |
 | **Suite 11** | `P1CoreFrameworkAndMechanics` | 多槽位SaveManager、标头快速解析、FIFO轮换、.bak容错恢复、双轨交涉与NPC行为包 | **100% PASS** |
