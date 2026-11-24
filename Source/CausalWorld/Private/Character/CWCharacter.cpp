@@ -225,8 +225,8 @@ ACWCharacter::ACWCharacter()
 	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r")));
 	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// 规范骨骼网格体初始相对坐标与朝向，开启精准物理查询碰撞
-	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+	// 规范骨骼网格体初始相对坐标与朝向，开启精准物理查询碰撞 (96cm 胶囊体半高匹配 Z=-96cm 严丝合缝贴地)
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	GetMesh()->SetCollisionObjectType(ECC_Pawn);
@@ -498,7 +498,7 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 
 void ACWCharacter::MoveForward(float Value)
 {
-	if (IsInputBlockedForUI()) return;
+	if (IsInputBlockedForUI() || bIsStanceTransitioning) return;
 
 	// 攻击招式执行中锁定移动输入，杜绝攻击动画与收招硬直期间滑步、人物漂移
 	if (CombatComponent)
@@ -527,7 +527,7 @@ void ACWCharacter::MoveForward(float Value)
 
 void ACWCharacter::MoveRight(float Value)
 {
-	if (IsInputBlockedForUI()) return;
+	if (IsInputBlockedForUI() || bIsStanceTransitioning) return;
 
 	// 攻击招式执行中锁定移动输入，杜绝攻击动画与收招硬直期间滑步、人物漂移
 	if (CombatComponent)
@@ -780,6 +780,16 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 
 	bIsStealthMode = bEnable;
 
+	// 1. 触发姿态过渡：锁定 WASD 输入并清除即时速度，杜绝动作播放期间漂移滑步
+	bIsStanceTransitioning = true;
+	if (GetCharacterMovement())
+	{
+		GetCharacterMovement()->StopMovementImmediately();
+	}
+
+	// 2. 胶囊体与骨骼网格体严密贴地调校
+	// 标准 Manny 骨架站立半高 96cm 对应骨骼网格体 Z=-96cm (足底与胶囊体底面完全贴合地面)
+	// 蹲伏姿态半高 56cm 对应骨骼网格体 Z=-56cm (杜绝向上浮空与向下沉地)
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 	{
 		if (bIsStealthMode)
@@ -790,7 +800,7 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 			AddActorWorldOffset(FVector(0.f, 0.f, -40.f), false);
 			if (GetMesh())
 			{
-				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -50.f));
+				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -56.f));
 			}
 			if (AvatarMesh)
 			{
@@ -810,7 +820,7 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 			AddActorWorldOffset(FVector(0.f, 0.f, 40.f), false);
 			if (GetMesh())
 			{
-				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
 			}
 			if (AvatarMesh)
 			{
@@ -827,21 +837,29 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 	UpdateMovementConstraints();
 	UpdateLocomotionAnimInstance();
 
-	// 顺滑播放过渡动画：站立->蹲下 (MM_Standing_To_Crouch) 或 蹲下->站立 (MM_Crouch_To_Stand)
+	// 3. 顺滑播放过渡动画：加快播放速率至 1.50x (约 0.48s)，期间锁定 WASD 输入杜绝滑步漂移
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
 		{
-			const float CurrentSpeed2D = GetVelocity().Size2D();
+			const float PlayRate = 1.50f;
 			if (bIsStealthMode)
 			{
 				// 下蹲过渡：在 ABP_Crouch 的 DefaultSlot 中播放 MM_Standing_To_Crouch
 				const TCHAR* CrouchSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch");
 				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, CrouchSeqPath))
 				{
-					// 原地静止时完整播放屈膝下蹲 (1.15x 速率)，移动中播放快速切入 (1.4x 速率)
-					const float PlayRate = (CurrentSpeed2D < 50.0f) ? 1.15f : 1.4f;
-					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.12f, 0.20f, PlayRate);
+					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.08f, 0.15f, PlayRate);
+					const float TransDuration = FMath::Max(0.2f, (TransSeq->GetPlayLength() / PlayRate) - 0.04f);
+					GetWorldTimerManager().ClearTimer(StanceTransitionTimerHandle);
+					GetWorldTimerManager().SetTimer(StanceTransitionTimerHandle, [this]()
+					{
+						bIsStanceTransitioning = false;
+					}, TransDuration, false);
+				}
+				else
+				{
+					bIsStanceTransitioning = false;
 				}
 			}
 			else
@@ -850,9 +868,17 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 				const TCHAR* StandSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
 				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, StandSeqPath))
 				{
-					// 原地静止时完整播放挺拔起立 (1.20x 速率)，移动中利落伸展 (1.4x 速率)
-					const float PlayRate = (CurrentSpeed2D < 50.0f) ? 1.20f : 1.4f;
-					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.10f, 0.25f, PlayRate);
+					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.08f, 0.15f, PlayRate);
+					const float TransDuration = FMath::Max(0.2f, (TransSeq->GetPlayLength() / PlayRate) - 0.04f);
+					GetWorldTimerManager().ClearTimer(StanceTransitionTimerHandle);
+					GetWorldTimerManager().SetTimer(StanceTransitionTimerHandle, [this]()
+					{
+						bIsStanceTransitioning = false;
+					}, TransDuration, false);
+				}
+				else
+				{
+					bIsStanceTransitioning = false;
 				}
 			}
 		}

@@ -222,6 +222,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
 	EStealthState CurrentStealthState = EStealthState::Hidden;
 
+	/** @brief 正在执行姿态过渡蒙太奇 (站立<->蹲伏)，期间锁定 WASD 移动输入杜绝漂移滑步 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
+	bool bIsStanceTransitioning = false;
+
+	FTimerHandle StanceTransitionTimerHandle;
+
 	/**
 	 * @brief 切换潜行与正常站立姿态模式 (按 [C] 或 [Left Control] 触发)
 	 */

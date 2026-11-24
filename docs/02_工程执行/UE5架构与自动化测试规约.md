@@ -607,12 +607,37 @@ Saved/CausalWorld/
 
 ---
 
+## 3.4 全生命周期“双闭环”研发与视口校准规约（强制执行标准）
+
+> [!IMPORTANT]
+> **本条为全工程最高优先级强制开发规约**。后续无论是 Agent 自动化研发、辅助编程还是人工接手，**严禁脱离实际视口截图空谈完成**。每次涉及角色动作、位移速度、场景陈设、UI 排布、视角运镜的改动，必须无条件执行以下“双闭环”工作法：
+
+1. **逻辑无头自动化闭环（100% PASS 门禁）**：
+   - 运行 [`Run_Immersion_Benchmark.bat`](file:///E:/llmUsage/CausalWorld/Run_Immersion_Benchmark.bat)，全量 14 套无头测试套件（Suite 1 ~ Suite 14）必须保持 100% PASS；
+   - 验证日志中不得含有任何未处理的 `Handled ensure`、内存泄漏、断言失败或崩溃日志。
+2. **多机位视口探针视觉闭环（肉眼质检校准）**：
+   - 运行 [`Run_Sandbox_Probe.bat`](file:///E:/llmUsage/CausalWorld/Run_Sandbox_Probe.bat)，由引擎在独立窗口渲染模式（`-game -windowed -ResX=1280 -ResY=720`）下，按既定时序自动执行全量关键机位高分辨率截图（保存在 `Saved/Screenshots/WindowsEditor/`）：
+     - `Sandbox_01_SpawnOverview.png`：出生点全景与自然呼吸站立；
+     - `Sandbox_02_NoticeBoard_And_Gate.png`：哨卡通告板与守卫站姿；
+     - `Sandbox_03_Dialogue_OverTheShoulder.png`：过肩对话运镜与面部对齐；
+     - `Sandbox_04_AlleyChest_And_Fritz.png`：暗巷宝箱与货商生活待机；
+     - `Sandbox_05_Inventory_Widget.png`：现代 UMG 背包渲染；
+     - `Sandbox_06_Gate_Opened.png`：机关大门机械旋转开合；
+     - `Sandbox_07_Player_Crouch_Idle.png`：玩家蹲伏贴地与阴影接触；
+     - `Sandbox_08_Player_Crouch_Walking.png`：潜行慢步步幅与移速匹配；
+     - `Sandbox_09_Player_Stand_Up.png`：挺拔起立与站立呼吸无缝过渡。
+   - 研发代理/工程师必须通过图像读取工具（`read_file`）逐张亲自核对画面，确认角色双足严丝合缝贴地（无浮空、无穿地插土）、动作无滑步闪现、场景无白模残留，否则绝不视为任务完成。
+   - **本机制永久生效，后续任何任务均须自主执行，无需用户重复指定。**
+
+---
+
 ## 修订记录
 
 | 版本 | 日期 | 变更 | 触发原因 |
 |---|---|---|---|
 | v1 | 2026-11-06 | 三章初版：工程架构与分层、开放世界子系统实装、自动化回归管线 | —— |
 | v2 | 2026-11-16 | ① 头部改为统一元信息块（补更新日期/信源等级/关联文档）；② 补修订记录 | `02_工程执行` 统一文档规范，需可判断时效与适用边界 |
+| v3 | 2026-11-24 | 写入 3.4 节《全生命周期“双闭环”研发与视口校准规约》，确立逻辑回归与视口肉眼截图双闭环强制执行标准 | 根除动作浮空/沉地、场景无材质与移速滑步缺陷，固化自动化验收流程 |
 
 ---
 

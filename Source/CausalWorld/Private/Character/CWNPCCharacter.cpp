@@ -122,7 +122,7 @@ ACWNPCCharacter::ACWNPCCharacter()
 	if (MannyMeshFinder.Succeeded())
 	{
 		GetMesh()->SetSkeletalMeshAsset(MannyMeshFinder.Object);
-		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
 		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
 		GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 		GetMesh()->SetCollisionObjectType(ECC_Pawn);

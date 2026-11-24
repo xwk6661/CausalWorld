@@ -1910,7 +1910,7 @@ bool UCWBenchmarkRunner::RunSuite_P1CoreFrameworkAndMechanics()
 
 	// Emitting Act.Gate.Open event unlocks gate
 	FWorldEvent GateOpenEvent;
-	GateOpenEvent.EventTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")));
+	GateOpenEvent.EventTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false);
 	BenchGate->OnWorldEventReceived(GateOpenEvent);
 	if (!BenchGate->bIsOpened || BenchGate->bIsLocked)
 	{

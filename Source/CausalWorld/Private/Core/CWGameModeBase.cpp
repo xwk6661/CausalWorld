@@ -494,21 +494,44 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 	});
 
 	// 8.7s: 传送至开阔主干道，机位侧后方聚焦玩家，触发进入潜行半蹲模式
-	ScheduleAt(8.7f, [WeakChar, WeakPC]()
+	ScheduleAt(8.7f, [WeakChar, WeakPC, WeakThis]()
 	{
-		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
-		WeakChar->SetActorLocation(FVector(0.0f, -1450.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		FVector TargetLoc = FVector(0.0f, -1450.0f, 98.0f);
+		FHitResult GroundHit;
+		FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(ProbeCrouchTeleport), true);
+		if (WeakThis->GetWorld()->LineTraceSingleByChannel(GroundHit, TargetLoc + FVector(0.f, 0.f, 300.f), TargetLoc - FVector(0.f, 0.f, 800.f), ECC_WorldStatic, GroundParams))
+		{
+			TargetLoc.Z = GroundHit.ImpactPoint.Z + 96.0f;
+		}
+		WeakChar->SetActorLocation(TargetLoc, false, nullptr, ETeleportType::TeleportPhysics);
 		WeakPC->SetControlRotation(FRotator(-8.0f, 70.0f, 0.0f));
 		WeakChar->SetStealthMode(true);
 	});
 
 	// 9.4s: 抓取玩家半蹲静止待机截图 (MM_Standing_To_Crouch 播毕，进入 MM_Crouch_Idle)
-	ScheduleAt(9.4f, [Snapshot]()
+	ScheduleAt(9.4f, [WeakChar, Snapshot]()
 	{
+		if (WeakChar.IsValid())
+		{
+			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
+			FVector FootL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_l"))) : FVector::ZeroVector;
+			FVector FootR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_r"))) : FVector::ZeroVector;
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(ProbeFootCheck), true);
+			float FloorZ = 0.f;
+			if (WeakChar->GetWorld()->LineTraceSingleByChannel(Hit, WeakChar->GetActorLocation() + FVector(0,0,50), WeakChar->GetActorLocation() - FVector(0,0,200), ECC_WorldStatic, Params))
+			{
+				FloorZ = Hit.ImpactPoint.Z;
+			}
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][Crouch] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | FootLZ=%.2f (Delta=%.2f), FootRZ=%.2f (Delta=%.2f) | FloorZ=%.2f"),
+				WeakChar->GetActorLocation().Z, Mesh ? Mesh->GetRelativeLocation().Z : 0.f, Mesh ? Mesh->GetComponentLocation().Z : 0.f,
+				FootL.Z, FootL.Z - FloorZ, FootR.Z, FootR.Z - FloorZ, FloorZ);
+		}
 		Snapshot(TEXT("Sandbox_07_Player_Crouch_Idle"));
 	});
 
-	// 9.7s: 开启持续向前潜行推移 (Velocity 160 cm/s，驱动 BS_Crouch_Locomotion 展现 MM_Crouch_Walking)
+	// 9.7s: 开启持续向前潜行推移 (Velocity 95 cm/s，契合潜行步频步幅，驱动 BS_Crouch_Locomotion 展现 MM_Crouch_Walking)
 	static FTimerHandle CrouchWalkTimerHandle;
 	ScheduleAt(9.7f, [WeakChar, WeakThis]()
 	{
@@ -519,7 +542,7 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 			{
 				const FVector Fwd = WeakChar->GetActorForwardVector();
 				WeakChar->AddMovementInput(Fwd, 1.0f);
-				WeakChar->GetCharacterMovement()->Velocity = Fwd * 160.0f;
+				WeakChar->GetCharacterMovement()->Velocity = Fwd * 95.0f;
 			}
 		}, 0.05f, true);
 	});
@@ -553,8 +576,24 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 	});
 
 	// 11.5s: 抓取玩家起立完成站立待机截图 (起立过渡播毕，回归自然呼吸 MM_Idle，绝无拳击架势)
-	ScheduleAt(11.5f, [Snapshot]()
+	ScheduleAt(11.5f, [WeakChar, Snapshot]()
 	{
+		if (WeakChar.IsValid())
+		{
+			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
+			FVector FootL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_l"))) : FVector::ZeroVector;
+			FVector FootR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_r"))) : FVector::ZeroVector;
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(ProbeFootCheckStand), true);
+			float FloorZ = 0.f;
+			if (WeakChar->GetWorld()->LineTraceSingleByChannel(Hit, WeakChar->GetActorLocation() + FVector(0,0,50), WeakChar->GetActorLocation() - FVector(0,0,200), ECC_WorldStatic, Params))
+			{
+				FloorZ = Hit.ImpactPoint.Z;
+			}
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][Stand] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | FootLZ=%.2f (Delta=%.2f), FootRZ=%.2f (Delta=%.2f) | FloorZ=%.2f"),
+				WeakChar->GetActorLocation().Z, Mesh ? Mesh->GetRelativeLocation().Z : 0.f, Mesh ? Mesh->GetComponentLocation().Z : 0.f,
+				FootL.Z, FootL.Z - FloorZ, FootR.Z, FootR.Z - FloorZ, FloorZ);
+		}
 		Snapshot(TEXT("Sandbox_09_Player_Stand_Up"));
 	});
 
