@@ -39,12 +39,16 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 	int32 RemainingToDeduct = Quantity;
 	bool bWasStolenInSource = false;
 	FName OriginalOwner = SourceContainerID;
+	float SourceUnitWeight = 1.0f;
+	int32 SourceUnitValue = 10;
 
 	for (int32 i = SourceStacks.Num() - 1; i >= 0 && RemainingToDeduct > 0; --i)
 	{
 		if (SourceStacks[i].ItemID == ItemID)
 		{
 			bWasStolenInSource = SourceStacks[i].bIsStolen;
+			SourceUnitWeight = SourceStacks[i].UnitWeight;
+			SourceUnitValue = SourceStacks[i].UnitValue;
 			if (SourceStacks[i].OriginalOwnerID != NAME_None)
 			{
 				OriginalOwner = SourceStacks[i].OriginalOwnerID;
@@ -94,6 +98,8 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 		FItemStack NewStack;
 		NewStack.ItemID = ItemID;
 		NewStack.Count = Quantity;
+		NewStack.UnitWeight = SourceUnitWeight;
+		NewStack.UnitValue = SourceUnitValue;
 		NewStack.bIsStolen = bNowStolen;
 		NewStack.OriginalOwnerID = OriginalOwner;
 		DestStacks.Add(NewStack);

@@ -25,6 +25,7 @@
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
 #include "Interaction/CWInteractionComponent.h"
+#include "Interaction/CWInteractableActor.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshActor.h"
@@ -1815,6 +1816,109 @@ bool UCWBenchmarkRunner::RunSuite_P1CoreFrameworkAndMechanics()
 	TestSaveMgr->DeleteSaveSlot(TEXT("AutoSave_03"));
 
 	UE_LOG(LogCW, Display, TEXT("  ✔ 11.5 Industrialized Save Manager (Multi-Slot, Header Inspection, Rolling AutoSave FIFO, Atomic .bak Recovery) Verified."));
+
+	// ---------------------------------------------------------------------------
+	// 11.6 M1 Sandbox Entities (Chest, NoticeBoard, Gate & Candlestick Flow)
+	// ---------------------------------------------------------------------------
+	ACWInteractableActor* BenchChest = NewObject<ACWInteractableActor>(this);
+	BenchChest->WorldSimulationOverride = TestSim;
+	BenchChest->InteractableID = FName(TEXT("Container_AlleyChest"));
+	BenchChest->DisplayName = FText::FromString(TEXT("暗巷宝箱"));
+	BenchChest->InteractableType = ECWInteractableType::Chest;
+	BenchChest->ContainedItemID = FName(TEXT("Item_Silver_Candlestick"));
+	BenchChest->ContainedItemWeight = 3.5f;
+	BenchChest->bContainedItemStolen = true;
+
+	ACWCharacter* BenchChar = NewObject<ACWCharacter>(this);
+	USpecialStatsComponent* CharStats = NewObject<USpecialStatsComponent>(BenchChar);
+	BenchChar->SpecialStats = CharStats;
+
+	// Initially, player has 0 candlestick
+	if (TestState->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_Silver_Candlestick"))) != 0)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Player should initially have 0 candlestick!"));
+		return false;
+	}
+
+	// Interacting with chest should transfer candlestick and mark opened
+	bool bChestOpened = BenchChest->OnInteract(BenchChar);
+	if (!bChestOpened || !BenchChest->bIsOpened)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: BenchChest OnInteract failed!"));
+		return false;
+	}
+	if (TestState->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_Silver_Candlestick"))) != 1)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Player should have 1 candlestick after opening chest!"));
+		return false;
+	}
+	if (CharStats->CurrentCarryWeight < 3.5f)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Player carry weight should increase to >= 3.5kg (got %f)!"), CharStats->CurrentCarryWeight);
+		return false;
+	}
+
+	// Interacting with opened chest should be refused
+	FString FailReason;
+	if (BenchChest->CanInteract(BenchChar, FailReason))
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Opened chest should refuse re-interaction!"));
+		return false;
+	}
+
+	// Test NoticeBoard
+	ACWInteractableActor* BenchNotice = NewObject<ACWInteractableActor>(this);
+	BenchNotice->WorldSimulationOverride = TestSim;
+	BenchNotice->InteractableID = FName(TEXT("Interactable_NoticeBoard"));
+	BenchNotice->InteractableType = ECWInteractableType::NoticeBoard;
+	bool bNoticeRead = BenchNotice->OnInteract(BenchChar);
+	if (!bNoticeRead)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: BenchNotice OnInteract failed!"));
+		return false;
+	}
+	// Check fact registration
+	bool bFactFound = false;
+	for (const auto& Kvp : TestState->GlobalFacts)
+	{
+		if (Kvp.Value.AtomicTuple.ObjectEntityID == FName(TEXT("Interactable_NoticeBoard")))
+		{
+			bFactFound = true;
+			break;
+		}
+	}
+	if (!bFactFound)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: NoticeBoard fact not found in GlobalFacts!"));
+		return false;
+	}
+
+	// Test Gate & Open Event
+	ACWInteractableActor* BenchGate = NewObject<ACWInteractableActor>(this);
+	BenchGate->WorldSimulationOverride = TestSim;
+	BenchGate->InteractableID = FName(TEXT("Actor_NorthGate"));
+	BenchGate->InteractableType = ECWInteractableType::Gate;
+	BenchGate->bIsLocked = true;
+	BenchGate->RequiredFactTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Fact.Guard.Yielded")), false);
+
+	// Locked gate should refuse open
+	if (BenchGate->CanInteract(BenchChar, FailReason))
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Locked gate should refuse interaction!"));
+		return false;
+	}
+
+	// Emitting Act.Gate.Open event unlocks gate
+	FWorldEvent GateOpenEvent;
+	GateOpenEvent.EventTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")));
+	BenchGate->OnWorldEventReceived(GateOpenEvent);
+	if (!BenchGate->bIsOpened || BenchGate->bIsLocked)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Gate should be unlocked and opened after Act.Gate.Open!"));
+		return false;
+	}
+
+	UE_LOG(LogCW, Display, TEXT("  ✔ 11.6 M1 Sandbox Entities (Chest, NoticeBoard, Gate & Candlestick Flow) Verified."));
 
 	UE_LOG(LogCW, Display, TEXT("✔ Suite 11 PASSED: All P1 Core Framework mechanics & Skateboard demo capabilities 100%% verified."));
 	return true;

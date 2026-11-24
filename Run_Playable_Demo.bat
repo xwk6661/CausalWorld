@@ -32,12 +32,19 @@ echo   2. 锁定敌人时其胸口将显示金色 [◆ 锁定] 准星，屏幕�
 echo   3. 解剖学立体扫掠：拳脚招式均基于手部拳峰与脚尖骨骼解剖学 Sweep 检测，拒绝拖尾光效假碰撞！
 echo ================================================================
 
+set "ENGINE_EXE=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
-if not exist "%ENGINE_CMD%" (
-    echo [ERROR] UnrealEditor-Cmd.exe not found at %ENGINE_CMD%
+if exist "%ENGINE_EXE%" (
+    set "LAUNCH_BIN=%ENGINE_EXE%"
+) else (
+    set "LAUNCH_BIN=%ENGINE_CMD%"
+)
+
+if not exist "%LAUNCH_BIN%" (
+    echo [ERROR] Unreal Engine executable not found at %LAUNCH_BIN%
     pause
     exit /b 1
 )
@@ -51,8 +58,8 @@ if "%ERRORLEVEL%"=="0" (
 )
 
 echo.
-echo [启动中] 正在启动独立测试视口...
-"%ENGINE_CMD%" "%PROJECT_PATH%" -game -windowed -ResX=1280 -ResY=720 -log
+echo [启动中] 正在启动独立测试视口 (L_Town 城镇微型系统沙盒)...
+"%LAUNCH_BIN%" "%PROJECT_PATH%" -game -windowed -ResX=1280 -ResY=720 -log
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)

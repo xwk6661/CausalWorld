@@ -8,6 +8,7 @@
 
 class ACWItemActor;
 class ACWNPCCharacter;
+class ACWInteractableActor;
 class UWorldSimulation;
 
 /**
@@ -56,6 +57,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Interaction")
 	TObjectPtr<ACWNPCCharacter> FocusedNPC;
 
+	/** 当前准星锁定的场景通用交互实体 (宝箱、告示牌、机关大门) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Interaction")
+	TObjectPtr<ACWInteractableActor> FocusedInteractable;
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	/**
@@ -83,6 +88,16 @@ public:
 		const FVector& PawnLocation,
 		bool bCheckOcclusion = true);
 
+	/**
+	 * 空间射线扫描寻找最佳场景交互物 (宝箱、告示牌、机关大门)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")
+	ACWInteractableActor* FindBestInteractableActor(
+		const FVector& ViewLocation,
+		const FVector& ViewDirection,
+		const FVector& PawnLocation,
+		bool bCheckOcclusion = true);
+
 	/** 尝试对当前准星聚焦的目标执行交互 (按 [E] 触发) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")
 	bool TryInteract();
@@ -90,6 +105,10 @@ public:
 	/** 与指定物理道具直接交互 (拾取转移入背包) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")
 	bool InteractWithItem(ACWItemActor* ItemActor);
+
+	/** 与指定场景交互物直接交互 (开启宝箱/阅读告示/开启城门) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")
+	bool InteractWithInteractable(ACWInteractableActor* InteractableActor);
 
 	/** 与指定 NPC 直接交互 (呼出对白会话或遗体搜刮) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")

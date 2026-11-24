@@ -1,0 +1,196 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
+#include "Core/CWTypes.h"
+#include "CWInteractableActor.generated.h"
+
+class UStaticMeshComponent;
+class ACWCharacter;
+class UWorldSimulation;
+
+/**
+ * @enum ECWInteractableType
+ * @brief 场景可交互实体类别枚举
+ */
+UENUM(BlueprintType)
+enum class ECWInteractableType : uint8
+{
+	Generic      UMETA(DisplayName = "通用交互物 (Generic)"),
+	Chest        UMETA(DisplayName = "容器宝箱 (Chest)"),
+	NoticeBoard  UMETA(DisplayName = "告示牌/文书 (NoticeBoard)"),
+	Gate         UMETA(DisplayName = "机关大门 (Gate)")
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractableTriggeredSignature, ACWInteractableActor*, Interactable, ACWCharacter*, Interactor);
+
+/**
+ * @class ACWInteractableActor
+ * @brief 场景通用交互物基类
+ *
+ * 遵循《CausalWorld 微型系统沙盒规范》：
+ * 1. 负责场景静态/半静态物体的视线检测与准星聚焦提示；
+ * 2. 派生支持暗巷宝箱 (Container_AlleyChest)、城门告示牌 (Interactable_NoticeBoard)、北门机关 (Actor_NorthGate)；
+ * 3. 深度联动单写者 WorldSimulation 因果流转与事实记录。
+ */
+UCLASS()
+class CAUSALWORLD_API ACWInteractableActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ACWInteractableActor();
+
+	/** @brief 静态网格体组件 (RootComponent) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> MeshComponent;
+
+	/** @brief 交互物唯一标识名 (如 "Container_AlleyChest", "Interactable_NoticeBoard", "Actor_NorthGate") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	FName InteractableID = FName(TEXT("Interactable_Generic"));
+
+	/** @brief 界面展示友好名称 (如 "暗巷宝箱", "北门戒严告示牌", "北门防卫大门") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	FText DisplayName;
+
+	/** @brief 交互动词 (如 "开启", "阅读", "推开", "调查") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	FText InteractVerb;
+
+	/** @brief 交互物类别 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	ECWInteractableType InteractableType = ECWInteractableType::Generic;
+
+	/** @brief 是否处于可用可交互状态 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	bool bIsActive = true;
+
+	/** @brief 是否已被开启/触发 (针对宝箱与大门) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Interaction")
+	bool bIsOpened = false;
+
+	/** @brief 是否处于上锁状态 (需要特定钥匙或事实解锁) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	bool bIsLocked = false;
+
+	/** @brief 开锁所需物品 ID (如 "Item_NorthGate_Key") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	FName RequiredKeyID = NAME_None;
+
+	/** @brief 开锁/放行所需世界事实标签 (如 "Fact.Guard.Yielded") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
+	FGameplayTag RequiredFactTag;
+
+	// ==========================================
+	// 宝箱专用配置 (ECWInteractableType::Chest)
+	// ==========================================
+
+	/** @brief 宝箱内置物品唯一标识 (默认失窃银烛台 "Item_Silver_Candlestick") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
+	FName ContainedItemID = FName(TEXT("Item_Silver_Candlestick"));
+
+	/** @brief 宝箱内置物品展示名 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
+	FText ContainedItemDisplayName;
+
+	/** @brief 宝箱内置物品数量 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
+	int32 ContainedItemCount = 1;
+
+	/** @brief 宝箱内置物品单重 (kg) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
+	float ContainedItemWeight = 3.5f;
+
+	/** @brief 宝箱内置物品是否属于红标赃物 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
+	bool bContainedItemStolen = true;
+
+	/** @brief 宝箱内置物品原所有者 ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
+	FName ContainedItemOwnerID = FName(TEXT("Lord_Manor"));
+
+	// ==========================================
+	// 告示牌专用配置 (ECWInteractableType::NoticeBoard)
+	// ==========================================
+
+	/** @brief 告示牌/文书正文内容 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NoticeBoard", meta = (MultiLine = true))
+	FText DocumentContent;
+
+	/** @brief 阅读后向单写者注册的事实标签 (如 "Cat.Fact.WorldAction") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NoticeBoard")
+	FGameplayTag FactTagToRegister;
+
+	// ==========================================
+	// 大门机关专用配置 (ECWInteractableType::Gate)
+	// ==========================================
+
+	/** @brief 大门完全开启时的相对旋转偏移偏航角 (默认 90度) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Gate")
+	float GateOpenTargetYaw = 90.0f;
+
+	/** @brief 大门旋转平滑插值速度 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Gate")
+	float GateOpenInterpSpeed = 3.0f;
+
+	/** @brief 大门子网格体（右扇或单门） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> GateDoorMesh;
+
+	/** @brief 交互触发动态多播委托 */
+	UPROPERTY(BlueprintAssignable, Category = "CW|Interaction")
+	FOnInteractableTriggeredSignature OnInteractableTriggered;
+
+	/** @brief 可选显式注入的世界仿真单写者 (供测试桩与单元测试依赖注入使用) */
+	UPROPERTY(Transient)
+	TObjectPtr<UWorldSimulation> WorldSimulationOverride = nullptr;
+
+	// ==========================================
+	// 虚函数与核心契约
+	// ==========================================
+
+	/**
+	 * @brief 判定是否满足交互前置条件
+	 * @param Interactor 发起交互的角色
+	 * @param OutFailReason 若无法交互，输出具体原因
+	 * @return 是否允许交互
+	 */
+	virtual bool CanInteract(ACWCharacter* Interactor, FString& OutFailReason) const;
+
+	/**
+	 * @brief 执行具体交互行为
+	 * @param Interactor 发起交互的角色
+	 * @return 交互是否成功生效
+	 */
+	virtual bool OnInteract(ACWCharacter* Interactor);
+
+	/** @brief 获取头顶 3D 准星吸附坐标 */
+	virtual FVector GetOverheadPromptLocation() const;
+
+	/** @brief 获取当前上下文的屏幕提示文本 */
+	virtual FString GetFormattedPromptText() const;
+
+	/** @brief 物理大门开启驱动 (支持单写者 Act.Gate.Open 广播驱动) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Gate")
+	void TriggerOpenGate();
+
+	/** @brief 响应单写者广播的全局因果事件 */
+	UFUNCTION()
+	void OnWorldEventReceived(const FWorldEvent& EmittedEvent);
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** 解决单写者世界仿真指针 */
+	UWorldSimulation* ResolveWorldSimulation() const;
+
+private:
+	/** 大门开启过程中的当前平滑 Yaw */
+	float CurrentGateYaw = 0.0f;
+	FRotator InitialGateRelativeRotation;
+	bool bIsOpeningGateAnimation = false;
+};

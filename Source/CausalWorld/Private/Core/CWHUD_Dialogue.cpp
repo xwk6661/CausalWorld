@@ -62,6 +62,16 @@ void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 
 	// Seamless UI modal - world ticks smoothly without hard pause stutter
 
+	// 过肩特写运镜：0.35s 平滑过渡至 NPC 的 DialogueCameraComponent
+	if (CurrentDialogueNPC && PlayerPawn)
+	{
+		CurrentDialogueNPC->SetupDialogueCameraForPlayer(PlayerPawn);
+	}
+	if (PC && CurrentDialogueNPC)
+	{
+		PC->SetViewTargetWithBlend(CurrentDialogueNPC, 0.35f, EViewTargetBlendFunction::VTBlend_Cubic);
+	}
+
 	// Show mouse cursor and enable UI inputs
 	if (PC)
 	{
@@ -109,6 +119,12 @@ void ACWHUD::CloseDialogue()
 	// Restore mouse lock for over-the-shoulder gameplay
 	if (APlayerController* PC = GetOwningPlayerController())
 	{
+		// 0.35s 平滑切回玩家第三人称跟随视口
+		if (APawn* PlayerPawn = PC->GetPawn())
+		{
+			PC->SetViewTargetWithBlend(PlayerPawn, 0.35f, EViewTargetBlendFunction::VTBlend_Cubic);
+		}
+
 		PC->bShowMouseCursor = false;
 		FInputModeGameOnly InputMode;
 		PC->SetInputMode(InputMode);

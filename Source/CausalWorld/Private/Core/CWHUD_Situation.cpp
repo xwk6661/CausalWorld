@@ -9,6 +9,7 @@
 #include "Character/CWNPCCharacter.h"
 #include "AI/CWAIController.h"
 #include "Interaction/CWInteractionComponent.h"
+#include "Interaction/CWInteractableActor.h"
 #include "Core/CWGameModeBase.h"
 #include "SpecialStatsComponent.h"
 #include "InteractionFlowDispatcher.h"
@@ -281,6 +282,39 @@ void ACWHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 		DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.85f), CenterX - 120.0f, CenterY + 24.0f, 240.0f, 26.0f);
 		DrawLine(CenterX - 120.0f, CenterY + 50.0f, CenterX + 120.0f, CenterY + 50.0f, TextCol, 1.0f);
 		DrawText(Prompt, TextCol, CenterX - 100.0f, CenterY + 28.0f, nullptr, 1.0f);
+		return;
+	}
+
+	// 3. Focus on Scene Interactable (Chest, NoticeBoard, Gate)
+	if (InteractComp->FocusedInteractable)
+	{
+		ACWInteractableActor* Interactable = InteractComp->FocusedInteractable;
+		FVector2D ScreenPos = FVector2D::ZeroVector;
+
+		FLinearColor MainCol(0.35f, 0.95f, 1.0f, 1.0f); // Default Cyan for NoticeBoard
+		if (Interactable->InteractableType == ECWInteractableType::Chest)
+		{
+			MainCol = FLinearColor(1.0f, 0.85f, 0.25f, 1.0f); // Amber gold for Chest
+		}
+		else if (Interactable->InteractableType == ECWInteractableType::Gate)
+		{
+			MainCol = FLinearColor(0.35f, 1.0f, 0.55f, 1.0f); // Emerald green for Gate
+		}
+
+		if (PC->ProjectWorldLocationToScreen(Interactable->GetOverheadPromptLocation(), ScreenPos))
+		{
+			const float DiaSize = 7.0f;
+			DrawLine(ScreenPos.X, ScreenPos.Y - DiaSize, ScreenPos.X + DiaSize, ScreenPos.Y, MainCol, 1.8f);
+			DrawLine(ScreenPos.X + DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + DiaSize, MainCol, 1.8f);
+			DrawLine(ScreenPos.X, ScreenPos.Y + DiaSize, ScreenPos.X - DiaSize, ScreenPos.Y, MainCol, 1.8f);
+			DrawLine(ScreenPos.X - DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - DiaSize, MainCol, 1.8f);
+		}
+
+		FString Prompt = Interactable->GetFormattedPromptText();
+		const float BadgeW = 340.0f;
+		DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.88f), CenterX - (BadgeW * 0.5f), CenterY + 24.0f, BadgeW, 26.0f);
+		DrawLine(CenterX - (BadgeW * 0.5f), CenterY + 50.0f, CenterX + (BadgeW * 0.5f), CenterY + 50.0f, MainCol, 1.2f);
+		DrawText(Prompt, MainCol, CenterX - (BadgeW * 0.5f) + 16.0f, CenterY + 28.0f, nullptr, 1.0f);
 	}
 }
 

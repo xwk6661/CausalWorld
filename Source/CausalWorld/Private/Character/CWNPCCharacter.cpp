@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWNPCCharacter.h"
+#include "Camera/CameraComponent.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "EngineUtils.h"
@@ -50,6 +51,12 @@ ACWNPCCharacter::ACWNPCCharacter()
 	// 2. 白盒圆柱外观躯干 (AvatarMesh)
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
 	AvatarMesh->SetupAttachment(RootComponent);
+
+	DialogueCameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("DialogueCameraComponent"));
+	DialogueCameraComponent->SetupAttachment(RootComponent);
+	DialogueCameraComponent->SetRelativeLocation(FVector(180.0f, 45.0f, 155.0f));
+	DialogueCameraComponent->SetRelativeRotation(FRotator(-4.0f, 165.0f, 0.0f));
+	DialogueCameraComponent->FieldOfView = 65.0f;
 	AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
 	AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
 	AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1232,6 +1239,39 @@ void ACWNPCCharacter::Tick(float DeltaTime)
 				SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 8.0f));
 			}
 		}
+	}
+}
+
+void ACWNPCCharacter::SetupDialogueCameraForPlayer(APawn* PlayerPawn)
+{
+	if (!PlayerPawn)
+	{
+		return;
+	}
+
+	const FVector NPCLoc = GetActorLocation();
+	const FVector PlayerLoc = PlayerPawn->GetActorLocation();
+	FVector ToPlayer = (PlayerLoc - NPCLoc).GetSafeNormal2D();
+	if (ToPlayer.IsNearlyZero())
+	{
+		ToPlayer = GetActorForwardVector().GetSafeNormal2D();
+	}
+
+	// NPC 平滑转向玩家
+	FRotator LookRot = ToPlayer.Rotation();
+	SetActorRotation(LookRot);
+
+	// 计算右肩过肩相机机位 (Over-The-Shoulder)
+	const FVector RightVec = FVector::CrossProduct(FVector::UpVector, ToPlayer).GetSafeNormal();
+	const FVector CamWorldLoc = NPCLoc + (ToPlayer * 175.0f) + (RightVec * 48.0f) + FVector(0.0f, 0.0f, 155.0f);
+
+	// 目标瞩目点：NPC 的面部/胸膛略微偏向屏幕左侧 (留出右侧空间给 UI 看板)
+	const FVector FocalPoint = NPCLoc + FVector(0.0f, 0.0f, 148.0f) - (RightVec * 16.0f);
+	const FRotator CamWorldRot = (FocalPoint - CamWorldLoc).Rotation();
+
+	if (DialogueCameraComponent)
+	{
+		DialogueCameraComponent->SetWorldLocationAndRotation(CamWorldLoc, CamWorldRot);
 	}
 }
 

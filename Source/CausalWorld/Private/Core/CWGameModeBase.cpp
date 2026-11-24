@@ -24,6 +24,7 @@
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
 #include "Interaction/CWInteractionComponent.h"
+#include "Interaction/CWInteractableActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Kismet/GameplayStatics.h"
@@ -912,30 +913,72 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	// Demo North Gate Barricade: Blocks the path behind the guard until Act.Gate.Open is triggered
-	FVector BarrierPos = SnapItemToGround(SpawnOrigin + Forward * 520.0f);
-	AStaticMeshActor* GateBarrier = World->SpawnActor<AStaticMeshActor>(
-		AStaticMeshActor::StaticClass(),
-		BarrierPos + FVector(0.f, 0.f, 60.f),
+	// 3.7 部署 M1 微型系统沙盒三类交互实体：暗巷宝箱、城门告示牌、北门防卫大门
+	// A. 暗巷宝箱 (Container_AlleyChest) - 内置失窃纯银烛台 (3.5kg, 红标赃物)
+	FVector ChestPos = SnapItemToGround(PosFritz + FVector(80.f, 100.f, 0.f));
+	ACWInteractableActor* AlleyChest = World->SpawnActor<ACWInteractableActor>(
+		ACWInteractableActor::StaticClass(),
+		ChestPos,
+		FRotator(0.f, SpawnRot.Yaw + 45.f, 0.f),
+		SpawnParams);
+	if (AlleyChest)
+	{
+		AlleyChest->InteractableID = FName(TEXT("Container_AlleyChest"));
+		AlleyChest->DisplayName = FText::FromString(TEXT("暗巷宝箱"));
+		AlleyChest->InteractVerb = FText::FromString(TEXT("开启"));
+		AlleyChest->InteractableType = ECWInteractableType::Chest;
+		AlleyChest->ContainedItemID = FName(TEXT("Item_Silver_Candlestick"));
+		AlleyChest->ContainedItemDisplayName = FText::FromString(TEXT("失窃的纯银烛台"));
+		AlleyChest->ContainedItemCount = 1;
+		AlleyChest->ContainedItemWeight = 3.5f;
+		AlleyChest->bContainedItemStolen = true;
+		UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 部署暗巷宝箱于: %s"), *ChestPos.ToString());
+	}
+
+	// B. 城门告示牌 (Interactable_NoticeBoard) - 戒严宵禁通令文书
+	FVector NoticePos = SnapItemToGround(PosGuard1 - Forward * 180.f + Right * 120.f);
+	ACWInteractableActor* NoticeBoard = World->SpawnActor<ACWInteractableActor>(
+		ACWInteractableActor::StaticClass(),
+		NoticePos + FVector(0.f, 0.f, 70.f),
+		FRotator(0.f, SpawnRot.Yaw + 180.f, 0.f),
+		SpawnParams);
+	if (NoticeBoard)
+	{
+		NoticeBoard->InteractableID = FName(TEXT("Interactable_NoticeBoard"));
+		NoticeBoard->DisplayName = FText::FromString(TEXT("北门戒严告示牌"));
+		NoticeBoard->InteractVerb = FText::FromString(TEXT("阅读"));
+		NoticeBoard->InteractableType = ECWInteractableType::NoticeBoard;
+		NoticeBoard->DocumentContent = FText::FromString(TEXT("【北门防卫军戒严通告】\n近日领主官邸遭窃，重要证物【纯银烛台】下落不明。\n全城实施一级宵禁，北门无通行手谕严禁出入！\n——守卫队长 格雷格"));
+		UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 部署城门告示牌于: %s"), *NoticePos.ToString());
+	}
+
+	// C. 北门机关防卫大门 (Actor_NorthGate) - 初始锁闭，妥协放行后自动旋转开启
+	FVector GatePos = SnapItemToGround(PosGuard1 + Forward * 260.0f);
+	ACWInteractableActor* NorthGate = World->SpawnActor<ACWInteractableActor>(
+		ACWInteractableActor::StaticClass(),
+		GatePos + FVector(0.f, 0.f, 175.f),
 		FRotator(0.f, SpawnRot.Yaw + 90.f, 0.f),
 		SpawnParams);
-	if (GateBarrier && GateBarrier->GetStaticMeshComponent())
+	if (NorthGate)
 	{
-		GateBarrier->SetMobility(EComponentMobility::Movable);
-		GateBarrier->Tags.Add(FName(TEXT("NorthGateBarrier")));
-		UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-		if (CubeMesh)
+		NorthGate->InteractableID = FName(TEXT("Actor_NorthGate"));
+		NorthGate->DisplayName = FText::FromString(TEXT("北门防卫大门"));
+		NorthGate->InteractVerb = FText::FromString(TEXT("推开"));
+		NorthGate->InteractableType = ECWInteractableType::Gate;
+		NorthGate->bIsLocked = true;
+		NorthGate->RequiredFactTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Fact.Guard.Yielded")), false);
+		UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 部署北门防卫大门于: %s"), *GatePos.ToString());
+	}
+
+	// 注册环境实体罗盘 POI
+	if (APlayerController* PCGuard = World->GetFirstPlayerController())
+	{
+		if (ACWHUD* AIHUD = Cast<ACWHUD>(PCGuard->GetHUD()))
 		{
-			GateBarrier->GetStaticMeshComponent()->SetStaticMesh(CubeMesh);
+			AIHUD->RegisterPOI(FName(TEXT("暗巷宝箱")), ChestPos, FLinearColor(1.0f, 0.85f, 0.25f));
+			AIHUD->RegisterPOI(FName(TEXT("戒严告示牌")), NoticePos, FLinearColor(0.35f, 0.95f, 1.0f));
+			AIHUD->RegisterPOI(FName(TEXT("北门防卫大门")), GatePos, FLinearColor(0.4f, 1.0f, 0.5f));
 		}
-		GateBarrier->GetStaticMeshComponent()->SetWorldScale3D(FVector(0.35f, 4.8f, 1.25f));
-		GateBarrier->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
-		UMaterialInstanceDynamic* BarrierMat = GateBarrier->GetStaticMeshComponent()->CreateAndSetMaterialInstanceDynamic(0);
-		if (BarrierMat)
-		{
-			BarrierMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.28f, 0.18f, 0.10f));
-		}
-		UE_LOG(LogCW, Display, TEXT("   Spawned North Gate Barricade at: %s"), *BarrierPos.ToString());
 	}
 
 	// 4. 预置《城镇暗流：失窃烛台与哨卡戒严》声明式任务图谱 (Declarative Quest Graph)

@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Interaction/CWInteractionComponent.h"
+#include "Interaction/CWInteractableActor.h"
 #include "Inventory/CWItemActor.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
@@ -59,42 +60,46 @@ void UCWInteractionComponent::UpdateFocusedTargets()
 	const FVector ViewDir = ViewRot.Vector();
 	const FVector PawnLoc = OwnerPawn->GetActorLocation();
 
-	// 分别搜索视线内的最佳道具与最佳 NPC
+	// 分别搜索视线内的最佳道具、最佳 NPC 与场景交互实体
 	ACWItemActor* BestItem = FindBestInteractable(ViewLoc, ViewDir, PawnLoc, true);
 	ACWNPCCharacter* BestNPC = FindBestNPC(ViewLoc, ViewDir, PawnLoc, true);
+	ACWInteractableActor* BestInteractable = FindBestInteractableActor(ViewLoc, ViewDir, PawnLoc, true);
 
-	// 若二者同时存在，优先聚焦物理距离更近者
-	if (BestItem && BestNPC)
+	// 统一仲裁：优先聚焦与玩家距离最近的目标
+	float MinDist = MAX_FLT;
+	int32 ChosenType = 0; // 1 = Item, 2 = NPC, 3 = Interactable
+
+	if (BestItem)
 	{
 		const float ItemDist = FVector::Dist(PawnLoc, BestItem->GetActorLocation());
+		if (ItemDist < MinDist)
+		{
+			MinDist = ItemDist;
+			ChosenType = 1;
+		}
+	}
+	if (BestNPC)
+	{
 		const float NPCDist = FVector::Dist(PawnLoc, BestNPC->GetActorLocation());
+		if (NPCDist < MinDist)
+		{
+			MinDist = NPCDist;
+			ChosenType = 2;
+		}
+	}
+	if (BestInteractable)
+	{
+		const float InterDist = FVector::Dist(PawnLoc, BestInteractable->GetActorLocation());
+		if (InterDist < MinDist)
+		{
+			MinDist = InterDist;
+			ChosenType = 3;
+		}
+	}
 
-		if (ItemDist <= NPCDist)
-		{
-			FocusedItem = BestItem;
-			FocusedNPC = nullptr;
-		}
-		else
-		{
-			FocusedNPC = BestNPC;
-			FocusedItem = nullptr;
-		}
-	}
-	else if (BestItem)
-	{
-		FocusedItem = BestItem;
-		FocusedNPC = nullptr;
-	}
-	else if (BestNPC)
-	{
-		FocusedNPC = BestNPC;
-		FocusedItem = nullptr;
-	}
-	else
-	{
-		FocusedItem = nullptr;
-		FocusedNPC = nullptr;
-	}
+	FocusedItem = (ChosenType == 1) ? BestItem : nullptr;
+	FocusedNPC = (ChosenType == 2) ? BestNPC : nullptr;
+	FocusedInteractable = (ChosenType == 3) ? BestInteractable : nullptr;
 }
 
 ACWItemActor* UCWInteractionComponent::FindBestInteractable(
@@ -292,8 +297,93 @@ ACWNPCCharacter* UCWInteractionComponent::FindBestNPC(
 	return BestNPC;
 }
 
+ACWInteractableActor* UCWInteractionComponent::FindBestInteractableActor(
+	const FVector& ViewLocation,
+	const FVector& ViewDirection,
+	const FVector& PawnLocation,
+	bool bCheckOcclusion)
+{
+	UWorld* World = GetWorld();
+	if (!World && GetOwner()) { World = GetOwner()->GetWorld(); }
+	if (!World && GetOuter()) { World = GetOuter()->GetWorld(); }
+	if (!World) { return nullptr; }
+
+	const FVector NormDir = ViewDirection.GetSafeNormal();
+	const float CamToPawnDist = FVector::Dist(ViewLocation, PawnLocation);
+	const float TotalRayLength = CamToPawnDist + TraceDistance;
+	const FVector TraceEnd = ViewLocation + (NormDir * TotalRayLength);
+
+	// 1. 正向射线直接击中 (Direct Trace)
+	FHitResult DirectHit;
+	FCollisionQueryParams DirectParams(SCENE_QUERY_STAT(InteractableDirectTrace), true);
+	DirectParams.bTraceComplex = true;
+	if (GetOwner())
+	{
+		DirectParams.AddIgnoredActor(GetOwner());
+	}
+
+	bool bHit = World->LineTraceSingleByChannel(
+		DirectHit,
+		ViewLocation,
+		TraceEnd,
+		ECC_Visibility,
+		DirectParams);
+
+	if (bHit && DirectHit.GetActor())
+	{
+		if (ACWInteractableActor* DirectInteractable = Cast<ACWInteractableActor>(DirectHit.GetActor()))
+		{
+			const float DistFromPawn = FVector::Dist(PawnLocation, DirectInteractable->GetActorLocation());
+			if (DistFromPawn <= TraceDistance)
+			{
+				return DirectInteractable;
+			}
+		}
+	}
+
+	// 2. 磁性软锥体辅助判定 (角度 25°)
+	ACWInteractableActor* BestCandidate = nullptr;
+	float BestDist = MAX_FLT;
+	const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(FMath::Max(MagneticSnapMaxAngle, 25.0f)));
+
+	for (TActorIterator<ACWInteractableActor> It(World); It; ++It)
+	{
+		ACWInteractableActor* Candidate = *It;
+		if (!Candidate || Candidate == GetOwner() || !Candidate->bIsActive)
+		{
+			continue;
+		}
+
+		const FVector CandidateLoc = Candidate->GetActorLocation();
+		const float DistFromPawn = FVector::Dist(PawnLocation, CandidateLoc);
+		if (DistFromPawn > TraceDistance)
+		{
+			continue;
+		}
+
+		const FVector DirFromCamera = (CandidateLoc - ViewLocation).GetSafeNormal();
+		const float Dot = FVector::DotProduct(NormDir, DirFromCamera);
+		if (Dot < CosHalfAngle)
+		{
+			continue;
+		}
+
+		if (DistFromPawn < BestDist)
+		{
+			BestDist = DistFromPawn;
+			BestCandidate = Candidate;
+		}
+	}
+
+	return BestCandidate;
+}
+
 bool UCWInteractionComponent::TryInteract()
 {
+	if (FocusedInteractable)
+	{
+		return InteractWithInteractable(FocusedInteractable);
+	}
 	if (FocusedItem)
 	{
 		return InteractWithItem(FocusedItem);
@@ -303,6 +393,22 @@ bool UCWInteractionComponent::TryInteract()
 		return InteractWithNPC(FocusedNPC);
 	}
 	return false;
+}
+
+bool UCWInteractionComponent::InteractWithInteractable(ACWInteractableActor* InteractableActor)
+{
+	if (!InteractableActor)
+	{
+		return false;
+	}
+
+	ACWCharacter* Interactor = Cast<ACWCharacter>(GetOwner());
+	if (!Interactor)
+	{
+		return false;
+	}
+
+	return InteractableActor->OnInteract(Interactor);
 }
 
 bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)

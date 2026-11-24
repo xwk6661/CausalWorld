@@ -20,6 +20,7 @@ class UCWNPCAIDataAsset;
 class ACWAIController;
 class UCWCombatComponent;
 class UCWWeaponDataAsset;
+class UCameraComponent;
 
 /**
  * @enum ENPCBehaviorPackage
@@ -115,6 +116,17 @@ public:
 	/** @brief 骨骼网格体挂接的真实武器网格组件 (与玩家同款) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> EquippedWeaponMesh;
+
+	/** @brief 对话过肩特写摄像机组件 (Dialogue Over-The-Shoulder Camera) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> DialogueCameraComponent;
+
+	/**
+	 * @brief 针对当前玩家位置计算并配置过肩特写相机角度与 NPC 瞩目朝向
+	 * @param PlayerPawn 发起对话的玩家角色
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Camera")
+	void SetupDialogueCameraForPlayer(APawn* PlayerPawn);
 
 	// ==========================================
 	// 战斗状态与近战 AI
