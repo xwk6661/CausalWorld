@@ -30,9 +30,21 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> MeshComponent;
 
+	/** 物品子网格体1 (如烛台立柱、匕首护手、斧头刀身) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> SubMeshComponent1;
+
+	/** 物品子网格体2 (如白蜡烛芯、匕首手柄、斧头锋刃) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> SubMeshComponent2;
+
+	/** 物品子网格体3 (如金色烛火、匕首剑首) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> SubMeshComponent3;
+
 	/** 物品静态唯一标识符 (如 "Item_Silver_Candlestick", "Item_Woodcutter_Axe") */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Item")
-	FName ItemUniqueId = FName(TEXT("Item_Woodcutter_Axe"));
+	FName ItemUniqueId = NAME_None;
 
 	/** 用户界面友好显示名称 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Item")
@@ -92,13 +104,13 @@ public:
 		FVector NormalImpulse,
 		const FHitResult& Hit);
 
+	/** 应用材质外观与红标赃物着色 */
+	void ApplyStyle();
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
-	/** 应用材质外观与红标赃物着色 */
-	void ApplyStyle();
-
 	FTimerHandle SleepTimerHandle;
 	float RestAccumulatedTime = 0.0f;
 	bool bHasAppliedStyle = false;

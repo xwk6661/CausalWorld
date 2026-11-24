@@ -26,6 +26,8 @@
 #include "Interaction/CWInteractionComponent.h"
 #include "Interaction/CWInteractableActor.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMeshActor.h"
 #include "Kismet/GameplayStatics.h"
 #include "UnrealClient.h"
@@ -222,6 +224,10 @@ void ACWGameModeBase::StartPlay()
 		else
 		{
 			SetupPlayableDemoScene();
+			if (FParse::Param(FCommandLine::Get(), TEXT("cwsandboxprobe")))
+			{
+				RunSandboxVisualProbe();
+			}
 		}
 	}
 }
@@ -335,6 +341,310 @@ void ACWGameModeBase::RunCombatVisualProbe()
 	});
 }
 
+void ACWGameModeBase::RunSandboxVisualProbe()
+{
+	UWorld* World = GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PlayerChar || !PC)
+	{
+		UE_LOG(LogCW, Error, TEXT("[SandboxProbe] 无法启动沙盒视觉探针：玩家或世界缺失"));
+		return;
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] ================================================================"));
+	UE_LOG(LogCW, Warning, TEXT("   STARTING SANDBOX VISUAL & INTERACTION MULTI-ANGLE PROBE"));
+	UE_LOG(LogCW, Warning, TEXT("================================================================"));
+
+	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
+	TWeakObjectPtr<APlayerController> WeakPC(PC);
+	TWeakObjectPtr<ACWGameModeBase> WeakThis(this);
+
+	auto Snapshot = [](const FString& Label)
+	{
+		UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] >>> 抓取视口渲染截图: %s"), *Label);
+		FScreenshotRequest::RequestScreenshot(Label, false, false);
+	};
+
+	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
+	{
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
+	};
+
+	// 0.8s: 场景全景初始视角 (从出生点眺望北门主街、哨卡与远景)
+	ScheduleAt(0.8f, [WeakChar, WeakPC, Snapshot]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakPC->SetControlRotation(FRotator(-4.0f, 90.0f, 0.0f));
+		Snapshot(TEXT("Sandbox_01_SpawnOverview"));
+	});
+
+	// 2.0s: 传送至北门哨卡前方，正面聚焦【北门戒严告示牌】与要塞大门 (激活菱形角标与准星)
+	ScheduleAt(2.0f, [WeakChar, WeakPC]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakChar->SetActorLocation(FVector(190.0f, -2270.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-6.0f, 70.0f, 0.0f));
+	});
+
+	// 2.3s: 抓取告示牌与要塞大门截图 (避开传送瞬态动态模糊)
+	ScheduleAt(2.3f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_02_NoticeBoard_And_Gate"));
+	});
+
+	// 3.2s: 与北门守卫格雷格触发交互 -> 激活 0.35s 过肩特写运镜
+	ScheduleAt(3.2f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		WeakChar->SetActorLocation(FVector(160.0f, -2040.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(0.0f, 90.0f, 0.0f));
+
+		for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
+		{
+			if (It->NPCID == FName(TEXT("Guard_Greg")))
+			{
+				if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+				{
+					HUD->OpenDialogue(*It);
+				}
+				break;
+			}
+		}
+	});
+
+	// 3.8s: 抓取过肩特写对话机位截图 (运镜 0.35s 完成稳定入画)
+	ScheduleAt(3.8f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_03_Dialogue_OverTheShoulder"));
+	});
+
+	// 4.6s: 关闭对话机位，传送至东部暗巷，正面聚焦【暗巷宝箱】与黑市掮客弗里茨 (激活宝箱金黄角标)
+	ScheduleAt(4.6f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseDialogue();
+		}
+		WeakChar->SetActorLocation(FVector(780.0f, -2560.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-8.0f, 40.0f, 0.0f));
+	});
+
+	// 4.95s: 抓取暗巷宝箱与弗里茨截图 (避开传送瞬态模糊)
+	ScheduleAt(4.95f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_04_AlleyChest_And_Fritz"));
+	});
+
+	// 5.8s: 打开行囊面板 [I] (UCWInventoryWidget 现代 UMG 界面，展示烛台与负重结算)
+	ScheduleAt(5.8f, [WeakPC, WeakThis, Snapshot]()
+	{
+		if (!WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->OpenInventory();
+		}
+		Snapshot(TEXT("Sandbox_05_Inventory_Widget"));
+	});
+
+	// 6.8s: 关闭行囊，传送至北门通道正前方，派发 Act.Gate.Open 广播，展示大门旋转开启因果响应
+	ScheduleAt(6.8f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseInventory();
+		}
+		WeakChar->SetActorLocation(FVector(0.0f, -2050.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(4.0f, 90.0f, 0.0f));
+
+		if (WeakThis->WorldSimulation)
+		{
+			FWorldEvent GateEvt;
+			GateEvt.EventTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Gate.Open"), false);
+			GateEvt.InstigatorID = FName(TEXT("Guard_Greg"));
+			WeakThis->WorldSimulation->OnWorldEventEmitted.Broadcast(GateEvt);
+		}
+
+		for (TActorIterator<ACWInteractableActor> It(WeakThis->GetWorld()); It; ++It)
+		{
+			if (It->InteractableType == ECWInteractableType::Gate)
+			{
+				It->TriggerOpenGate();
+				break;
+			}
+		}
+	});
+
+	// 8.2s: 抓取大门开启状态截图 (双扇铁皮大门向外旋转展开)
+	ScheduleAt(8.2f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_06_Gate_Opened"));
+	});
+
+	// 8.8s: 结束探针
+	ScheduleAt(8.8f, []()
+	{
+		UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] === 探针流程全部完成，全量 6 张截图已生成于 Saved/Screenshots/ ==="));
+		if (FParse::Param(FCommandLine::Get(), TEXT("cwsandboxprobeexit")))
+		{
+			FGenericPlatformMisc::RequestExit(false);
+		}
+	});
+}
+
+static UMaterialInstanceDynamic* CreatePropMaterial(UObject* Outer, const FLinearColor& Color, float Roughness = 0.7f, float Metallic = 0.0f)
+{
+	UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!BaseMat)
+	{
+		BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol"));
+	}
+	if (!BaseMat)
+	{
+		BaseMat = UMaterial::GetDefaultMaterial(MD_Surface);
+	}
+	if (!BaseMat)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseMat, Outer);
+	if (DynMat)
+	{
+		DynMat->SetVectorParameterValue(FName(TEXT("Color")), Color);
+		DynMat->SetVectorParameterValue(FName(TEXT("BaseColor")), Color);
+		DynMat->SetScalarParameterValue(FName(TEXT("Roughness")), Roughness);
+		DynMat->SetScalarParameterValue(FName(TEXT("Metallic")), Metallic);
+	}
+	return DynMat;
+}
+
+static AStaticMeshActor* SpawnPropMeshPart(UWorld* World, UStaticMesh* Mesh, const FVector& WorldLoc, const FRotator& WorldRot, const FVector& Scale, const FLinearColor& Color, float Roughness = 0.7f, float Metallic = 0.0f)
+{
+	if (!World || !Mesh)
+	{
+		return nullptr;
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AStaticMeshActor* SMA = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), WorldLoc, WorldRot, Params);
+	if (!SMA)
+	{
+		return nullptr;
+	}
+
+	SMA->Tags.Add(FName(TEXT("CWThematicProp")));
+	UStaticMeshComponent* SMC = SMA->GetStaticMeshComponent();
+	if (SMC)
+	{
+		SMC->SetMobility(EComponentMobility::Movable);
+		SMC->SetStaticMesh(Mesh);
+		SMA->SetActorLocationAndRotation(WorldLoc, WorldRot);
+		SMA->SetActorScale3D(Scale);
+		SMC->SetCollisionObjectType(ECC_WorldStatic);
+		SMC->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		SMC->SetCollisionResponseToAllChannels(ECR_Block);
+		SMC->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		SMC->SetMaterial(0, CreatePropMaterial(SMA, Color, Roughness, Metallic));
+	}
+	return SMA;
+}
+
+static void SpawnThematicProp(UWorld* World, const FVector& Location, const FRotator& Rotation, const FString& PropType)
+{
+	if (!World)
+	{
+		return;
+	}
+
+	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+
+	auto AddMeshPart = [&](UStaticMesh* InMesh, const FVector& RelLoc, const FRotator& RelRot, const FVector& RelScale, const FLinearColor& Color, float Roughness = 0.7f, float Metallic = 0.0f)
+	{
+		FVector WorldLoc = Location + Rotation.RotateVector(RelLoc);
+		FRotator WorldRot = (Rotation.Quaternion() * RelRot.Quaternion()).Rotator();
+		SpawnPropMeshPart(World, InMesh, WorldLoc, WorldRot, RelScale, Color, Roughness, Metallic);
+	};
+
+	if (PropType == TEXT("Brazier"))
+	{
+		// 哨卡古朴铜火盆 (石质基座 + 铸铁火盆 + 炽热炭火)
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 25.f), FRotator::ZeroRotator, FVector(0.50f, 0.50f, 0.50f), FLinearColor(0.24f, 0.24f, 0.26f), 0.85f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 55.f), FRotator::ZeroRotator, FVector(0.65f, 0.65f, 0.15f), FLinearColor(0.12f, 0.12f, 0.14f), 0.40f, 0.85f);
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 62.f), FRotator::ZeroRotator, FVector(0.56f, 0.56f, 0.08f), FLinearColor(1.0f, 0.42f, 0.05f), 0.15f, 0.0f);
+	}
+	else if (PropType == TEXT("WeaponRack"))
+	{
+		// 哨卡卫兵武器架 (实木立柱 + 横木架 + 铁刃长枪)
+		AddMeshPart(CubeMesh, FVector(0.f, -60.f, 75.f), FRotator::ZeroRotator, FVector(0.15f, 0.15f, 1.50f), FLinearColor(0.24f, 0.15f, 0.08f), 0.75f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(0.f, 60.f, 75.f), FRotator::ZeroRotator, FVector(0.15f, 0.15f, 1.50f), FLinearColor(0.24f, 0.15f, 0.08f), 0.75f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 120.f), FRotator::ZeroRotator, FVector(0.12f, 1.35f, 0.12f), FLinearColor(0.24f, 0.15f, 0.08f), 0.75f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 5.f), FRotator::ZeroRotator, FVector(0.40f, 1.45f, 0.10f), FLinearColor(0.24f, 0.15f, 0.08f), 0.75f, 0.0f);
+		// 3 支倚立的长矛
+		AddMeshPart(CylinderMesh, FVector(4.f, -30.f, 90.f), FRotator(6.f, 0.f, 0.f), FVector(0.05f, 0.05f, 1.80f), FLinearColor(0.45f, 0.32f, 0.18f), 0.7f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(4.f, 0.f, 90.f), FRotator(6.f, 0.f, 0.f), FVector(0.05f, 0.05f, 1.80f), FLinearColor(0.45f, 0.32f, 0.18f), 0.7f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(4.f, 30.f, 90.f), FRotator(6.f, 0.f, 0.f), FVector(0.05f, 0.05f, 1.80f), FLinearColor(0.45f, 0.32f, 0.18f), 0.7f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(10.f, -30.f, 175.f), FRotator(45.f, 0.f, 0.f), FVector(0.08f, 0.08f, 0.25f), FLinearColor(0.75f, 0.75f, 0.80f), 0.3f, 0.9f);
+		AddMeshPart(CubeMesh, FVector(10.f, 0.f, 175.f), FRotator(45.f, 0.f, 0.f), FVector(0.08f, 0.08f, 0.25f), FLinearColor(0.75f, 0.75f, 0.80f), 0.3f, 0.9f);
+		AddMeshPart(CubeMesh, FVector(10.f, 30.f, 175.f), FRotator(45.f, 0.f, 0.f), FVector(0.08f, 0.08f, 0.25f), FLinearColor(0.75f, 0.75f, 0.80f), 0.3f, 0.9f);
+	}
+	else if (PropType == TEXT("Barricade"))
+	{
+		// 防卫木制拒马 (尖桩交叉 + 横梁锁固)
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 45.f), FRotator(35.f, 0.f, 0.f), FVector(0.16f, 0.16f, 1.40f), FLinearColor(0.30f, 0.20f, 0.12f), 0.8f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 45.f), FRotator(-35.f, 0.f, 0.f), FVector(0.16f, 0.16f, 1.40f), FLinearColor(0.30f, 0.20f, 0.12f), 0.8f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 45.f), FRotator(0.f, 0.f, 90.f), FVector(0.14f, 0.14f, 1.90f), FLinearColor(0.26f, 0.16f, 0.10f), 0.8f, 0.0f);
+	}
+	else if (PropType == TEXT("WineBarrel"))
+	{
+		// 橡木货运木桶 (老橡木桶身 + 铁箍加固)
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 42.f), FRotator::ZeroRotator, FVector(0.55f, 0.55f, 0.84f), FLinearColor(0.32f, 0.20f, 0.12f), 0.7f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 62.f), FRotator::ZeroRotator, FVector(0.57f, 0.57f, 0.06f), FLinearColor(0.16f, 0.16f, 0.18f), 0.4f, 0.8f);
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 22.f), FRotator::ZeroRotator, FVector(0.57f, 0.57f, 0.06f), FLinearColor(0.16f, 0.16f, 0.18f), 0.4f, 0.8f);
+	}
+	else if (PropType == TEXT("WoodCrate"))
+	{
+		// 铁包边货运木箱 (松木板材 + 铸铁包角)
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 32.f), FRotator::ZeroRotator, FVector(0.70f, 0.70f, 0.64f), FLinearColor(0.42f, 0.30f, 0.18f), 0.75f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 32.f), FRotator::ZeroRotator, FVector(0.72f, 0.72f, 0.10f), FLinearColor(0.18f, 0.18f, 0.20f), 0.35f, 0.85f);
+	}
+	else if (PropType == TEXT("AlleyTable"))
+	{
+		// 暗巷黑市交易台 (实木柜面 + 四脚支柱)
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 42.f), FRotator::ZeroRotator, FVector(0.75f, 1.50f, 0.08f), FLinearColor(0.34f, 0.22f, 0.14f), 0.75f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(-25.f, -55.f, 20.f), FRotator::ZeroRotator, FVector(0.12f, 0.12f, 0.40f), FLinearColor(0.28f, 0.18f, 0.10f), 0.8f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(-25.f, 55.f, 20.f), FRotator::ZeroRotator, FVector(0.12f, 0.12f, 0.40f), FLinearColor(0.28f, 0.18f, 0.10f), 0.8f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(25.f, -55.f, 20.f), FRotator::ZeroRotator, FVector(0.12f, 0.12f, 0.40f), FLinearColor(0.28f, 0.18f, 0.10f), 0.8f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(25.f, 55.f, 20.f), FRotator::ZeroRotator, FVector(0.12f, 0.12f, 0.40f), FLinearColor(0.28f, 0.18f, 0.10f), 0.8f, 0.0f);
+	}
+	else if (PropType == TEXT("MarketStall"))
+	{
+		// 杂货集市木质摊位 (长木案几 + 红白遮阳棚)
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 42.f), FRotator::ZeroRotator, FVector(0.90f, 2.20f, 0.84f), FLinearColor(0.40f, 0.28f, 0.16f), 0.75f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 165.f), FRotator(8.f, 0.f, 0.f), FVector(1.15f, 2.30f, 0.08f), FLinearColor(0.72f, 0.24f, 0.18f), 0.9f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(-35.f, -95.f, 100.f), FRotator::ZeroRotator, FVector(0.08f, 0.08f, 1.25f), FLinearColor(0.28f, 0.18f, 0.10f), 0.8f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(-35.f, 95.f, 100.f), FRotator::ZeroRotator, FVector(0.08f, 0.08f, 1.25f), FLinearColor(0.28f, 0.18f, 0.10f), 0.8f, 0.0f);
+	}
+	else if (PropType == TEXT("ChoppingStump"))
+	{
+		// 伐木工劈柴原木桩与堆叠柴薪
+		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 28.f), FRotator::ZeroRotator, FVector(0.60f, 0.60f, 0.56f), FLinearColor(0.26f, 0.16f, 0.09f), 0.85f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(45.f, -25.f, 12.f), FRotator(0.f, 0.f, 90.f), FVector(0.16f, 0.16f, 0.80f), FLinearColor(0.38f, 0.26f, 0.15f), 0.8f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(45.f, 25.f, 12.f), FRotator(0.f, 0.f, 90.f), FVector(0.16f, 0.16f, 0.80f), FLinearColor(0.38f, 0.26f, 0.15f), 0.8f, 0.0f);
+		AddMeshPart(CylinderMesh, FVector(45.f, 0.f, 32.f), FRotator(0.f, 0.f, 90.f), FVector(0.16f, 0.16f, 0.80f), FLinearColor(0.38f, 0.26f, 0.15f), 0.8f, 0.0f);
+	}
+	else if (PropType == TEXT("StoneMilestone"))
+	{
+		// 道路两旁石砌路标界碑
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 40.f), FRotator::ZeroRotator, FVector(0.35f, 0.35f, 0.80f), FLinearColor(0.45f, 0.45f, 0.47f), 0.85f, 0.0f);
+		AddMeshPart(CubeMesh, FVector(0.f, 0.f, 85.f), FRotator(45.f, 0.f, 0.f), FVector(0.30f, 0.30f, 0.10f), FLinearColor(0.40f, 0.40f, 0.42f), 0.85f, 0.0f);
+	}
+}
+
 void ACWGameModeBase::SetupPlayableDemoScene()
 {
 	UWorld* World = GetWorld();
@@ -392,14 +702,14 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	// Ground snap helper for small pickup items
-	auto SnapItemToGround = [&](FVector Pos) -> FVector
+	// Ground snap helper for items & props
+	auto SnapItemToGround = [&](FVector Pos, float OffsetZ = 1.0f) -> FVector
 	{
 		FHitResult GroundHit;
 		FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(DemoSnapItemGround), true);
-		if (World->LineTraceSingleByChannel(GroundHit, Pos + FVector(0.f, 0.f, 150.f), Pos - FVector(0.f, 0.f, 500.f), ECC_WorldStatic, GroundParams))
+		if (World->LineTraceSingleByChannel(GroundHit, Pos + FVector(0.f, 0.f, 400.f), Pos - FVector(0.f, 0.f, 800.f), ECC_WorldStatic, GroundParams))
 		{
-			Pos.Z = GroundHit.ImpactPoint.Z + 15.0f;
+			Pos.Z = GroundHit.ImpactPoint.Z + OffsetZ;
 		}
 		return Pos;
 	};
@@ -433,13 +743,37 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	// 0. Clean up any pre-existing or duplicate NPC characters in town map to ensure a pristine slate
+	// 0. Clean up any pre-existing or duplicate NPC characters, legacy item actors, and interactable actors in town map
 	for (TActorIterator<ACWNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
 	{
-		ACWNPCCharacter* OldNPC = *NPCIt;
-		if (OldNPC)
+		if (ACWNPCCharacter* OldNPC = *NPCIt)
 		{
 			OldNPC->Destroy();
+		}
+	}
+
+	for (TActorIterator<ACWItemActor> ItemIt(World); ItemIt; ++ItemIt)
+	{
+		if (ACWItemActor* OldItem = *ItemIt)
+		{
+			OldItem->Destroy();
+		}
+	}
+
+	for (TActorIterator<ACWInteractableActor> ActIt(World); ActIt; ++ActIt)
+	{
+		if (ACWInteractableActor* OldAct = *ActIt)
+		{
+			OldAct->Destroy();
+		}
+	}
+
+	// Clean up any previously spawned thematic props
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("CWThematicProp")))
+		{
+			It->Destroy();
 		}
 	}
 
@@ -447,7 +781,7 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 	for (TActorIterator<AActor> ActIt(World); ActIt; ++ActIt)
 	{
 		AActor* Act = *ActIt;
-		if (!Act || Act->IsA<ACharacter>() || Act->IsA<ACWItemActor>() || Act->IsA<APlayerStart>())
+		if (!Act || Act->IsA<ACharacter>() || Act->IsA<ACWItemActor>() || Act->IsA<APlayerStart>() || Act->ActorHasTag(TEXT("CWThematicProp")))
 		{
 			continue;
 		}
@@ -462,14 +796,40 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 			continue;
 		}
 
-		// Check static mesh actors around town exploration area
+		FVector Origin, Extent;
+		Act->GetActorBounds(false, Origin, Extent);
+
+		// 1. 清理主干道全线与城镇探索区遗留的所有未着色原型几何体 (Cube, Cylinder, 1M_Cube, BasicShape)
+		if (AStaticMeshActor* SMA = Cast<AStaticMeshActor>(Act))
+		{
+			if (UStaticMeshComponent* SMC = SMA->GetStaticMeshComponent())
+			{
+				if (UStaticMesh* SM = SMC->GetStaticMesh())
+				{
+					const FString SMName = SM->GetName();
+					if (SMName.Contains(TEXT("Cube")) || SMName.Contains(TEXT("Cylinder")) ||
+					    SMName.Contains(TEXT("1M_Cube")) || SMName.Contains(TEXT("BasicShape")) ||
+					    SMName.Contains(TEXT("Cone")) || SMName.Contains(TEXT("Sphere")))
+					{
+						// 保留真正的大面积平坦地面地板 (Z 极薄且 XY 面积广阔，中心贴近地面)
+						bool bIsFloorPlane = (Extent.Z <= 40.0f && (Extent.X >= 900.0f || Extent.Y >= 900.0f) && Origin.Z <= 40.0f);
+						if (!bIsFloorPlane)
+						{
+							Act->SetActorHiddenInGame(true);
+							Act->SetActorEnableCollision(false);
+							UE_LOG(LogCW, Log, TEXT("[DemoScene Cleaned Prototype Mesh] Act=%s Mesh=%s Loc=%s Extent=%s"),
+								*ActName, *SMName, *Origin.ToString(), *Extent.ToString());
+							continue;
+						}
+					}
+				}
+			}
+		}
+
+		// 2. 清理城关探索区空中悬浮孤岛网格体 (Gap 30cm ~ 700cm)
 		if (Act->IsA<AStaticMeshActor>())
 		{
-			FVector Origin, Extent;
-			Act->GetActorBounds(false, Origin, Extent);
-
-			// Check if actor is within player vicinity
-			if (FVector::Dist2D(Origin, SpawnOrigin) < 3500.0f)
+			if (FVector::Dist2D(Origin, SpawnOrigin) < 6000.0f)
 			{
 				FHitResult Hit;
 				FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(CleanFloatingMesh), true, Act);
@@ -478,7 +838,6 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 					float BottomZ = Origin.Z - Extent.Z;
 					float GapToGround = BottomZ - Hit.ImpactPoint.Z;
 
-					// If hovering between 30cm and 700cm above ground without foundation (floating pillar/cross/cube)
 					if (GapToGround > 30.0f && GapToGround < 700.0f)
 					{
 						Act->SetActorHiddenInGame(true);
@@ -490,12 +849,13 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	// Demo Item 1: Direct Ray Pickup (ahead at 200cm right in front of player start!)
-	FVector Pos1 = SnapItemToGround(SpawnOrigin + Forward * 200.0f);
+	// 道具情境化安放 (非堆叠式乱丢，分别放置于暗巷柜台、木工坊与公堂)：
+	// 1. 古铜短剑 (放置于东部暗巷黑市贩货点)
+	FVector Pos1 = SnapItemToGround(FVector(960.0f, -2530.0f, 15.0f), 15.0f);
 	ACWItemActor* Item1 = World->SpawnActor<ACWItemActor>(
 		ACWItemActor::StaticClass(),
 		Pos1,
-		FRotator::ZeroRotator,
+		FRotator(0.f, -30.f, 0.f),
 		SpawnParams);
 	if (Item1)
 	{
@@ -503,6 +863,7 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		Item1->DisplayName = FText::FromString(TEXT("古铜短剑"));
 		Item1->OriginalOwnerID = FName(TEXT("Player"));
 		Item1->bIsStolen = false;
+		Item1->ApplyStyle();
 		Item1->PutPhysicalItemToSleep();
 
 		if (WorldState)
@@ -512,34 +873,12 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	// Demo Item 2: Magnetic Soft Snap Item (offset 38cm to right, testing 50cm cone)
-	FVector Pos2 = SnapItemToGround(SpawnOrigin + Forward * 240.0f + Right * 38.0f);
-	ACWItemActor* Item2 = World->SpawnActor<ACWItemActor>(
-		ACWItemActor::StaticClass(),
-		Pos2,
-		FRotator::ZeroRotator,
-		SpawnParams);
-	if (Item2)
-	{
-		Item2->ItemUniqueId = FName(TEXT("Item_Silver_Candlestick"));
-		Item2->DisplayName = FText::FromString(TEXT("领主银质烛台"));
-		Item2->OriginalOwnerID = FName(TEXT("Lord_Manor"));
-		Item2->bIsStolen = true;
-		Item2->PutPhysicalItemToSleep();
-
-		if (WorldState)
-		{
-			WorldState->Containers.FindOrAdd(FName(TEXT("Ground"))).Stacks.Add(
-				FItemStack(Item2->ItemUniqueId, 1, true, Item2->OriginalOwnerID));
-		}
-	}
-
-	// Demo Item 3: Falling Physical Drop (spawns up high, falls & sleeps in 0.6s)
-	FVector Pos3 = SpawnOrigin + Forward * 180.0f - Right * 45.0f + FVector(0.f, 0.f, 150.0f);
+	// 2. 备用微调测试物 (伐木营地斧头)
+	FVector Pos3 = SnapItemToGround(FVector(1450.0f, -3100.0f, 15.0f), 15.0f);
 	ACWItemActor* Item3 = World->SpawnActor<ACWItemActor>(
 		ACWItemActor::StaticClass(),
 		Pos3,
-		FRotator::ZeroRotator,
+		FRotator(0.f, 45.f, 0.f),
 		SpawnParams);
 	if (Item3)
 	{
@@ -547,7 +886,8 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		Item3->DisplayName = FText::FromString(TEXT("木工伐木斧"));
 		Item3->OriginalOwnerID = FName(TEXT("Town"));
 		Item3->bIsStolen = false;
-		Item3->DropFrom(Pos3, FVector(50.f, -20.f, 0.f));
+		Item3->ApplyStyle();
+		Item3->PutPhysicalItemToSleep();
 
 		if (WorldState)
 		{
@@ -569,8 +909,8 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	UE_LOG(LogCW, Display, TEXT("   Demo items placed at PlayerStart: Pos1=%s, Pos2=%s, Pos3=%s"),
-		*Pos1.ToString(), *Pos2.ToString(), *Pos3.ToString());
+	UE_LOG(LogCW, Display, TEXT("   Demo items placed contextually: Pos1=%s, Pos3=%s"),
+		*Pos1.ToString(), *Pos3.ToString());
 	UE_LOG(LogCW, Display, TEXT("   Registered %d items into Ground container."), MapItemCount);
 
 	if (WorldState)
@@ -639,31 +979,27 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		return NewNPC;
 	};
 
-	// 3.1 North Gate Sentry Guards (Left: Greg, Right: Hans)
-	// Both belong to Faction.Guard, stationed in visual line-of-sight of each other at checkpoint
-	FVector PosGuard1 = SpawnOrigin + Forward * 420.0f - Right * 130.0f;
-	FRotator RotGuard1 = (SpawnOrigin - PosGuard1).Rotation();
-	RotGuard1.Pitch = 0.f; RotGuard1.Roll = 0.f;
+	// 3.1 North Gate Sentry Guards (Left: Hans, Right: Greg)
+	// Symmetrically stationed at gate checkpoint facing south towards oncoming travellers
+	FVector PosGuard1 = FVector(160.0f, -1900.0f, 98.0f);
+	FRotator RotGuard1 = FRotator(0.f, -90.f, 0.f);
 	ACWNPCCharacter* GuardGreg = SpawnTownNPC(
 		FName(TEXT("Guard_Greg")), TEXT("北门哨卡守卫·格雷格"), FName(TEXT("Faction.Guard")),
 		TEXT("Narrative/Dialogues/NorthGateGuard.dialogue"), PosGuard1, RotGuard1,
 		FLinearColor(0.12f, 0.28f, 0.65f), FName(TEXT("SmartObject_Guard_Greg")), FName(TEXT("Trait.Craven")));
 	if (GuardGreg)
 	{
-		FCWAIPackage PkgPatrol;
-		PkgPatrol.PackageName = FName(TEXT("Patrol_NorthGateWalkway"));
-		PkgPatrol.PackageType = ECWAIPackageType::Patrol;
-		PkgPatrol.Priority = 10;
-		PkgPatrol.PatrolMode = ECWPatrolMode::Loop;
-		PkgPatrol.PatrolWaypoints.Add(PosGuard1);
-		PkgPatrol.PatrolWaypoints.Add(PosGuard1 + Right * 180.0f);
-		PkgPatrol.PatrolWaypoints.Add(PosGuard1 - Right * 180.0f);
-		PkgPatrol.MovementSpeed = 160.0f;
-		PkgPatrol.DwellTimeMin = 2.0f;
-		PkgPatrol.DwellTimeMax = 4.0f;
-		PkgPatrol.IdleBarks.Add(FText::FromString(TEXT("北门哨卡一切正常。")));
-		PkgPatrol.IdleBarks.Add(FText::FromString(TEXT("出入城镇须持合规手谕。")));
-		GuardGreg->InlineAIPackages.Add(PkgPatrol);
+		FCWAIPackage PkgSentry;
+		PkgSentry.PackageName = FName(TEXT("Sentry_NorthGateCheckpoint"));
+		PkgSentry.PackageType = ECWAIPackageType::Sentry;
+		PkgSentry.Priority = 20;
+		PkgSentry.AnchorLocation = PosGuard1;
+		PkgSentry.MovementSpeed = 0.0f;
+		PkgSentry.DwellTimeMin = 4.0f;
+		PkgSentry.DwellTimeMax = 8.0f;
+		PkgSentry.IdleBarks.Add(FText::FromString(TEXT("北门哨卡一切正常。")));
+		PkgSentry.IdleBarks.Add(FText::FromString(TEXT("出入城镇须持合规公堂手谕。")));
+		GuardGreg->InlineAIPackages.Add(PkgSentry);
 
 		FCWAIPackage PkgInvestigate;
 		PkgInvestigate.PackageName = FName(TEXT("Investigate_SuspiciousNoise"));
@@ -681,9 +1017,8 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		}
 	}
 
-	FVector PosGuard2 = SpawnOrigin + Forward * 420.0f + Right * 130.0f;
-	FRotator RotGuard2 = (SpawnOrigin - PosGuard2).Rotation();
-	RotGuard2.Pitch = 0.f; RotGuard2.Roll = 0.f;
+	FVector PosGuard2 = FVector(-160.0f, -1900.0f, 98.0f);
+	FRotator RotGuard2 = FRotator(0.f, -90.f, 0.f);
 	ACWNPCCharacter* GuardHans = SpawnTownNPC(
 		FName(TEXT("Guard_Hans")), TEXT("北门哨卡守卫·汉斯"), FName(TEXT("Faction.Guard")),
 		TEXT("Narrative/Dialogues/NorthGateGuard_Hans.dialogue"), PosGuard2, RotGuard2,
@@ -761,6 +1096,7 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 			ItemLedger->DisplayName = FText::FromString(TEXT("木工库尼什的隐秘欠据账本"));
 			ItemLedger->OriginalOwnerID = FName(TEXT("NPC_Kunesh"));
 			ItemLedger->bIsStolen = false;
+			ItemLedger->ApplyStyle();
 			ItemLedger->PutPhysicalItemToSleep();
 			if (WorldState)
 			{
@@ -854,6 +1190,7 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 			ItemPermit->DisplayName = FText::FromString(TEXT("治安官公堂通行手谕"));
 			ItemPermit->OriginalOwnerID = FName(TEXT("NPC_Radim"));
 			ItemPermit->bIsStolen = false;
+			ItemPermit->ApplyStyle();
 			ItemPermit->PutPhysicalItemToSleep();
 			if (WorldState)
 			{
@@ -864,8 +1201,8 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 	}
 
 	// 3.5 Black Market Fence: Fritz (East Shadow Alley)
-	FVector PosFritz = SpawnOrigin + Forward * 250.0f + Right * 1400.0f;
-	FRotator RotFritz = FRotator(0.f, SpawnRot.Yaw - 110.f, 0.f);
+	FVector PosFritz = FVector(860.0f, -2440.0f, 98.0f);
+	FRotator RotFritz = FRotator(0.f, -40.f, 0.f);
 	ACWNPCCharacter* FenceFritz = SpawnTownNPC(
 		FName(TEXT("NPC_Fritz")), TEXT("黑市掮客·弗里茨"), FName(TEXT("Faction.Outlaw")),
 		TEXT("Narrative/Dialogues/Fritz.dialogue"), PosFritz, RotFritz,
@@ -877,10 +1214,10 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		PkgWander.PackageType = ECWAIPackageType::Wander;
 		PkgWander.Priority = 10;
 		PkgWander.AnchorLocation = PosFritz;
-		PkgWander.WanderRadius = 280.0f;
-		PkgWander.MovementSpeed = 125.0f;
-		PkgWander.DwellTimeMin = 4.0f;
-		PkgWander.DwellTimeMax = 7.0f;
+		PkgWander.WanderRadius = 40.0f;
+		PkgWander.MovementSpeed = 50.0f;
+		PkgWander.DwellTimeMin = 10.0f;
+		PkgWander.DwellTimeMax = 20.0f;
 		PkgWander.IdleBarks.Add(FText::FromString(TEXT("嘘……有来路不明的货？我按高价收。")));
 		PkgWander.IdleBarks.Add(FText::FromString(TEXT("少盯着我看，巡警还在到处搜查呢。")));
 		FenceFritz->InlineAIPackages.Add(PkgWander);
@@ -915,11 +1252,11 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 
 	// 3.7 部署 M1 微型系统沙盒三类交互实体：暗巷宝箱、城门告示牌、北门防卫大门
 	// A. 暗巷宝箱 (Container_AlleyChest) - 内置失窃纯银烛台 (3.5kg, 红标赃物)
-	FVector ChestPos = SnapItemToGround(PosFritz + FVector(80.f, 100.f, 0.f));
+	FVector ChestPos = SnapItemToGround(FVector(960.f, -2380.f, 15.f));
 	ACWInteractableActor* AlleyChest = World->SpawnActor<ACWInteractableActor>(
 		ACWInteractableActor::StaticClass(),
 		ChestPos,
-		FRotator(0.f, SpawnRot.Yaw + 45.f, 0.f),
+		FRotator(0.f, -45.f, 0.f),
 		SpawnParams);
 	if (AlleyChest)
 	{
@@ -932,41 +1269,44 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		AlleyChest->ContainedItemCount = 1;
 		AlleyChest->ContainedItemWeight = 3.5f;
 		AlleyChest->bContainedItemStolen = true;
+		AlleyChest->ApplyVisualStyling();
 		UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 部署暗巷宝箱于: %s"), *ChestPos.ToString());
 	}
 
-	// B. 城门告示牌 (Interactable_NoticeBoard) - 戒严宵禁通令文书
-	FVector NoticePos = SnapItemToGround(PosGuard1 - Forward * 180.f + Right * 120.f);
+	// B. 城门告示牌 (Interactable_NoticeBoard) - 位于哨卡右侧路肩，微倾朝向进城旅者
+	FVector NoticePos = SnapItemToGround(FVector(230.f, -2150.f, 15.f));
 	ACWInteractableActor* NoticeBoard = World->SpawnActor<ACWInteractableActor>(
 		ACWInteractableActor::StaticClass(),
-		NoticePos + FVector(0.f, 0.f, 70.f),
-		FRotator(0.f, SpawnRot.Yaw + 180.f, 0.f),
+		NoticePos,
+		FRotator(0.f, -70.f, 0.f),
 		SpawnParams);
 	if (NoticeBoard)
 	{
 		NoticeBoard->InteractableID = FName(TEXT("Interactable_NoticeBoard"));
 		NoticeBoard->DisplayName = FText::FromString(TEXT("北门戒严告示牌"));
 		NoticeBoard->InteractVerb = FText::FromString(TEXT("阅读"));
-		NoticeBoard->InteractableType = ECWInteractableType::NoticeBoard;
+		NoticeBoard->SetInteractableType(ECWInteractableType::NoticeBoard);
 		NoticeBoard->DocumentContent = FText::FromString(TEXT("【北门防卫军戒严通告】\n近日领主官邸遭窃，重要证物【纯银烛台】下落不明。\n全城实施一级宵禁，北门无通行手谕严禁出入！\n——守卫队长 格雷格"));
+		NoticeBoard->ApplyVisualStyling();
 		UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 部署城门告示牌于: %s"), *NoticePos.ToString());
 	}
 
-	// C. 北门机关防卫大门 (Actor_NorthGate) - 初始锁闭，妥协放行后自动旋转开启
-	FVector GatePos = SnapItemToGround(PosGuard1 + Forward * 260.0f);
+	// C. 北门机关防卫大门 (Actor_NorthGate) - 居中横跨主干道防卫通道 (X=0, Y=-1700, Yaw=90)
+	FVector GatePos = SnapItemToGround(FVector(0.f, -1700.f, 15.f));
 	ACWInteractableActor* NorthGate = World->SpawnActor<ACWInteractableActor>(
 		ACWInteractableActor::StaticClass(),
-		GatePos + FVector(0.f, 0.f, 175.f),
-		FRotator(0.f, SpawnRot.Yaw + 90.f, 0.f),
+		GatePos,
+		FRotator(0.f, 90.f, 0.f),
 		SpawnParams);
 	if (NorthGate)
 	{
 		NorthGate->InteractableID = FName(TEXT("Actor_NorthGate"));
 		NorthGate->DisplayName = FText::FromString(TEXT("北门防卫大门"));
 		NorthGate->InteractVerb = FText::FromString(TEXT("推开"));
-		NorthGate->InteractableType = ECWInteractableType::Gate;
+		NorthGate->SetInteractableType(ECWInteractableType::Gate);
 		NorthGate->bIsLocked = true;
 		NorthGate->RequiredFactTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Fact.Guard.Yielded")), false);
+		NorthGate->ApplyVisualStyling();
 		UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 部署北门防卫大门于: %s"), *GatePos.ToString());
 	}
 
@@ -980,6 +1320,38 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 			AIHUD->RegisterPOI(FName(TEXT("北门防卫大门")), GatePos, FLinearColor(0.4f, 1.0f, 0.5f));
 		}
 	}
+
+	// 3.8 情境化部署中世纪主题环境物件 (哨卡铜火盆、武器架、拒马、路标界碑、黑市货运木箱木桶、集市摊位、木工柴堆)
+	// 北门哨卡
+	SpawnThematicProp(World, SnapItemToGround(FVector(-220.f, -1950.f, 15.f)), FRotator::ZeroRotator, TEXT("Brazier"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(220.f, -1950.f, 15.f)), FRotator::ZeroRotator, TEXT("Brazier"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(240.f, -1880.f, 15.f)), FRotator(0.f, -90.f, 0.f), TEXT("WeaponRack"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(-280.f, -2050.f, 15.f)), FRotator(0.f, 25.f, 0.f), TEXT("Barricade"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(280.f, -2150.f, 15.f)), FRotator(0.f, -30.f, 0.f), TEXT("Barricade"));
+
+	// 主干道路旁石质路碑与行道界桩
+	SpawnThematicProp(World, SnapItemToGround(FVector(-380.f, -2400.f, 15.f)), FRotator::ZeroRotator, TEXT("StoneMilestone"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(380.f, -2400.f, 15.f)), FRotator::ZeroRotator, TEXT("StoneMilestone"));
+
+	// 东部暗巷黑市
+	SpawnThematicProp(World, SnapItemToGround(FVector(1040.f, -2340.f, 15.f)), FRotator::ZeroRotator, TEXT("WineBarrel"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(1010.f, -2300.f, 15.f)), FRotator::ZeroRotator, TEXT("WineBarrel"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(1080.f, -2320.f, 15.f)), FRotator::ZeroRotator, TEXT("WineBarrel"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(980.f, -2480.f, 15.f)), FRotator(0.f, 15.f, 0.f), TEXT("WoodCrate"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(960.f, -2520.f, 15.f)), FRotator(0.f, -10.f, 0.f), TEXT("WoodCrate"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(1020.f, -2500.f, 15.f)), FRotator(0.f, 35.f, 0.f), TEXT("WoodCrate"));
+	SpawnThematicProp(World, SnapItemToGround(FVector(890.f, -2390.f, 15.f)), FRotator(0.f, -45.f, 0.f), TEXT("AlleyTable"));
+
+	// 西南杂货铺阿廖娜
+	SpawnThematicProp(World, SnapItemToGround(PosAlena + Forward * 50.f), FRotator(0.f, -45.f, 0.f), TEXT("MarketStall"));
+	SpawnThematicProp(World, SnapItemToGround(PosAlena - Right * 120.f), FRotator::ZeroRotator, TEXT("WineBarrel"));
+	SpawnThematicProp(World, SnapItemToGround(PosAlena + Right * 120.f), FRotator::ZeroRotator, TEXT("WoodCrate"));
+	SpawnThematicProp(World, SnapItemToGround(PosAlena + Right * 180.f), FRotator(0.f, 25.f, 0.f), TEXT("WoodCrate"));
+
+	// 西北木工坊库尼什
+	SpawnThematicProp(World, SnapItemToGround(PosKunesh + Forward * 50.0f + Right * 120.0f), FRotator::ZeroRotator, TEXT("ChoppingStump"));
+	SpawnThematicProp(World, SnapItemToGround(PosKunesh - Forward * 80.0f + Right * 140.0f), FRotator::ZeroRotator, TEXT("WoodCrate"));
+	SpawnThematicProp(World, SnapItemToGround(PosKunesh - Forward * 130.0f + Right * 110.0f), FRotator::ZeroRotator, TEXT("WineBarrel"));
 
 	// 4. 预置《城镇暗流：失窃烛台与哨卡戒严》声明式任务图谱 (Declarative Quest Graph)
 	if (QuestSubsystem)

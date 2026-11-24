@@ -3,6 +3,7 @@
 #include "Combat/AnimNotifyState_CWWeaponTrace.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/ICWCombatEntityInterface.h"
+#include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"

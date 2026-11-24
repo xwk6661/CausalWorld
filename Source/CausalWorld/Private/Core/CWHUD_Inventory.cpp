@@ -675,8 +675,11 @@ void ACWHUD::OpenDocumentReader(const FText& InTitle, const FText& InBody)
 	if (APlayerController* PC = GetOwningPlayerController())
 	{
 		PC->bShowMouseCursor = true;
+		PC->bEnableClickEvents = true;
+		PC->bEnableMouseOverEvents = true;
 		FInputModeGameAndUI InputMode;
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
 		PC->SetInputMode(InputMode);
 	}
 }
@@ -684,7 +687,33 @@ void ACWHUD::OpenDocumentReader(const FText& InTitle, const FText& InBody)
 void ACWHUD::CloseDocumentReader()
 {
 	bIsReadingDocument = false;
+	bDocumentCloseHovered = false;
 	LastUIClosedTime = FPlatformTime::Seconds();
+
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn()))
+		{
+			PlayerChar->NotifyUIClosed();
+		}
+
+		if (bIsInventoryActive)
+		{
+			PC->bShowMouseCursor = true;
+			PC->bEnableClickEvents = true;
+			PC->bEnableMouseOverEvents = true;
+			FInputModeGameAndUI InputMode;
+			InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			InputMode.SetHideCursorDuringCapture(false);
+			PC->SetInputMode(InputMode);
+		}
+		else
+		{
+			PC->bShowMouseCursor = false;
+			FInputModeGameOnly InputMode;
+			PC->SetInputMode(InputMode);
+		}
+	}
 }
 
 void ACWHUD::DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight)
@@ -722,14 +751,20 @@ void ACWHUD::DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight)
 		TextY += 24.0f;
 	}
 
-	// Close Button [✕ 放入行囊 (Esc)]
-	const float CloseW = 160.0f;
-	const float CloseH = 34.0f;
+	// Close Button [✕ 关闭阅读 (Esc)] / [✕ 放回行囊 (Esc)]
+	const float CloseW = 180.0f;
+	const float CloseH = 38.0f;
 	const float CloseX = ModalX + (ModalW - CloseW) * 0.5f;
 	const float CloseY = ModalY + ModalH - CloseH - 20.0f;
 	DocumentCloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
 
 	const FLinearColor CloseBgCol = bDocumentCloseHovered ? FLinearColor(0.85f, 0.25f, 0.18f, 0.95f) : FLinearColor(0.38f, 0.24f, 0.12f, 0.9f);
 	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
-	DrawText(TEXT("✕ 放入行囊 [Esc]"), FLinearColor(0.96f, 0.94f, 0.88f), CloseX + 20.0f, CloseY + 8.0f, nullptr, 0.85f);
+	DrawLine(CloseX, CloseY, CloseX + CloseW, CloseY, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+	DrawLine(CloseX, CloseY + CloseH, CloseX + CloseW, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+	DrawLine(CloseX, CloseY, CloseX, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+	DrawLine(CloseX + CloseW, CloseY, CloseX + CloseW, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+
+	const FString CloseLabel = bIsInventoryActive ? TEXT("✕ 放回行囊 [Esc]") : TEXT("✕ 关闭阅读 [Esc]");
+	DrawText(CloseLabel, FLinearColor(0.96f, 0.94f, 0.88f), CloseX + 22.0f, CloseY + 10.0f, nullptr, 0.85f);
 }

@@ -3,6 +3,7 @@
 #include "AI/CWAIController.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "AI/CWNPCAIDataAsset.h"
 #include "BehaviorTree/BehaviorTreeComponent.h"
 #include "BehaviorTree/BlackboardComponent.h"
@@ -1174,6 +1175,11 @@ void ACWAIController::ExecuteDialoguePackage(float DeltaTime)
 	if (!NPC || NPC->IsDead()) return;
 
 	SetActionState(ECWAIActionState::Interacting);
+	StopMovement();
+	if (NPC->GetCharacterMovement())
+	{
+		NPC->GetCharacterMovement()->StopMovementImmediately();
+	}
 
 	// 原地驻留，视口平滑面向对话交互对象
 	if (CurrentDialoguePartner.IsValid())
@@ -1394,20 +1400,29 @@ void ACWAIController::EmitBark(const FText& BarkText)
 		{
 			if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
 			{
-				FLinearColor BarkColor = FLinearColor(0.9f, 0.9f, 0.9f);
-				if (AlertLevel == ECWAlertLevel::Hostile)
-				{
-					BarkColor = FLinearColor(1.0f, 0.3f, 0.2f);
-				}
-				else if (AlertLevel == ECWAlertLevel::Suspicious)
-				{
-					BarkColor = FLinearColor(1.0f, 0.85f, 0.25f);
-				}
+				APawn* PlayerPawn = PC->GetPawn();
+				const float DistToPlayer = (PlayerPawn && NPC) ? FVector::Dist(PlayerPawn->GetActorLocation(), NPC->GetActorLocation()) : 99999.0f;
+				const float WorldTime = World->GetTimeSeconds();
 
-				HUD->ShowNotification(
-					FString::Printf(TEXT("【%s】%s"), *NPCName, *BarkText.ToString()),
-					BarkColor
-				);
+				// 仅当玩家处于可听近距范围 (750cm) 且非初始启动瞬间 (t > 2.0s) 时，在 HUD 弹出台词通知，避免开局多重横幅遮挡
+				if (DistToPlayer <= 750.0f && WorldTime > 2.0f)
+				{
+					FLinearColor BarkColor = FLinearColor(0.9f, 0.9f, 0.9f);
+					if (AlertLevel == ECWAlertLevel::Hostile)
+					{
+						BarkColor = FLinearColor(1.0f, 0.3f, 0.2f);
+					}
+					else if (AlertLevel == ECWAlertLevel::Suspicious)
+					{
+						BarkColor = FLinearColor(1.0f, 0.85f, 0.25f);
+					}
+
+					HUD->ShowNotification(
+						FString::Printf(TEXT("【%s】%s"), *NPCName, *BarkText.ToString()),
+						BarkColor,
+						2.8f
+					);
+				}
 			}
 		}
 	}
@@ -1516,6 +1531,14 @@ void ACWAIController::NotifyDialogueStarted(AActor* DialoguePartner)
 {
 	CurrentDialoguePartner = DialoguePartner;
 	bIsDwelling = false;
+	StopMovement();
+	if (ACWNPCCharacter* NPC = GetControlledNPC())
+	{
+		if (NPC->GetCharacterMovement())
+		{
+			NPC->GetCharacterMovement()->StopMovementImmediately();
+		}
+	}
 	EvaluateActivePackage();
 }
 

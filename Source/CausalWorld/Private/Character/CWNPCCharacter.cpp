@@ -29,7 +29,7 @@
 #include "AI/CWNPCAIDataAsset.h"
 
 // 全局感知可视化默认开启
-bool ACWNPCCharacter::bGlobalPerceptionVisualizerEnabled = true;
+bool ACWNPCCharacter::bGlobalPerceptionVisualizerEnabled = false;
 
 void ACWNPCCharacter::ToggleGlobalPerceptionVisualizer()
 {
@@ -57,6 +57,7 @@ ACWNPCCharacter::ACWNPCCharacter()
 	DialogueCameraComponent->SetRelativeLocation(FVector(180.0f, 45.0f, 155.0f));
 	DialogueCameraComponent->SetRelativeRotation(FRotator(-4.0f, 165.0f, 0.0f));
 	DialogueCameraComponent->FieldOfView = 65.0f;
+	DialogueCameraComponent->bUsePawnControlRotation = false;
 	AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
 	AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
 	AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1242,11 +1243,31 @@ void ACWNPCCharacter::Tick(float DeltaTime)
 	}
 }
 
+void ACWNPCCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	if (DialogueCameraComponent && DialogueCameraComponent->IsActive())
+	{
+		DialogueCameraComponent->GetCameraView(DeltaTime, OutResult);
+		return;
+	}
+	Super::CalcCamera(DeltaTime, OutResult);
+}
+
 void ACWNPCCharacter::SetupDialogueCameraForPlayer(APawn* PlayerPawn)
 {
 	if (!PlayerPawn)
 	{
 		return;
+	}
+
+	// 立即停止 NPC 位移与寻路，防止对话期间漂移
+	if (GetCharacterMovement())
+	{
+		GetCharacterMovement()->StopMovementImmediately();
+	}
+	if (AController* C = GetController())
+	{
+		C->StopMovement();
 	}
 
 	const FVector NPCLoc = GetActorLocation();
@@ -1257,22 +1278,37 @@ void ACWNPCCharacter::SetupDialogueCameraForPlayer(APawn* PlayerPawn)
 		ToPlayer = GetActorForwardVector().GetSafeNormal2D();
 	}
 
-	// NPC 平滑转向玩家
+	// NPC 严格转向玩家正面
 	FRotator LookRot = ToPlayer.Rotation();
 	SetActorRotation(LookRot);
 
-	// 计算右肩过肩相机机位 (Over-The-Shoulder)
-	const FVector RightVec = FVector::CrossProduct(FVector::UpVector, ToPlayer).GetSafeNormal();
-	const FVector CamWorldLoc = NPCLoc + (ToPlayer * 175.0f) + (RightVec * 48.0f) + FVector(0.0f, 0.0f, 155.0f);
+	// 计算玩家朝向向量与玩家右侧向量
+	const FVector PlayerForward = -ToPlayer;
+	const FVector PlayerRight = FVector::CrossProduct(FVector::UpVector, PlayerForward).GetSafeNormal();
 
-	// 目标瞩目点：NPC 的面部/胸膛略微偏向屏幕左侧 (留出右侧空间给 UI 看板)
-	const FVector FocalPoint = NPCLoc + FVector(0.0f, 0.0f, 148.0f) - (RightVec * 16.0f);
+	// 摄像机安放于玩家右肩正后方：后撤 45cm，右偏 48cm，提升至视平线高度 155cm
+	const FVector CamWorldLoc = PlayerLoc - (PlayerForward * 45.0f) + (PlayerRight * 48.0f) + FVector(0.0f, 0.0f, 155.0f);
+
+	// 目标视线焦点：NPC 头部/胸膛偏右 (在镜头中呈现在左侧 35% 黄金分割点)
+	const FVector FocalPoint = NPCLoc + FVector(0.0f, 0.0f, 145.0f) + (PlayerRight * 18.0f);
 	const FRotator CamWorldRot = (FocalPoint - CamWorldLoc).Rotation();
 
 	if (DialogueCameraComponent)
 	{
+		DialogueCameraComponent->bUsePawnControlRotation = false;
+		DialogueCameraComponent->SetUsingAbsoluteLocation(true);
+		DialogueCameraComponent->SetUsingAbsoluteRotation(true);
 		DialogueCameraComponent->SetWorldLocationAndRotation(CamWorldLoc, CamWorldRot);
+		DialogueCameraComponent->FieldOfView = 58.0f;
 	}
+
+	if (APlayerController* PC = Cast<APlayerController>(PlayerPawn->GetController()))
+	{
+		PC->SetControlRotation(CamWorldRot);
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[SetupDialogueCam] NPC=%s CamLoc=%s CamRot=%s Focal=%s"),
+		*NPCID.ToString(), *CamWorldLoc.ToString(), *CamWorldRot.ToString(), *FocalPoint.ToString());
 }
 
 void ACWNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage)

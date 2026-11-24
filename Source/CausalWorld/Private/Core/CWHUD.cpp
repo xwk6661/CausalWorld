@@ -423,8 +423,11 @@ void ACWHUD::DrawHUD()
 		// Draw Interaction Prompts
 		DrawInteractionPrompt(CenterX, CenterY);
 
-		// Draw Controls Guide (Bottom-Left)
-		DrawControlsHelp(ScreenWidth, ScreenHeight);
+		// Draw Controls Guide (Bottom-Left) - Toggleable, default OFF for clean immersion
+		if (bShowControlsHelp)
+		{
+			DrawControlsHelp(ScreenWidth, ScreenHeight);
+		}
 
 		// Draw Top-Right Situation Briefing Widget
 		DrawSituationWidget(ScreenWidth, ScreenHeight);
@@ -661,11 +664,7 @@ void ACWHUD::HandleMouseClick()
 	// Case 2.5: Document reading modal is open
 	if (bIsReadingDocument)
 	{
-		if (bDocumentCloseHovered || (DocumentCloseButtonRect.bIsValid && DocumentCloseButtonRect.IsInside(MousePos)))
-		{
-			CloseDocumentReader();
-			return;
-		}
+		CloseDocumentReader();
 		return;
 	}
 

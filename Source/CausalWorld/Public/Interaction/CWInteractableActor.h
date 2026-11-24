@@ -44,7 +44,11 @@ class CAUSALWORLD_API ACWInteractableActor : public AActor
 public:
 	ACWInteractableActor();
 
-	/** @brief 静态网格体组件 (RootComponent) */
+	/** @brief 根场景组件 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<USceneComponent> SceneRoot;
+
+	/** @brief 静态网格体组件 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> MeshComponent;
 
@@ -140,6 +144,26 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> GateDoorMesh;
 
+	/** @brief 视觉组件：顶盖/瓦顶/横梁 (用于宝箱顶盖、告示牌遮雨棚、大门拱梁) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> VisualLidOrRoofMesh;
+
+	/** @brief 视觉组件：左侧支柱/立柱/包角 (用于宝箱左包角、告示牌左木柱、大门左石柱) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> VisualLeftPostOrPillar;
+
+	/** @brief 视觉组件：右侧支柱/立柱/包角 (用于宝箱右包角、告示牌右木柱、大门右石柱) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> VisualRightPostOrPillar;
+
+	/** @brief 视觉组件：装饰锁扣/横木锁闩/告示纸面 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> VisualTrimOrLock;
+
+	/** @brief 视觉组件：细部贴标/火漆印戳 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> VisualDetailPlacard;
+
 	/** @brief 交互触发动态多播委托 */
 	UPROPERTY(BlueprintAssignable, Category = "CW|Interaction")
 	FOnInteractableTriggeredSignature OnInteractableTriggered;
@@ -181,8 +205,16 @@ public:
 	UFUNCTION()
 	void OnWorldEventReceived(const FWorldEvent& EmittedEvent);
 
+	/** @brief 应用类别专属真实材质与几何造型组装 */
+	void ApplyVisualStyling();
+
+	/** @brief 设置交互物类别并同步刷新视觉材质组装 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")
+	void SetInteractableType(ECWInteractableType NewType);
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** 解决单写者世界仿真指针 */

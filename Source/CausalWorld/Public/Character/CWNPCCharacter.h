@@ -333,12 +333,13 @@ public:
 
 	/** @brief 单体感知可视化细粒度开关 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|PerceptionDebug")
-	bool bShowPerceptionVisualizer = true;
+	bool bShowPerceptionVisualizer = false;
 
 	/** @brief 绘制视锥扇区、听觉环、遮挡射线与状态 Billboard */
 	void DrawPerceptionDebug(float DeltaTime);
 
 	virtual void Tick(float DeltaTime) override;
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
 
 	// ==========================================
 	// 智能对象与对话系统挂载

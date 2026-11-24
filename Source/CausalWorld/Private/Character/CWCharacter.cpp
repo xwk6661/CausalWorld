@@ -603,7 +603,8 @@ void ACWCharacter::OnInteract()
 		if (AIHUD->IsReadingDocumentOpen())
 		{
 			AIHUD->CloseDocumentReader();
-			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed document reader modal."));
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed document reader modal."));
+			return;
 		}
 		else if (AIHUD->IsPickpocketOpen())
 		{
@@ -699,6 +700,7 @@ void ACWCharacter::OnKeyEscape()
 		{
 			AIHUD->CloseDocumentReader();
 			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed document reader modal."));
+			return;
 		}
 		else if (AIHUD->IsPickpocketOpen())
 		{

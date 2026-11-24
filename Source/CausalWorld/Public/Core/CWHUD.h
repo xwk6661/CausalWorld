@@ -231,6 +231,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
 	int32 MaxVisibleDialogueChoices = 4;
 
+	/** @brief 是否展示类魂战斗操作指南卡片 (默认关闭，按快捷键切换) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI")
+	bool bShowControlsHelp = false;
+
+	/** @brief 切换类魂战斗操作指南展示状态 */
+	UFUNCTION(BlueprintCallable, Category = "CW|UI")
+	void ToggleControlsHelp() { bShowControlsHelp = !bShowControlsHelp; }
+
 	/** @brief 滚动对话选项列表 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
 	void ScrollDialogueOptions(int32 Delta);
@@ -377,7 +385,7 @@ public:
 
 	/** @brief 判定是否开启了任意模态窗口（用于移动与输入阻断） */
 	UFUNCTION(BlueprintPure, Category = "CW|HUD")
-	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive; }
+	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive || bIsReadingDocument; }
 
 	/** @brief 关闭所有模态界面状态，保障状态机单模态互斥 (P1-4) */
 	UFUNCTION(BlueprintCallable, Category = "CW|HUD")

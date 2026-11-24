@@ -7,6 +7,7 @@ public class CausalWorld : ModuleRules
 	public CausalWorld(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		bUseUnity = false;
 
 		PublicIncludePaths.AddRange(new string[]
 		{

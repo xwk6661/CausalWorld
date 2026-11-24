@@ -2,7 +2,9 @@
 
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
+#include "Combat/CWTargetingComponent.h"
 #include "Combat/ICWCombatEntityInterface.h"
+#include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "Simulation/WorldSimulation.h"
