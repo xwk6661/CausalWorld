@@ -269,6 +269,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|Combat")
 	bool IsDead() const { return bIsDead; }
 
+	/** @brief 获取是否处于战斗激活状态 */
+	UFUNCTION(BlueprintPure, Category = "CW|Combat")
+	bool IsCombatActive() const { return bIsCombatActive; }
+
+	/** @brief 获取非战斗状态下的沉浸生活待机动画 (守卫展示哨兵站姿 MM_Standing_Idle_3，平民返回 nullptr 由 ABP_Unarmed 呈现自然呼吸 MM_Idle) */
+	virtual UAnimSequenceBase* GetPeacefulIdleAnimation() const;
+
 	// ==========================================
 	// 外观表现
 	// ==========================================

@@ -32,9 +32,12 @@
 #include "EdGraph/EdGraph.h"
 #include "EdGraph/EdGraphNode.h"
 #include "EdGraph/EdGraphPin.h"
+#include "AnimGraphNode_SequencePlayer.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "FileHelpers.h"
+#include "UObject/SavePackage.h"
+#include "Misc/PackageName.h"
 #endif
 
 bool UCWCombatComponent::bGlobalCombatDebugEnabled = false;
@@ -256,6 +259,17 @@ void UCWCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 	// 5. 战斗碰撞与判定可视化绘制
 	DrawCombatDebugVisuals();
+
+	// 5.5 战斗戒备倒计时衰减 (脱离战斗后自动平滑回归和平休闲姿态)
+	if (bIsInCombatStance && CombatStanceTimer > 0.0f)
+	{
+		CombatStanceTimer -= DeltaTime;
+		if (CombatStanceTimer <= 0.0f)
+		{
+			bIsInCombatStance = false;
+			CombatStanceTimer = 0.0f;
+		}
+	}
 
 	// 6. 武器专属持握待战姿态更新 (站立静止时自动播放，跑动出招时平滑收起)
 	UpdateWeaponIdleAnimation(DeltaTime);
@@ -1140,6 +1154,9 @@ void UCWCombatComponent::EndCurrentCombatAction()
 
 bool UCWCombatComponent::ExecuteAttack(const FCWAttackData& AttackData)
 {
+	// 刷新战斗戒备姿态
+	RefreshCombatStance(5.0f);
+
 	// 精力不足直接拒绝出招，杜绝“零消耗挥空”与数值失效
 	if (!ConsumeStamina(AttackData.StaminaCost))
 	{
@@ -2068,6 +2085,18 @@ void UCWCombatComponent::CommitDamage(AActor* Victim, AActor* Attacker, float Da
 	}
 }
 
+void UCWCombatComponent::RefreshCombatStance(float Duration)
+{
+	bIsInCombatStance = true;
+	CombatStanceTimer = FMath::Max(CombatStanceTimer, Duration);
+}
+
+void UCWCombatComponent::ExitCombatStance()
+{
+	bIsInCombatStance = false;
+	CombatStanceTimer = 0.0f;
+}
+
 void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 {
 	ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
@@ -2082,7 +2111,7 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 		return;
 	}
 
-	// 潜行半蹲状态下由 ABP_Crouch 呈现潜行蹲伏姿态，禁止站立持械待战蒙太奇覆盖
+	// 1. 潜行半蹲状态下由 ABP_Crouch 呈现潜行蹲伏姿态，严禁站立待战蒙太奇抢占
 	if (ACWCharacter* CWChar = Cast<ACWCharacter>(OwnerChar))
 	{
 		if (CWChar->IsInStealthMode())
@@ -2099,8 +2128,29 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 		}
 	}
 
-	// 仅在装备具有专属 Idle 动画的武器时生效
-	UAnimSequenceBase* TargetIdleSeq = (CurrentWeapon && CurrentWeapon->IdleAnimSequence) ? CurrentWeapon->IdleAnimSequence.Get() : nullptr;
+	// 2. 判定是否处于战斗激活状态
+	ACWNPCCharacter* NPCChar = Cast<ACWNPCCharacter>(OwnerChar);
+	const bool bNPCCombat = NPCChar ? NPCChar->IsCombatActive() : false;
+	const bool bInActiveCombat = bIsInCombatStance || bNPCCombat;
+
+	UAnimSequenceBase* TargetIdleSeq = nullptr;
+
+	if (bInActiveCombat)
+	{
+		// 处于战斗中：优先播放当前武器的战斗待战姿态（如持剑架势、双手巨剑蓄势、或徒手格斗架势 MM_Fighting_Idle）
+		TargetIdleSeq = (CurrentWeapon && CurrentWeapon->IdleAnimSequence) ? CurrentWeapon->IdleAnimSequence.Get() : nullptr;
+	}
+	else if (NPCChar)
+	{
+		// 非战斗状态下的 NPC：根据阵营/身份选择自然沉浸的生活待机 (守卫哨兵站姿 MM_Standing_Idle_3，平民返回 nullptr)
+		TargetIdleSeq = NPCChar->GetPeacefulIdleAnimation();
+	}
+	else
+	{
+		// 非战斗状态下的玩家：自然站立待机由 ABP_Unarmed (BS_Idle_Walk_Run 中的 MM_Idle) 原生接管
+		// 不需要通过 DefaultSlot 动态蒙太奇强行覆盖，置空即可平滑回到纯粹的自然呼吸 MM_Idle
+		TargetIdleSeq = nullptr;
+	}
 
 	const bool bIsStationary = OwnerChar->GetVelocity().SizeSquared2D() < 100.0f; // 速度 < 10 cm/s
 	const bool bCanPlayIdle = (CurrentCombatState == ECWCombatActionState::Idle) && bIsStationary && (TargetIdleSeq != nullptr);
@@ -2113,17 +2163,29 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 
 		if (!bIsAttackOrOtherPlaying)
 		{
-			if (!ActiveIdleMontage || !AnimInst->Montage_IsPlaying(ActiveIdleMontage))
+			// 如果当前未在播放待机蒙太奇，或者目标待机序列已发生变化（如从哨兵站姿切入战斗姿态），则平滑切换
+			const bool bNeedsNewMontage = !ActiveIdleMontage || 
+				!AnimInst->Montage_IsPlaying(ActiveIdleMontage) ||
+				(CurrentPlayingIdleSeq != TargetIdleSeq);
+
+			if (bNeedsNewMontage)
 			{
+				if (ActiveIdleMontage && AnimInst->Montage_IsPlaying(ActiveIdleMontage))
+				{
+					AnimInst->Montage_Stop(0.20f, ActiveIdleMontage);
+				}
+
 				ActiveIdleMontage = AnimInst->PlaySlotAnimationAsDynamicMontage(
 					TargetIdleSeq,
 					FName(TEXT("DefaultSlot")),
 					0.35f, 0.25f, 1.0f,
 					1
 				);
+				CurrentPlayingIdleSeq = TargetIdleSeq;
+
 				if (ActiveIdleMontage && ActiveIdleMontage->CompositeSections.Num() > 0)
 				{
-					// 循环自连，实现无缝待战呼吸循环
+					// 循环自连，实现无缝待战/站岗呼吸循环
 					ActiveIdleMontage->CompositeSections[0].NextSectionName = ActiveIdleMontage->CompositeSections[0].SectionName;
 				}
 			}
@@ -2131,14 +2193,15 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 	}
 	else
 	{
-		// 跑动、受创或出招时平滑停止待战姿态蒙太奇，归还基础奔跑移动控制权
+		// 跑动、受创、出招或脱离战斗时平滑停止待战姿态蒙太奇，归还基础移动控制权与自然 MM_Idle
 		if (ActiveIdleMontage)
 		{
 			if (AnimInst->Montage_IsPlaying(ActiveIdleMontage))
 			{
-				AnimInst->Montage_Stop(0.20f, ActiveIdleMontage);
+				AnimInst->Montage_Stop(0.30f, ActiveIdleMontage);
 			}
 			ActiveIdleMontage = nullptr;
+			CurrentPlayingIdleSeq = nullptr;
 		}
 	}
 }
@@ -2394,13 +2457,57 @@ bool UCWCombatComponent::FixupLocomotionBlendSpaces()
 	BypassControlRigInAnimBP(TEXT("/Game/Combat/Animations/GreatSword/ABP_GreatSword.ABP_GreatSword"), PackagesToSave);
 	BypassControlRigInAnimBP(TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch.ABP_Crouch"), PackagesToSave);
 
-	bool bSaved = false;
-	if (PackagesToSave.Num() > 0)
+	// 5. Replace any remaining standing MM_Idle in ABP_Crouch with MM_Crouch_Idle
 	{
-		bSaved = UEditorLoadingAndSavingUtils::SavePackages(PackagesToSave, false);
-		UE_LOG(LogCW, Warning, TEXT("[Animation] SavePackages result: %s (Saved %d packages)"),
-			bSaved ? TEXT("SUCCESS") : TEXT("FAILED"), PackagesToSave.Num());
+		const TCHAR* CrouchAnimBPPath = TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch.ABP_Crouch");
+		UAnimBlueprint* CrouchBP = Cast<UAnimBlueprint>(StaticLoadObject(UAnimBlueprint::StaticClass(), nullptr, CrouchAnimBPPath));
+		UAnimSequence* TargetCrouchIdle = Cast<UAnimSequence>(StaticLoadObject(UAnimSequence::StaticClass(), nullptr, TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Idle.MM_Crouch_Idle")));
+		if (CrouchBP && TargetCrouchIdle)
+		{
+			bool bCrouchBPModified = false;
+			TArray<UEdGraph*> AllGraphs;
+			CrouchBP->GetAllGraphs(AllGraphs);
+			for (UEdGraph* Graph : AllGraphs)
+			{
+				for (UEdGraphNode* Node : Graph->Nodes)
+				{
+					if (UAnimGraphNode_SequencePlayer* SeqPlayerNode = Cast<UAnimGraphNode_SequencePlayer>(Node))
+					{
+						if (SeqPlayerNode->Node.GetSequence() && SeqPlayerNode->Node.GetSequence()->GetName().Contains(TEXT("MM_Idle")))
+						{
+							UE_LOG(LogCW, Warning, TEXT("[Animation] Replacing standing Idle in ABP_Crouch node '%s' with MM_Crouch_Idle"), *SeqPlayerNode->GetName());
+							SeqPlayerNode->Node.SetSequence(TargetCrouchIdle);
+							bCrouchBPModified = true;
+						}
+					}
+				}
+			}
+			if (bCrouchBPModified)
+			{
+				FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(CrouchBP);
+				FKismetEditorUtilities::CompileBlueprint(CrouchBP);
+				PackagesToSave.Add(CrouchBP->GetPackage());
+			}
+		}
 	}
+
+	bool bSaved = false;
+	FSavePackageArgs SaveArgs;
+	for (UPackage* Pkg : PackagesToSave)
+	{
+		if (Pkg)
+		{
+			FString PkgFilename = FPackageName::LongPackageNameToFilename(Pkg->GetName(), FPackageName::GetAssetPackageExtension());
+			UObject* MainAsset = Pkg->FindAssetInPackage();
+			if (UPackage::SavePackage(Pkg, MainAsset, *PkgFilename, SaveArgs))
+			{
+				bSaved = true;
+				UE_LOG(LogCW, Display, TEXT("[Animation] UPackage::SavePackage saved: %s"), *PkgFilename);
+			}
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[Animation] Direct Package Save result: %s (Processed %d packages)"),
+		bSaved ? TEXT("SUCCESS") : TEXT("PARTIAL/NONE"), PackagesToSave.Num());
 
 	return bSaved;
 }

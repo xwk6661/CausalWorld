@@ -54,6 +54,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|State")
 	void SetCombatState(ECWCombatActionState NewState);
 
+	/** 是否处于战斗戒备姿态（在发起攻击、受到伤害或感知敌意后激活，保持 5 秒后自动退回和平休闲待机） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat|Stance")
+	bool bIsInCombatStance = false;
+
+	/** 战斗戒备倒计时 (秒) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat|Stance")
+	float CombatStanceTimer = 0.0f;
+
+	/** 刷新/进入战斗戒备姿态 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Stance")
+	void RefreshCombatStance(float Duration = 5.0f);
+
+	/** 退出战斗戒备姿态 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Stance")
+	void ExitCombatStance();
+
+	/** 查询是否处于战斗戒备姿态 */
+	UFUNCTION(BlueprintPure, Category = "Combat|Stance")
+	bool IsInCombatStance() const { return bIsInCombatStance; }
+
 	UFUNCTION(BlueprintPure, Category = "Combat|State")
 	bool CanPerformAttack() const;
 
@@ -427,6 +447,10 @@ private:
 	/** 运行时活跃的武器待战姿态动态蒙太奇引用 */
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveIdleMontage = nullptr;
+
+	/** 运行时活跃的待战/站姿动画序列引用 */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> CurrentPlayingIdleSeq = nullptr;
 
 	/** 更新/播放武器持握待战姿态（当角色站立静止且处于待命状态时自动播放） */
 	void UpdateWeaponIdleAnimation(float DeltaTime);

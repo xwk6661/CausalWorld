@@ -72,19 +72,39 @@ static void RegisterNativeTags()
 	AddTag("Cat.Record.Finance", "财务流水记录");
 	AddTag("Cat.Clue.Testimony", "证人证言供词");
 	AddTag("Cat.Fact.WorldAction", "世界事实行动");
+	AddTag("Cat.Fact.Combat", "战斗前置世界事实");
+	AddTag("Cat.Fact.Crime", "罪行前置世界事实");
+	AddTag("Cat.Fact.Stealth", "潜行前置世界事实");
 
 	AddTag("Act.Crime.Trafficking", "人口贩运罪行");
 	AddTag("Act.Crime.Embezzle", "侵吞私匿公款");
 	AddTag("Act.Crime.Theft", "盗窃盗采罪行");
 	AddTag("Act.Crime.Pickpocket", "顺手牵羊活体扒窃罪行");
+	AddTag("Act.Crime.Assault", "人身袭击罪行");
+	AddTag("Act.Crime.Grievance", "民事侵害纠纷");
+	AddTag("Act.Crime.Pardoned", "治安官特赦赦免");
+	AddTag("Act.Debt.Overdue", "逾期债务未还");
+	AddTag("Act.Debt.Settled", "债务清偿结清");
+	AddTag("Act.Favor.Received", "受领恩惠人情");
 	AddTag("Act.Combat.Eliminated", "武装击杀除名");
 	AddTag("Act.Combat.Hit", "近战普通击中");
+	AddTag("Act.Combat.Death", "角色战斗阵亡死亡");
 	AddTag("Act.Combat.AllyAssisted", "守卫同盟协同戒备");
 	AddTag("State.Stealth", "角色潜行潜伏状态");
 	AddTag("Act.Contact.HostileAgent", "私通敌对势力");
 	AddTag("Act.Income.Abnormal", "异常大额收入");
 	AddTag("Act.Plan.Record", "行动计划记录");
 	AddTag("Act.Item.Transferred", "物品转移交接");
+	AddTag("Act.Item.Inspected", "调查审阅物品/通告事实");
+	AddTag("Act.Item.Consumed", "消耗品使用事件");
+	AddTag("Act.Item.Possess", "物品合法持有占有");
+	AddTag("Act.Item.Fenced", "赃物黑市销赃");
+	AddTag("Act.Item.BuyPotion", "购买药剂交易");
+	AddTag("Act.Gate.Open", "机关大门开启事件");
+	AddTag("Act.Door.Unlock", "门锁解锁开启事件");
+	AddTag("Act.Permit.Issued", "通行证件核发");
+	AddTag("Act.Save.Restored", "快照读盘恢复成功");
+	AddTag("Act.Stealth.Unlocked", "潜行撬锁解锁");
 
 	// 8. 状态修饰词与验证标记 (Modifiers & Verification)
 	AddTag("Mod.Signed_Original", "亲笔签署原件");
@@ -92,7 +112,13 @@ static void RegisterNativeTags()
 	AddTag("Mod.State_Intact", "完好无损状态");
 	AddTag("Mod.Unverified", "未经验证");
 	AddTag("Mod.Verified_Fact", "已核实为真世界事实");
+	AddTag("Mod.Verified", "已核实事实凭证");
 	AddTag("Mod.Forged", "伪造仿造凭证");
+	AddTag("Mod.Confidential", "机密绝密状态");
+	AddTag("Mod.Illicit", "违禁非法状态");
+	AddTag("Mod.Official", "官方正规凭据");
+	AddTag("Mod.Stolen", "盗窃所得赃物标记");
+	AddTag("Mod.Weapon", "武器装备分类属性");
 
 	// 9. 原生交互工具与特质 (Native Tools & Traits)
 	AddTag("Tool.Pry", "撬锁破障工具");
@@ -102,6 +128,27 @@ static void RegisterNativeTags()
 	AddTag("Trait.Greedy", "贪婪图财特质");
 	AddTag("Trait.Brave", "勇武强硬特质");
 	AddTag("Stance.Armed", "拔枪威慑姿态");
+
+	// 10. 阵营派系 (Factions)
+	AddTag("Faction.Guard", "守卫城防阵营");
+	AddTag("Faction.Civilian", "平民工匠阵营");
+	AddTag("Faction.Merchant", "商会行会阵营");
+	AddTag("Faction.Outlaw", "黑市法外之徒阵营");
+
+	// 11. 交涉意图扩展 (Intents Extension)
+	AddTag("Intent.Persuade", "说服劝导");
+	AddTag("Intent.Intimidate", "武力威慑");
+	AddTag("Intent.Bribe", "金钱贿赂");
+	AddTag("Intent.Inquire", "打听探询");
+	AddTag("Intent.Negotiate", "平价议价");
+
+	// 12. 事实里程碑与智能对象 (Milestones & Smart Objects)
+	AddTag("Fact.Guard.Yielded", "守卫已妥协让步放行");
+	AddTag("Fact.Hostage.Escaped", "人质已自行脱险");
+	AddTag("Fact.Milestone.NorthGatePassed", "已成功突破北门哨卡进入荒原");
+	AddTag("SmartObject.Talk.Routine", "日常交谈智能对象");
+	AddTag("SmartObject.Guard.Bribe", "守卫贿赂智能对象");
+	AddTag("DamageType.Physical.Melee", "物理近战伤害类型");
 }
 
 void FCausalWorldModule::StartupModule()

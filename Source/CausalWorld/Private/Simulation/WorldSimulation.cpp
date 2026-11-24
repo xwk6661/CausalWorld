@@ -76,7 +76,7 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 		{
 			// 存在目击者或守卫视线直视，原子追加 50 悬赏金币并广播盗窃罪行
 			AddBounty(ActorID, 50);
-			EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Theft")), ActorID, SourceContainerID, TEXT("{\"Reason\":\"TheftWitnessed\"}"));
+			EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Theft"), false), ActorID, SourceContainerID, TEXT("{\"Reason\":\"TheftWitnessed\"}"));
 		}
 	}
 
@@ -197,7 +197,7 @@ void UWorldSimulation::AddGlobalFact(const FSemanticEntry& Fact)
 
 	AuthoritativeState->GlobalFacts.Add(Fact.EntryID, Fact);
 	// 广播因果事实确立事件
-	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Cat.Fact.WorldAction")), FName(TEXT("System")), Fact.EntryID, Fact.DisplayName.ToString());
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Cat.Fact.WorldAction"), false), FName(TEXT("System")), Fact.EntryID, Fact.DisplayName.ToString());
 }
 
 void UWorldSimulation::AddBounty(FName EntityID, int32 BountyDelta)

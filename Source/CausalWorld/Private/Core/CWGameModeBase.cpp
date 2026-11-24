@@ -23,6 +23,7 @@
 #include "Core/CWSaveManager.h"
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Interaction/CWInteractionComponent.h"
 #include "Interaction/CWInteractableActor.h"
 #include "Components/CapsuleComponent.h"
@@ -223,6 +224,14 @@ void ACWGameModeBase::StartPlay()
 		}
 		else
 		{
+#if WITH_EDITOR
+			static bool bFixedUpBlendSpacesOnce = false;
+			if (!bFixedUpBlendSpacesOnce)
+			{
+				bFixedUpBlendSpacesOnce = true;
+				UCWCombatComponent::FixupLocomotionBlendSpaces();
+			}
+#endif
 			SetupPlayableDemoScene();
 			if (FParse::Param(FCommandLine::Get(), TEXT("cwsandboxprobe")))
 			{
@@ -484,10 +493,75 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 		Snapshot(TEXT("Sandbox_06_Gate_Opened"));
 	});
 
-	// 8.8s: 结束探针
-	ScheduleAt(8.8f, []()
+	// 8.7s: 传送至开阔主干道，机位侧后方聚焦玩家，触发进入潜行半蹲模式
+	ScheduleAt(8.7f, [WeakChar, WeakPC]()
 	{
-		UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] === 探针流程全部完成，全量 6 张截图已生成于 Saved/Screenshots/ ==="));
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakChar->SetActorLocation(FVector(0.0f, -1450.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-8.0f, 70.0f, 0.0f));
+		WeakChar->SetStealthMode(true);
+	});
+
+	// 9.4s: 抓取玩家半蹲静止待机截图 (MM_Standing_To_Crouch 播毕，进入 MM_Crouch_Idle)
+	ScheduleAt(9.4f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_07_Player_Crouch_Idle"));
+	});
+
+	// 9.7s: 开启持续向前潜行推移 (Velocity 160 cm/s，驱动 BS_Crouch_Locomotion 展现 MM_Crouch_Walking)
+	static FTimerHandle CrouchWalkTimerHandle;
+	ScheduleAt(9.7f, [WeakChar, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakThis.IsValid()) return;
+		WeakThis->GetWorldTimerManager().SetTimer(CrouchWalkTimerHandle, [WeakChar]()
+		{
+			if (WeakChar.IsValid() && WeakChar->GetCharacterMovement())
+			{
+				const FVector Fwd = WeakChar->GetActorForwardVector();
+				WeakChar->AddMovementInput(Fwd, 1.0f);
+				WeakChar->GetCharacterMovement()->Velocity = Fwd * 160.0f;
+			}
+		}, 0.05f, true);
+	});
+
+	// 10.35s: 抓取玩家潜行移动行走截图 (BS_Crouch_Locomotion 驱动 MM_Crouch_Walking)
+	ScheduleAt(10.35f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_08_Player_Crouch_Walking"));
+	});
+
+	// 10.6s: 停止潜行推移
+	ScheduleAt(10.6f, [WeakChar, WeakThis]()
+	{
+		if (WeakThis.IsValid())
+		{
+			WeakThis->GetWorldTimerManager().ClearTimer(CrouchWalkTimerHandle);
+		}
+		if (WeakChar.IsValid() && WeakChar->GetCharacterMovement())
+		{
+			WeakChar->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+		}
+	});
+
+	// 10.8s: 恢复站立行走模式 (触发 MM_Crouch_To_Stand 起立过渡)
+	ScheduleAt(10.8f, [WeakChar]()
+	{
+		if (WeakChar.IsValid())
+		{
+			WeakChar->SetStealthMode(false);
+		}
+	});
+
+	// 11.5s: 抓取玩家起立完成站立待机截图 (起立过渡播毕，回归自然呼吸 MM_Idle，绝无拳击架势)
+	ScheduleAt(11.5f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_09_Player_Stand_Up"));
+	});
+
+	// 12.0s: 结束探针
+	ScheduleAt(12.0f, []()
+	{
+		UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] === 探针流程全部完成，全量 9 张关键机位截图已生成于 Saved/Screenshots/ ==="));
 		if (FParse::Param(FCommandLine::Get(), TEXT("cwsandboxprobeexit")))
 		{
 			FGenericPlatformMisc::RequestExit(false);

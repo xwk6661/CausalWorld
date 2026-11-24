@@ -833,17 +833,26 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
 		{
 			const float CurrentSpeed2D = GetVelocity().Size2D();
-			// 原地静止时播放利落的屈膝蹲伏/起立过渡动态蒙太奇，移动中则由 BlendSpace 自动跨步混合
-			if (CurrentSpeed2D < 50.0f)
+			if (bIsStealthMode)
 			{
-				const TCHAR* TransitionSeqPath = bIsStealthMode ?
-					TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch") :
-					TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
-
-				const float PlayRate = bIsStealthMode ? 1.8f : 3.0f;
-				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, TransitionSeqPath))
+				// 下蹲过渡：在 ABP_Crouch 的 DefaultSlot 中播放 MM_Standing_To_Crouch
+				const TCHAR* CrouchSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch");
+				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, CrouchSeqPath))
 				{
-					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.10f, 0.15f, PlayRate);
+					// 原地静止时完整播放屈膝下蹲 (1.15x 速率)，移动中播放快速切入 (1.4x 速率)
+					const float PlayRate = (CurrentSpeed2D < 50.0f) ? 1.15f : 1.4f;
+					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.12f, 0.20f, PlayRate);
+				}
+			}
+			else
+			{
+				// 起立过渡：在 ABP_Unarmed 的 DefaultSlot 中播放 MM_Crouch_To_Stand
+				const TCHAR* StandSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
+				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, StandSeqPath))
+				{
+					// 原地静止时完整播放挺拔起立 (1.20x 速率)，移动中利落伸展 (1.4x 速率)
+					const float PlayRate = (CurrentSpeed2D < 50.0f) ? 1.20f : 1.4f;
+					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.10f, 0.25f, PlayRate);
 				}
 			}
 		}

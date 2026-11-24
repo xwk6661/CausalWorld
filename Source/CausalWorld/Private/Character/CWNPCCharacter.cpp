@@ -1747,3 +1747,20 @@ bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate)
 	}
 	return false;
 }
+
+UAnimSequenceBase* ACWNPCCharacter::GetPeacefulIdleAnimation() const
+{
+	const bool bIsGuard = NPCID.ToString().Contains(TEXT("Guard")) ||
+		(SpecialStats && SpecialStats->FactionTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Faction.Guard"), false)));
+
+	// 阵营为卫兵且处于站岗待命状态时，播放严谨挺拔的哨兵站姿 MM_Standing_Idle_3
+	if (bIsGuard)
+	{
+		static UAnimSequence* GuardIdleSeq = LoadObject<UAnimSequence>(
+			nullptr, TEXT("/Game/Combat/Animations/Sword/MM_Standing_Idle_3.MM_Standing_Idle_3"));
+		return GuardIdleSeq;
+	}
+
+	// 平民、商人、黑市掮客：返回 nullptr，使 DefaultSlot 留空，由 ABP_Unarmed (BS_Idle_Walk_Run) 原生驱动松弛呼吸的 MM_Idle
+	return nullptr;
+}
