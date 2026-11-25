@@ -2404,12 +2404,12 @@ bool UCWCombatComponent::FixupLocomotionBlendSpaces()
 		UE_LOG(LogCW, Warning, TEXT("[Animation] BS_GreatSword_Locomotion updated with %d samples."), NumSamples);
 	}
 
-	// 3. Crouch Locomotion (100% 纯正空手自然蹲伏待机与潜行步态，坚决根除持枪姿态与根骨骼位移闪现)
+	// 3. Crouch Locomotion (100% 纯正空手自然蹲伏待机与 Sneaking Forward 潜行步态，坚决根除持枪姿态与骨盆位移闪现)
 	UAnimSequence* CrouchIdle     = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Idle.MM_Crouch_Idle"));
-	UAnimSequence* CrouchSneak    = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walking.MM_Crouch_Walking"));
+	UAnimSequence* CrouchSneak    = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Sneaking_Forward.MM_Sneaking_Forward"));
 	if (!CrouchSneak)
 	{
-		CrouchSneak = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouched_Walking_2.MM_Crouched_Walking_2"));
+		CrouchSneak = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walking.MM_Crouch_Walking"));
 	}
 	UAnimSequence* CrouchWalkFwd  = CrouchSneak;
 	UAnimSequence* CrouchWalkBwd  = LoadAnim(TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_Walking_Backwards.MM_Crouch_Walking_Backwards"));
@@ -2443,14 +2443,14 @@ bool UCWCombatComponent::FixupLocomotionBlendSpaces()
 			float Speed = BSCrouch->GetBlendSample(i).SampleValue.Y;
 			const float Direction = BSCrouch->GetBlendSample(i).SampleValue.X;
 
-			if (FMath::IsNearlyEqual(Speed, 300.0f, 5.0f))
+			if (FMath::IsNearlyEqual(Speed, 150.0f, 5.0f) || FMath::IsNearlyEqual(Speed, 218.0f, 5.0f))
 			{
-				Speed = 150.0f;
+				Speed = 218.0f;
 				BSCrouch->EditSampleValue(i, FVector(Direction, Speed, 0.0f));
 			}
-			else if (FMath::IsNearlyEqual(Speed, 600.0f, 5.0f))
+			else if (FMath::IsNearlyEqual(Speed, 300.0f, 5.0f) || FMath::IsNearlyEqual(Speed, 320.0f, 5.0f) || FMath::IsNearlyEqual(Speed, 600.0f, 5.0f))
 			{
-				Speed = 300.0f;
+				Speed = 320.0f;
 				BSCrouch->EditSampleValue(i, FVector(Direction, Speed, 0.0f));
 			}
 
