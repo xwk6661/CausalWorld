@@ -225,14 +225,14 @@ ACWCharacter::ACWCharacter()
 	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r")));
 	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// 规范骨骼网格体初始相对坐标与朝向，开启精准物理查询碰撞 (96cm 胶囊体半高匹配 Z=-96cm 严丝合缝贴地)
+	// 规范骨骼网格体初始相对坐标与朝向 (96cm 胶囊体半高匹配 Z=-96cm，ECC_Visibility 忽略自身以避免 FootIK 自碰撞)
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	GetMesh()->SetCollisionObjectType(ECC_Pawn);
 	GetMesh()->SetCollisionResponseToAllChannels(ECR_Ignore);
 	GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 
@@ -284,6 +284,13 @@ ACWCharacter::ACWCharacter()
 void ACWCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 强制对齐骨骼网格体相对坐标，防止蓝图 CDO 历史序列化偏移导致脚底陷地或悬空
+	if (GetMesh())
+	{
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
+		GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	}
 
 	// 视口输入焦点强制捕获：杜绝新窗口首次启动时因控制台抢占焦点导致的 WASD 移动无效
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -794,10 +801,9 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 	{
 		if (bIsStealthMode)
 		{
-			// 潜行半蹲姿态：胶囊体半高从 96cm 压缩至 56cm
+			// 潜行半蹲姿态：先收缩胶囊体再下移中心 40cm (bSweep=true 防止穿地)
 			Capsule->SetCapsuleHalfHeight(56.0f, true);
-			// 胶囊体中心保持底面贴地：半高缩减 40cm，角色中心下移 40cm 杜绝离地掉落震颤
-			AddActorWorldOffset(FVector(0.f, 0.f, -40.f), false);
+			AddActorWorldOffset(FVector(0.f, 0.f, -40.f), true);
 			if (GetMesh())
 			{
 				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -56.f));
@@ -814,10 +820,9 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 		}
 		else
 		{
-			// 恢复正常站立姿态
+			// 恢复站立姿态：先向上抬升 40cm 再还原 96cm 胶囊体半高，严防胶囊体向下捅穿地面产生物理反弹
+			AddActorWorldOffset(FVector(0.f, 0.f, 40.f), true);
 			Capsule->SetCapsuleHalfHeight(96.0f, true);
-			// 胶囊体恢复 96cm，角色中心上移 40cm 杜绝穿地卡顿
-			AddActorWorldOffset(FVector(0.f, 0.f, 40.f), false);
 			if (GetMesh())
 			{
 				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
@@ -837,20 +842,20 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 	UpdateMovementConstraints();
 	UpdateLocomotionAnimInstance();
 
-	// 3. 顺滑播放过渡动画：加快播放速率至 1.50x (约 0.48s)，期间锁定 WASD 输入杜绝滑步漂移
+	// 3. 顺滑播放过渡动画：约 0.50s~0.52s 紧凑完成，过渡期间锁定全部 WASD 输入与水平速度杜绝漂移
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
 		{
-			const float PlayRate = 1.50f;
 			if (bIsStealthMode)
 			{
-				// 下蹲过渡：在 ABP_Crouch 的 DefaultSlot 中播放 MM_Standing_To_Crouch
+				// 下蹲过渡：在 ABP_Crouch 的 DefaultSlot 中以 1.85x 速率播放 MM_Standing_To_Crouch (~0.50s)
+				const float PlayRate = 1.85f;
 				const TCHAR* CrouchSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch");
 				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, CrouchSeqPath))
 				{
-					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.08f, 0.15f, PlayRate);
-					const float TransDuration = FMath::Max(0.2f, (TransSeq->GetPlayLength() / PlayRate) - 0.04f);
+					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.06f, 0.14f, PlayRate);
+					const float TransDuration = FMath::Max(0.25f, (TransSeq->GetPlayLength() / PlayRate) - 0.02f);
 					GetWorldTimerManager().ClearTimer(StanceTransitionTimerHandle);
 					GetWorldTimerManager().SetTimer(StanceTransitionTimerHandle, [this]()
 					{
@@ -864,17 +869,27 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 			}
 			else
 			{
-				// 起立过渡：在 ABP_Unarmed 的 DefaultSlot 中播放 MM_Crouch_To_Stand
+				// 起立过渡：跳过前段 0.34s 静默帧并在约 0.52s 内完整起身回稳，避免尾部冗余定格拖慢节奏
+				const float PlayRate = 2.15f;
 				const TCHAR* StandSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
 				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, StandSeqPath))
 				{
-					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.08f, 0.15f, PlayRate);
-					const float TransDuration = FMath::Max(0.2f, (TransSeq->GetPlayLength() / PlayRate) - 0.04f);
+					const float StartPos = 0.34f;
+					const float ActiveTransDuration = 0.52f;
+					AnimInst->PlaySlotAnimationAsDynamicMontage(
+						TransSeq,
+						FName(TEXT("DefaultSlot")),
+						0.06f,
+						0.18f,
+						PlayRate,
+						1,
+						-1.0f,
+						StartPos);
 					GetWorldTimerManager().ClearTimer(StanceTransitionTimerHandle);
-					GetWorldTimerManager().SetTimer(StanceTransitionTimerHandle, [this]()
+					GetWorldTimerManager().SetTimer(StanceTransitionTimerHandle, [this, ActiveTransDuration]()
 					{
 						bIsStanceTransitioning = false;
-					}, TransDuration, false);
+					}, ActiveTransDuration, false);
 				}
 				else
 				{
@@ -882,6 +897,14 @@ void ACWCharacter::SetStealthMode(bool bEnable)
 				}
 			}
 		}
+		else
+		{
+			bIsStanceTransitioning = false;
+		}
+	}
+	else
+	{
+		bIsStanceTransitioning = false;
 	}
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
@@ -1349,9 +1372,17 @@ void ACWCharacter::Tick(float DeltaTime)
 		SaveMgr->TickPlayTime(DeltaTime);
 	}
 
+	// 0.04 姿态过渡期强硬锁定水平速度，杜绝惯性或任何输入源造成的滑动漂移
+	if (bIsStanceTransitioning && GetCharacterMovement())
+	{
+		GetCharacterMovement()->Velocity.X = 0.0f;
+		GetCharacterMovement()->Velocity.Y = 0.0f;
+		ConsumeMovementInputVector();
+	}
+
 	// 0.05 独立视口移动输入兜底自愈：若处于独立游戏视口 (-game) 或 Legacy 轴映射被过滤，
 	// 直接通过 PlayerController 查询物理按键（W/A/S/D）补发移动，确保 100% 具备最高鲁棒性
-	if (!IsInputBlockedForUI() && Controller && Controller->IsPlayerController())
+	if (!IsInputBlockedForUI() && !bIsStanceTransitioning && Controller && Controller->IsPlayerController())
 	{
 		bool bBlockedByCombat = false;
 		if (CombatComponent)
@@ -1360,6 +1391,7 @@ void ACWCharacter::Tick(float DeltaTime)
 			bBlockedByCombat = (State == ECWCombatActionState::Windup ||
 								State == ECWCombatActionState::ActiveDamage ||
 								State == ECWCombatActionState::Executing ||
+								State == ECWCombatActionState::Recovery ||
 								State == ECWCombatActionState::Parrying ||
 								State == ECWCombatActionState::Staggered ||
 								State == ECWCombatActionState::PoiseBroken);

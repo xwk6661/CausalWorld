@@ -2440,8 +2440,19 @@ bool UCWCombatComponent::FixupLocomotionBlendSpaces()
 		const int32 NumSamples = BSCrouch->GetNumberOfBlendSamples();
 		for (int32 i = 0; i < NumSamples; ++i)
 		{
-			const float Speed = BSCrouch->GetBlendSample(i).SampleValue.Y;
+			float Speed = BSCrouch->GetBlendSample(i).SampleValue.Y;
 			const float Direction = BSCrouch->GetBlendSample(i).SampleValue.X;
+
+			if (FMath::IsNearlyEqual(Speed, 300.0f, 5.0f))
+			{
+				Speed = 150.0f;
+				BSCrouch->EditSampleValue(i, FVector(Direction, Speed, 0.0f));
+			}
+			else if (FMath::IsNearlyEqual(Speed, 600.0f, 5.0f))
+			{
+				Speed = 300.0f;
+				BSCrouch->EditSampleValue(i, FVector(Direction, Speed, 0.0f));
+			}
 
 			if (FMath::IsNearlyZero(Speed, 10.0f))
 			{

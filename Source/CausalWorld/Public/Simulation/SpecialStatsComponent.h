@@ -197,9 +197,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
 	float JogSpeed = 480.0f;
 
-	/** 潜行移动速度 (Sneak Speed, 默认 95.0 cm/s，严丝合缝契合潜行步行动画步频步幅，杜绝高频滑步) */
+	/** 潜行移动速度 (Sneak Speed, 默认 145.0 cm/s，配合 1.35x 动画速率与 Y=150 BlendSpace 实现 1:1 无滑步潜行) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
-	float SneakWalkSpeed = 95.0f;
+	float SneakWalkSpeed = 145.0f;
 
 	/** 敏捷对移速的加成权重 (每点敏捷相对于基准 5 修正百分比，默认 0.03 = ±3%/点) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")

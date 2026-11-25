@@ -517,56 +517,65 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
 			FVector FootL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_l"))) : FVector::ZeroVector;
 			FVector FootR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_r"))) : FVector::ZeroVector;
+			FVector BallL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_l"))) : FVector::ZeroVector;
+			FVector BallR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_r"))) : FVector::ZeroVector;
 			FHitResult Hit;
 			FCollisionQueryParams Params(SCENE_QUERY_STAT(ProbeFootCheck), true);
+			Params.AddIgnoredActor(WeakChar.Get());
 			float FloorZ = 0.f;
 			if (WeakChar->GetWorld()->LineTraceSingleByChannel(Hit, WeakChar->GetActorLocation() + FVector(0,0,50), WeakChar->GetActorLocation() - FVector(0,0,200), ECC_WorldStatic, Params))
 			{
 				FloorZ = Hit.ImpactPoint.Z;
 			}
-			UE_LOG(LogCW, Warning, TEXT("[FootProbe][Crouch] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | FootLZ=%.2f (Delta=%.2f), FootRZ=%.2f (Delta=%.2f) | FloorZ=%.2f"),
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][CrouchIdle] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | BallL=%.2f BallR=%.2f (DeltaL=%.2f DeltaR=%.2f) | FootL=%.2f FootR=%.2f | FloorZ=%.2f"),
 				WeakChar->GetActorLocation().Z, Mesh ? Mesh->GetRelativeLocation().Z : 0.f, Mesh ? Mesh->GetComponentLocation().Z : 0.f,
-				FootL.Z, FootL.Z - FloorZ, FootR.Z, FootR.Z - FloorZ, FloorZ);
+				BallL.Z, BallR.Z, BallL.Z - FloorZ, BallR.Z - FloorZ, FootL.Z, FootR.Z, FloorZ);
 		}
 		Snapshot(TEXT("Sandbox_07_Player_Crouch_Idle"));
 	});
 
-	// 9.7s: 开启持续向前潜行推移 (Velocity 95 cm/s，契合潜行步频步幅，驱动 BS_Crouch_Locomotion 展现 MM_Crouch_Walking)
-	static FTimerHandle CrouchWalkTimerHandle;
-	ScheduleAt(9.7f, [WeakChar, WeakThis]()
+	// 9.7s: 模拟按住 W 键潜行前进 (触发真实的 CWCharacter::Tick W 键每帧输入与 CharacterMovement 加速，驱动 BS_Crouch_Locomotion)
+	ScheduleAt(9.7f, [WeakPC]()
 	{
-		if (!WeakChar.IsValid() || !WeakThis.IsValid()) return;
-		WeakThis->GetWorldTimerManager().SetTimer(CrouchWalkTimerHandle, [WeakChar]()
+		if (WeakPC.IsValid())
 		{
-			if (WeakChar.IsValid() && WeakChar->GetCharacterMovement())
-			{
-				const FVector Fwd = WeakChar->GetActorForwardVector();
-				WeakChar->AddMovementInput(Fwd, 1.0f);
-				WeakChar->GetCharacterMovement()->Velocity = Fwd * 95.0f;
-			}
-		}, 0.05f, true);
+			WeakPC->InputKey(FInputKeyParams(EKeys::W, IE_Pressed, 1.0, false));
+		}
 	});
 
-	// 10.35s: 抓取玩家潜行移动行走截图 (BS_Crouch_Locomotion 驱动 MM_Crouch_Walking)
-	ScheduleAt(10.35f, [Snapshot]()
+	// 10.35s: 抓取玩家潜行移动行走截图 + 记录骨盆相对胶囊体水平偏移、实时速度与加速度
+	ScheduleAt(10.35f, [WeakChar, Snapshot]()
 	{
+		if (WeakChar.IsValid() && WeakChar->GetMesh())
+		{
+			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
+			FVector Pelvis = Mesh->GetSocketLocation(FName(TEXT("pelvis")));
+			FVector ActorLoc = WeakChar->GetActorLocation();
+			FVector BallL = Mesh->GetSocketLocation(FName(TEXT("ball_l")));
+			FVector BallR = Mesh->GetSocketLocation(FName(TEXT("ball_r")));
+			float PelvisHorizDist = FVector::Dist2D(Pelvis, ActorLoc);
+			float Vel2D = WeakChar->GetVelocity().Size2D();
+			float Accel2D = WeakChar->GetCharacterMovement() ? WeakChar->GetCharacterMovement()->GetCurrentAcceleration().Size2D() : 0.0f;
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][CrouchWalk] Vel2D=%.1f Accel2D=%.1f | PelvisHorizOffset=%.2fcm | BallLZ=%.2f BallRZ=%.2f"),
+				Vel2D, Accel2D, PelvisHorizDist, BallL.Z, BallR.Z);
+		}
 		Snapshot(TEXT("Sandbox_08_Player_Crouch_Walking"));
 	});
 
-	// 10.6s: 停止潜行推移
-	ScheduleAt(10.6f, [WeakChar, WeakThis]()
+	// 10.6s: 松开 W 键并停止潜行推移
+	ScheduleAt(10.6f, [WeakChar, WeakPC]()
 	{
-		if (WeakThis.IsValid())
+		if (WeakPC.IsValid())
 		{
-			WeakThis->GetWorldTimerManager().ClearTimer(CrouchWalkTimerHandle);
+			WeakPC->InputKey(FInputKeyParams(EKeys::W, IE_Released, 0.0, false));
 		}
 		if (WeakChar.IsValid() && WeakChar->GetCharacterMovement())
 		{
-			WeakChar->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+			WeakChar->GetCharacterMovement()->StopMovementImmediately();
 		}
 	});
 
-	// 10.8s: 恢复站立行走模式 (触发 MM_Crouch_To_Stand 起立过渡)
+	// 10.8s: 恢复站立行走模式 (触发 MM_Crouch_To_Stand 起立过渡，锁定 WASD 0.52s)
 	ScheduleAt(10.8f, [WeakChar]()
 	{
 		if (WeakChar.IsValid())
@@ -575,24 +584,27 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 		}
 	});
 
-	// 11.5s: 抓取玩家起立完成站立待机截图 (起立过渡播毕，回归自然呼吸 MM_Idle，绝无拳击架势)
-	ScheduleAt(11.5f, [WeakChar, Snapshot]()
+	// 11.55s: 抓取玩家起立完成站立待机截图 (起立过渡已于 ~11.32s 完全播毕，回归自然呼吸 MM_Idle)
+	ScheduleAt(11.55f, [WeakChar, Snapshot]()
 	{
 		if (WeakChar.IsValid())
 		{
 			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
 			FVector FootL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_l"))) : FVector::ZeroVector;
 			FVector FootR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_r"))) : FVector::ZeroVector;
+			FVector BallL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_l"))) : FVector::ZeroVector;
+			FVector BallR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_r"))) : FVector::ZeroVector;
 			FHitResult Hit;
 			FCollisionQueryParams Params(SCENE_QUERY_STAT(ProbeFootCheckStand), true);
+			Params.AddIgnoredActor(WeakChar.Get());
 			float FloorZ = 0.f;
 			if (WeakChar->GetWorld()->LineTraceSingleByChannel(Hit, WeakChar->GetActorLocation() + FVector(0,0,50), WeakChar->GetActorLocation() - FVector(0,0,200), ECC_WorldStatic, Params))
 			{
 				FloorZ = Hit.ImpactPoint.Z;
 			}
-			UE_LOG(LogCW, Warning, TEXT("[FootProbe][Stand] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | FootLZ=%.2f (Delta=%.2f), FootRZ=%.2f (Delta=%.2f) | FloorZ=%.2f"),
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][Stand] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | BallL=%.2f BallR=%.2f (DeltaL=%.2f DeltaR=%.2f) | FootL=%.2f FootR=%.2f | FloorZ=%.2f"),
 				WeakChar->GetActorLocation().Z, Mesh ? Mesh->GetRelativeLocation().Z : 0.f, Mesh ? Mesh->GetComponentLocation().Z : 0.f,
-				FootL.Z, FootL.Z - FloorZ, FootR.Z, FootR.Z - FloorZ, FloorZ);
+				BallL.Z, BallR.Z, BallL.Z - FloorZ, BallR.Z - FloorZ, FootL.Z, FootR.Z, FloorZ);
 		}
 		Snapshot(TEXT("Sandbox_09_Player_Stand_Up"));
 	});

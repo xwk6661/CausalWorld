@@ -1990,14 +1990,19 @@ bool UCWBenchmarkRunner::RunSuite_StealthAndPickpocketingMechanics()
 			return false;
 		}
 
-		ACWNPCCharacter* TestNPC = World->SpawnActor<ACWNPCCharacter>();
+		FActorSpawnParameters BenchSpawnParams;
+		BenchSpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+		ACWNPCCharacter* TestNPC = World->SpawnActor<ACWNPCCharacter>(
+			ACWNPCCharacter::StaticClass(), FVector(0.f, 0.f, 150.f), FRotator::ZeroRotator, BenchSpawnParams);
 		if (!TestNPC)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite 12] Failed: SpawnActor<ACWNPCCharacter> returned null!"));
 			return false;
 		}
 
-		ACWCharacter* TestPlayer = World->SpawnActor<ACWCharacter>();
+		ACWCharacter* TestPlayer = World->SpawnActor<ACWCharacter>(
+			ACWCharacter::StaticClass(), FVector(-200.f, 0.f, 150.f), FRotator::ZeroRotator, BenchSpawnParams);
 		if (!TestPlayer)
 		{
 			TestNPC->Destroy();
@@ -2059,7 +2064,11 @@ bool UCWBenchmarkRunner::RunSuite_StealthAndPickpocketingMechanics()
 	// ---------------------------------------------------------------------------
 	{
 		UWorld* World = GetWorld();
-		ACWCharacter* PosturePlayer = World ? World->SpawnActor<ACWCharacter>() : nullptr;
+		FActorSpawnParameters PostureSpawnParams;
+		PostureSpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ACWCharacter* PosturePlayer = World
+			? World->SpawnActor<ACWCharacter>(ACWCharacter::StaticClass(), FVector(0.f, 0.f, 150.f), FRotator::ZeroRotator, PostureSpawnParams)
+			: nullptr;
 		if (!PosturePlayer)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite 12] Failed: SpawnActor for PosturePlayer failed!"));
