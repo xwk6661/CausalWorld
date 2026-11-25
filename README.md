@@ -32,7 +32,7 @@ Run_Combat_Arena.bat
 - **控制台调速指令**：
   - `cw.SetWalkSpeed <速度>`：设置步行基准速度（默认 200 cm/s）；
   - `cw.SetJogSpeed <速度>`：设置慢跑基准速度（默认 480 cm/s）；
-  - `cw.SetCrouchSpeed <速度>`：设置潜行半蹲基准速度（默认 160 cm/s）；
+  - `cw.SetCrouchSpeed <速度>`：设置潜行半蹲基准速度（默认 212 cm/s，敏捷 6 派生 ~218.4 cm/s，匹配 `MM_Sneaking_Forward` 1.07x 步频）；
   - `cw.SetSpeedMultiplier <倍率>`：设置角色全局移动速度倍率（默认 1.0）；
   - `cw.ToggleWalk`：切换走/跑模式（等价于按 CapsLock）。
 
@@ -46,7 +46,7 @@ Run_Playable_Demo.bat
   - `[鼠标]`：第三人称越肩视口环顾；
   - `[CapsLock]`：切换步行模式（Walk / 200 cm/s）与慢跑模式（Jog / 480 cm/s）；
   - `[ [ / ] ]`：微调当前模式移动速度（步进 ±20 cm/s）；
-  - `[C / Ctrl]`：切换潜行与正常站立姿态（进入/退出平滑播放 `MM_Stand_To_Crouch` / `MM_Crouch_To_Stand` 姿态过渡蒙太奇，移动接入多向潜行步态混合空间 `BS_Crouch_Locomotion`，纯静止保持 `MM_Crouch_Idle`，胶囊体压缩 $96\text{ cm} \to 56\text{ cm}$ 配合足底贴地补偿，半蹲消音、降低脚步声压制 NPC 听觉视距，动态驱动 HUD 潜行警戒眼准星）；
+  - `[C / Ctrl]`：切换潜行与正常站立姿态（进入/退出平滑播放 `MM_Standing_To_Crouch` 1.85x / `MM_Crouch_To_Stand` 2.15x 过渡动画，过渡期约 0.5s 自动锁定 WASD 防漂移；移动接入 `BS_Crouch_Locomotion` 驱动无武器 `MM_Sneaking_Forward` 1.07x，纯静止保持 `MM_Crouch_Idle`；胶囊体在 $96\text{ cm}$ 与 $56\text{ cm}$ 间安全切换并锁定足底贴地，消音降噪压制 NPC 听觉视距并动态驱动 HUD 潜行警戒眼准星）；
   - `[E]`：通用场景交互（准星对准地面物品拾取 / 对准活体 NPC 开启交涉对话并触发 0.35s 电影感过肩特写运镜 / 潜行绕背顺手牵羊 / 对准 NPC 遗体搜刮 / 对准场景交互实体调查触发）；
   - `[1/2/3]`：交涉对话模式下选择交涉方案；
   - `[Tab / I]`：开启角色属性与随身行囊面板（SPECIAL 属性与负重系统，支持 UInvalidationBox 优化）；
@@ -95,7 +95,7 @@ Run_Immersion_Benchmark.bat
    - 规则与物理视线驱动：任一守卫遭受攻击，立即向周围广播告警；
    - 视距 $850\text{ cm}$、视锥 $135^\circ$ 的射线无遮挡判定，以及 $350\text{ cm}$ 听觉警戒圈；目击盟友（或听见动静）的友善守卫立即介入协同合围，0 复杂行为树开销。
 4. **沉浸式潜行姿态与活体顺手牵羊/偷窃系统（Stealth & Theft Authority）**：
-   - **潜行姿态压缩与消音**：按 `[C / Ctrl]` 切换半蹲，平滑播放 `MM_Stand_To_Crouch` / `MM_Crouch_To_Stand` 姿态过渡蒙太奇（胶囊体 $96\text{ cm} \to 56\text{ cm}$ 伴随足底贴地补偿，消除抽搐下沉与悬空；潜行基准移速 $160\text{ cm/s}$）；脚步声压制使 NPC 听觉察知范围从 $350\text{ cm}$ 骤降至 $75\text{ cm}$ 贴身碰撞圈，潜行技能缩减视线探测距离；
+   - **潜行姿态压缩与消音**：按 `[C / Ctrl]` 切换半蹲，平滑播放 `MM_Standing_To_Crouch`（1.85x）/ `MM_Crouch_To_Stand`（2.15x 跳过前导静默帧）过渡动画且过渡期内自动锁定 WASD 防止漂移；胶囊体 $96\text{ cm} \to 56\text{ cm}$ 配合网元对齐（`-96cm / -56cm`）与 `pelvis` 水平位移剥离（零循环闪现、零浮空陷地）；前向采用空手俯身 `MM_Sneaking_Forward`（1.07x）与 `SneakWalkSpeed = 212 cm/s`（派生约 `218.4 cm/s`）1:1 匹配；脚步声压制使 NPC 听觉察知范围从 $350\text{ cm}$ 骤降至 $75\text{ cm}$ 贴身碰撞圈，潜行技能缩减视线探测距离；
    - **动态警戒准星 UX**：HUD 准星实时呈现 `[ · ] 潜行隐蔽`（青绿）、`[ (·) ] 警觉察知`（琥珀金）与 `[ <·> ] 暴露曝光`（猩红）；
    - **背身活体顺手牵羊**：在未被发现且处于目标身后（视线夹角 $\ge 78.5^\circ$）时，按 `[E]` 唤起暗色调顺手牵羊窃取模态；
    - **CRPG / D&D 对抗数学模型**：$45\% + \text{AGI}\times 3 + \text{Sleight}\times 0.5 - \text{PER}\times 4 - \text{OBS}\times 0.25 - \text{Weight}\times 6 - \text{Value}\times 0.05$，严格双向钳位 $[5\%, 95\%]$；
@@ -143,13 +143,13 @@ Run_Immersion_Benchmark.bat
       - 扫掠判定锚点绑定右拳（`hand_r_socket`，缺失时自动回退 `hand_r` 骨骼），沿小臂到手掌解剖学生成采样球；
       - **战技与腿法动态识别**：智能多级裁决器（`IsAttackKickType`）结合数据资产 `bIsKickAttack`，自动将 V 键战技与终结飞踢切换至右脚掌/脚尖（`foot_r` / `ball_r`），彻底解决回旋踢判定粘在右手上的历史缺陷；
       - 角色网格体开启 `QueryOnly` 物理碰撞，配合 75cm（终结技 110cm）`spine_03` 脊柱核心穿透双重校验，杜绝胶囊体外边缘蹭碰的空气刀；
-    - **姿态与朝向自适应对齐**：构造函数与 `BeginPlay` 强制将骨骼网格体校准为 `Yaw = -90.0°` 与 `Z = -90.0cm`，使小人面朝正前方笔直奔跑；
+    - **姿态与朝向自适应对齐**：构造函数与 `BeginPlay` 强制将骨骼网格体校准为 `Yaw = -90.0°` 与 `Z = -96.0cm`（匹配 96cm 胶囊体半高贴地），并对玩家 Mesh 禁用 `ECC_Visibility` 碰撞以避免 `FootIK` 自碰撞；
     - **多武器专属 Locomotion 与变体动画蓝图动态切换**：
       - 基于当前持械类型（徒手 / 单手剑 / 双手大剑）与潜行状态，`ACWCharacter::UpdateLocomotionAnimInstance()` 动态无缝切换 `ABP_Unarmed`、`ABP_Sword`、`ABP_GreatSword`、`ABP_Crouch`；
       - 专属混合空间（`BS_Sword_Locomotion`、`BS_GreatSword_Locomotion`、`BS_Crouch_Locomotion`）内置专属持握、静止待机与走跑步态；
       - **ControlRig FootIK 旁路架构**：攻克 Mixamo 步态重定向缺少 `ik_foot` 曲线导致的骨盆倾斜 45°、双脚世界原点钉死与下肢拉扯变形硬伤，在变体动画蓝图中彻底旁路 `CR_Mannequin_FootIK`，实现丝滑纯正的自然步态；
     - **移动速度多阶调校与运行时调速体系**：
-      - 建立 `WalkSpeed`（200 cm/s，自然脚步步频）、`JogSpeed`（480 cm/s，慢跑巡航）、`SneakWalkSpeed`（160 cm/s，半蹲静音）分级基准体系；
+      - 建立 `WalkSpeed`（200 cm/s，自然脚步步频）、`JogSpeed`（480 cm/s，慢跑巡航）、`SneakWalkSpeed`（212 cm/s，敏捷 6 派生 ~218.4 cm/s 与 `MM_Sneaking_Forward` 1.07x 1:1 同步）分级基准体系；
       - 深度集成 SPECIAL 敏捷、耐力加成与背包负重超重阶梯惩罚；
       - 支持 `CapsLock` 一键切换走/跑，`[` 和 `]` 实时微调（±20 cm/s）带 HUD 屏显通知，并提供完整控制台调速指令；
     - **NPC RPG 属性统一与竞技场沉浸对决调校**：
