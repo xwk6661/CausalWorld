@@ -63,9 +63,10 @@ Source/CausalWorld/
 │   ├── Combat/                      (CWCombatComponent.h, CWWeaponDataAsset.h, CWTargetingComponent.h, AnimNotifyState_CW*)
 │   ├── Core/                        (CWGameModeBase.h, CWHUD.h, CWLog.h, CWSaveManager.h, CWTypes.h, CWBenchmarkRunner.h)
 │   ├── Dialogue/                    (CWDialogueTypes.h, AgentMind.h)
-│   ├── Interaction/                 (CWInteractionComponent.h, CWSmartObjectComponent.h, ActionValidator.h, InteractionFlowDispatcher.h)
+│   ├── Interaction/                 (CWInteractionComponent.h, CWInteractableActor.h, CWSmartObjectComponent.h, ActionValidator.h, InteractionFlowDispatcher.h)
 │   ├── Inventory/                   (CWItemActor.h)
 │   ├── Simulation/                  (WorldSimulation.h, WorldState.h, TagMatcher.h, SpecialStatsComponent.h, Quest/DeclarativeQuestSubsystem.h, Quest/PreemptiveFactTracker.h)
+│   ├── UI/                          (CWUserWidget.h, CWInventoryWidget.h)
 │   └── CausalWorld.h
 ├── Private/                         ← 【私有实现层】(逻辑与渲染解耦实现)
 │   ├── AI/                          (CWAIController.cpp, CWNPCAIDataAsset.cpp, BTTask_*, BTService_*, BTDecorator_*)
@@ -73,11 +74,12 @@ Source/CausalWorld/
 │   ├── Combat/                      (CWCombatComponent.cpp, CWWeaponDataAsset.cpp, CWTargetingComponent.cpp, AnimNotifyState_CW*)
 │   ├── Core/                        (CWGameModeBase.cpp, CWHUD*.cpp, CWLog.cpp, CWSaveManager.cpp, CWBenchmarkRunner.cpp, CWTypes.cpp)
 │   ├── Dialogue/                    (CWDialogueTypes.cpp, AgentMind.cpp)
-│   ├── Interaction/                 (CWInteractionComponent.cpp, CWSmartObjectComponent.cpp, ActionValidator.cpp, InteractionFlowDispatcher.cpp)
+│   ├── Interaction/                 (CWInteractionComponent.cpp, CWInteractableActor.cpp, CWSmartObjectComponent.cpp, ActionValidator.cpp, InteractionFlowDispatcher.cpp)
 │   ├── Inventory/                   (CWItemActor.cpp)
 │   ├── Simulation/                  (WorldSimulation.cpp, WorldState.cpp, TagMatcher.cpp, SpecialStatsComponent.cpp, Quest/DeclarativeQuestSubsystem.cpp, Quest/PreemptiveFactTracker.cpp)
+│   ├── UI/                          (CWUserWidget.cpp, CWInventoryWidget.cpp)
 │   └── CausalWorld.cpp
-└── CausalWorld.Build.cs             ← 模块编译规则 (Core, Engine, GameplayTags, InputCore, HTTP, Json)
+└── CausalWorld.Build.cs             ← 模块编译规则 (Core, CoreUObject, Engine, InputCore, EnhancedInput, GameplayTags, AIModule, NavigationSystem, GameplayTasks, HTTP, Json, JsonUtilities, Slate, SlateCore, UMG；编辑器附加 UnrealEd, AnimGraph, BlueprintGraph)
 
 Content/
 ├── Characters/                      ← 【角色资产】：Epic 官方共享骨架体系 (Mannequins/ 包含 Anims/, Meshes/, Materials/, Rigs/, Textures/)
@@ -559,7 +561,7 @@ Saved/CausalWorld/
 为支持 AI 智能体直接操作编辑器（关卡、蓝图、资产、PIE 验证与截图），工程接入 **EngineWire 0.6.0**（外部插件，UE 5.0–5.8）：
 
 1. **插件挂载**：
-   - 插件源码位于本地 `E:\llmUsage\Unreal_mcp\plugins\EngineWire`；
+   - 插件源码位于本地 `<UnrealMCPRoot>\plugins\EngineWire`；
    - `CausalWorld.uproject` 通过 `AdditionalPluginDirectories` 引用，并在 `Plugins` 中启用 `EngineWire`；
    - **必须同时启用** `MovieRenderPipeline` 与 `MoviePipelineMaskRenderPass`：EngineWire 静态导入其模块，缺失会导致 `UnrealEditor-EngineWire.dll` 加载失败（GetLastError=126）。
 2. **UE 5.6 兼容补丁**：`EngineWireGameFeaturesModule.cpp` 需包含 `GameFeaturePluginOperationResult.h`（5.6 中 `FResult` 仅有前置声明）。
@@ -575,9 +577,9 @@ Saved/CausalWorld/
      "mcpServers": {
        "unreal-engine": {
          "command": "D:\\Program Files\\Nodejs\\node.exe",
-         "args": ["E:\\llmUsage\\Unreal_mcp\\dist\\cli.js"],
+         "args": ["<UnrealMCPRoot>\\dist\\cli.js"],
          "env": {
-           "UE_PROJECT_PATH": "e:/llmUsage/CausalWorld",
+           "UE_PROJECT_PATH": "<ProjectRoot>",
            "UNREAL_MCP_URL": "http://127.0.0.1:3000/mcp"
          }
        }
@@ -592,9 +594,9 @@ Saved/CausalWorld/
      "mcpServers": {
        "unreal-engine": {
          "command": "D:/Program Files/Nodejs/node.exe",
-         "args": ["e:/llmUsage/Unreal_mcp/dist/cli.js"],
+         "args": ["<UnrealMCPRoot>/dist/cli.js"],
          "env": {
-           "UE_PROJECT_PATH": "e:/llmUsage/CausalWorld",
+           "UE_PROJECT_PATH": "<ProjectRoot>",
            "MCP_AUTOMATION_HOST": "127.0.0.1",
            "MCP_AUTOMATION_PORT": "8090"
          }
@@ -613,10 +615,10 @@ Saved/CausalWorld/
 > **本条为全工程最高优先级强制开发规约**。后续无论是 Agent 自动化研发、辅助编程还是人工接手，**严禁脱离实际视口截图空谈完成**。每次涉及角色动作、位移速度、场景陈设、UI 排布、视角运镜的改动，必须无条件执行以下“双闭环”工作法：
 
 1. **逻辑无头自动化闭环（100% PASS 门禁）**：
-   - 运行 [`Run_Immersion_Benchmark.bat`](file:///E:/llmUsage/CausalWorld/Run_Immersion_Benchmark.bat)，全量 14 套无头测试套件（Suite 1 ~ Suite 14）必须保持 100% PASS；
+   - 运行 [`Run_Immersion_Benchmark.bat`](../../Run_Immersion_Benchmark.bat)，全量 14 套无头测试套件（Suite 1 ~ Suite 14）必须保持 100% PASS；
    - 验证日志中不得含有任何未处理的 `Handled ensure`、内存泄漏、断言失败或崩溃日志。
 2. **多机位视口探针视觉闭环（肉眼质检校准）**：
-   - 运行 [`Run_Sandbox_Probe.bat`](file:///E:/llmUsage/CausalWorld/Run_Sandbox_Probe.bat)，由引擎在独立窗口渲染模式（`-game -windowed -ResX=1280 -ResY=720`）下，按既定时序自动执行全量关键机位高分辨率截图（保存在 `Saved/Screenshots/WindowsEditor/`）：
+   - 运行 [`Run_Sandbox_Probe.bat`](../../Run_Sandbox_Probe.bat)，由引擎在独立窗口渲染模式（`-game -windowed -ResX=1280 -ResY=720`）下，按既定时序自动执行全量关键机位高分辨率截图（保存在 `Saved/Screenshots/WindowsEditor/`）：
      - `Sandbox_01_SpawnOverview.png`：出生点全景与自然呼吸站立；
      - `Sandbox_02_NoticeBoard_And_Gate.png`：哨卡通告板与守卫站姿；
      - `Sandbox_03_Dialogue_OverTheShoulder.png`：过肩对话运镜与面部对齐；

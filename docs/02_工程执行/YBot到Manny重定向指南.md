@@ -1,6 +1,6 @@
 # Mixamo YBot → UE5 Manny 动画重定向 · 逐步操作指南（v2）
 
-> **环境**：Unreal Engine 5.6，项目 `E:\llmUsage\CausalWorld`。全程图形界面手动操作。  
+> **环境**：Unreal Engine 5.6，项目 `<ProjectRoot>`。全程图形界面手动操作。  
 > **用法**：14 步，编号 `S001`–`S014`；故障编号 `F001`–`F012`；验收门编号 `G-A`–`G-E`。每步一条确定路径。  
 > **反馈格式**：`S0xx / 实际操作 / 实际现象 / Output Log 红字 / 截图路径`。卡住时先查附录 A 报 `F0xx`。  
 > **更新日期**：2026-11-21（v3）｜**信源等级**：权威信源（本项目 Mixamo → Manny 的唯一操作口径）。  
@@ -109,7 +109,7 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
 - **目的**：确认环境干净、建立隔离目录，回滚靠 git。
 - **操作**：
   1. 在项目根目录执行 `git status --short`；有未提交改动先 `git add` + `git commit`。
-  2. 双击 `E:\llmUsage\CausalWorld\CausalWorld.uproject` 启动编辑器，确认版本 5.6。
+  2. 双击 `<ProjectRoot>\CausalWorld.uproject` 启动编辑器，确认版本 5.6。
   3. 在 Content Browser 新建目录：
      ```
      Content/_ThirdParty/MixamoRetarget/
@@ -129,7 +129,7 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
 ### S002 — 导入 YBot 网格建立骨架
 - **目的**：用带蒙皮的 FBX 创建 Mixamo 骨架，后续 37 个动画挂到它上面，同时确定"源基准姿势"。
 - **操作**：
-  1. 进入 `Source_YBot`，拖入 `E:\llmUsage\Mixamo\deliverables\Mixamo战斗动作_三套\参考资源_重定向用\完整角色Mesh_YBot.fbx`，弹出 Interchange 对话框。
+  1. 进入 `Source_YBot`，拖入 `<MixamoDeliverables>\Mixamo战斗动作_三套\参考资源_重定向用\完整角色Mesh_YBot.fbx`，弹出 Interchange 对话框。
   2. 按分组设置，**只改表中项，其余保持默认**：
 
      | 分组 | 参数 | 设为 |
@@ -482,7 +482,7 @@ v2 不做"打补丁式补救"，而是**从顺序上消除这类问题的发生�
      | `空手招式` | `空手/` | `Content/Combat/Animations/Unarmed` | `AM_Unarmed_*` / `MM_*` | 拳击、飞踢、受击硬直、格挡 |
      | `单手剑步态与招式` | `单手/`（含 `Sword And Shield` 系列） | `Content/Combat/Animations/Sword` | `MM_Sword_And_Shield_*` | 包含 Walk / Run / Idle_4 及三连斩、刺击蒙太奇 |
      | `双手大剑步态与招式`| `双手/`（含 `Great Sword` 系列） | `Content/Combat/Animations/GreatSword` | `MM_Great_Sword_*` | 包含 Walk / Run / Idle 及三连斩、跳劈、旋风斩 |
-     | `潜行步态与姿态` | `潜行/`（Crouch 系列） | `Content/Combat/Animations/Crouch` | `MM_Crouch_*` | 包含自然前行 `MM_Crouched_Walking_2`、纯空手半蹲静止 `MM_Crouch_Idle`，以及姿态过渡蒙太奇 |
+     | `潜行步态与姿态` | `潜行/`（Crouch 系列） | `Content/Combat/Animations/Crouch` | `MM_Crouch_*` | 包含纯空手俯身前行 `MM_Sneaking_Forward`（现行主步态，1.07x）、旧步态 `MM_Crouched_Walking_2`（保留未用）、半蹲静止 `MM_Crouch_Idle`，以及姿态过渡蒙太奇 |
      | `NPC剧情演出手势` | `09-gestures/` | `Content/Combat/Animations/Gestures` | `MM_*_Gesture` / `MM_Talking` 等 | 包含交谈、点头赞许、挥手驱赶、引路、抱头恐慌、躬身行礼 6 套表演手势 |
 
      - **重新导出时勾选 `Overwrite Existing Files`**，否则会生成 `Manny_Fighting_Idle_1` 这类副本，游戏引用的还是旧的弯手指版本。

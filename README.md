@@ -1,8 +1,10 @@
 # CausalWorld 开放世界因果模拟与语义交互通用运行时
 
 > **项目定位**：基于 **Unreal Engine 5.6 C++ 权威规则底座** 的开放世界因果模拟与语义交互通用运行时（针对腾讯 IEG、网易伏羲等大厂智能 NPC 工业级痛点设计）；0.5B 语义路由器已完成数据蒸馏并封存为离线研究。  
-> **当前阶段**：**M1 基础沙盒与交互闭环已达成｜启动 M2 双轨语义管线与规则门禁｜14/14 自动化基准测试 100% PASS**。  
-> **核心架构**：单写者因果世界权威（Single-Writer）｜两阶段首行流式熔断拦截协议｜确定性动作门禁（Deterministic Action Gate）｜抢占式事实自愈任务图｜动静分离 UMG Telemetry HUD。
+> **当前阶段**：**M1 基础沙盒与交互闭环已达成｜M2 双轨语义管线与规则门禁尚未开工｜14/14 自动化基准测试 100% PASS**。  
+> **核心架构**：单写者因果世界权威（Single-Writer）｜两阶段首行流式熔断拦截协议（设计目标，待 M2 落地）｜确定性动作门禁（Deterministic Action Gate）｜抢占式事实自愈任务图｜动静分离 UMG Telemetry HUD（设计目标，待 M3 落地）。
+>
+> **文档口径校准（2026-11-25）**：本仓库全部现行文档已按源码、资产与 git 记录逐条复核。凡与代码冲突处，一律以代码为准；无法由仓库内文本证据验证的数值（如 `DA_MannyCombat` 内配置的招式伤害）已标注“以数据资产为准”。校准台账见 [`docs/02_工程执行/研发交接记录.md`](docs/02_工程执行/研发交接记录.md) 附录 B。
 
 ---
 
@@ -15,16 +17,16 @@ Run_Combat_Arena.bat
 ```
 - **专属战斗竞技场架构（Souls-Like Combat Arena）**：
   - 彻底解耦城镇复杂干扰环境，关卡内包含平坦擂台、玩家出生点与类魂对决陪练 NPC（`Combat_Enemy_Opponent`）；
-  - **类魂对决 AI（默认模式，`bIsTrainingDummy = false`）**：敌人具备沉稳巡游踱步、0.45s 显著前摇蓄势提示（Telegraphing）、60% 沉稳架盾防御、30% 受创打断硬直与挥空后 1.2s~1.8s 原地喘息后摇大破绽（Whiff Punish），拒绝泥鳅式无脑闪避，形成有来有回的类魂攻防；
+  - **类魂对决 AI（默认模式，`bIsTrainingDummy = false`）**：敌人具备沉稳巡游踱步、0.35~0.45s 随机显著前摇蓄势提示（Telegraphing）、60% 沉稳架盾防御、30% 受创打断硬直与挥空后 1.2s~1.8s 原地喘息后摇大破绽（Whiff Punish），拒绝泥鳅式无脑闪避，形成有来有回的类魂攻防；
   - **静止木桩切换（`bIsTrainingDummy = true`）**：在关卡大纲中勾选该项，敌人立即进入不还手、原地吸收连招的静止木桩模式，专供连段与帧率测试。
 - **类魂核心战斗操作清单**：
-  - `[鼠标左键]`：轻攻击 3 连招（直拳 25 $\to$ 勾拳 30 $\to$ 终结飞踢 45，结合 `AttackLungeSpeed = 220cm/s` 自然前跨垫步与 14cm 宽容判定，彻底告别原地挥空打空气；一次点击只出一招）；
+  - `[鼠标左键]`：轻攻击 3 连招（直拳 25 $\to$ 勾拳 30 $\to$ 终结飞踢 45，数值取自 `DA_MannyCombat` 数据资产；结合 `AttackLungeSpeed = 220cm/s` 自然前跨垫步与 14cm 原生扫掠半径，彻底告别原地挥空打空气；一次点击只出一招）；
   - `[X 键]`：蓄力重击（Heavy Attack: `AM_ChargedAttack`，霸体出招，高额伤害 60 与削韧 85）；
-  - `[V 键]`：专属战技（Weapon Art: 已配置 `Art_SpinUpper` 升龙回旋踢，霸体出招，Base Damage 75，Poise Damage 100；判定节点已由智能裁决器动态切换至右脚掌/脚尖 `foot_r` / `ball_r`，数据资产支持编辑器显式勾选 `bIsKickAttack` 与自定义插槽）；
-  - `[Z 键]`：切换手持武器（支持 4 套武器资产环形热切：徒手 `DA_MannyCombat`、精钢直剑 `DA_SwordCombat`、陨铁大剑 `DA_GreatSwordCombat`、开山战斧 `DA_AxeCombat`，动态响应骨骼插槽、StaticMesh、专属持械步态与银蓝/深红/古铜动态材质色调）；
+  - `[V 键]`：专属战技（Weapon Art: 由 `DA_MannyCombat` 的 `WeaponArt` 字段驱动升龙回旋踢，霸体出招，Base Damage 75，Poise Damage 100；判定节点已由智能裁决器动态切换至右脚掌/脚尖 `foot_r` / `ball_r`，数据资产支持编辑器显式勾选 `bIsKickAttack` 与自定义插槽）；
+  - `[Z 键]`：武器热切占位键。现行基线锁定纯徒手，按下仅弹出「纯净格斗模式」提示并把招式表回退到 `DA_MannyCombat`，不再挂载或切换任何武器网格体（工程内实际只有 `DA_MannyCombat`、`DA_SwordCombat`、`DA_GreatSwordCombat` 三个数据资产，战斧资产从未入库）；
   - `[鼠标右键 按住]`：专属武器防御（Block: 徒手 60% / 直剑 70% / 大剑 85% 伤害减免与强韧削韧，配备专属武器格挡动画，受击扣减精力条）；
-  - `[F 键]`：完美弹反/招架（Parry: 120ms 弹反帧，专属反手招架动作，反震敌人兵刃并造成重度削韧破防）；
-  - `[空格 / Alt]`：战术滑步/翻滚闪避（Dodge Roll: 0.35s 无敌帧，官方 `MM_Dash` 动画）；
+  - `[F 键]`：完美弹反/招架（Parry: 弹反窗口 `ParryWindowDuration = 0.25s`，专属反手招架动作，反震敌人兵刃并造成重度削韧破防）；
+  - `[空格 / Alt]`：战术滑步/翻滚闪避（Dodge Roll: 无敌帧 `min(0.35s, DodgeDuration × 0.7)`，官方 `MM_Dash` 动画）；
   - `[Q / 鼠标中键]`：目标锁定（Lock-On Camera: 镜头自适应跟随，移动自动切为八向环绕平移）；
   - `[CapsLock]`：切换步行模式（Walk / 约 200 cm/s，自然迈步，适合持械巡逻与优雅对峙）与慢跑模式（Jog / 约 480 cm/s）；
   - `[ [ / ] ]`：微调当前移动模式速度（每按一次 ±20 cm/s），屏幕即时浮现 HUD 调速通知与当前移速读数；
@@ -56,8 +58,8 @@ Run_Playable_Demo.bat
   - `[R]`：搜刮模式下【全部拾取 (Take All)】/ 平时模式下丢弃随身物品生成 3D 刚体实体。
 - **M1 微型系统沙盒核心实体与闭环体验（关卡：`L_Town`）**：
   - **电影感过肩特写对话机位（M1-2）**：接近守卫格雷格（`Guard_Greg`）或黑市掮客弗里茨（`Fritz`）按 `[E]`，镜头自适应玩家右肩机位并平滑立方插值（0.35s `VTBlend_Cubic`）过渡至过肩特写（NPC 自动面向玩家），退出对话平滑恢复自由视口；
-  - **暗巷宝箱 `Container_AlleyChest`（M1-3/M1-4）**：暗巷深处宝箱，对准浮现金黄色菱形角标 `[E] 开启 【暗巷宝箱】`；开启后原子转移内置【失窃的纯银烛台】（重量 3.5kg，价值 120），角色负重即时响应增加；
-  - **北门戒严告示牌 `Interactable_NoticeBoard`（M1-3/M1-4）**：城门前告示牌，对准浮现青蓝色角标 `[E] 阅读 【北门戒严告示牌】`；阅读触发羊皮纸公文模态，在单写者因果世界中确立世界事实 `Fact.Gate.StrictSearch`；
+  - **暗巷宝箱 `Container_AlleyChest`（M1-3/M1-4）**：暗巷深处宝箱，对准浮现金黄色菱形角标 `[E] 开启 【暗巷宝箱】`；开启后经单写者原子转移内置【失窃的纯银烛台】（`UnitWeight = 3.5kg`，`UnitValue = 85`，红标赃物，原主 `Lord_Manor`），角色负重即时响应增加；
+  - **北门戒严告示牌 `Interactable_NoticeBoard`（M1-3/M1-4）**：城门前告示牌，对准浮现青蓝色角标 `[E] 阅读 【北门戒严告示牌】`；阅读触发羊皮纸公文模态，并向单写者事实库写入 `EntryID = Fact_Notice_Read`（`Cat.Fact.WorldAction` / `Act.Item.Inspected` / `Mod.Verified`）的阅读事实；
   - **北门防卫大门 `Actor_NorthGate`（M1-3/M1-4）**：城门通道大门，对准浮现深灰色角标 `[E] 调查 【北门防卫大门】 (锁闭)`；当世界因果事件派发 `Act.Gate.Open` 时，大门平滑旋转 90 度敞开通行。
 
 ### 3. 执行自动化全量无头基准测试（Headless Immersion Benchmark）
@@ -76,7 +78,7 @@ Run_Immersion_Benchmark.bat
 ### 4. 编辑器 MCP 自动化（全自动连接，UE 5.6 原生 EngineWire 0.6.0 + 自动化测试桥）
 - **UE 侧自动就绪**：EngineWire 0.6.0 以外部插件挂载，编辑器启动后自动在 `http://127.0.0.1:3000/mcp` 提供 Streamable HTTP MCP；能力令牌自动生成并落盘于 `Saved/MCP/capability-token`。
 - **Antigravity 原生自动化支持**：
-  - 全局配置位于 `~/.gemini/config/mcp_config.json`，服务名 `unreal-engine`，调用 `e:/llmUsage/Unreal_mcp/dist/cli.js` 桥接进程；
+  - 全局配置位于 `~/.gemini/config/mcp_config.json`，服务名 `unreal-engine`，调用 `<UnrealMCPRoot>/dist/cli.js` 桥接进程；
   - 架构工具定义于 `<appDataDir>/mcp/unreal-engine/unreal.json`；
   - **下次对话自动连接机制**：只要虚幻编辑器处于开启状态（已载入 `CausalWorld.uproject`），**任何新开启的对话会话均会自动发现并挂接 `unreal` 工具**，支持涵盖关卡对象、属性检查、蓝图编译、资产增删等 245+ 项子能力，零手动干预。
 - **Trae CN 3.4.17 客户端配置**：全局路径 `%APPDATA%\Trae CN\User\mcp.json`（工程内 `.trae/mcp.json` 作为版本化备份），重载窗口或新开会话后自动热加载。
@@ -130,12 +132,12 @@ Run_Immersion_Benchmark.bat
     - **骨骼与网格体彻底解耦**：采用纯净的 UE5 官方标准人体模型（`SKM_Manny_Simple` / `SK_Mannequin`），杜绝武器模型与角色皮肤绑死；
     - **数据资产驱动招式（Data-Driven）**：由 `UCWWeaponDataAsset` 统管轻击 3 连招（`LightAttackCombo`）、蓄力重击（`HeavyAttack`）、武器战技（`WeaponArt`）、伤害削韧数值与格挡减伤属性；
     - **智能动作分段步进（Montage Section Branching）**：在 `UCWCombatComponent` 中集成 `Montage_JumpToSection`，自动感知蒙太奇内部多段（如 `Melee01` -> `Melee02` -> `Melee03`）并在连续点击时顺畅无缝连击；
-    - **预输入缓冲池 + 提前取消（Cancel Window）**：招式进度越过 `ComboCancelRatio`（默认 45%）即可取消后摇直切下一段，配 0.45s 输入缓冲池，动作结束自动重置 `Idle`，杜绝状态死锁与卡顿吞键；
-    - **全程站立式手感调参（Combat Feel Tuning）**：`GlobalAttackSpeedScale`（默认 1.35，官方 1 秒级慢招压到约 0.65 秒）、`ComboCancelRatio`、`FinisherHopVelocity`、`AttackLungeSpeed` 全部可在蓝图组件面板热调；
+    - **预输入缓冲池 + 提前取消（Cancel Window）**：招式进度越过 `ComboCancelRatio`（C++ 默认 `0.70`，内部下限 `0.45` 以避开 40% 处的判定窗口）即可取消后摇直切下一段，配 0.45s 输入缓冲池，动作结束自动重置 `Idle`，杜绝状态死锁与卡顿吞键；
+    - **全程站立式手感调参（Combat Feel Tuning）**：`GlobalAttackSpeedScale`（C++ 默认 `1.0`，沉稳类魂节奏；历史调优值 `1.35` 可把官方 1 秒级慢招压到约 0.65 秒）、`ComboCancelRatio`、`FinisherHopVelocity`（默认 320 cm/s）、`AttackLungeSpeed` 全部可在蓝图组件面板热调；
     - **打击手感与反挫败感重构（Combat Feel & Anti-Frustration）**：
       - **起手自然前跨垫步（Attack Lunge）**：`AttackLungeSpeed = 220.0f cm/s`，出招自然踏前探入打击区，彻底消除"站在敌人跟前原地空挥打空气"的挫败感；
-      - **宽容判定体积**：扫掠判定球半径从 7cm 翻倍扩增至 **14cm**（直径 28cm），拳击前向延伸至 50cm，飞踢延伸至 32cm，判定扎实不漏检；
-      - **局部卡肉感（Local Hit Stop）**：重构 `TriggerHitStop`，仅对攻击者与受击者局部施加 `CustomTimeDilation = 0.05f` 持续 0.06 秒（真实时间定时器恢复），彻底根除旧全局时间膨胀导致整个游戏假死 1.6 秒的严重缺陷；
+      - **宽容判定体积**：原生骨骼扫掠球半径 **14cm**（直径 28cm，`CWCombatComponent` 回退路径；`AnimNotifyState_CWWeaponTrace` 默认 `TraceRadius = 7cm`，由武器数据资产同名字段覆盖），拳峰采样点沿出拳矢量延伸 24cm / 50cm，飞踢延伸至 32cm，判定扎实不漏检；
+      - **局部卡肉感（Local Hit Stop）**：重构 `TriggerHitStop`，仅对攻击者与受击者局部施加 `CustomTimeDilation = 0.05f` 持续 0.08 秒（`TriggerHitStop` 默认 `Duration = 0.08`，真实时间定时器恢复），彻底根除旧全局时间膨胀导致整个游戏假死 1.6 秒的严重缺陷；
       - **击退物理冲量（Physical Knockback）**：命中瞬间沿攻击矢量施加 `LaunchCharacter` 击退冲量，配合受击后退动画呈现扎实受创；
       - **受击镜头震屏（Camera Shake）**：命中敌人自动触发 `BP_CameraShake_Hit_Enemy`，强化视网膜冲击力；
     - **零滑步位移权威（Root Motion Authority）**：`bAllowMontageRootMotion` 默认关闭，蒙太奇 `RootMotionMode` 置为 `IgnoreRootMotion` —— 动画只负责表演，胶囊位移 100% 由代码掌控，根除官方根运动动画与足部 IK 叠加造成的滑步、漂移与空中扭转；第三段飞踢的腾空改由 `FinisherHopVelocity` 代码补偿；
@@ -154,9 +156,9 @@ Run_Immersion_Benchmark.bat
       - 支持 `CapsLock` 一键切换走/跑，`[` 和 `]` 实时微调（±20 cm/s）带 HUD 屏显通知，并提供完整控制台调速指令；
     - **NPC RPG 属性统一与竞技场沉浸对决调校**：
       - `ACWNPCCharacter` 统一复用与玩家完全一致的 `USpecialStatsComponent` 属性计算与背包/战利品容器框架；
-      - 竞技场陪练守卫血量扩充至 **500 HP**，支持高强度多轮连招、战技与重击测试；
+      - 竞技场陪练守卫 `Endurance = 46` 派生 **1000 HP**（`80 + Endurance × 20`），支持高强度多轮连招、战技与重击测试；
       - 竞技场守卫移动速度削减 50%（`CustomSpeedMultiplier = 0.5f`），走位沉稳扎实，为玩家提供清晰的前摇预警与战术周旋博弈空间；
-    - **类魂博弈 AI 与静止木桩双模**：敌人默认搭载沉稳对峙、0.45s 显著前摇警示、架盾防御与 1.5s 挥空后摇大破绽的类魂 AI，拒绝泥鳅式无脑后撤；同时支持勾选 `bIsTrainingDummy` 切回静止吸招木桩模式；
+    - **类魂博弈 AI 与静止木桩双模**：敌人默认搭载沉稳对峙、0.35~0.45s 显著前摇警示、60% 架盾防御（余下 30% 硬抗 / 5% 弹反 / 5% 翻滚）与 1.2~1.8s 挥空后摇大破绽的类魂 AI，拒绝泥鳅式无脑后撤；同时支持勾选 `bIsTrainingDummy` 切回静止吸招木桩模式；
     - **独立视口输入双重自愈保障**：重置 `DefaultInput.ini` 原生输入驱动类，全生命周期锁定 `FInputModeGameOnly`，并在 `Tick` 中加入原生物理键态兜底，彻底杜绝 `-game` 独立启动时 WASD 失灵的现象；
     - **PIE 编译报错根治**：清理 `Variant_Combat` 中 16 个依赖缺失插件 `TP_ThirdPerson` 的孤立模板资产；标准蓝图 `BP_CWCharacter`、`BP_CWNPCCharacter`、`BP_CWGameMode`、`BP_CWHUD` 编译零错误，PIE 告别弹窗报错，一键即开；
     - **专属战斗测试沙盒**：提供专属独立竞技场关卡 `L_CombatArena` 与一键启动脚本 `Run_Combat_Arena.bat`；
@@ -178,13 +180,13 @@ Run_Immersion_Benchmark.bat
 | **客户端演进与大厂求职战略纲要** | [`docs/02_工程执行/客户端架构演进与大厂求职战略纲要.md`](docs/02_工程执行/客户端架构演进与大厂求职战略纲要.md) | 腾讯/网易客户端考察标准、战斗AI否定复盘、防穿透应答应试指南与 Shared Core 架构 |
 | **系统架构与开发工程总纲** | [`docs/系统架构总纲.md`](docs/系统架构总纲.md) | 顶层技术最高准则、新旧体系演化编年史与全要素工程蓝图 |
 | **类魂武器解耦战斗配置指南** | [`docs/02_工程执行/类魂战斗系统配置指南.md`](docs/02_工程执行/类魂战斗系统配置指南.md) | 纯净 Manny/Quinn 小人配置、武器数据资产创建、连招蒙太奇、打击感调优、类魂博弈 AI、判定切换与沙盒指南 |
-| **第三方动画资源委托与交接指南** | [`docs/02_工程执行/动画资源委托与交接规约.md`](docs/02_工程执行/动画资源委托与交接规约.md) | 脱敏面向第三方的动作资产委托规约（徒手格挡、战术翻滚、直剑、战斧）与智能体全自动集成流水线 |
+| **第三方动画资源委托与交接指南** | [`docs/02_工程执行/动画资源委托与交接规约.md`](docs/02_工程执行/动画资源委托与交接规约.md) | 脱敏面向第三方的动作资产委托规约（徒手格挡、战术翻滚、直剑、大剑；战斧为待委托项）与智能体全自动集成流水线 |
 | **文档总目录与导读索引** | [`docs/README.md`](docs/README.md) | 角色化阅读路线（制作人/策划/工程师）、全案目录索引 |
-| **代码框架与实现逻辑导读** | [`docs/02_工程执行/代码框架导读.md`](docs/02_工程执行/代码框架导读.md) | 8阶段渐进阅读路线、42文件职责矩阵与核心业务时序图 |
+| **代码框架与实现逻辑导读** | [`docs/02_工程执行/代码框架导读.md`](docs/02_工程执行/代码框架导读.md) | 10 阶段渐进阅读路线、78 文件职责矩阵与核心业务时序图 |
 | **可玩性验证与AI评估白皮书** | [`docs/01_设计体系/可玩性验证与AI接入评估白皮书.md`](docs/01_设计体系/可玩性验证与AI接入评估白皮书.md) | 评测白皮书、AI接入前可玩性结论与AI接入后质变要素 |
 | **研发执行交接唯一信源 (HANDOFF)** | [`docs/02_工程执行/研发交接记录.md`](docs/02_工程执行/研发交接记录.md) | 研发进度追踪、POC 裁决、P1 成果记录、疑难攻关与交接备忘 |
 | **UE5 客户端架构与测试规约** | [`docs/02_工程执行/UE5架构与自动化测试规约.md`](docs/02_工程执行/UE5架构与自动化测试规约.md) | 模块 Public/Private 规范、沉浸机制实现与 14 套无头测试规约 |
 | **工程构建与避坑指南** | [`docs/02_工程执行/工程构建与避坑指南.md`](docs/02_工程执行/工程构建与避坑指南.md) | 裸工程搭建与疑难杂症避坑（含独立视口输入修复、踢击判定节点切换、局部卡肉感重构、Junction 挂载等） |
 | **第三方开发与内容配置指南** | [`docs/02_工程执行/内容配置与对话脚本指南.md`](docs/02_工程执行/内容配置与对话脚本指南.md) | 关卡搭建、防浮空吸附、6大NPC配置与类 SUDS 声明式脚本实操配置指南 |
-| **游戏设计文档 (GDD v1.4)** | [`docs/01_设计体系/游戏设计文档_GDD.md`](docs/01_设计体系/游戏设计文档_GDD.md) | 玩法机制、三通道博弈、SPECIAL 与动态叙事策划规范 |
-| **游戏技术规范 (TDD v2.5)** | [`docs/01_设计体系/游戏技术规范_TDD.md`](docs/01_设计体系/游戏技术规范_TDD.md) | 0.5B 语义路由架构、DirectML GPU 推理与 10 状态动态 BNF 掩码 |
+| **游戏设计文档 (GDD v1.5)** | [`docs/01_设计体系/游戏设计文档_GDD.md`](docs/01_设计体系/游戏设计文档_GDD.md) | 玩法机制、三通道博弈、SPECIAL 与动态叙事策划规范 |
+| **游戏技术规范 (TDD v2.6)** | [`docs/01_设计体系/游戏技术规范_TDD.md`](docs/01_设计体系/游戏技术规范_TDD.md) | 0.5B 语义路由架构（离线 POC）、DirectML GPU 推理目标与 10 状态动态 BNF 掩码 |

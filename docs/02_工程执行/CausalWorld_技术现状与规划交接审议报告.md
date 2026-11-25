@@ -63,8 +63,8 @@ flowchart TD
 
 ### 2.2 阶段二：战役三 UI 重构与性能底盘落地
 为扭转此前代码随意 Tick、Canvas 绘制混乱的问题，刚完成对战役三 UI 框架的重构并验证合入：
-- 创建了基类 [CWUserWidget.h](file:///E:/llmUsage/CausalWorld/Source/CausalWorld/Public/UI/CWUserWidget.h)，建立 ViewModel 级数据同步规范。
-- 落地 [CWInventoryWidget.h](file:///E:/llmUsage/CausalWorld/Source/CausalWorld/Public/UI/CWInventoryWidget.h)，彻底消除每帧 Tick，采用 `UInvalidationBox`（UE5 `InvalidateLayoutAndVolatility()`）保留几何体失效缓存机制。
+- 创建了基类 [CWUserWidget.h](../../Source/CausalWorld/Public/UI/CWUserWidget.h)，建立 ViewModel 级数据同步规范。
+- 落地 [CWInventoryWidget.h](../../Source/CausalWorld/Public/UI/CWInventoryWidget.h)，彻底消除每帧 Tick，采用 `UInvalidationBox`（UE5 `InvalidateLayoutAndVolatility()`）保留几何体失效缓存机制。
 - 采用零开销事件驱动架构（`OnSpecialStatsChanged`、`OnCarryWeightChanged`），数据变更按需通知，全面通过自动化 Suite 8.7 性能基准测试。
 
 ### 2.3 阶段三：“战斗 AI”的提出、工业界客观考证与决断否定
@@ -127,8 +127,8 @@ Source/CausalWorld/
 ### 3.2 引擎资产与关卡资源现状
 通过对工程 `Content/` 目录实际盘点，可用资产如下：
 - **可用地图**：
-  - [Content/Maps/L_Town.umap](file:///E:/llmUsage/CausalWorld/Content/Maps/L_Town.umap)：成熟的城镇关卡（包含房屋、街道、城门等静态网格体与碰撞体），是搭建演示切片的理想场所。
-  - [Content/Maps/L_CombatArena.umap](file:///E:/llmUsage/CausalWorld/Content/Maps/L_CombatArena.umap)：空旷战斗测试场。
+  - [Content/Maps/L_Town.umap](../../Content/Maps/L_Town.umap)：成熟的城镇关卡（包含房屋、街道、城门等静态网格体与碰撞体），是搭建演示切片的理想场所。
+  - [Content/Maps/L_CombatArena.umap](../../Content/Maps/L_CombatArena.umap)：空旷战斗测试场。
 - **角色与网格体**：
   - `Content/Characters/`：包含第三人称基础角色资产、网格体（Skeletal Mesh）与基础骨骼。
   - `Content/Narrative/`：已有部分剧情和对话数据表配置。
@@ -274,7 +274,7 @@ graph LR
 ### 6.3 核心技术规范澄清与架构修正
 
 1. **5-Slot 真实结构体对齐**：
-   澄清前期报告中的概括性表述，代码层严格以 [CWTypes.h#L523](file:///E:/llmUsage/CausalWorld/Source/CausalWorld/Public/Core/CWTypes.h#L523) 中的 `FRouterOutput` 为准：
+   澄清前期报告中的概括性表述，代码层严格以 [CWTypes.h#L523](../../Source/CausalWorld/Public/Core/CWTypes.h#L523) 中的 `FRouterOutput` 为准：
    - `[T:ETier]`：充分度评级（Decisive, Leverage, Partial, Reject）
    - `[M:Alias]`：任务候选收束节点别名（STAY, Yield_OpenGate, N1 等）
    - `[E:EEmotion]`：显性情绪（Calm, Suspicious, Alert, Panic, Greed, Rage）
@@ -290,10 +290,12 @@ graph LR
 
 | 里程碑与周期 | 核心攻坚目标 | 具体工程任务拆解 | 编辑器内可玩验收标准（DoD） |
 | :--- | :--- | :--- | :--- |
-| **M1（第 1 周：5~6天）**<br>沙盒舞台与交互背包闭环 | 闭合“视口交互断层”，跑通探索、交互与背包操作 | **M1-1**：接入 Enhanced Input（E 键交涉、I 键背包、Esc 取消），打通射线聚焦与屏幕提示 Widget；<br>**M1-2**：NPC 挂载 `DialogueCameraAnchor`，实现 `SetViewTargetWithBlend(0.35s)` 过肩视角与输入模式切换；<br>**M1-3**：实现 `CWInteractableActor` 基类（容器拾取、告示牌阅读、城门机关）；<br>**M1-4**：在 `L_Town` 部署 2 NPC + 3 物件，打通物品与 `CWInventoryWidget` 联动。 | 在 `L_Town` 自由行走：能阅读告示牌、暗巷开箱拿烛台并见背包增重、丢弃物品生成掉落物；靠近双 NPC 按 E 均可平滑切入过肩视角，按 Esc 丝滑退出。 |
-| **M2（第 2 周：7~8天）**<br>双轨语义与首行熔断因果 | 打通双轨推理与两阶段首行熔断，跑通 5 种涌现场景 | **M2-1**：实现 `ISemanticProvider`（OpenAI 兼容 SSE + 本地 Mock，CVar `cw.Semantic.UseMock 0/1`）；<br>**M2-2**：实现 `CWActionRuleSetDataAsset` 与 `ValidateSemanticAction` 差异化门禁；<br>**M2-3**：实现 `DialogueSessionController` 两阶段首行解析与物理断流熔断机制；<br>**M2-4**：落地对话交互 UMG（自由打字 + 背包一键出示证物），接入任务 DAG。 | 自由打字测试前述全部 5 种场景，验证越权指令在首行被当场截断、HTTP 流被安全掐断、城门绝不误开。 |
-| **M3（第 3 周：5~6天）**<br>3D表现对齐与动静分离HUD | 将后台复杂因果转化为直观肉眼可见的反馈 | **M3-1**：情绪姿态驱动 NPC 表现（程序化 LookAt、警戒姿态、平滑转向）；<br>**M3-2**：构建右侧半透明 `CWCausalTelemetryWidget`（严格实施 InvalidationBox 动静分离，展示 5 槽位、规则拦截爆红条、全局事实灯与态度变化）；<br>**M3-3**：实现一键沙盒重置指令（秒级复原初始干净快照）。 | 交互时无需 Output Log，仅凭 NPC 动作和右侧 Telemetry HUD 即可看清完整因果链；按重置键秒级恢复沙盒。 |
-| **M4（第 4 周：4~5天）**<br>并发健壮性与性能成片封装 | 工业级异常加固、测试扩容与 2 分钟切片录制 | **M4-1**：异常防御（对话中途 Esc 强退、弱网降级、畸形输出安全回退）；<br>**M4-2**：扩展自动化测试 Suite 15~17（跨 NPC 事实传播、规则集拦截、UI 零 Tick 验证），保持 100% PASS；<br>**M4-3**：Unreal Insights 抓帧分析，录制 2 分钟实机技术视频，提炼简历 STAR 话术。 | 连续乱序与高频压力对话不卡死；全量测试套件 100% PASS；输出 1080P/60FPS 演示成片与性能分析报告。 |
+| **M1（第 1 周：5~6天）**<br>沙盒舞台与交互背包闭环<br>**✅ 已完成（2026-11-25）** | 闭合“视口交互断层”，跑通探索、交互与背包操作 | **M1-1**：接入 Enhanced Input（E 键交涉、I 键背包、Esc 取消），打通射线聚焦与屏幕提示 Widget；<br>**M1-2**：NPC 挂载 `DialogueCameraAnchor`，实现 `SetViewTargetWithBlend(0.35s)` 过肩视角与输入模式切换；<br>**M1-3**：实现 `CWInteractableActor` 基类（容器拾取、告示牌阅读、城门机关）；<br>**M1-4**：在 `L_Town` 部署 2 NPC + 3 物件，打通物品与 `CWInventoryWidget` 联动。 | 在 `L_Town` 自由行走：能阅读告示牌、暗巷开箱拿烛台并见背包增重、丢弃物品生成掉落物；靠近双 NPC 按 E 均可平滑切入过肩视角，按 Esc 丝滑退出。<br>**实际交付**：已达成，并额外完成场景静态入图 + `Find-Or-Spawn`、9 机位视觉探针、4 阶段蹲伏全周期、111 个 GameplayTag 原生注册。 |
+| **M2（第 2 周：7~8天）**<br>双轨语义与首行熔断因果<br>**⬜ 未开工** | 打通双轨推理与两阶段首行熔断，跑通 5 种涌现场景 | **M2-1**：实现 `ISemanticProvider`（OpenAI 兼容 SSE + 本地 Mock，CVar `cw.Semantic.UseMock 0/1`）；<br>**M2-2**：实现 `CWActionRuleSetDataAsset` 与 `ValidateSemanticAction` 差异化门禁；<br>**M2-3**：实现 `DialogueSessionController` 两阶段首行解析与物理断流熔断机制；<br>**M2-4**：落地对话交互 UMG（自由打字 + 背包一键出示证物），接入任务 DAG。 | 自由打字测试前述全部 5 种场景，验证越权指令在首行被当场截断、HTTP 流被安全掐断、城门绝不误开。 |
+| **M3（第 3 周：5~6天）**<br>3D表现对齐与动静分离HUD<br>**⬜ 未开工** | 将后台复杂因果转化为直观肉眼可见的反馈 | **M3-1**：情绪姿态驱动 NPC 表现（程序化 LookAt、警戒姿态、平滑转向）；<br>**M3-2**：构建右侧半透明 `CWCausalTelemetryWidget`（严格实施 InvalidationBox 动静分离，展示 5 槽位、规则拦截爆红条、全局事实灯与态度变化）；<br>**M3-3**：实现一键沙盒重置指令（秒级复原初始干净快照）。 | 交互时无需 Output Log，仅凭 NPC 动作和右侧 Telemetry HUD 即可看清完整因果链；按重置键秒级恢复沙盒。 |
+| **M4（第 4 周：4~5天）**<br>并发健壮性与性能成片封装<br>**⬜ 未开工** | 工业级异常加固、测试扩容与 2 分钟切片录制 | **M4-1**：异常防御（对话中途 Esc 强退、弱网降级、畸形输出安全回退）；<br>**M4-2**：扩展自动化测试 Suite 15~17（跨 NPC 事实传播、规则集拦截、UI 零 Tick 验证），保持 100% PASS；<br>**M4-3**：Unreal Insights 抓帧分析，录制 2 分钟实机技术视频，提炼简历 STAR 话术。 | 连续乱序与高频压力对话不卡死；全量测试套件 100% PASS；输出 1080P/60FPS 演示成片与性能分析报告。 |
+
+> **M1-1 输入实现口径（校准）**：`DefaultInput.ini` 已将 `DefaultPlayerInputClass` / `DefaultInputComponentClass` 设为 Enhanced Input 类，但键位实际仍由 `+ActionMappings`（Legacy）与 `CWCharacter` 内的 `BindKey`（`I`/`C`/`CapsLock`/`[`/`]`/`F9`）驱动，**尚未创建任何 `InputAction`/`InputMappingContext` 资产**。对外表述应写“输入层已切至 Enhanced Input 类，映射仍为 Legacy 兼容路径”。
 
 ---
 *交接与规划已全面闭环定型。*

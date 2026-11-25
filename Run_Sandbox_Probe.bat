@@ -3,7 +3,8 @@ chcp 65001 >nul
 setlocal
 echo ================================================================
 echo   CausalWorld 沙盒视觉与交互多角度校准探针 (Sandbox Visual Probe)
-echo   独立视口自动执行 6 大关键机位截图并�?9 秒后安全退�?echo ================================================================
+echo   独立视口自动执行 9 机位截图，约 12 秒后安全退出
+echo ================================================================
 
 set "ENGINE_EXE=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
@@ -23,4 +24,5 @@ if not exist "%LAUNCH_BIN%" (
 echo [启动探针] 正在拉起 1280x720 视口执行自动化多角度截图...
 "%LAUNCH_BIN%" "%PROJECT_PATH%" -game -windowed -ResX=1280 -ResY=720 -cwsandboxprobe -cwsandboxprobeexit -log
 
-echo [完成] 探针运行完毕�?
+echo [完成] 探针运行完毕，截图见 Saved\Screenshots\WindowsEditor\Sandbox_01~09*.png
+pause
