@@ -161,7 +161,15 @@ void ACWHUD::ScrollDialogueOptions(int32 Delta)
 	TArray<FDialogueChoice> Choices;
 	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
-		Choices = CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+		TArray<FDialogueChoice> RawChoices = CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+		FString UnusedReason;
+		for (const FDialogueChoice& C : RawChoices)
+		{
+			if (CurrentDialogueNPC->DialogueSession->CanChooseOption(C, UnusedReason))
+			{
+				Choices.Add(C);
+			}
+		}
 	}
 
 	const int32 TotalChoices = Choices.Num();
@@ -186,7 +194,23 @@ void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
 	// 1. Check if NPC has an active DialogueSession
 	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
-		const int32 ChoiceIdx = DialogueScrollOffset + (OptionIndex - 1);
+		TArray<FDialogueChoice> RawChoices = CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+		TArray<int32> ExecutableIndices;
+		FString UnusedReason;
+		for (int32 i = 0; i < RawChoices.Num(); ++i)
+		{
+			if (CurrentDialogueNPC->DialogueSession->CanChooseOption(RawChoices[i], UnusedReason))
+			{
+				ExecutableIndices.Add(i);
+			}
+		}
+
+		const int32 VisibleIdx = DialogueScrollOffset + (OptionIndex - 1);
+		if (!ExecutableIndices.IsValidIndex(VisibleIdx))
+		{
+			return;
+		}
+		const int32 ChoiceIdx = ExecutableIndices[VisibleIdx];
 		bool bOk = CurrentDialogueNPC->DialogueSession->ChooseOption(ChoiceIdx);
 		if (bOk)
 		{
@@ -311,31 +335,32 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 
 	const FDialogueNode* ActiveNode = CurrentDialogueNPC->DialogueSession ? CurrentDialogueNPC->DialogueSession->GetCurrentNode() : nullptr;
 
-	// Bottom-anchored dual-column console layout: leaves top 400px completely open for 3D characters & scene!
-	const float ModalW = FMath::Min(1120.0f, ScreenWidth - 60.0f);
-	const float ModalH = 340.0f;
+	// Bottom-anchored unified cinematic console: leaves upper 3D scene & NPC face unobstructed
+	const float ModalW = FMath::Min(960.0f, ScreenWidth - 80.0f);
+	const float ModalH = 344.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
-	const float ModalY = ScreenHeight - ModalH - 16.0f;
+	const float ModalY = ScreenHeight - ModalH - 18.0f;
 
-	// 1. Layered Frosted Glass / Shadow
-	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	DrawRect(FLinearColor(0.035f, 0.055f, 0.095f, 0.96f), ModalX, ModalY, ModalW, ModalH);
+	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
 
-	// Outer Glowing Border
-	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
-	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
-	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
-	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.25f, 0.7f, 1.0f, 0.9f), 2.0f);
+	// 1. Layered Obsidian Backdrop & Warm Gold Border
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.95f), ModalX, ModalY, ModalW, ModalH);
 
-	// 2. Compact Header Banner (Height: 34px)
-	const float HeaderH = 34.0f;
-	DrawRect(FLinearColor(0.06f, 0.10f, 0.18f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, FLinearColor(0.25f, 0.6f, 0.9f, 0.8f), 1.5f);
+	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+
+	// 2. Clean Header Banner (Height: 42px)
+	const float HeaderH = 42.0f;
+	DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
 
 	// Avatar Badge & Dynamic Identity Parsing
 	FString BadgeChar = TEXT("民");
-	FString FactionName = TEXT("自由平民");
-	FString SpeakerJob = TEXT("平民");
+	FString FactionName = TEXT("城镇平民");
 
 	const FString CharacterName = CurrentDialogueNPC ? CurrentDialogueNPC->DisplayName.ToString() : TEXT("未知角色");
 	const FString CharacterIDStr = CurrentDialogueNPC ? CurrentDialogueNPC->NPCID.ToString() : TEXT("");
@@ -343,90 +368,82 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 	if (CharacterName.Contains(TEXT("木工")) || CharacterName.Contains(TEXT("库尼什")) || CharacterIDStr.Contains(TEXT("Kunesh")))
 	{
 		BadgeChar = TEXT("工");
-		FactionName = TEXT("工坊平民");
-		SpeakerJob = TEXT("工坊木工");
+		FactionName = TEXT("工坊木匠");
 	}
 	else if (CharacterName.Contains(TEXT("守卫")) || CharacterName.Contains(TEXT("格雷格")) || CharacterName.Contains(TEXT("汉斯")) || CharacterIDStr.Contains(TEXT("Guard")))
 	{
 		BadgeChar = TEXT("卫");
-		FactionName = TEXT("守卫军团");
-		SpeakerJob = TEXT("当值哨卫");
+		FactionName = TEXT("北门守军");
 	}
 	else if (CharacterName.Contains(TEXT("治安官")) || CharacterName.Contains(TEXT("拉迪姆")) || CharacterIDStr.Contains(TEXT("Radim")))
 	{
 		BadgeChar = TEXT("官");
 		FactionName = TEXT("城镇执政司");
-		SpeakerJob = TEXT("当值治安官");
 	}
 	else if (CharacterName.Contains(TEXT("杂货")) || CharacterName.Contains(TEXT("阿廖娜")) || CharacterIDStr.Contains(TEXT("Alena")))
 	{
 		BadgeChar = TEXT("商");
-		FactionName = TEXT("集市商会");
-		SpeakerJob = TEXT("杂货掌柜");
+		FactionName = TEXT("集市商铺");
 	}
 	else if (CharacterName.Contains(TEXT("黑市")) || CharacterName.Contains(TEXT("弗里茨")) || CharacterIDStr.Contains(TEXT("Fritz")))
 	{
 		BadgeChar = TEXT("市");
 		FactionName = TEXT("暗巷黑市");
-		SpeakerJob = TEXT("黑市掮客");
 	}
 
-	DrawRect(FLinearColor(0.12f, 0.35f, 0.75f, 0.9f), ModalX + 14.0f, ModalY + 6.0f, 22.0f, 22.0f);
-	DrawText(BadgeChar, FLinearColor::White, ModalX + 19.0f, ModalY + 9.0f, nullptr, 0.85f);
+	DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), ModalX + 16.0f, ModalY + 8.0f, 26.0f, 26.0f);
+	DrawText(BadgeChar, FLinearColor::White, ModalX + 22.0f, ModalY + 11.0f, nullptr, 1.00f);
 
 	FString DisplayTitle = ActiveNode && !ActiveNode->SpeakerName.IsEmpty() ? ActiveNode->SpeakerName.ToString() : CurrentDialogueNPC->DisplayName.ToString();
-	const FString TitleStr = FString::Printf(TEXT("【%s】"), *DisplayTitle);
-	DrawText(TitleStr, FLinearColor(1.0f, 0.88f, 0.35f, 1.0f), ModalX + 44.0f, ModalY + 8.0f, nullptr, 1.05f);
+	DrawText(DisplayTitle, GoldTitle, ModalX + 52.0f, ModalY + 9.0f, nullptr, 1.22f);
 
-	// Dynamic Posture & Attitude Subtitle
-	FString EmotionStr = TEXT("从容平静");
+	// Clean Chinese Attitude Subtitle (no English debug enum tags)
+	FString EmotionStr = TEXT("神色平静");
 	if (ActiveNode)
 	{
 		switch (ActiveNode->Emotion)
 		{
-		case EEmotion::Rage: EmotionStr = TEXT("暴怒戒备 (RAGE)"); break;
-		case EEmotion::Alert: EmotionStr = TEXT("严加防卫 (ALERT)"); break;
-		case EEmotion::Suspicious: EmotionStr = TEXT("起疑审视 (SUSPICIOUS)"); break;
-		case EEmotion::Panic: EmotionStr = TEXT("惊恐动摇 (PANIC)"); break;
-		case EEmotion::Greed: EmotionStr = TEXT("贪婪试探 (GREED)"); break;
-		default: EmotionStr = TEXT("从容从理 (CALM)"); break;
+		case EEmotion::Rage: EmotionStr = TEXT("怒火中烧"); break;
+		case EEmotion::Alert: EmotionStr = TEXT("严加戒备"); break;
+		case EEmotion::Suspicious: EmotionStr = TEXT("心存疑虑"); break;
+		case EEmotion::Panic: EmotionStr = TEXT("惊慌动摇"); break;
+		case EEmotion::Greed: EmotionStr = TEXT("贪婪试探"); break;
+		default: EmotionStr = TEXT("神色平静"); break;
 		}
 	}
-	const FString SubtitleStr = FString::Printf(TEXT("阵营: %s  |  当值姿态: %s"), *FactionName, *EmotionStr);
-	DrawText(SubtitleStr, FLinearColor(0.6f, 0.85f, 1.0f, 0.9f), ModalX + 260.0f, ModalY + 11.0f, nullptr, 0.75f);
+	const FString SubtitleStr = FString::Printf(TEXT("%s  ·  %s"), *FactionName, *EmotionStr);
+	DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), ModalX + 310.0f, ModalY + 12.0f, nullptr, 0.95f);
 
-	// Interactive Close Button [✕ 关闭]
-	const float CloseW = 84.0f;
-	const float CloseH = 24.0f;
+	// Interactive Close Button [✕ 离开 (Esc)]
+	const float CloseW = 104.0f;
+	const float CloseH = 28.0f;
 	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
-	const float CloseY = ModalY + 5.0f;
+	const float CloseY = ModalY + 7.0f;
 	CloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
 
-	const FLinearColor CloseBgCol = bCloseButtonHovered ? FLinearColor(0.85f, 0.2f, 0.2f, 0.9f) : FLinearColor(0.15f, 0.22f, 0.32f, 0.8f);
-	const FLinearColor CloseBorderCol = bCloseButtonHovered ? FLinearColor(1.0f, 0.4f, 0.4f, 1.0f) : FLinearColor(0.35f, 0.5f, 0.7f, 0.8f);
+	const FLinearColor CloseBgCol = bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
+	const FLinearColor CloseBorderCol = bCloseButtonHovered ? FLinearColor(1.0f, 0.45f, 0.45f, 1.0f) : GoldBorder;
 
 	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
 	DrawLine(CloseX, CloseY, CloseX + CloseW, CloseY, CloseBorderCol, 1.0f);
 	DrawLine(CloseX, CloseY + CloseH, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
 	DrawLine(CloseX, CloseY, CloseX, CloseY + CloseH, CloseBorderCol, 1.0f);
 	DrawLine(CloseX + CloseW, CloseY, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
-	DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 10.0f, CloseY + 5.0f, nullptr, 0.75f);
+	DrawText(TEXT("✕ 离开 [Esc]"), FLinearColor::White, CloseX + 12.0f, CloseY + 5.0f, nullptr, 0.90f);
 
 	// ==============================================================
-	// 3. Left Column: Speech Bubble & Dynamic Strategy Cards (Width: 640px)
+	// 3. Full-Width Speech Bubble (Large Readable Text, No Redundant Header)
 	// ==============================================================
-	const float LeftColX = ModalX + 14.0f;
-	const float LeftColW = 640.0f;
+	const float ContentX = ModalX + 20.0f;
+	const float ContentW = ModalW - 40.0f;
 
-	// 3.1 Speech Bubble (Integrated A+B+C)
-	const float SpeechBoxY = ModalY + 40.0f;
-	const float SpeechBoxH = 62.0f;
+	const float SpeechBoxY = ModalY + 50.0f;
+	const float SpeechBoxH = 82.0f;
 
-	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.95f), LeftColX, SpeechBoxY, LeftColW, SpeechBoxH);
-	DrawLine(LeftColX, SpeechBoxY, LeftColX + LeftColW, SpeechBoxY, FLinearColor(0.2f, 0.4f, 0.65f, 0.6f), 1.0f);
+	DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), ContentX, SpeechBoxY, ContentW, SpeechBoxH);
 
-	FLinearColor AccentBarCol = FLinearColor(0.25f, 0.7f, 1.0f);
-	FLinearColor TextCol = FLinearColor(0.9f, 0.95f, 1.0f);
+	FLinearColor AccentBarCol = GoldBorder;
+	FLinearColor TextCol = FLinearColor(0.95f, 0.96f, 0.98f);
 	FString BodyText;
 
 	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
@@ -436,18 +453,18 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 		{
 			if (ActiveNode->Emotion == EEmotion::Panic)
 			{
-				AccentBarCol = FLinearColor(1.0f, 0.85f, 0.25f);
-				TextCol = FLinearColor(1.0f, 0.92f, 0.6f);
+				AccentBarCol = FLinearColor(1.0f, 0.82f, 0.25f);
+				TextCol = FLinearColor(1.0f, 0.94f, 0.72f);
 			}
 			else if (ActiveNode->Emotion == EEmotion::Rage)
 			{
-				AccentBarCol = FLinearColor(1.0f, 0.35f, 0.35f);
-				TextCol = FLinearColor(1.0f, 0.6f, 0.6f);
+				AccentBarCol = FLinearColor(0.95f, 0.30f, 0.30f);
+				TextCol = FLinearColor(1.0f, 0.72f, 0.72f);
 			}
-			else if (ActiveNode->NodeID == FName(TEXT("GateAlreadyOpen")) || ActiveNode->NodeID == FName(TEXT("PresentCandlestick")))
+			else if (ActiveNode->NodeID == FName(TEXT("GateAlreadyOpen")) || ActiveNode->NodeID == FName(TEXT("PresentCandlestick")) || ActiveNode->NodeID == FName(TEXT("PresentPermit")))
 			{
-				AccentBarCol = FLinearColor(0.3f, 1.0f, 0.45f);
-				TextCol = FLinearColor(0.6f, 1.0f, 0.7f);
+				AccentBarCol = FLinearColor(0.35f, 0.92f, 0.52f);
+				TextCol = FLinearColor(0.82f, 1.0f, 0.86f);
 			}
 		}
 	}
@@ -456,21 +473,21 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 		BodyText = LatestNegotiationResult.ControlledDialogue;
 		if (LatestNegotiationResult.bPassed)
 		{
-			AccentBarCol = FLinearColor(0.3f, 1.0f, 0.45f);
-			TextCol = FLinearColor(0.45f, 1.0f, 0.55f);
+			AccentBarCol = FLinearColor(0.35f, 0.92f, 0.52f);
+			TextCol = FLinearColor(0.82f, 1.0f, 0.86f);
 		}
 	}
 	else
 	{
-		BodyText = TEXT("此地通往北境荒原，目前全城戒严。请出示合规通行凭据或特别手谕，否则禁止擅自放行。");
+		BodyText = TEXT("（对方正打量着你，等待你开口。）");
 	}
 
-	const FString SpeakerHeader = FString::Printf(TEXT("%s (%s):"), *DisplayTitle, *SpeakerJob);
-	DrawRect(AccentBarCol, LeftColX, SpeechBoxY, 4.0f, SpeechBoxH);
-	DrawText(SpeakerHeader, FLinearColor(0.4f, 0.8f, 1.0f, 0.9f), LeftColX + 12.0f, SpeechBoxY + 6.0f, nullptr, 0.75f);
-	DrawWrappedText(BodyText, TextCol, LeftColX + 12.0f, SpeechBoxY + 24.0f, LeftColW - 24.0f, 18.0f, 0.85f);
+	DrawRect(AccentBarCol, ContentX, SpeechBoxY, 4.0f, SpeechBoxH);
+	DrawWrappedText(BodyText, TextCol, ContentX + 16.0f, SpeechBoxY + 10.0f, ContentW - 32.0f, 24.0f, 1.06f);
 
-	// 3.2 Dynamic Strategy Option Cards (with Scroll Box)
+	// ==============================================================
+	// 4. Executable Choice Cards Only (Unmet Requirements Hidden)
+	// ==============================================================
 	DynamicOptionRects.Empty();
 	DynamicOptionEnabled.Empty();
 	DynamicOptionDisabledReasons.Empty();
@@ -480,14 +497,21 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 	TArray<FDialogueChoice> Choices;
 	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
-		Choices = CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+		TArray<FDialogueChoice> RawChoices = CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+		FString UnusedReason;
+		for (const FDialogueChoice& RawChoice : RawChoices)
+		{
+			if (CurrentDialogueNPC->DialogueSession->CanChooseOption(RawChoice, UnusedReason))
+			{
+				Choices.Add(RawChoice);
+			}
+		}
 	}
 
-	// Exit node fallback choice if no options are specified
 	if (Choices.Num() == 0)
 	{
 		FDialogueChoice ExitChoice;
-		ExitChoice.ChoiceText = FText::FromString(TEXT("【告辞离开】结束交涉并收起兵刃"));
+		ExitChoice.ChoiceText = FText::FromString(TEXT("转身离开"));
 		ExitChoice.bIsExit = true;
 		Choices.Add(ExitChoice);
 	}
@@ -498,11 +522,11 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 	DialogueScrollOffset = FMath::Clamp(DialogueScrollOffset, 0, MaxScrollOffset);
 
 	const bool bNeedScrollBar = (TotalChoices > MaxVisible);
-	const float ScrollBarW = 20.0f;
-	const float CardW = bNeedScrollBar ? (LeftColW - ScrollBarW - 8.0f) : LeftColW;
-	const float CardH = 38.0f;
-	const float CardGap = 5.0f;
-	const float CardsStartY = SpeechBoxY + SpeechBoxH + 8.0f;
+	const float ScrollBarW = 22.0f;
+	const float CardW = bNeedScrollBar ? (ContentW - ScrollBarW - 8.0f) : ContentW;
+	const float CardH = 42.0f;
+	const float CardGap = 6.0f;
+	const float CardsStartY = SpeechBoxY + SpeechBoxH + 10.0f;
 
 	const int32 VisibleCount = FMath::Min(TotalChoices - DialogueScrollOffset, MaxVisible);
 
@@ -522,7 +546,7 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 		}
 
 		const FDialogueChoice& Choice = Choices[ChoiceIdx];
-		const float CardX = LeftColX;
+		const float CardX = ContentX;
 		const float CardY = CardsStartY + (SlotIdx * (CardH + CardGap));
 
 		FBox2D CardBox(FVector2D(CardX, CardY), FVector2D(CardX + CardW, CardY + CardH));
@@ -532,244 +556,102 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 			OptionRects[SlotIdx] = CardBox;
 		}
 
-		FString DisabledReason;
-		bool bCanChoose = true;
-		if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
-		{
-			bCanChoose = CurrentDialogueNPC->DialogueSession->CanChooseOption(Choice, DisabledReason);
-		}
-		DynamicOptionEnabled.Add(bCanChoose);
-		DynamicOptionDisabledReasons.Add(DisabledReason);
+		DynamicOptionEnabled.Add(true);
+		DynamicOptionDisabledReasons.Add(TEXT(""));
 
-		const bool bHovered = (HoveredOptionIndex == (SlotIdx + 1)) && bCanChoose;
-		FLinearColor CardBg = bHovered ? FLinearColor(0.09f, 0.22f, 0.38f, 0.95f) : FLinearColor(0.045f, 0.075f, 0.125f, 0.85f);
-		FLinearColor CardBorder = bHovered ? FLinearColor(0.35f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.2f, 0.35f, 0.55f, 0.6f);
-
-		if (!bCanChoose)
-		{
-			CardBg = FLinearColor(0.03f, 0.04f, 0.06f, 0.65f);
-			CardBorder = FLinearColor(0.2f, 0.22f, 0.28f, 0.5f);
-		}
+		const bool bHovered = (HoveredOptionIndex == (SlotIdx + 1));
+		const FLinearColor CardBg = bHovered ? FLinearColor(0.11f, 0.14f, 0.21f, 0.96f) : FLinearColor(0.045f, 0.060f, 0.090f, 0.88f);
+		const FLinearColor CardBorder = bHovered ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
 
 		DrawRect(CardBg, CardX, CardY, CardW, CardH);
-		DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 2.0f : 1.0f);
-		DrawLine(CardX, CardY + CardH, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 2.0f : 1.0f);
-		DrawLine(CardX, CardY, CardX, CardY + CardH, CardBorder, bHovered ? 2.0f : 1.0f);
-		DrawLine(CardX + CardW, CardY, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 2.0f : 1.0f);
+		DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 1.8f : 1.0f);
+		DrawLine(CardX, CardY + CardH, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
+		DrawLine(CardX, CardY, CardX, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
+		DrawLine(CardX + CardW, CardY, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
 
 		if (bHovered)
 		{
-			DrawRect(FLinearColor(0.3f, 0.85f, 1.0f), CardX, CardY, 5.0f, CardH);
+			DrawRect(GoldTitle, CardX, CardY, 5.0f, CardH);
 		}
 
-		// Hotkey badge [ 1 / 2 / 3 / 4 ] (基于当前可见槽位，方便直接按数字键触发)
-		const float BadgeW = 28.0f;
-		const float BadgeH = 22.0f;
-		const float BadgeX = CardX + 8.0f;
+		// Hotkey badge [1/2/3/4]
+		const float BadgeW = 32.0f;
+		const float BadgeH = 26.0f;
+		const float BadgeX = CardX + 10.0f;
 		const float BadgeY = CardY + (CardH - BadgeH) * 0.5f;
-		DrawRect(bCanChoose ? (bHovered ? FLinearColor(0.2f, 0.6f, 0.95f) : FLinearColor(0.12f, 0.18f, 0.28f)) : FLinearColor(0.08f, 0.09f, 0.12f), BadgeX, BadgeY, BadgeW, BadgeH);
-		DrawText(FString::Printf(TEXT("[%d]"), SlotIdx + 1), bCanChoose ? (bHovered ? FLinearColor::White : FLinearColor(0.85f, 0.9f, 1.0f)) : FLinearColor(0.4f, 0.45f, 0.5f), BadgeX + 6.0f, BadgeY + 3.0f, nullptr, 0.8f);
+		DrawRect(bHovered ? FLinearColor(0.75f, 0.58f, 0.20f) : FLinearColor(0.10f, 0.13f, 0.19f), BadgeX, BadgeY, BadgeW, BadgeH);
+		DrawText(FString::Printf(TEXT("%d"), SlotIdx + 1), bHovered ? FLinearColor::Black : GoldTitle, BadgeX + 11.0f, BadgeY + 4.0f, nullptr, 1.02f);
 
-		// Title Text
-		FLinearColor TitleCol = bCanChoose ? (bHovered ? FLinearColor(1.0f, 0.9f, 0.4f) : FLinearColor::White) : FLinearColor(0.5f, 0.55f, 0.6f);
-		DrawText(Choice.ChoiceText.ToString(), TitleCol, CardX + 44.0f, CardY + (CardH - 18.0f) * 0.5f, nullptr, 0.82f);
+		// Choice Text (large, crisp)
+		const FLinearColor TitleCol = bHovered ? GoldTitle : FLinearColor(0.95f, 0.96f, 0.98f);
+		DrawText(Choice.ChoiceText.ToString(), TitleCol, CardX + 54.0f, CardY + (CardH - 20.0f) * 0.5f, nullptr, 1.04f);
 
-		// Category Pill / Status Badge on Right
-		const float PillW = bCanChoose ? 92.0f : 175.0f;
-		const float PillH = 20.0f;
-		const float PillX = CardX + CardW - PillW - 8.0f;
-		const float PillY = CardY + (CardH - PillH) * 0.5f;
-
-		if (!bCanChoose)
+		// Subtle RPG Tag on Right (only for attribute/evidence options, never debug jargon)
+		FString TagStr;
+		FLinearColor TagCol = FLinearColor(0.65f, 0.72f, 0.80f);
+		if (Choice.Channel == EInteractionChannel::Channel2_AttributeCheck)
 		{
-			DrawRect(FLinearColor(0.25f, 0.08f, 0.08f, 0.9f), PillX, PillY, PillW, PillH);
-			DrawLine(PillX, PillY, PillX + PillW, PillY, FLinearColor(0.85f, 0.25f, 0.25f), 1.0f);
-			DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, FLinearColor(0.85f, 0.25f, 0.25f), 1.0f);
-			DrawText(DisabledReason, FLinearColor(1.0f, 0.45f, 0.45f), PillX + 6.0f, PillY + 3.0f, nullptr, 0.70f);
+			TagStr = TEXT("交涉检定");
+			TagCol = FLinearColor(0.95f, 0.72f, 0.28f);
 		}
-		else
+		else if (Choice.Channel == EInteractionChannel::Channel3_EvidenceLeverage)
 		{
-			FString TagStr = TEXT("常规交涉");
-			FLinearColor TagCol = FLinearColor(0.2f, 0.8f, 1.0f);
-			if (Choice.bIsExit)
-			{
-				TagStr = TEXT("离开");
-				TagCol = FLinearColor(0.6f, 0.7f, 0.8f);
-			}
-			else if (Choice.Channel == EInteractionChannel::Channel2_AttributeCheck)
-			{
-				TagStr = TEXT("属性数值检定");
-				TagCol = FLinearColor(1.0f, 0.7f, 0.25f);
-			}
-			else if (Choice.Channel == EInteractionChannel::Channel3_EvidenceLeverage)
-			{
-				TagStr = TEXT("三区段临界博弈");
-				TagCol = FLinearColor(1.0f, 0.85f, 0.25f);
-			}
+			TagStr = TEXT("出示信物");
+			TagCol = FLinearColor(0.42f, 0.88f, 0.62f);
+		}
 
-			DrawRect(FLinearColor(0.08f, 0.12f, 0.2f, 0.9f), PillX, PillY, PillW, PillH);
+		if (!TagStr.IsEmpty())
+		{
+			const float PillW = 86.0f;
+			const float PillH = 24.0f;
+			const float PillX = CardX + CardW - PillW - 12.0f;
+			const float PillY = CardY + (CardH - PillH) * 0.5f;
+			DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f), PillX, PillY, PillW, PillH);
 			DrawLine(PillX, PillY, PillX + PillW, PillY, TagCol, 1.0f);
 			DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, TagCol, 1.0f);
-			DrawText(TagStr, TagCol, PillX + 6.0f, PillY + 3.0f, nullptr, 0.70f);
+			DrawText(TagStr, TagCol, PillX + 10.0f, PillY + 4.0f, nullptr, 0.88f);
 		}
 	}
 
-	// 3.3 Scrollbar & Navigation Arrows
+	// 4.1 Scrollbar & Navigation Arrows (if > 4 executable choices)
 	if (bNeedScrollBar)
 	{
-		const float TrackX = LeftColX + CardW + 6.0f;
+		const float TrackX = ContentX + CardW + 8.0f;
 		const float TrackY = CardsStartY;
 		const float TrackW = ScrollBarW;
 		const float TrackTotalH = MaxVisible * CardH + (MaxVisible - 1) * CardGap;
 
-		// Up Arrow Button (▲)
-		const float ArrowH = 18.0f;
+		const float ArrowH = 20.0f;
 		const float UpY = TrackY;
 		DialogueScrollUpRect = FBox2D(FVector2D(TrackX, UpY), FVector2D(TrackX + TrackW, UpY + ArrowH));
 		const bool bUpHovered = DialogueScrollUpRect.IsInside(FVector2D(MouseX, MouseY));
 		const bool bCanScrollUp = (DialogueScrollOffset > 0);
-		DrawRect(bUpHovered ? FLinearColor(0.18f, 0.35f, 0.6f, 0.95f) : FLinearColor(0.06f, 0.10f, 0.18f, 0.85f), TrackX, UpY, TrackW, ArrowH);
-		DrawLine(TrackX, UpY, TrackX + TrackW, UpY, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
-		DrawLine(TrackX, UpY + ArrowH, TrackX + TrackW, UpY + ArrowH, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
-		DrawText(TEXT("▲"), bCanScrollUp ? FLinearColor(0.6f, 0.9f, 1.0f) : FLinearColor(0.3f, 0.35f, 0.4f), TrackX + 4.0f, UpY + 2.0f, nullptr, 0.72f);
+		DrawRect(bUpHovered ? FLinearColor(0.18f, 0.22f, 0.30f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.12f, 0.88f), TrackX, UpY, TrackW, ArrowH);
+		DrawText(TEXT("▲"), bCanScrollUp ? GoldTitle : FLinearColor(0.35f, 0.38f, 0.42f), TrackX + 4.0f, UpY + 2.0f, nullptr, 0.85f);
 
-		// Down Arrow Button (▼)
 		const float DownY = TrackY + TrackTotalH - ArrowH;
 		DialogueScrollDownRect = FBox2D(FVector2D(TrackX, DownY), FVector2D(TrackX + TrackW, DownY + ArrowH));
 		const bool bDownHovered = DialogueScrollDownRect.IsInside(FVector2D(MouseX, MouseY));
 		const bool bCanScrollDown = (DialogueScrollOffset < MaxScrollOffset);
-		DrawRect(bDownHovered ? FLinearColor(0.18f, 0.35f, 0.6f, 0.95f) : FLinearColor(0.06f, 0.10f, 0.18f, 0.85f), TrackX, DownY, TrackW, ArrowH);
-		DrawLine(TrackX, DownY, TrackX + TrackW, DownY, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
-		DrawLine(TrackX, DownY + ArrowH, TrackX + TrackW, DownY + ArrowH, FLinearColor(0.25f, 0.5f, 0.8f, 0.6f), 1.0f);
-		DrawText(TEXT("▼"), bCanScrollDown ? FLinearColor(0.6f, 0.9f, 1.0f) : FLinearColor(0.3f, 0.35f, 0.4f), TrackX + 4.0f, DownY + 2.0f, nullptr, 0.72f);
+		DrawRect(bDownHovered ? FLinearColor(0.18f, 0.22f, 0.30f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.12f, 0.88f), TrackX, DownY, TrackW, ArrowH);
+		DrawText(TEXT("▼"), bCanScrollDown ? GoldTitle : FLinearColor(0.35f, 0.38f, 0.42f), TrackX + 4.0f, DownY + 2.0f, nullptr, 0.85f);
 
-		// Middle Track & Draggable Thumb Indicator
 		const float MidTrackY = UpY + ArrowH + 2.0f;
 		const float MidTrackH = DownY - MidTrackY - 2.0f;
 		if (MidTrackH > 10.0f)
 		{
-			DrawRect(FLinearColor(0.03f, 0.05f, 0.08f, 0.7f), TrackX, MidTrackY, TrackW, MidTrackH);
-
+			DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.75f), TrackX, MidTrackY, TrackW, MidTrackH);
 			const float ThumbH = FMath::Max(18.0f, (float)MaxVisible / (float)TotalChoices * MidTrackH);
 			const float ThumbTravel = MidTrackH - ThumbH;
 			const float ThumbOffsetRatio = MaxScrollOffset > 0 ? ((float)DialogueScrollOffset / (float)MaxScrollOffset) : 0.0f;
 			const float ThumbY = MidTrackY + (ThumbOffsetRatio * ThumbTravel);
-
-			DrawRect(FLinearColor(0.25f, 0.65f, 0.95f, 0.85f), TrackX + 2.0f, ThumbY, TrackW - 4.0f, ThumbH);
-			DrawLine(TrackX + 2.0f, ThumbY, TrackX + TrackW - 2.0f, ThumbY, FLinearColor(0.6f, 0.9f, 1.0f), 1.0f);
+			DrawRect(GoldBorder, TrackX + 3.0f, ThumbY, TrackW - 6.0f, ThumbH);
 		}
 	}
 
-	// ==============================================================
-	// 4. Right Column: Transparent Negotiation Dashboard & Inventory (Width: 436px)
-	// ==============================================================
-	const float RightColX = LeftColX + LeftColW + 16.0f;
-	const float RightColW = ModalW - LeftColW - 44.0f;
-	const float DashY = ModalY + 40.0f;
-	const float DashH = 264.0f;
-
-	DrawRect(FLinearColor(0.015f, 0.025f, 0.045f, 0.95f), RightColX, DashY, RightColW, DashH);
-	DrawLine(RightColX, DashY, RightColX + RightColW, DashY, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
-	DrawLine(RightColX, DashY + DashH, RightColX + RightColW, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
-	DrawLine(RightColX, DashY, RightColX, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
-	DrawLine(RightColX + RightColW, DashY, RightColX + RightColW, DashY + DashH, FLinearColor(0.25f, 0.55f, 0.85f, 0.7f), 1.5f);
-
-	bool bGateCleared = (ActiveNode && (ActiveNode->NodeID == FName(TEXT("GateAlreadyOpen")) || ActiveNode->NodeID == FName(TEXT("PresentCandlestick")) || ActiveNode->NodeID == FName(TEXT("ThreatenSuccess"))));
-
-	if (bGateCleared)
-	{
-		DrawText(TEXT("【哨卡通行许可生效中】"), FLinearColor(0.35f, 1.0f, 0.5f, 0.95f), RightColX + 12.0f, DashY + 12.0f, nullptr, 0.92f);
-		DrawText(TEXT("✔ 守卫已核准通行信物或被施压屈服。"), FLinearColor(0.85f, 0.95f, 1.0f), RightColX + 12.0f, DashY + 38.0f, nullptr, 0.8f);
-		DrawText(TEXT("✔ 北门大门已降下防线，北境荒原无阻碍通行。"), FLinearColor(0.85f, 0.95f, 1.0f), RightColX + 12.0f, DashY + 58.0f, nullptr, 0.8f);
-		DrawText(TEXT("• 提示：您可以随时按 [Esc] 或点击 [✕ 关闭] 继续冒险。"), FLinearColor(0.55f, 0.85f, 1.0f), RightColX + 12.0f, DashY + 84.0f, nullptr, 0.78f);
-	}
-	else
-	{
-		DrawText(TEXT("【三区段透明博弈看板】 (防S/L确定性掷骰)"), FLinearColor(0.4f, 0.8f, 1.0f, 0.95f), RightColX + 12.0f, DashY + 8.0f, nullptr, 0.85f);
-
-		// Key Inventory Item Snapshot
-		FString HeldStr = TEXT("• 关键信物: 空 (可拾取地面短剑或烛台)");
-		FLinearColor HeldColor(0.65f, 0.7f, 0.75f);
-		UWorld* World = GetWorld();
-		if (ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr)
-		{
-			if (GM->WorldState)
-			{
-				if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
-				{
-					bool bHasCandle = false;
-					bool bHasDagger = false;
-					for (const FItemStack& S : Inv->Stacks)
-					{
-						if (S.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { bHasCandle = true; }
-						if (S.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { bHasDagger = true; }
-					}
-
-					if (bHasCandle)
-					{
-						HeldStr = TEXT("• 关键信物: 【领主银质烛台】(致命把柄 -30 门槛)");
-						HeldColor = FLinearColor(1.0f, 0.85f, 0.25f);
-					}
-					else if (bHasDagger)
-					{
-						HeldStr = TEXT("• 关键信物: 【古铜短剑】(自卫兵刃 +10 威慑)");
-						HeldColor = FLinearColor(0.35f, 0.9f, 1.0f);
-					}
-				}
-			}
-		}
-		DrawText(HeldStr, HeldColor, RightColX + 12.0f, DashY + 28.0f, nullptr, 0.78f);
-
-		if (bHasNegotiationResult && LatestNegotiationResult.Channel == EInteractionChannel::Channel3_EvidenceLeverage)
-		{
-			// Visual Probability Progress Bar
-			const float BarX = RightColX + 12.0f;
-			const float BarY = DashY + 52.0f;
-			const float BarW = 280.0f;
-			const float BarH = 14.0f;
-			const float FilledW = BarW * FMath::Clamp(LatestNegotiationResult.SuccessProbability, 0.0f, 1.0f);
-
-			DrawRect(FLinearColor(0.08f, 0.10f, 0.15f), BarX, BarY, BarW, BarH);
-
-			FLinearColor FillCol = FLinearColor(0.3f, 1.0f, 0.45f);
-			if (LatestNegotiationResult.SuccessProbability < 0.4f)
-			{
-				FillCol = FLinearColor(1.0f, 0.3f, 0.3f);
-			}
-			else if (LatestNegotiationResult.SuccessProbability < 0.75f)
-			{
-				FillCol = FLinearColor(1.0f, 0.8f, 0.25f);
-			}
-
-			if (FilledW > 0.f)
-			{
-				DrawRect(FillCol, BarX, BarY, FilledW, BarH);
-			}
-			DrawLine(BarX, BarY, BarX + BarW, BarY, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
-			DrawLine(BarX, BarY + BarH, BarX + BarW, BarY + BarH, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
-
-			const FString ProbStr = FString::Printf(TEXT("胜率: %.0f%%"), LatestNegotiationResult.SuccessProbability * 100.0f);
-			DrawText(ProbStr, FillCol, BarX + BarW + 10.0f, BarY + 1.0f, nullptr, 0.88f);
-
-			const FString MathStr1 = FString::Printf(TEXT("门槛公式: T = 基础(60) + 特质(-10) - 把柄 = %d"), LatestNegotiationResult.FinalThreshold);
-			const FString MathStr2 = FString::Printf(TEXT("差值判定: Δ = 玩家技能 - 门槛 = %+d"), LatestNegotiationResult.DeltaNorm);
-			DrawText(MathStr1, FLinearColor(0.82f, 0.88f, 0.96f), RightColX + 12.0f, DashY + 74.0f, nullptr, 0.78f);
-			DrawText(MathStr2, FLinearColor(0.82f, 0.88f, 0.96f), RightColX + 12.0f, DashY + 92.0f, nullptr, 0.78f);
-		}
-		else
-		{
-			DrawText(TEXT("• 动态博弈机制：综合基础门槛、NPC特质修正与递交信物加权。"),
-				FLinearColor(0.7f, 0.8f, 0.9f), RightColX + 12.0f, DashY + 54.0f, nullptr, 0.75f);
-			DrawText(TEXT("• 探索提示：拾取地面【领主银质烛台】递交，可直接触发绝对稳过区！"),
-				FLinearColor(1.0f, 0.85f, 0.35f), RightColX + 12.0f, DashY + 74.0f, nullptr, 0.78f);
-			DrawText(TEXT("• 增量原则：常规询问秒级放行；凭证出示直接触发节点跃迁并刷新对白。"),
-				FLinearColor(0.6f, 0.72f, 0.85f), RightColX + 12.0f, DashY + 94.0f, nullptr, 0.75f);
-		}
-	}
-
-	// 5. Footer Navigation Hint (With Scroll Tip, safely below option cards)
-	DrawText(TEXT("• 点击卡片或按键 [1/2/3/4] 执行 | 滚轮翻页 [滚轮/▲▼] | 选择离开或点击右上角 [✕ 关闭] 恢复自由移动"),
-		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 20.0f, nullptr, 0.75f);
+	// 5. Clean Footer Hint
+	DrawText(TEXT("按数字键 [1-4] 或点击选项对话  ·  [Esc] 结束交谈"),
+		FLinearColor(0.68f, 0.74f, 0.82f, 0.95f), ContentX, ModalY + ModalH - 24.0f, nullptr, 0.90f);
 }
 
 void ACWHUD::OpenPickpocketing(ACWNPCCharacter* InNPC)
@@ -944,40 +826,41 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 {
 	if (!CurrentPickpocketNPC || CurrentPickpocketNPC->IsDead()) return;
 
-	const float ModalW = 580.0f;
-	const float ModalH = 460.0f;
+	const float ModalW = 640.0f;
+	const float ModalH = 490.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Backdrop shadow & body
-	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
 
-	// Borders (Stealth Slate-Indigo)
-	const FLinearColor IndigoBorder(0.35f, 0.65f, 1.0f, 0.92f);
-	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, IndigoBorder, 2.0f);
-	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, IndigoBorder, 2.0f);
-	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, IndigoBorder, 2.0f);
-	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, IndigoBorder, 2.0f);
+	// Unified Obsidian Backdrop & Warm Gold Border
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.96f), ModalX, ModalY, ModalW, ModalH);
+
+	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 
 	// Header Banner
-	const float HeaderH = 42.0f;
-	DrawRect(FLinearColor(0.06f, 0.09f, 0.16f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, IndigoBorder, 1.5f);
+	const float HeaderH = 46.0f;
+	DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
 
-	DrawText(FString::Printf(TEXT("【顺手牵羊 · 窃取目标: %s】"), *CurrentPickpocketNPC->DisplayName.ToString()),
-		FLinearColor(1.0f, 0.88f, 0.35f), ModalX + 18.0f, ModalY + 11.0f, nullptr, 1.05f);
+	DrawText(FString::Printf(TEXT("顺手牵羊 · %s"), *CurrentPickpocketNPC->DisplayName.ToString()),
+		GoldTitle, ModalX + 20.0f, ModalY + 11.0f, nullptr, 1.18f);
 
 	// Close Button [✕ 放弃 (Esc)]
-	const float CloseW = 100.0f;
-	const float CloseH = 26.0f;
+	const float CloseW = 112.0f;
+	const float CloseH = 28.0f;
 	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
-	const float CloseY = ModalY + 8.0f;
+	const float CloseY = ModalY + 9.0f;
 	PickpocketCloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
 
-	const FLinearColor CloseBgCol = bPickpocketCloseHovered ? FLinearColor(0.85f, 0.2f, 0.2f, 0.95f) : FLinearColor(0.15f, 0.22f, 0.32f, 0.85f);
+	const FLinearColor CloseBgCol = bPickpocketCloseHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
 	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
-	DrawText(TEXT("✕ 放弃 [E/Esc]"), FLinearColor::White, CloseX + 8.0f, CloseY + 5.0f, nullptr, 0.75f);
+	DrawText(TEXT("✕ 收手 [Esc]"), FLinearColor::White, CloseX + 12.0f, CloseY + 5.0f, nullptr, 0.90f);
 
 	// Stats Comparison Subheader
 	APlayerController* PC = GetOwningPlayerController();
@@ -987,15 +870,15 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 	const int32 TargetPER = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->Perception : 5;
 	const int32 TargetOBS = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->GetObservation() : 10;
 
-	const float SubheaderY = ModalY + HeaderH + 4.0f;
-	const float SubheaderH = 28.0f;
-	DrawRect(FLinearColor(0.04f, 0.06f, 0.10f, 0.90f), ModalX + 16.0f, SubheaderY, ModalW - 32.0f, SubheaderH);
+	const float SubheaderY = ModalY + HeaderH + 8.0f;
+	const float SubheaderH = 32.0f;
+	DrawRect(FLinearColor(0.035f, 0.048f, 0.075f, 0.90f), ModalX + 18.0f, SubheaderY, ModalW - 36.0f, SubheaderH);
 
 	const FString StatsSummary = FString::Printf(
-		TEXT("◆ 盗者身手: 敏捷 %d / 巧手 %d   VS   目标警觉: 感知 %d / 观察 %d"),
+		TEXT("敏捷 %d · 巧手 %d   对阵   感知 %d · 警觉 %d"),
 		PlayerAGI, PlayerSleight, TargetPER, TargetOBS
 	);
-	DrawText(StatsSummary, FLinearColor(0.45f, 0.85f, 1.0f, 0.95f), ModalX + 26.0f, SubheaderY + 6.0f, nullptr, 0.80f);
+	DrawText(StatsSummary, FLinearColor(0.78f, 0.84f, 0.92f, 0.95f), ModalX + 28.0f, SubheaderY + 6.0f, nullptr, 0.94f);
 
 	// Fetch Target Pocket Items
 	UWorld* World = GetWorld();
@@ -1006,7 +889,7 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 	PickpocketStealButtonRects.Empty();
 	PickpocketSuccessChances.Empty();
 
-	float ItemY = SubheaderY + SubheaderH + 8.0f;
+	float ItemY = SubheaderY + SubheaderH + 10.0f;
 	int32 ValidStackCount = 0;
 
 	if (PocketCont && PocketCont->Stacks.Num() > 0)
@@ -1017,24 +900,24 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 			if (Stack.Count <= 0) continue;
 			ValidStackCount++;
 
-			const float RowH = 44.0f;
-			const float RowX = ModalX + 16.0f;
-			const float RowW = ModalW - 32.0f;
+			const float RowH = 48.0f;
+			const float RowX = ModalX + 18.0f;
+			const float RowW = ModalW - 36.0f;
 
 			const bool bItemHovered = (HoveredStealItemIndex == i);
-			const FLinearColor RowBgCol = bItemHovered ? FLinearColor(0.12f, 0.16f, 0.25f, 0.95f) : FLinearColor(0.04f, 0.06f, 0.10f, 0.85f);
+			const FLinearColor RowBgCol = bItemHovered ? FLinearColor(0.11f, 0.14f, 0.21f, 0.96f) : FLinearColor(0.045f, 0.060f, 0.090f, 0.88f);
 			DrawRect(RowBgCol, RowX, ItemY, RowW, RowH);
 
 			if (bItemHovered)
 			{
-				DrawLine(RowX, ItemY, RowX + RowW, ItemY, IndigoBorder, 1.2f);
-				DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, IndigoBorder, 1.2f);
+				DrawLine(RowX, ItemY, RowX + RowW, ItemY, GoldTitle, 1.4f);
+				DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, GoldTitle, 1.4f);
 			}
 
 			const FString ItemNameStr = FCWItemUtils::GetItemDisplayName(Stack.ItemID).ToString();
 
-			const FString NameLabel = FString::Printf(TEXT("• %s   x%d"), *ItemNameStr, Stack.Count);
-			DrawText(NameLabel, bItemHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White, RowX + 12.0f, ItemY + 12.0f, nullptr, 0.88f);
+			const FString NameLabel = FString::Printf(TEXT("%s  x%d"), *ItemNameStr, Stack.Count);
+			DrawText(NameLabel, bItemHovered ? GoldTitle : FLinearColor::White, RowX + 14.0f, ItemY + 13.0f, nullptr, 1.02f);
 
 			const float StackWeight = Stack.UnitWeight * Stack.Count;
 			const int32 StackValue = Stack.UnitValue * Stack.Count;
@@ -1043,30 +926,28 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 			);
 			PickpocketSuccessChances.Add(Chance);
 
-			const FString DetailLabel = FString::Printf(TEXT("%.1f kg  |  %d 金币"), StackWeight, static_cast<int32>(StackValue));
-			DrawText(DetailLabel, FLinearColor(0.75f, 0.8f, 0.9f), RowX + 270.0f, ItemY + 13.0f, nullptr, 0.78f);
+			const FString DetailLabel = FString::Printf(TEXT("%.1f kg  ·  %d 金币"), StackWeight, static_cast<int32>(StackValue));
+			DrawText(DetailLabel, FLinearColor(0.72f, 0.78f, 0.86f), RowX + 285.0f, ItemY + 14.0f, nullptr, 0.92f);
 
-			// Chance Color
-			FLinearColor ChanceCol = FLinearColor(0.3f, 0.95f, 0.4f);
-			if (Chance < 50.0f) { ChanceCol = FLinearColor(1.0f, 0.35f, 0.35f); }
-			else if (Chance < 75.0f) { ChanceCol = FLinearColor(1.0f, 0.85f, 0.25f); }
+			FLinearColor ChanceCol = FLinearColor(0.35f, 0.92f, 0.52f);
+			if (Chance < 50.0f) { ChanceCol = FLinearColor(0.95f, 0.35f, 0.35f); }
+			else if (Chance < 75.0f) { ChanceCol = FLinearColor(1.0f, 0.82f, 0.25f); }
 
-			// Steal Button [ 窃取 XX% ]
-			const float StealBtnW = 100.0f;
-			const float StealBtnH = 28.0f;
-			const float StealBtnX = RowX + RowW - StealBtnW - 8.0f;
-			const float StealBtnY = ItemY + 8.0f;
+			const float StealBtnW = 114.0f;
+			const float StealBtnH = 30.0f;
+			const float StealBtnX = RowX + RowW - StealBtnW - 10.0f;
+			const float StealBtnY = ItemY + 9.0f;
 
 			PickpocketStealButtonRects.Add(FBox2D(FVector2D(StealBtnX, StealBtnY), FVector2D(StealBtnX + StealBtnW, StealBtnY + StealBtnH)));
 
-			const FLinearColor StealBtnBg = bItemHovered ? FLinearColor(0.2f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.12f, 0.20f, 0.32f, 0.85f);
+			const FLinearColor StealBtnBg = bItemHovered ? FLinearColor(0.14f, 0.18f, 0.28f, 0.95f) : FLinearColor(0.08f, 0.10f, 0.16f, 0.90f);
 			DrawRect(StealBtnBg, StealBtnX, StealBtnY, StealBtnW, StealBtnH);
 			DrawLine(StealBtnX, StealBtnY, StealBtnX + StealBtnW, StealBtnY, ChanceCol, 1.2f);
 			DrawLine(StealBtnX, StealBtnY + StealBtnH, StealBtnX + StealBtnW, StealBtnY + StealBtnH, ChanceCol, 1.2f);
 			DrawLine(StealBtnX, StealBtnY, StealBtnX, StealBtnY + StealBtnH, ChanceCol, 1.2f);
 			DrawLine(StealBtnX + StealBtnW, StealBtnY, StealBtnX + StealBtnW, StealBtnY + StealBtnH, ChanceCol, 1.2f);
 
-			DrawText(FString::Printf(TEXT("窃取 (%.0f%%)"), Chance), ChanceCol, StealBtnX + 12.0f, StealBtnY + 6.0f, nullptr, 0.80f);
+			DrawText(FString::Printf(TEXT("窃取 %.0f%%"), Chance), ChanceCol, StealBtnX + 14.0f, StealBtnY + 6.0f, nullptr, 0.92f);
 
 			ItemY += RowH + 6.0f;
 		}
@@ -1074,18 +955,18 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 
 	if (ValidStackCount == 0)
 	{
-		DrawText(TEXT("(目标衣物口袋已空，未发现任何可扒窃财物)"),
-			FLinearColor(0.65f, 0.65f, 0.7f), ModalX + 24.0f, ItemY + 30.0f, nullptr, 0.88f);
+		DrawText(TEXT("目标随身口袋空空如也。"),
+			FLinearColor(0.68f, 0.72f, 0.78f), ModalX + 24.0f, ItemY + 30.0f, nullptr, 1.00f);
 	}
 
 	// Bottom Risk Warning Banner
-	const float WarningH = 46.0f;
-	const float WarningY = ModalY + ModalH - WarningH - 10.0f;
-	DrawRect(FLinearColor(0.08f, 0.03f, 0.03f, 0.92f), ModalX + 16.0f, WarningY, ModalW - 32.0f, WarningH);
-	DrawLine(ModalX + 16.0f, WarningY, ModalX + ModalW - 16.0f, WarningY, FLinearColor(0.85f, 0.3f, 0.2f, 0.7f), 1.0f);
+	const float WarningH = 52.0f;
+	const float WarningY = ModalY + ModalH - WarningH - 12.0f;
+	DrawRect(FLinearColor(0.08f, 0.03f, 0.03f, 0.92f), ModalX + 18.0f, WarningY, ModalW - 36.0f, WarningH);
+	DrawLine(ModalX + 18.0f, WarningY, ModalX + ModalW - 18.0f, WarningY, FLinearColor(0.85f, 0.30f, 0.25f, 0.75f), 1.0f);
 
-	DrawText(TEXT("! 风险警示: 若顺手牵羊失败被目标当场抓获，将立即追加 +100 悬赏金并引发现场近战追捕！"),
-		FLinearColor(1.0f, 0.45f, 0.4f, 0.95f), ModalX + 24.0f, WarningY + 6.0f, nullptr, 0.75f);
-	DrawText(TEXT("• 点击右侧 [窃取] 开始行窃 · 按 [Esc / E] 放弃退出"),
-		FLinearColor(0.5f, 0.75f, 0.95f, 0.9f), ModalX + 24.0f, WarningY + 24.0f, nullptr, 0.75f);
+	DrawText(TEXT("失手被抓获将立即触发守卫追捕并追加悬赏"),
+		FLinearColor(1.0f, 0.50f, 0.45f, 0.95f), ModalX + 28.0f, WarningY + 7.0f, nullptr, 0.90f);
+	DrawText(TEXT("点击右侧 [窃取] 下手  ·  [Esc] 收手退出"),
+		FLinearColor(0.68f, 0.74f, 0.82f, 0.95f), ModalX + 28.0f, WarningY + 28.0f, nullptr, 0.88f);
 }

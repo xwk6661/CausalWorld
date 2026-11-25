@@ -122,19 +122,20 @@ void ACWHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), MenuX + 6.0f, MenuY + 6.0f, MenuW, MenuH);
 	DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), MenuX, MenuY, MenuW, MenuH);
 
-	// Borders
-	const FLinearColor BlueBorder(0.2f, 0.65f, 0.95f, 0.92f);
-	DrawLine(MenuX, MenuY, MenuX + MenuW, MenuY, BlueBorder, 2.0f);
-	DrawLine(MenuX, MenuY + MenuH, MenuX + MenuW, MenuY + MenuH, BlueBorder, 2.0f);
-	DrawLine(MenuX, MenuY, MenuX, MenuY + MenuH, BlueBorder, 2.0f);
-	DrawLine(MenuX + MenuW, MenuY, MenuX + MenuW, MenuY + MenuH, BlueBorder, 2.0f);
+	// Borders (Unified Obsidian + Warm Gold)
+	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
+	DrawLine(MenuX, MenuY, MenuX + MenuW, MenuY, GoldBorder, 2.0f);
+	DrawLine(MenuX, MenuY + MenuH, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
+	DrawLine(MenuX, MenuY, MenuX, MenuY + MenuH, GoldBorder, 2.0f);
+	DrawLine(MenuX + MenuW, MenuY, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
 
 	// Header Banner
 	const float HeaderH = 50.0f;
-	DrawRect(FLinearColor(0.06f, 0.09f, 0.16f, 0.98f), MenuX, MenuY, MenuW, HeaderH);
-	DrawLine(MenuX, MenuY + HeaderH, MenuX + MenuW, MenuY + HeaderH, BlueBorder, 1.5f);
+	DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), MenuX, MenuY, MenuW, HeaderH);
+	DrawLine(MenuX, MenuY + HeaderH, MenuX + MenuW, MenuY + HeaderH, GoldBorder, 1.5f);
 
-	DrawText(TEXT("系统暂停菜单 · SYSTEM PAUSE"), FLinearColor(1.0f, 0.88f, 0.35f), MenuX + 90.0f, MenuY + 14.0f, nullptr, 1.15f);
+	DrawText(TEXT("系统菜单"), GoldTitle, MenuX + 184.0f, MenuY + 12.0f, nullptr, 1.24f);
 
 	// Player Status Briefing
 	APlayerController* PC = GetOwningPlayerController();
@@ -151,25 +152,25 @@ void ACWHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
 		MaxW = PlayerChar->SpecialStats->GetMaxCarryWeight();
 	}
 
-	const FString Summary = FString::Printf(TEXT("生命: %.0f/%.0f  |  耐力: %.0f/%.0f  |  负重: %.1f/%.1f kg"), HP, MaxHP, AP, MaxAP, CurW, MaxW);
-	DrawText(Summary, FLinearColor(0.7f, 0.82f, 0.95f), MenuX + 28.0f, MenuY + 62.0f, nullptr, 0.80f);
+	const FString Summary = FString::Printf(TEXT("生命 %.0f/%.0f  ·  耐力 %.0f/%.0f  ·  负重 %.1f/%.1f kg"), HP, MaxHP, AP, MaxAP, CurW, MaxW);
+	DrawText(Summary, FLinearColor(0.75f, 0.80f, 0.88f), MenuX + 42.0f, MenuY + 62.0f, nullptr, 0.94f);
 
 	// Menu Buttons
 	const TCHAR* BtnLabels[] = {
-		TEXT("【 继 续 游 戏 】  (Resume)"),
-		TEXT("【 储 存 进 度 】  (Save Game Browser)"),
-		TEXT("【 读 取 进 度 】  (Load Game Browser)"),
-		TEXT("【 快 速 保 存 】  (Quick Save)"),
-		TEXT("【 快 速 读 取 】  (Quick Load · F9)"),
-		TEXT("【 角色与行囊 】  (Inventory & SPECIAL)"),
-		TEXT("【 退 出 游 戏 】  (Quit Game)")
+		TEXT("继续游戏"),
+		TEXT("储存进度"),
+		TEXT("读取进度"),
+		TEXT("快速保存"),
+		TEXT("快速读取 [F9]"),
+		TEXT("角色与行囊 [Tab]"),
+		TEXT("退出游戏")
 	};
 
 	PauseMenuButtonRects.Empty();
 	const float BtnW = 380.0f;
-	const float BtnH = 40.0f;
-	const float BtnSpacing = 10.0f;
-	float BtnY = MenuY + 90.0f;
+	const float BtnH = 42.0f;
+	const float BtnSpacing = 9.0f;
+	float BtnY = MenuY + 92.0f;
 
 	for (int32 i = 0; i < 7; ++i)
 	{
@@ -177,23 +178,23 @@ void ACWHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
 		PauseMenuButtonRects.Add(FBox2D(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH)));
 
 		const bool bHover = (HoveredPauseMenuItem == i);
-		const FLinearColor BgCol = bHover ? FLinearColor(0.12f, 0.32f, 0.55f, 0.95f) : FLinearColor(0.05f, 0.08f, 0.14f, 0.88f);
-		const FLinearColor BorderCol = bHover ? FLinearColor(0.4f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.2f, 0.45f, 0.7f, 0.65f);
-		const FLinearColor TextCol = bHover ? FLinearColor(1.0f, 0.92f, 0.45f) : FLinearColor(0.9f, 0.95f, 1.0f);
+		const FLinearColor BgCol = bHover ? FLinearColor(0.11f, 0.14f, 0.21f, 0.96f) : FLinearColor(0.045f, 0.060f, 0.090f, 0.88f);
+		const FLinearColor BorderCol = bHover ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
+		const FLinearColor TextCol = bHover ? GoldTitle : FLinearColor(0.95f, 0.96f, 0.98f);
 
 		DrawRect(BgCol, BtnX, BtnY, BtnW, BtnH);
-		DrawLine(BtnX, BtnY, BtnX + BtnW, BtnY, BorderCol, 1.2f);
-		DrawLine(BtnX, BtnY + BtnH, BtnX + BtnW, BtnY + BtnH, BorderCol, 1.2f);
-		DrawLine(BtnX, BtnY, BtnX, BtnY + BtnH, BorderCol, 1.2f);
-		DrawLine(BtnX + BtnW, BtnY, BtnX + BtnW, BtnY + BtnH, BorderCol, 1.2f);
+		DrawLine(BtnX, BtnY, BtnX + BtnW, BtnY, BorderCol, bHover ? 1.8f : 1.0f);
+		DrawLine(BtnX, BtnY + BtnH, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
+		DrawLine(BtnX, BtnY, BtnX, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
+		DrawLine(BtnX + BtnW, BtnY, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
 
-		DrawText(BtnLabels[i], TextCol, BtnX + 48.0f, BtnY + 10.0f, nullptr, 0.88f);
+		DrawText(BtnLabels[i], TextCol, BtnX + 125.0f, BtnY + 10.0f, nullptr, 1.04f);
 		BtnY += BtnH + BtnSpacing;
 	}
 
 	// Footer Hint
-	DrawText(TEXT("• 按 [Esc] 继续游戏 · 支持多槽位存档、快速读写与自动备份"),
-		FLinearColor(0.45f, 0.75f, 1.0f, 0.85f), MenuX + 24.0f, MenuY + MenuH - 22.0f, nullptr, 0.75f);
+	DrawText(TEXT("按 [Esc] 返回游戏"),
+		FLinearColor(0.68f, 0.74f, 0.82f, 0.92f), MenuX + 165.0f, MenuY + MenuH - 26.0f, nullptr, 0.90f);
 }
 
 void ACWHUD::DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight)

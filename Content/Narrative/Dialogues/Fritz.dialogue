@@ -10,18 +10,18 @@ Emotion: SUSPICIOUS
 AttitudePrefix: （隐匿在暗巷檐角下的浓重阴影中，指尖翻飞把玩着一枚细铁丝开锁器）
 Text: 嘿……脚步放轻点，别把治安官的那帮走狗引过来。我只跟懂规矩、手里有'好东西'的聪明人做买卖。
 Tail: 只要成色足，无论从哪顺来的，我这都能给你变成叮当作响的金币。
-  * 【销赃信物】兜售【领主银质烛台】(需持有绝密失窃赃物)
+  * 压低声音，将暗巷箱子里的领主银质烛台递给他估价
     [channel 3]
     [require Item_Silver_Candlestick]
     [goto PawnCandlestick]
-  * 【购买工具】打听购买细铁开锁器与潜行工具
+  * 打听是否有细铁开锁器与潜行工具出售
     [channel 1]
     [goto BuyTools]
-  * 【潜行窍门】请教如何避开守卫视线暗中行动 (需 敏捷>=6)
+  * 请教如何在守卫眼皮底下潜行避开视线
     [channel 2]
     [stat Agility 6]
     [goto SneakAdvice]
-  * 告辞离开
+  * 转身离开
     [goto end]
 
 :BuyTools

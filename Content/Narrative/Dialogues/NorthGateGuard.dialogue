@@ -10,22 +10,22 @@ Emotion: ALERT
 AttitudePrefix: （手按在佩剑柄上，目光警觉地打量着你的装束）
 Text: 此地通往北境荒原，目前全城处于戒严状态。请出示合规通行凭证或领主特别手谕，否则一律禁止擅自放行。
 Tail: 别怪我没提醒你，私闯关卡可是掉脑袋的罪过。
-  * 【日常交涉】询问哨卡戒严指令与通行规矩
+  * 打听北门戒严的情况与通行规矩
     [channel 1]
     [goto ExplainMartialLaw]
-  * 【威慑施压】凭借兵刃与强硬气场强令守卫放行 (需 力量>=6)
+  * 亮出架势，逼迫守卫让开道路
     [channel 2]
     [stat Strength 6]
     [goto ThreatenSuccess]
-  * 【凭证出示】出示【领主银质烛台】(需持有绝密信物)
+  * 取出怀中的领主银质烛台，压低声音试探他
     [channel 3]
     [require Item_Silver_Candlestick]
     [goto PresentCandlestick]
-  * 【出示手谕】出示治安官签发的【北门通行手谕】(需持有手谕)
+  * 出示治安官拉迪姆签发的通行手谕
     [channel 3]
     [require Item_PassagePermit]
     [goto PresentPermit]
-  * 告辞离开
+  * 转身离开
     [goto end]
 
 :ExplainMartialLaw
@@ -46,7 +46,7 @@ AttitudePrefix: （被你的气势逼退半步，脸色微白地咽了口唾沫�
 Text: 好……好强的气场！看你气度不凡、腰别利刃，这次就网开一面放你过去，切勿在关外生事！
 Tail: 动作快点，趁巡逻队还没换岗赶紧走！
 [event Act.Gate.Open]
-  * 【通过哨卡】收起武器，离开北门
+  * 迈步穿过北门
     [goto end]
 
 :ThreatenFailed
@@ -67,7 +67,7 @@ AttitudePrefix: （双眼死死盯着那枚闪着银光的烛台，瞳孔骤缩�
 Text: 这……这居然是领主府的贴身秘物？！你怎么会有这个……快收起来！赶紧走，千万别跟任何人提起在北门见过我！
 Tail: 算我今天倒霉，你快走吧！
 [event Act.Gate.Open]
-  * 【通过哨卡】收起凭据离开
+  * 收好烛台，迅速离开北门
     [goto end]
 
 :PresentPermit
@@ -77,7 +77,7 @@ AttitudePrefix: （仔细端详着羊皮纸上的朱红火漆印戳，肃然起�
 Text: 治安官拉迪姆大人的亲笔手谕！印信完好，手续合规。北门卫队依令放行，请通行！
 Tail: 到了关外多加小心，最近荒原可不太平。
 [event Act.Gate.Open]
-  * 【通过哨卡】收起手谕离开
+  * 收起手谕，离开北门
     [goto end]
 
 :GateAlreadyOpen

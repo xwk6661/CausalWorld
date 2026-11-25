@@ -311,10 +311,10 @@ void ACWHUD::DrawInteractionPrompt(float CenterX, float CenterY)
 		}
 
 		FString Prompt = Interactable->GetFormattedPromptText();
-		const float BadgeW = 340.0f;
-		DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.88f), CenterX - (BadgeW * 0.5f), CenterY + 24.0f, BadgeW, 26.0f);
-		DrawLine(CenterX - (BadgeW * 0.5f), CenterY + 50.0f, CenterX + (BadgeW * 0.5f), CenterY + 50.0f, MainCol, 1.2f);
-		DrawText(Prompt, MainCol, CenterX - (BadgeW * 0.5f) + 16.0f, CenterY + 28.0f, nullptr, 1.0f);
+		const float BadgeW = 360.0f;
+		DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.92f), CenterX - (BadgeW * 0.5f), CenterY + 24.0f, BadgeW, 30.0f);
+		DrawLine(CenterX - (BadgeW * 0.5f), CenterY + 54.0f, CenterX + (BadgeW * 0.5f), CenterY + 54.0f, FLinearColor(0.85f, 0.68f, 0.28f, 0.9f), 1.4f);
+		DrawText(Prompt, MainCol, CenterX - (BadgeW * 0.5f) + 18.0f, CenterY + 29.0f, nullptr, 1.06f);
 	}
 }
 
@@ -351,31 +351,31 @@ void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
 
 void ACWHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
 {
-	const float CardW = 330.0f;
-	const float CardH = 135.0f;
+	const float CardW = 356.0f;
+	const float CardH = 148.0f;
 	const float CardX = ScreenWidth - CardW - 24.0f;
-	const float CardY = 65.0f;
+	const float CardY = 64.0f;
 
-	// Backdrop
-	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.85f), CardX, CardY, CardW, CardH);
-	DrawLine(CardX, CardY, CardX + CardW, CardY, FLinearColor(0.25f, 0.7f, 1.0f, 0.85f), 1.5f);
-	DrawLine(CardX, CardY, CardX, CardY + CardH, FLinearColor(0.25f, 0.7f, 1.0f, 0.85f), 1.5f);
+	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.90f);
+	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
 
-	float CurrentY = CardY + 10.0f;
-	DrawText(TEXT("◆ 局势简报 · 北门哨卡"), FLinearColor(1.0f, 0.85f, 0.3f, 1.0f), CardX + 12.0f, CurrentY, nullptr, 0.95f);
-	CurrentY += 24.0f;
-	DrawLine(CardX + 12.0f, CurrentY, CardX + CardW - 12.0f, CurrentY, FLinearColor(0.3f, 0.5f, 0.7f, 0.4f), 1.0f);
-	CurrentY += 8.0f;
+	// Unified Obsidian Backdrop & Gold Accent
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), CardX, CardY, CardW, CardH);
+	DrawLine(CardX, CardY, CardX + CardW, CardY, GoldBorder, 1.5f);
+	DrawLine(CardX, CardY, CardX, CardY + CardH, GoldBorder, 1.5f);
 
-	DrawText(TEXT("• 哨卡状态: 全城戒严中 (严禁无手谕出关)"), FLinearColor(0.85f, 0.88f, 0.92f, 1.0f), CardX + 12.0f, CurrentY, nullptr, 0.8f);
-	CurrentY += 18.0f;
+	float CurrentY = CardY + 12.0f;
+	DrawText(TEXT("北门哨卡 · 城镇动向"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
+	CurrentY += 26.0f;
+	DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
+	CurrentY += 10.0f;
 
-	DrawText(TEXT("• 当前目标: 与守卫交涉，出示通关凭据"), FLinearColor(0.85f, 0.88f, 0.92f, 1.0f), CardX + 12.0f, CurrentY, nullptr, 0.8f);
-	CurrentY += 18.0f;
+	DrawText(TEXT("全城戒严：北门暂无手谕不得通行"), FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.92f);
+	CurrentY += 22.0f;
 
-	// Check player inventory for key item
-	FString HeldStr = TEXT("• 关键行囊: 空 (可拾取地面短剑或烛台)");
-	FLinearColor HeldColor(0.7f, 0.75f, 0.8f);
+	// Check player inventory for key item (without spoiling test locations)
+	FString HeldStr = TEXT("行囊凭据：暂未持有通关凭证");
+	FLinearColor HeldColor(0.68f, 0.74f, 0.82f);
 
 	UWorld* World = GetWorld();
 	if (ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr)
@@ -384,57 +384,62 @@ void ACWHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
 		{
 			if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
 			{
+				bool bHasPermit = false;
 				bool bHasCandle = false;
 				bool bHasDagger = false;
 				for (const FItemStack& S : Inv->Stacks)
 				{
+					if (S.ItemID == FName(TEXT("Item_PassagePermit"))) { bHasPermit = true; }
 					if (S.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { bHasCandle = true; }
 					if (S.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { bHasDagger = true; }
 				}
 
-				if (bHasCandle)
+				if (bHasPermit)
 				{
-					HeldStr = TEXT("• 关键行囊: 【领主银质烛台】 (绝密把柄)");
-					HeldColor = FLinearColor(1.0f, 0.85f, 0.25f);
+					HeldStr = TEXT("行囊凭据：治安官通行手谕");
+					HeldColor = FLinearColor(0.42f, 0.92f, 0.58f);
+				}
+				else if (bHasCandle)
+				{
+					HeldStr = TEXT("行囊凭据：领主银质烛台");
+					HeldColor = GoldTitle;
 				}
 				else if (bHasDagger)
 				{
-					HeldStr = TEXT("• 关键行囊: 【古铜短剑】 (自卫武器)");
-					HeldColor = FLinearColor(0.35f, 0.9f, 1.0f);
+					HeldStr = TEXT("随身装备：古铜短剑");
+					HeldColor = FLinearColor(0.45f, 0.85f, 1.0f);
 				}
 			}
 		}
 	}
 
-	DrawText(HeldStr, HeldColor, CardX + 12.0f, CurrentY, nullptr, 0.8f);
-	CurrentY += 18.0f;
+	DrawText(HeldStr, HeldColor, CardX + 14.0f, CurrentY, nullptr, 0.92f);
+	CurrentY += 22.0f;
 
-	DrawText(TEXT("• 操作提示: 准星对准守卫按 [E] 开启交涉"), FLinearColor(0.35f, 0.95f, 0.5f, 0.95f), CardX + 12.0f, CurrentY, nullptr, 0.8f);
+	DrawText(TEXT("对准人物或物件按 [E] 交互  ·  [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
 
-	// Perception Debug Legend Card (when F3 visualizer is active)
+	// Perception Debug Legend Card (when N/F3 visualizer is active)
 	if (ACWNPCCharacter::IsGlobalPerceptionVisualizerEnabled())
 	{
-		const float LegW = 330.0f;
-		const float LegH = 114.0f;
+		const float LegW = 356.0f;
+		const float LegH = 128.0f;
 		const float LegX = ScreenWidth - LegW - 24.0f;
 		const float LegY = CardY + CardH + 10.0f;
 
-		DrawRect(FLinearColor(0.015f, 0.03f, 0.055f, 0.88f), LegX, LegY, LegW, LegH);
-		DrawLine(LegX, LegY, LegX + LegW, LegY, FLinearColor(0.2f, 0.75f, 0.95f, 0.85f), 1.2f);
-		DrawLine(LegX, LegY, LegX, LegY + LegH, FLinearColor(0.2f, 0.75f, 0.95f, 0.85f), 1.2f);
+		DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.92f), LegX, LegY, LegW, LegH);
+		DrawLine(LegX, LegY, LegX + LegW, LegY, GoldBorder, 1.2f);
+		DrawLine(LegX, LegY, LegX, LegY + LegH, GoldBorder, 1.2f);
 
-		float LegTextY = LegY + 8.0f;
-		DrawText(TEXT("◆ NPC感知可视化图例 [F3 开关]"), FLinearColor(0.25f, 0.88f, 1.0f, 1.0f), LegX + 10.0f, LegTextY, nullptr, 0.82f);
-		LegTextY += 18.0f;
-		DrawText(TEXT("• 青色扇区: 135° 视野视锥 (850cm / 8.5米)"), FLinearColor(0.2f, 0.85f, 0.9f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
-		LegTextY += 16.0f;
-		DrawText(TEXT("• 黄色圆圈: 360° 近距听觉范围 (350cm / 3.5米)"), FLinearColor(1.0f, 0.85f, 0.2f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
-		LegTextY += 16.0f;
-		DrawText(TEXT("• 绿线: 目标在视野内 | 红线: 视线被掩体阻挡"), FLinearColor(0.4f, 1.0f, 0.5f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
-		LegTextY += 16.0f;
-		DrawText(TEXT("• 蓝线: 守卫同盟协同互保视线 (联防合围)"), FLinearColor(0.45f, 0.75f, 1.0f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
-		LegTextY += 16.0f;
-		DrawText(TEXT("• 金色/红色: 守卫受刺激警觉 / 拔剑迎战姿态"), FLinearColor(1.0f, 0.5f, 0.35f, 0.95f), LegX + 10.0f, LegTextY, nullptr, 0.72f);
+		float LegTextY = LegY + 10.0f;
+		DrawText(TEXT("NPC 感知视野图例 [N 开关]"), GoldTitle, LegX + 12.0f, LegTextY, nullptr, 0.95f);
+		LegTextY += 22.0f;
+		DrawText(TEXT("青色扇区：135° 视野 (8.5m)"), FLinearColor(0.35f, 0.88f, 0.95f, 0.95f), LegX + 12.0f, LegTextY, nullptr, 0.88f);
+		LegTextY += 20.0f;
+		DrawText(TEXT("黄色圆圈：听觉警戒圈 (3.5m)"), FLinearColor(1.0f, 0.85f, 0.30f, 0.95f), LegX + 12.0f, LegTextY, nullptr, 0.88f);
+		LegTextY += 20.0f;
+		DrawText(TEXT("绿线可见 / 红线遮挡 / 蓝线守卫联防"), FLinearColor(0.75f, 0.92f, 0.82f, 0.95f), LegX + 12.0f, LegTextY, nullptr, 0.88f);
+		LegTextY += 20.0f;
+		DrawText(TEXT("金色警觉 / 红色拔剑迎战"), FLinearColor(1.0f, 0.55f, 0.40f, 0.95f), LegX + 12.0f, LegTextY, nullptr, 0.88f);
 	}
 }
 
@@ -470,27 +475,27 @@ void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 	const float AP = Stats->CurrentActionPoints;
 	const float MaxAP = Stats->GetMaxActionPoints();
 
-	// 1. Player Status Bars (Bottom-Left, positioned cleanly above controls card)
+	// 1. Player Status Bars (Bottom-Left, unified obsidian + gold accent, larger readable text)
 	const float BarLeft = 24.0f;
-	const float BarTop = ScreenHeight - 292.0f;
-	const float BarWidth = 280.0f;
-	const float HPBarHeight = 13.0f;
-	const float StatBarHeight = 10.0f;
+	const float BarTop = ScreenHeight - 318.0f;
+	const float BarWidth = 300.0f;
+	const float HPBarHeight = 18.0f;
+	const float StatBarHeight = 15.0f;
 
 	// HP Bar Frame & Fill
-	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, BarTop, BarWidth, HPBarHeight);
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, BarTop, BarWidth, HPBarHeight);
 	float HPPercent = FMath::Clamp(HP / FMath::Max(1.0f, MaxHP), 0.0f, 1.0f);
-	DrawRect(FLinearColor(0.85f, 0.15f, 0.15f, 0.9f), BarLeft, BarTop, BarWidth * HPPercent, HPBarHeight);
-	DrawLine(BarLeft, BarTop, BarLeft + BarWidth, BarTop, FLinearColor(1.0f, 0.3f, 0.3f, 0.6f), 1.0f);
-	DrawLine(BarLeft, BarTop + HPBarHeight, BarLeft + BarWidth, BarTop + HPBarHeight, FLinearColor(1.0f, 0.3f, 0.3f, 0.6f), 1.0f);
-	DrawText(FString::Printf(TEXT("生命值: %d / %d"), FMath::RoundToInt(HP), FMath::RoundToInt(MaxHP)), FLinearColor::White, BarLeft + 8.0f, BarTop + 0.0f, nullptr, 0.70f);
+	DrawRect(FLinearColor(0.82f, 0.16f, 0.16f, 0.92f), BarLeft, BarTop, BarWidth * HPPercent, HPBarHeight);
+	DrawLine(BarLeft, BarTop, BarLeft + BarWidth, BarTop, FLinearColor(0.85f, 0.68f, 0.28f, 0.65f), 1.0f);
+	DrawLine(BarLeft, BarTop + HPBarHeight, BarLeft + BarWidth, BarTop + HPBarHeight, FLinearColor(0.85f, 0.68f, 0.28f, 0.65f), 1.0f);
+	DrawText(FString::Printf(TEXT("生命值: %d / %d"), FMath::RoundToInt(HP), FMath::RoundToInt(MaxHP)), FLinearColor::White, BarLeft + 8.0f, BarTop + 1.0f, nullptr, 0.88f);
 
 	// AP Bar Frame & Fill
-	const float APTop = BarTop + HPBarHeight + 3.0f;
-	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, APTop, BarWidth, StatBarHeight);
+	const float APTop = BarTop + HPBarHeight + 4.0f;
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, APTop, BarWidth, StatBarHeight);
 	float APPercent = FMath::Clamp(AP / FMath::Max(1.0f, MaxAP), 0.0f, 1.0f);
-	DrawRect(FLinearColor(0.18f, 0.78f, 0.35f, 0.9f), BarLeft, APTop, BarWidth * APPercent, StatBarHeight);
-	DrawText(FString::Printf(TEXT("行动点(AP): %d / %d"), FMath::RoundToInt(AP), FMath::RoundToInt(MaxAP)), FLinearColor::White, BarLeft + 8.0f, APTop - 1.0f, nullptr, 0.65f);
+	DrawRect(FLinearColor(0.18f, 0.72f, 0.36f, 0.92f), BarLeft, APTop, BarWidth * APPercent, StatBarHeight);
+	DrawText(FString::Printf(TEXT("行动点: %d / %d"), FMath::RoundToInt(AP), FMath::RoundToInt(MaxAP)), FLinearColor::White, BarLeft + 8.0f, APTop + 0.0f, nullptr, 0.84f);
 
 	// Souls Stamina Bar (精力槽)
 	float CurrentStamina = 100.0f, MaxStam = 100.0f;
@@ -505,19 +510,19 @@ void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
 		CombatState = PlayerChar->CombatComponent->CurrentCombatState;
 	}
 
-	const float StamTop = APTop + StatBarHeight + 3.0f;
-	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, StamTop, BarWidth, StatBarHeight);
+	const float StamTop = APTop + StatBarHeight + 4.0f;
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, StamTop, BarWidth, StatBarHeight);
 	float StamPct = FMath::Clamp(CurrentStamina / FMath::Max(1.0f, MaxStam), 0.0f, 1.0f);
-	DrawRect(FLinearColor(0.15f, 0.75f, 0.25f, 0.95f), BarLeft, StamTop, BarWidth * StamPct, StatBarHeight);
-	DrawText(FString::Printf(TEXT("精力值: %d / %d"), FMath::RoundToInt(CurrentStamina), FMath::RoundToInt(MaxStam)), FLinearColor::White, BarLeft + 8.0f, StamTop - 1.0f, nullptr, 0.65f);
+	DrawRect(FLinearColor(0.16f, 0.68f, 0.28f, 0.94f), BarLeft, StamTop, BarWidth * StamPct, StatBarHeight);
+	DrawText(FString::Printf(TEXT("精力值: %d / %d"), FMath::RoundToInt(CurrentStamina), FMath::RoundToInt(MaxStam)), FLinearColor::White, BarLeft + 8.0f, StamTop + 0.0f, nullptr, 0.84f);
 
 	// Souls Poise Bar (架势条/韧性)
-	const float PoiseTop = StamTop + StatBarHeight + 3.0f;
-	DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.85f), BarLeft, PoiseTop, BarWidth, StatBarHeight);
+	const float PoiseTop = StamTop + StatBarHeight + 4.0f;
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, PoiseTop, BarWidth, StatBarHeight);
 	float PoisePct = FMath::Clamp(CurrentPoise / FMath::Max(1.0f, MaxPoiseVal), 0.0f, 1.0f);
-	FLinearColor PoiseFill = (CurrentPoise <= 25.0f) ? FLinearColor(1.0f, 0.25f, 0.2f, 0.95f) : FLinearColor(0.95f, 0.75f, 0.2f, 0.9f);
+	FLinearColor PoiseFill = (CurrentPoise <= 25.0f) ? FLinearColor(0.95f, 0.25f, 0.2f, 0.95f) : FLinearColor(0.88f, 0.68f, 0.22f, 0.92f);
 	DrawRect(PoiseFill, BarLeft, PoiseTop, BarWidth * PoisePct, StatBarHeight);
-	DrawText(FString::Printf(TEXT("架势韧性: %d / %d"), FMath::RoundToInt(CurrentPoise), FMath::RoundToInt(MaxPoiseVal)), FLinearColor::White, BarLeft + 8.0f, PoiseTop - 1.0f, nullptr, 0.65f);
+	DrawText(FString::Printf(TEXT("架势韧性: %d / %d"), FMath::RoundToInt(CurrentPoise), FMath::RoundToInt(MaxPoiseVal)), FLinearColor::White, BarLeft + 8.0f, PoiseTop + 0.0f, nullptr, 0.84f);
 
 	// Combat State Badge
 	FString StateBadge = TEXT("【常态 空闲】");
@@ -685,12 +690,12 @@ void ACWHUD::DrawNotifications(float CenterX, float TopY)
 		}
 
 		float Alpha = FMath::Clamp(Notif.RemainingTime / 0.4f, 0.0f, 1.0f);
-		float Width = 560.0f;
-		float Height = 34.0f;
+		float Width = 490.0f;
+		float Height = 32.0f;
 		float BoxX = CenterX - (Width * 0.5f);
 
-		// Background box
-		DrawRect(FLinearColor(0.04f, 0.06f, 0.1f, 0.85f * Alpha), BoxX, CurrentY, Width, Height);
+		// Background box (Unified Obsidian)
+		DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f * Alpha), BoxX, CurrentY, Width, Height);
 
 		// Accent left bar
 		FLinearColor BarColor = Notif.Color;
@@ -698,8 +703,8 @@ void ACWHUD::DrawNotifications(float CenterX, float TopY)
 		DrawRect(BarColor, BoxX, CurrentY, 5.0f, Height);
 
 		// Notification Text
-		FLinearColor TextColor = FLinearColor(0.95f, 0.95f, 0.95f, Alpha);
-		DrawText(Notif.Message, TextColor, BoxX + 16.0f, CurrentY + 7.0f, nullptr, 1.05f);
+		FLinearColor TextColor = FLinearColor(0.95f, 0.96f, 0.98f, Alpha);
+		DrawText(Notif.Message, TextColor, BoxX + 14.0f, CurrentY + 6.0f, nullptr, 0.94f);
 
 		CurrentY += Height + 6.0f;
 	}

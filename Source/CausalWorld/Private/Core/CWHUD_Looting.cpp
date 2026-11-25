@@ -179,40 +179,40 @@ void ACWHUD::DrawLootingModal(float ScreenWidth, float ScreenHeight)
 {
 	if (!CurrentLootingNPC) return;
 
-	const float ModalW = 560.0f;
-	const float ModalH = 440.0f;
+	const float ModalW = 600.0f;
+	const float ModalH = 460.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Backdrop shadow & body
-	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	DrawRect(FLinearColor(0.025f, 0.035f, 0.06f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+	// Backdrop shadow & body (Unified Obsidian + Warm Gold)
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.96f), ModalX, ModalY, ModalW, ModalH);
 
-	// Borders (Warm Gold Skyrim Theme)
-	const FLinearColor GoldBorder(0.95f, 0.78f, 0.25f, 0.92f);
+	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
 	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
 	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
 	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 
 	// Header Banner
-	const float HeaderH = 42.0f;
-	DrawRect(FLinearColor(0.06f, 0.09f, 0.15f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	const float HeaderH = 46.0f;
+	DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
 	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
 
-	DrawText(FString::Printf(TEXT("【搜刮战利品 · %s】"), *CurrentLootingNPC->DisplayName.ToString()),
-		FLinearColor(1.0f, 0.88f, 0.35f), ModalX + 18.0f, ModalY + 11.0f, nullptr, 1.05f);
+	DrawText(FString::Printf(TEXT("搜刮 · %s"), *CurrentLootingNPC->DisplayName.ToString()),
+		GoldTitle, ModalX + 20.0f, ModalY + 11.0f, nullptr, 1.18f);
 
 	// Close Button [✕ 关闭]
-	const float CloseW = 84.0f;
-	const float CloseH = 26.0f;
+	const float CloseW = 104.0f;
+	const float CloseH = 28.0f;
 	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
-	const float CloseY = ModalY + 8.0f;
+	const float CloseY = ModalY + 9.0f;
 	LootCloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
 
-	const FLinearColor CloseBgCol = bLootCloseHovered ? FLinearColor(0.85f, 0.2f, 0.2f, 0.95f) : FLinearColor(0.15f, 0.22f, 0.32f, 0.85f);
+	const FLinearColor CloseBgCol = bLootCloseHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
 	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
-	DrawText(TEXT("✕ 关闭 [E/Esc]"), FLinearColor::White, CloseX + 6.0f, CloseY + 5.0f, nullptr, 0.75f);
+	DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 12.0f, CloseY + 5.0f, nullptr, 0.90f);
 
 	// Fetch Corpse Items
 	UWorld* World = GetWorld();

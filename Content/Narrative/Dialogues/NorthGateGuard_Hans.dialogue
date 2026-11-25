@@ -10,22 +10,22 @@ Emotion: ALERT
 AttitudePrefix: （双手紧握精钢长戟，重重往青石地面上一顿，发出沉闷铿鸣）
 Text: 站住！北门哨卡正在执行领主戒严令。退回安全线外！格雷格，盯紧他，别让任何可疑人员在关口游荡！
 Tail: 私闯哨卡者，格杀勿论。
-  * 【职责询问】向汉斯打听北门哨卡的换岗与戒严情况
+  * 打听北门哨卡的换岗与戒严情况
     [channel 1]
     [goto ExplainDuty]
-  * 【武力威慑】展现武器与战意，命令汉斯让开道路 (需 力量>=7)
+  * 展现战意，命令汉斯让开道路
     [channel 2]
     [stat Strength 7]
     [goto ThreatenHansSuccess]
-  * 【出示手谕钥匙】出示【关卡手谕钥匙】
+  * 出示领主府配发的关卡钥匙
     [channel 3]
     [require Item_GateKey]
     [goto PresentGateKey]
-  * 【出示手谕】出示治安官签发的【北门通行手谕】(需持有手谕)
+  * 出示治安官拉迪姆签发的通行手谕
     [channel 3]
     [require Item_PassagePermit]
     [goto PresentGateKey]
-  * 告辞离开
+  * 转身离开
     [goto end]
 
 :ExplainDuty
@@ -46,7 +46,7 @@ AttitudePrefix: （握戟的指节微微发白，神色微变地向后退开一�
 Text: 呃……好惊人的煞气！你……究竟是什么人？！既然你执意出关送死，我绝不拦你！格雷格，收起拒马，放行！
 Tail: 哼，荒原上的劫匪会替我们收拾你的！
 [event Act.Gate.Open]
-  * 【通过哨卡】迈步走过北门
+  * 迈步穿过北门
     [goto end]
 
 :ThreatenHansFailed
@@ -65,5 +65,5 @@ AttitudePrefix: （接过钥匙仔细翻看锯齿与官印，紧绷的神色逐�
 Text: 唔！果然是领主府配发的正统关卡钥匙！既然手续齐全，北门卫队依令放行。开门！
 Tail: 荒原凶险，注意安全。
 [event Act.Gate.Open]
-  * 【通过哨卡】收起钥匙通行
+  * 收起钥匙，穿过北门
     [goto end]

@@ -347,34 +347,35 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Backdrop shadow & body
-	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.70f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	DrawRect(FLinearColor(0.03f, 0.05f, 0.085f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+	// Backdrop shadow & body (Unified Obsidian + Warm Gold)
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.96f), ModalX, ModalY, ModalW, ModalH);
 
-	// Outer borders
-	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
-	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
-	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
-	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, FLinearColor(0.2f, 0.65f, 0.95f, 0.9f), 2.0f);
+	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
+	DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+	DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+	DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 
 	// 1. Header Banner
-	const float HeaderH = 40.0f;
-	DrawRect(FLinearColor(0.06f, 0.10f, 0.18f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, FLinearColor(0.25f, 0.6f, 0.9f, 0.8f), 1.5f);
+	const float HeaderH = 44.0f;
+	DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
 
-	DrawText(TEXT("【角色属性档案与行囊清单】 (SPECIAL System & Carry Weight)"),
-		FLinearColor(1.0f, 0.88f, 0.35f), ModalX + 18.0f, ModalY + 10.0f, nullptr, 1.05f);
+	DrawText(TEXT("角色属性与随身行囊"),
+		GoldTitle, ModalX + 20.0f, ModalY + 11.0f, nullptr, 1.18f);
 
 	// Close Button [✕ 关闭]
-	const float CloseW = 84.0f;
-	const float CloseH = 26.0f;
+	const float CloseW = 104.0f;
+	const float CloseH = 28.0f;
 	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
-	const float CloseY = ModalY + 7.0f;
+	const float CloseY = ModalY + 8.0f;
 	CloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
 
-	const FLinearColor CloseBgCol = bCloseButtonHovered ? FLinearColor(0.85f, 0.2f, 0.2f, 0.9f) : FLinearColor(0.15f, 0.22f, 0.32f, 0.8f);
+	const FLinearColor CloseBgCol = bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
 	DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
-	DrawText(TEXT("✕ 关闭 [I/Esc]"), FLinearColor::White, CloseX + 8.0f, CloseY + 5.0f, nullptr, 0.75f);
+	DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 12.0f, CloseY + 5.0f, nullptr, 0.90f);
 
 	// Fetch Player Stats & Inventory
 	APlayerController* PC = GetOwningPlayerController();
@@ -395,11 +396,11 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 	const float LeftW = 420.0f;
 	const float BodyY = ModalY + 52.0f;
 
-	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.92f), LeftX, BodyY, LeftW, 420.0f);
-	DrawLine(LeftX, BodyY, LeftX + LeftW, BodyY, FLinearColor(0.2f, 0.45f, 0.7f, 0.5f), 1.0f);
+	DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), LeftX, BodyY, LeftW, 420.0f);
+	DrawLine(LeftX, BodyY, LeftX + LeftW, BodyY, GoldBorder, 1.2f);
 
 	float CurY = BodyY + 10.0f;
-	DrawText(TEXT("◆ SPECIAL 核心属性与生存衍生"), FLinearColor(0.35f, 0.85f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.95f);
+	DrawText(TEXT("基础属性与衍生能力"), GoldTitle, LeftX + 12.0f, CurY, nullptr, 1.02f);
 	CurY += 24.0f;
 
 	if (Stats)
@@ -551,11 +552,11 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 	const float RightX = LeftX + LeftW + 18.0f;
 	const float RightW = ModalW - LeftW - 54.0f;
 
-	DrawRect(FLinearColor(0.02f, 0.035f, 0.065f, 0.92f), RightX, BodyY, RightW, 420.0f);
-	DrawLine(RightX, BodyY, RightX + RightW, BodyY, FLinearColor(0.2f, 0.45f, 0.7f, 0.5f), 1.0f);
+	DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), RightX, BodyY, RightW, 420.0f);
+	DrawLine(RightX, BodyY, RightX + RightW, BodyY, GoldBorder, 1.2f);
 
 	float ItemY = BodyY + 10.0f;
-	DrawText(TEXT("◆ 随身物品清单 (Player_Inventory)"), FLinearColor(0.35f, 0.85f, 1.0f), RightX + 12.0f, ItemY, nullptr, 0.95f);
+	DrawText(TEXT("随身物品清单"), GoldTitle, RightX + 12.0f, ItemY, nullptr, 1.02f);
 	ItemY += 24.0f;
 
 	InventoryDropButtonRects.Empty();

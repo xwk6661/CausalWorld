@@ -10,18 +10,18 @@ Emotion: ALERT
 AttitudePrefix: （砰地将生锈的伐木锯顿在木桩上，满脸横肉拧在一起）
 Text: 又是你？！看什么看！老子忙着锯木头呢，没工夫跟闲人废话！催债的？要钱没有，要命一条！
 Tail: 别站在这挡光，赶紧滚开！
-  * 【追讨借据】出示领主府催债借据，勒令其归还欠款 (需 力量>=5)
+  * 亮出借据，勒令他立刻交出欠款
     [channel 2]
     [stat Strength 5]
     [goto RepayDebtSuccess]
-  * 【询问木工】询问木工坊有没有多余的伐木斧和铁钉
+  * 询问院子里有没有多余的伐木斧和铁钉
     [channel 1]
     [goto InquireAxe]
-  * 【讲道理】耐心规劝库尼什按时缴税还账 (需 魅力>=5)
+  * 耐心规劝他按时缴税还账，免得惹上治安官
     [channel 2]
     [stat Charisma 5]
     [goto PersuadeSuccess]
-  * 告辞离开
+  * 转身离开
     [goto end]
 
 :InquireAxe

@@ -10,17 +10,17 @@ Emotion: CALM
 AttitudePrefix: （端坐在公案后，慢条斯理地合上手中的行省卷宗，目光威严地审视着你）
 Text: 我是本镇治安官拉迪姆。恪守城规，安分守己，治安官的佩剑只砍向作奸犯科之徒。你找我有什么公事？
 Tail: 如果你是来报案或者提供失窃线索的，我洗耳恭听。
-  * 【打听悬赏】询问镇上的通缉令与近期悬赏任务
+  * 打听镇上的通缉令与近期悬赏委托
     [channel 1]
     [goto BountyInquiry]
-  * 【失窃案情】询问领主府失窃烛台案的调查进展
+  * 询问领主府失窃烛台案的调查进展
     [channel 1]
     [goto TheftInvestigation]
-  * 【通关手谕】请求治安官签发北门哨卡特别通行令 (需 魅力>=6)
+  * 恳请治安官签发北门哨卡特别通行令
     [channel 2]
     [stat Charisma 6]
     [goto PermitSuccess]
-  * 告辞离开
+  * 转身离开
     [goto end]
 
 :BountyInquiry

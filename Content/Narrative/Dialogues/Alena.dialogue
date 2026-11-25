@@ -10,20 +10,20 @@ Emotion: CALM
 AttitudePrefix: （熟练地将几株草药扎成小捆，抬起头来带着商人的精明微笑）
 Text: 欢迎光临阿廖娜杂货铺！旅行者，看你满身尘土，要来点止血草药膏或者新鲜干粮吗？全镇就属我这里的补给最实惠了。
 Tail: 最近镇里可不太平，北门都封了，你出远门可得多备点药品呀。
-  * 【打听八卦】打听镇上关于领主府失窃与守卫的传闻
+  * 打听镇上关于领主府失窃与守卫的传闻
     [channel 1]
     [goto TownGossip]
-  * 【哨卡虚实】询问北门两位守卫格雷格与汉斯的脾气弱点
+  * 询问北门两位守卫格雷格与汉斯的脾气与弱点
     [channel 1]
     [goto GuardWeakness]
-  * 【黑市线索】询问镇里有没有暗中收购稀奇货物的门路 (需 智力>=5)
+  * 悄悄打听镇里有没有暗中收购稀奇货物的门路
     [channel 2]
     [stat Intelligence 5]
     [goto BlackMarketRumor]
-  * 【购买药剂】花费 30 金币购买一瓶金创药水
+  * 花费 30 金币购买一瓶精制金创药水
     [channel 3]
     [goto BuyPotion]
-  * 告辞离开
+  * 转身离开
     [goto end]
 
 :TownGossip
