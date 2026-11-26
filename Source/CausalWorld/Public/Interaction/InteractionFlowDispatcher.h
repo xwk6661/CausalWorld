@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
 #include "Core/CWTypes.h"
+#include "Dialogue/SemanticProvider.h"
+#include "Engine/EngineTypes.h"
 #include "InteractionFlowDispatcher.generated.h"
 
 class USpecialStatsComponent;
@@ -183,4 +185,53 @@ public:
 		const FGameplayTag& PlayerIntent,
 		FName OfferedItemID,
 		FString& OutControlledFeedback);
+
+	// ==========================================
+	// Step 2 双向反扒窃塞入 + 7-Slot 异步调度 + 后置执行 + Two-Beat 结算
+	// ==========================================
+
+	/** @brief 反向扒窃塞入：潜行状态下将背包道具 Plant 至目标 NPC 随身口袋 */
+	static FPickpocketAttemptResult ExecutePlantItemAttempt(
+		UWorld* World,
+		ACWNPCCharacter* TargetNPC,
+		int32 PlayerInvIndex);
+
+	/** @brief 同步执行通用筹码组合盘提案（经 Post-Gate 门禁与 TextAssembler 输出最终裁决） */
+	static FPostGateVerdict ExecuteOfferTraySync(
+		UWorld* World,
+		ACWNPCCharacter* TargetNPC,
+		const FSemanticQueryContext& RawContext,
+		FString& OutControlledDialogue);
+
+	/** @brief 将 PostGateVerdict 落地为世界状态变更、Two-Beat 启动与受控台词组装 */
+	static FPostGateVerdict ApplyPostGateVerdict(
+		UWorld* World,
+		ACWNPCCharacter* TargetNPC,
+		const FSemanticQueryContext& Context,
+		const FPostGateVerdict& Verdict,
+		FString& OutControlledDialogue);
+
+	/** @brief 异步提交通用筹码组合盘请求（含 Beat 0 沉吟与 Esc 中途取消保护） */
+	FGuid SubmitOfferTrayAsync(
+		UWorld* World,
+		ACWNPCCharacter* TargetNPC,
+		const FSemanticQueryContext& RawContext,
+		TFunction<void(const FPostGateVerdict&, const FString&)> OnResolved);
+
+	/** @brief 取消挂起中的异步语义路由请求并终止 Beat 0 沉吟 */
+	void CancelPendingOfferTray(ACWNPCCharacter* TargetNPC);
+
+	/** @brief Two-Beat 抵达目标点后执行 Beat 2 物理真相校验与世界结算 */
+	void SettleTwoBeatAction(ACWNPCCharacter* ActingNPC, EWorldVerb Verb, FName TargetID);
+
+	/** @brief 立即触发或到期处理商队多恩诱饵校验计时器 (TC-07 45秒后识别空木匣翻脸) */
+	void TriggerDecoyBoxInspection(UWorld* World);
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Step2")
+	FGuid PendingSemanticRequestId;
+
+	UPROPERTY()
+	TWeakObjectPtr<ACWNPCCharacter> PendingTargetNPC;
+
+	FTimerHandle DecoyInspectTimerHandle;
 };

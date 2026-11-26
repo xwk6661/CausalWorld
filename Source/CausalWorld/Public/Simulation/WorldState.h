@@ -36,6 +36,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, FSemanticEntry> GlobalFacts;
 
+	/** Step 2 客观真值隔离层 (仅 ActionValidator 与两拍物理搜查可读，绝不暴露给未目击 NPC 上下文) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState|DualLayer")
+	TMap<FName, FString> WorldTruth;
+
+	/** Step 2 NPC 局部认知层 (允许合理欺骗与信息差博弈，如 Belief.Vael.SuspectsPoison) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState|DualLayer")
+	TMap<FName, FString> NPCBeliefs;
+
+	/** Step 2 双向关系矩阵 ("SubjectID->TargetID" -> [-100, +100]，<= -50 触发敌对火并) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState|DualLayer")
+	TMap<FName, int32> RelationMatrix;
+
 	/** 活动实体空间定位账本：EntityID -> LocationID / 区域标识 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WorldState")
 	TMap<FName, FName> EntityLocations;
@@ -88,6 +100,20 @@ public:
 
 	/** 查询全局世界事实库中是否包含指定事实条目 */
 	bool HasGlobalFact(FName FactID) const;
+
+	/** 构建关系矩阵键名 "SubjectID->TargetID" */
+	static FName MakeRelationKey(FName SubjectID, FName TargetID);
+
+	/** 查询客观真值层键值 */
+	FString GetWorldTruth(FName TruthKey, const FString& DefaultValue = TEXT("")) const;
+	bool IsWorldTruthTrue(FName TruthKey) const;
+
+	/** 查询局部认知层键值 */
+	FString GetNPCBelief(FName BeliefKey, const FString& DefaultValue = TEXT("false")) const;
+	bool IsNPCBeliefTrue(FName BeliefKey) const;
+
+	/** 查询实体间双向关系分值 [-100, +100] */
+	int32 GetRelation(FName SubjectID, FName TargetID, int32 DefaultValue = 0) const;
 
 	/** 重置清空世界所有运行时状态 (用于加载新游戏或测试固件复位) */
 	void ResetState();

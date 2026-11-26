@@ -459,3 +459,111 @@ FString UAgentMind::AssembleControlledFeedback(
 	}
 	return FString::Printf(TEXT("%s %s %s"), *A_Prefix, *B_Core, *C_Tail);
 }
+
+bool UAgentMind::Parse7SlotString(const FString& InStr, FSevenSlotOutput& OutResult)
+{
+	OutResult.Raw7SlotString = InStr;
+
+	const int32 TStart = InStr.Find(TEXT("[T:"));
+	const int32 MStart = InStr.Find(TEXT("[M:"));
+	const int32 EStart = InStr.Find(TEXT("[E:"));
+	const int32 FStart = InStr.Find(TEXT("[F:"));
+	int32 RStart = InStr.Find(TEXT("[R:"));
+	FString RPrefix = TEXT("[R:");
+	if (RStart == INDEX_NONE)
+	{
+		RStart = InStr.Find(TEXT("[G:"));
+		RPrefix = TEXT("[G:");
+	}
+	const int32 AStart = InStr.Find(TEXT("[A:"));
+	const int32 XStart = InStr.Find(TEXT("[X:"));
+
+	if (TStart == INDEX_NONE || MStart == INDEX_NONE || EStart == INDEX_NONE ||
+		FStart == INDEX_NONE || RStart == INDEX_NONE || AStart == INDEX_NONE || XStart == INDEX_NONE)
+	{
+		return false;
+	}
+
+	auto ExtractValue = [&InStr](int32 Pos, const FString& Prefix) -> FString
+	{
+		const int32 ValStart = Pos + Prefix.Len();
+		const int32 EndBracket = InStr.Find(TEXT("]"), ESearchCase::IgnoreCase, ESearchDir::FromStart, ValStart);
+		if (EndBracket != INDEX_NONE)
+		{
+			return InStr.Mid(ValStart, EndBracket - ValStart).TrimStartAndEnd();
+		}
+		return FString();
+	};
+
+	const FString TVal = ExtractValue(TStart, TEXT("[T:")).ToUpper();
+	const FString MVal = ExtractValue(MStart, TEXT("[M:"));
+	const FString EVal = ExtractValue(EStart, TEXT("[E:")).ToUpper();
+	const FString FVal = ExtractValue(FStart, TEXT("[F:")).ToUpper();
+	const FString RVal = ExtractValue(RStart, RPrefix).ToUpper();
+	const FString AVal = ExtractValue(AStart, TEXT("[A:"));
+	const FString XVal = ExtractValue(XStart, TEXT("[X:"));
+
+	// 1. [T] Tier
+	if (TVal == TEXT("DECISIVE")) OutResult.Tier = ETier::Decisive;
+	else if (TVal == TEXT("LEVERAGE")) OutResult.Tier = ETier::Leverage;
+	else if (TVal == TEXT("PARTIAL")) OutResult.Tier = ETier::Partial;
+	else if (TVal == TEXT("CONTRADICTORY")) OutResult.Tier = ETier::Contradictory;
+	else if (TVal == TEXT("INVALID_AUTH")) OutResult.Tier = ETier::InvalidAuth;
+	else OutResult.Tier = ETier::Reject;
+
+	// 2. [M] TopicOrNode
+	OutResult.TopicOrNode = MVal.IsEmpty() ? FName(TEXT("Node_None")) : FName(*MVal);
+
+	// 3. [E] Emotion
+	if (EVal == TEXT("CALM")) OutResult.Emotion = EEmotion::Calm;
+	else if (EVal == TEXT("COOPERATIVE")) OutResult.Emotion = EEmotion::Cooperative;
+	else if (EVal == TEXT("DEFENSIVE")) OutResult.Emotion = EEmotion::Defensive;
+	else if (EVal == TEXT("ALERT")) OutResult.Emotion = EEmotion::Alert;
+	else if (EVal == TEXT("SUSPICIOUS")) OutResult.Emotion = EEmotion::Suspicious;
+	else if (EVal == TEXT("FEARFUL")) OutResult.Emotion = EEmotion::Fearful;
+	else if (EVal == TEXT("PANIC")) OutResult.Emotion = EEmotion::Panic;
+	else if (EVal == TEXT("GREED")) OutResult.Emotion = EEmotion::Greed;
+	else if (EVal == TEXT("HOSTILE")) OutResult.Emotion = EEmotion::Hostile;
+	else if (EVal == TEXT("RAGE")) OutResult.Emotion = EEmotion::Rage;
+	else OutResult.Emotion = EEmotion::Calm;
+
+	// 4. [F] FeedbackStance
+	if (FVal == TEXT("F_GRANT_ACCESS")) OutResult.Feedback = EFeedbackStance::F_GrantAccess;
+	else if (FVal == TEXT("F_ASK_GAP")) OutResult.Feedback = EFeedbackStance::F_AskGap;
+	else if (FVal == TEXT("F_BLACKMAIL_YIELD")) OutResult.Feedback = EFeedbackStance::F_BlackmailYield;
+	else if (FVal == TEXT("F_EXPOSE_LIE")) OutResult.Feedback = EFeedbackStance::F_ExposeLie;
+	else if (FVal == TEXT("F_DENY_RULE")) OutResult.Feedback = EFeedbackStance::F_DenyRule;
+	else if (FVal == TEXT("F_REDIRECT_ALT")) OutResult.Feedback = EFeedbackStance::F_RedirectAlt;
+	else OutResult.Feedback = EFeedbackStance::F_WrongNPC;
+
+	// 5. [R] RationaleCode (含 M1 [G] 兼容)
+	if (RVal == TEXT("R_NONE") || RVal == TEXT("NONE")) OutResult.Rationale = ERationaleCode::R_None;
+	else if (RVal == TEXT("R_MISSING_EVIDENCE_OR_ITEM")) OutResult.Rationale = ERationaleCode::R_MissingEvidenceOrItem;
+	else if (RVal == TEXT("R_UNMET_PREREQUISITE")) OutResult.Rationale = ERationaleCode::R_UnmetPrerequisite;
+	else if (RVal == TEXT("R_LOW_DISPOSITION")) OutResult.Rationale = ERationaleCode::R_LowDisposition;
+	else if (RVal == TEXT("R_CONTRADICTS_BELIEF")) OutResult.Rationale = ERationaleCode::R_ContradictsBelief;
+	else if (RVal == TEXT("R_INSUFFICIENT_RESOURCES")) OutResult.Rationale = ERationaleCode::R_InsufficientResources;
+	else if (RVal == TEXT("R_UNAUTHORIZED_ACTION")) OutResult.Rationale = ERationaleCode::R_UnauthorizedAction;
+	else if (RVal == TEXT("G_MISS_IDENTITY_LINK") || RVal == TEXT("MISS_IDENTITY_LINK")) OutResult.Rationale = ERationaleCode::G_MissIdentityLink;
+	else if (RVal == TEXT("G_MISS_LETHAL_STATE") || RVal == TEXT("MISS_LETHAL_STATE")) OutResult.Rationale = ERationaleCode::G_MissLethalState;
+	else if (RVal == TEXT("G_MISS_AUTH_SEAL") || RVal == TEXT("MISS_AUTH_SEAL")) OutResult.Rationale = ERationaleCode::G_MissAuthSeal;
+	else if (RVal == TEXT("G_REASON_RANK_FEAR") || RVal == TEXT("REASON_RANK_FEAR")) OutResult.Rationale = ERationaleCode::G_ReasonRankFear;
+	else if (RVal == TEXT("G_REASON_SELF_GUILT") || RVal == TEXT("REASON_SELF_GUILT")) OutResult.Rationale = ERationaleCode::G_ReasonSelfGuilt;
+	else if (RVal == TEXT("G_REASON_NO_JURISDICTION") || RVal == TEXT("REASON_NO_JURISDICTION")) OutResult.Rationale = ERationaleCode::G_ReasonNoJurisdiction;
+	else OutResult.Rationale = ERationaleCode::R_None;
+
+	// 6. [A] WorldVerb
+	if (AVal.Equals(TEXT("Verb.GrantAccess"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::GrantAccess;
+	else if (AVal.Equals(TEXT("Verb.TransferItem"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::TransferItem;
+	else if (AVal.Equals(TEXT("Verb.InspectTarget"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::InspectTarget;
+	else if (AVal.Equals(TEXT("Verb.DispatchMove"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::DispatchMove;
+	else if (AVal.Equals(TEXT("Verb.ModifyRelation"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::ModifyRelation;
+	else if (AVal.Equals(TEXT("Verb.EngageHostile"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::EngageHostile;
+	else if (AVal.Equals(TEXT("Verb.PerformService"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::PerformService;
+	else if (AVal.Equals(TEXT("Verb.UpdateBelief"), ESearchCase::IgnoreCase)) OutResult.Verb = EWorldVerb::UpdateBelief;
+	else OutResult.Verb = EWorldVerb::None;
+
+	// 7. [X] TargetID
+	OutResult.TargetID = XVal.IsEmpty() ? FName(TEXT("None")) : FName(*XVal);
+	return true;
+}

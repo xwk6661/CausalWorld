@@ -16,6 +16,8 @@
 #include "EngineUtils.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
+#include "Interaction/InteractionFlowDispatcher.h"
+#include "Simulation/WorldSimulation.h"
 #include "Kismet/GameplayStatics.h"
 
 ACWAIController::ACWAIController()
@@ -498,6 +500,22 @@ void ACWAIController::Tick(float DeltaTime)
 		return;
 	}
 
+	// Beat 0 沉吟计时与 Two-Beat 物理抵达推进
+	if (bIsContemplating)
+	{
+		ContemplationRemaining -= DeltaTime;
+		StopMovement();
+		if (ContemplationRemaining <= 0.0f)
+		{
+			bIsContemplating = false;
+		}
+	}
+
+	if (bTwoBeatActive)
+	{
+		TickTwoBeatAction(DeltaTime);
+	}
+
 	const bool bBTDriven = IsDrivenByBehaviorTree();
 
 	// 1. 仅在非 BehaviorTree 接管模式下由 Tick 评估感知，避免与 BTService_CWPerception 双重触发
@@ -760,6 +778,18 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 	if (ACWCharacter* TargetChar = Cast<ACWCharacter>(ThreatActor.Get()))
 	{
 		if (TargetChar->SpecialStats && TargetChar->SpecialStats->IsDead())
+		{
+			ThreatActor = nullptr;
+			SetAlertLevel(ECWAlertLevel::Normal);
+			NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
+			NPC->CombatTarget = nullptr;
+			EvaluateActivePackage();
+			return;
+		}
+	}
+	else if (ACWNPCCharacter* TargetNPC = Cast<ACWNPCCharacter>(ThreatActor.Get()))
+	{
+		if (TargetNPC->IsDead())
 		{
 			ThreatActor = nullptr;
 			SetAlertLevel(ECWAlertLevel::Normal);
@@ -1589,4 +1619,157 @@ void ACWAIController::SetAlertLevel(ECWAlertLevel NewLevel)
 	UE_LOG(LogCW, Warning, TEXT("[AIAlert] %s 警觉层级变更: %d -> %d"),
 		NPC ? *NPC->NPCID.ToString() : TEXT("NPC"),
 		static_cast<int32>(PreviousAlertLevel), static_cast<int32>(AlertLevel));
+}
+
+void ACWAIController::StartContemplation(float DurationSeconds)
+{
+	bIsContemplating = true;
+	ContemplationRemaining = FMath::Clamp(DurationSeconds, 0.2f, 3.0f);
+	StopMovement();
+	if (ACWNPCCharacter* NPC = GetControlledNPC())
+	{
+		if (NPC->GetCharacterMovement())
+		{
+			NPC->GetCharacterMovement()->StopMovementImmediately();
+		}
+	}
+}
+
+void ACWAIController::StopContemplation()
+{
+	bIsContemplating = false;
+	ContemplationRemaining = 0.0f;
+}
+
+void ACWAIController::StartTwoBeatAction(EWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
+{
+	bTwoBeatActive = true;
+	bTwoBeatArrived = false;
+	TwoBeatVerb = InVerb;
+	TwoBeatTargetID = InTargetID;
+	TwoBeatDestination = InDestination;
+	TwoBeatHoldRemaining = InHoldDurationSeconds;
+	TwoBeatElapsed = 0.0f;
+
+	// Beat-1 结束交涉锁，让 NPC 真正迈步前往现场
+	CurrentDialoguePartner.Reset();
+	EvaluateActivePackage();
+
+	UE_LOG(LogCW, Log, TEXT("[TwoBeat] 启动 Beat-1 物理行动: Verb=%d Target=%s Dest=%s"),
+		static_cast<int32>(TwoBeatVerb), *TwoBeatTargetID.ToString(), *TwoBeatDestination.ToString());
+}
+
+void ACWAIController::ForceCompleteTwoBeatArrival()
+{
+	if (!bTwoBeatActive || bTwoBeatArrived)
+	{
+		return;
+	}
+
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead())
+	{
+		bTwoBeatActive = false;
+		return;
+	}
+
+	bTwoBeatArrived = true;
+	StopMovement();
+
+	if (UWorld* World = GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->InteractionDispatcher)
+			{
+				GM->InteractionDispatcher->SettleTwoBeatAction(NPC, TwoBeatVerb, TwoBeatTargetID);
+			}
+		}
+	}
+
+	// InspectTarget 与 EngageHostile 在抵达触发 Beat 2 后即完成两拍生命周期；
+	// DispatchMove 进入现场驻留计时，待计时归零后返回原位。
+	if (TwoBeatVerb != EWorldVerb::DispatchMove)
+	{
+		bTwoBeatActive = false;
+		TwoBeatVerb = EWorldVerb::None;
+		TwoBeatTargetID = NAME_None;
+	}
+}
+
+void ACWAIController::TickTwoBeatAction(float DeltaTime)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead())
+	{
+		bTwoBeatActive = false;
+		return;
+	}
+
+	TwoBeatElapsed += DeltaTime;
+
+	// 若目标是动态 NPC，实时追踪其最新位置
+	if (TwoBeatVerb == EWorldVerb::InspectTarget || TwoBeatVerb == EWorldVerb::EngageHostile)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+			{
+				if (ACWNPCCharacter* OtherNPC = *It)
+				{
+					if (OtherNPC->NPCID == TwoBeatTargetID && !OtherNPC->IsDead())
+					{
+						TwoBeatDestination = OtherNPC->GetActorLocation();
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	if (!bTwoBeatArrived)
+	{
+		const float Dist2D = FVector::Dist2D(NPC->GetActorLocation(), TwoBeatDestination);
+		if (Dist2D <= 200.0f)
+		{
+			ForceCompleteTwoBeatArrival();
+			return;
+		}
+
+		// 若尚未停步，驱动走向目标现场
+		if (AlertLevel != ECWAlertLevel::Hostile)
+		{
+			const FVector ToDest = (TwoBeatDestination - NPC->GetActorLocation()).GetSafeNormal2D();
+			if (!ToDest.IsNearlyZero())
+			{
+				NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), ToDest.Rotation(), DeltaTime, 8.0f));
+			}
+			DriveMovementTowards(TwoBeatDestination, 160.0f, 1.0f, true);
+		}
+		return;
+	}
+
+	// DispatchMove 抵达后在目标区域驻留（如地窖巡查 30s），结束后解除真相标志并走回原岗哨
+	if (TwoBeatVerb == EWorldVerb::DispatchMove)
+	{
+		TwoBeatHoldRemaining -= DeltaTime;
+		if (TwoBeatHoldRemaining <= 0.0f)
+		{
+			if (UWorld* World = GetWorld())
+			{
+				if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+				{
+					if (GM->WorldSimulation && TwoBeatTargetID == FName(TEXT("Zone_ApothecaryCellar")))
+					{
+						GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.Vael.InCellar")), TEXT("false"));
+					}
+				}
+			}
+			bTwoBeatActive = false;
+			TwoBeatVerb = EWorldVerb::None;
+			TwoBeatTargetID = NAME_None;
+			EmitBark(FText::FromString(TEXT("地窖的私酒账我已经记下，现在回大堂继续审案。")));
+			EvaluateActivePackage();
+		}
+	}
 }

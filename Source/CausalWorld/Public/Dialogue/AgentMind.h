@@ -99,4 +99,12 @@ public:
 	 * @return 是否成功提取所有 5 个槽位
 	 */
 	static bool Parse5SlotString(const FString& InStr, FRouterOutput& OutResult);
+
+	/**
+	 * @brief 从 7-Slot 紧凑字符串中解析结构化 FSevenSlotOutput
+	 * @param InStr 形如 "[T:DECISIVE][M:Q1_CaseVerdict][E:HOSTILE][F:F_EXPOSE_LIE][R:R_CONTRADICTS_BELIEF][A:Verb.None][X:Item_FakePlagueNote]"
+	 * @param OutResult 输出的 7-Slot 结果结构
+	 * @return 是否成功提取全部 7 个槽位（[R] 与 [G] 均兼容）
+	 */
+	static bool Parse7SlotString(const FString& InStr, FSevenSlotOutput& OutResult);
 };

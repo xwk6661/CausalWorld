@@ -150,6 +150,34 @@ static void RegisterNativeTags()
 	AddTag("SmartObject.Talk.Routine", "日常交谈智能对象");
 	AddTag("SmartObject.Guard.Bribe", "守卫贿赂智能对象");
 	AddTag("DamageType.Physical.Melee", "物理近战伤害类型");
+
+	// 13. Step 2 通用 7-Slot 社交意图、原语与双层认知标签
+	AddTag("Intent.RequestAccess", "请求通行或开锁");
+	AddTag("Intent.TradeOrOffer", "交易买卖或财物贿赂");
+	AddTag("Intent.PersuadeOrNegotiate", "说服劝导或谈判交涉");
+	AddTag("Intent.IntimidateOrExtort", "威吓施压或把柄勒索");
+	AddTag("Intent.ExposeOrAccuse", "揭发检举或当面指控");
+	AddTag("Intent.RequestService", "请求专业服务（鉴毒/伪造/开锁等）");
+
+	AddTag("Verb.None", "无物理变更原语");
+	AddTag("Verb.GrantAccess", "开门或解封区域权限");
+	AddTag("Verb.TransferItem", "道具或货币交割转移");
+	AddTag("Verb.InspectTarget", "两拍物理走近查验口袋或容器");
+	AddTag("Verb.DispatchMove", "两拍离岗巡查或战术调离");
+	AddTag("Verb.ModifyRelation", "改写阵营与双向好恶矩阵");
+	AddTag("Verb.EngageHostile", "两拍抓捕拔拳迎击敌对");
+	AddTag("Verb.PerformService", "执行鉴定或文书签发等专业服务");
+	AddTag("Verb.UpdateBelief", "写入或改写局部认知状态");
+
+	AddTag("Act.Item.Planted", "背身反向塞物栽赃");
+	AddTag("Act.Item.Destroyed", "壁炉物理销毁物证");
+	AddTag("Act.Crime.Forgery", "伪造官方文书");
+	AddTag("Act.Crime.FalseAccusation", "空口诬告处罚");
+	AddTag("Act.Service.Performed", "专业服务已完成");
+	AddTag("Act.Relation.Modified", "实体关系矩阵变更");
+	AddTag("Act.Belief.Updated", "局部认知更新");
+	AddTag("Cat.Clue", "物证线索分类");
+	AddTag("Tag.Currency", "通用货币标签");
 }
 
 void FCausalWorldModule::StartupModule()

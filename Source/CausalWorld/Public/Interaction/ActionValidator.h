@@ -8,6 +8,7 @@
 #include "ActionValidator.generated.h"
 
 class UWorldState;
+class UCWActionRuleSetDataAsset;
 
 /**
  * @class UActionValidator
@@ -58,4 +59,17 @@ public:
 		FName ItemID,
 		bool bWitnessPresent,
 		FString& OutCrimeReason);
+
+	/**
+	 * @brief Step 2 7-Slot 语义后置硬/软门禁校验 (Post-Gate Validation)
+	 *
+	 * 1. 硬门禁：RuleSet 动作原语白名单、[A]/[X] 类型配对、玩家实体背包/金币/禁用态前置校验；
+	 * 2. 软门禁：严格比对目标 NPC 局部认知 (NPCBeliefs) 拆穿伪证（如 Vael 已怀疑下毒时拆穿伪造疫病诊断书）；
+	 * 3. 输出最终裁决 FPostGateVerdict，严禁越权与未持物交付。
+	 */
+	static FPostGateVerdict ValidateSemanticAction(
+		const UWorldState* State,
+		const UCWActionRuleSetDataAsset* RuleSet,
+		const FSemanticQueryContext& Context,
+		const FSevenSlotOutput& ProposedSlots);
 };

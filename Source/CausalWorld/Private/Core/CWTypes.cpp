@@ -55,6 +55,64 @@ FText FCWItemUtils::GetItemDisplayName(FName ItemID)
 		return FText::FromString(TEXT("领主府催债借据"));
 	}
 
+	// Step 2 《黑盐修道院》物品与货币
+	if (ItemID == FName(TEXT("Item_PlayerCoins")))
+	{
+		return FText::FromString(TEXT("随身银币"));
+	}
+	if (ItemID == FName(TEXT("Item_CaravanGold")))
+	{
+		return FText::FromString(TEXT("商队银币"));
+	}
+	if (ItemID == FName(TEXT("Item_SedativeVial")))
+	{
+		return FText::FromString(TEXT("残余毒药瓶"));
+	}
+	if (ItemID == FName(TEXT("Item_CipherBox")))
+	{
+		return FText::FromString(TEXT("王室加密铁匣"));
+	}
+	if (ItemID == FName(TEXT("Item_BlankDecoyBox")))
+	{
+		return FText::FromString(TEXT("同款空木匣"));
+	}
+	if (ItemID == FName(TEXT("Item_CellarLedger")))
+	{
+		return FText::FromString(TEXT("地窖私酒账本"));
+	}
+	if (ItemID == FName(TEXT("Item_AconiteResidue")))
+	{
+		return FText::FromString(TEXT("乌头碱残粉"));
+	}
+	if (ItemID == FName(TEXT("Item_ApothecaryNote")))
+	{
+		return FText::FromString(TEXT("药房出库单"));
+	}
+	if (ItemID == FName(TEXT("Item_FakePlagueNote")))
+	{
+		return FText::FromString(TEXT("伪造疫病诊断书"));
+	}
+	if (ItemID == FName(TEXT("Item_LockpickSet")))
+	{
+		return FText::FromString(TEXT("万能开锁工具"));
+	}
+	if (ItemID == FName(TEXT("Item_RoyalPass")))
+	{
+		return FText::FromString(TEXT("王室特许路条"));
+	}
+	if (ItemID == FName(TEXT("Item_BellTowerKey")))
+	{
+		return FText::FromString(TEXT("钟楼暗道铜匙"));
+	}
+	if (ItemID == FName(TEXT("Item_StudyKey")))
+	{
+		return FText::FromString(TEXT("院长偏殿钥匙"));
+	}
+	if (ItemID == FName(TEXT("Item_StableKey")))
+	{
+		return FText::FromString(TEXT("马厩撤离门钥匙"));
+	}
+
 	// Fallback to cleaned readable name
 	FString Cleaned = IDStr;
 	Cleaned.RemoveFromStart(TEXT("Item_"));

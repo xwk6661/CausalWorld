@@ -80,6 +80,36 @@ public:
 	void AddGlobalFact(const FSemanticEntry& Fact);
 
 	/**
+	 * Step 2: 单写者写入客观真值隔离层 WorldTruth（不自动同步给未目击 NPC）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|DualLayer")
+	void SetWorldTruth(FName TruthKey, const FString& Value);
+
+	/**
+	 * Step 2: 单写者写入 NPC 局部认知层 NPCBeliefs（发射 Act.Belief.Updated 事件）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|DualLayer")
+	void SetNPCBelief(FName BeliefKey, const FString& Value);
+
+	/**
+	 * Step 2: 单写者修改实体双向关系矩阵 [-100, +100]（发射 Act.Relation.Modified 事件）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|DualLayer")
+	int32 ModifyRelation(FName SubjectID, FName TargetID, int32 DeltaOrAbsolute, bool bIsAbsolute = false);
+
+	/**
+	 * Step 2: 单写者背身反向塞物栽赃（MoveItem 逆向扩展，置 bIsPlanted=true 并写入 Truth.ItemPlanted.*）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
+	bool PlantItem(FName SourceContainerID, FName TargetNPCID, FName ItemID, int32 Quantity = 1, FName ActorID = TEXT("Player"), bool bWitnessPresent = false);
+
+	/**
+	 * Step 2: 单写者壁炉销毁关键道具并写入客观真值（如 Truth.CipherBox.Destroyed = true）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
+	bool DestroyItemWithTruth(FName ContainerID, FName ItemID, int32 Quantity, FName TruthFlagKey, FName ActorID = TEXT("Player"));
+
+	/**
 	 * 为指定实体增加全域通缉悬赏金额
 	 * @param EntityID    受罚实体 ID (如 "Player")
 	 * @param BountyDelta 增加的悬赏金额

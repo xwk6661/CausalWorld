@@ -1,0 +1,8 @@
+Name,Priority,NPC_ID,Match_F,Match_R,Match_X,Text_Pool
+L1_Vael_ExposePlagueLie,200,NPC_InquisitorVael,F_ExposeLie,R_ContradictsBelief,Item_FakePlagueNote,少拿这种低劣的传染病诊断书来糊弄裁判所！我早已查出信使是遭人下毒！来人，先把这份伪证给我就地没收！||蠢货！明知此案另有毒杀内情还敢递上伪造诊断书，你这是欺瞒圣座！这页假文书我收走了！
+L1_Vael_AcceptPlague,180,NPC_InquisitorVael,F_GrantAccess,R_None,Item_RoyalPass,既然草药房确证死因是恶性时疫，那就不必在此空耗了。拿好这份圣座通行手谕，速去驿站外通禀吧。||疫病诊断书印章无误……既非人为谋害，这封锁令也该到此为止了。拿好你的通行证，别在堂前逗留。
+L1_Corvus_CipherDestroyed,190,NPC_AbbotCorvus,F_RedirectAlt,R_UnmetPrerequisite,*,你问那只王室铁匣？听说它已经化作火中灰烬了。密匣既毁，我劝你别再奢望钟楼暗道——要么去跟裁判官交代实情，要么去地窖通风口碰碰运气。||既已焚毁铁匣，本院也就无物可收了。正路已断，去找裁判官或者摸进草药商守着的地窖吧。
+L1_Beat2_InspectFound,250,NPC_InquisitorVael,Beat2_Inspect_FoundCipher,*,*,"停下，{TargetName}！你口袋里这只带徽记的铁匣作何解释？看来真正的内鬼就藏在黑盐修道院的祷告席里！"||"竟敢在我眼皮底下藏匿赃物，{TargetName}！这位旅人可以洗清嫌疑了——拿好通行证，卫兵，把院长押入地牢！"
+L1_Beat2_InspectClean,250,NPC_InquisitorVael,Beat2_Inspect_Clean,*,*,"我搜遍了{TargetName}的随身衣物，什么密匣也没有！别再凭空诬陷好人，除非你有实打实的物证！"||"{TargetName}身上清白得很。空口无凭再敢攀咬圣职人员，我连你一并拿下！"
+L1_Beat2_DispatchCellar,250,NPC_InquisitorVael,Beat2_Dispatch_InCellar,*,*,账本上的走私酒桶果然就堆在这地窖角落！等我盘清每一笔账目再回大堂发落。||好个暗度陈仓的私酒窖！三十年积弊都得在这半刻钟内一一登记在册。
+L1_Beat2_EngageDorn,250,NPC_InquisitorVael,Beat2_Engage_Arrest,*,*,"{TargetName}，毒杀信使的乌头碱与赃物证据俱在！束手就擒，否则格杀勿论！"||"别想再往马厩逃窜了，{TargetName}！今日便是你这毒贩偿命之时！"

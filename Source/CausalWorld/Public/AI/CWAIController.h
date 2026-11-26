@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "AIController.h"
+#include "Core/CWTypes.h"
 #include "AI/CWAIPackageTypes.h"
 #include "Combat/CWCombatTypes.h"
 #include "CWAIController.generated.h"
@@ -344,6 +345,43 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|Dialogue")
 	void NotifyDialogueEnded();
 
+	// ==========================================
+	// Step 2 Beat 0 沉吟表现与 Two-Beat 两拍实体物理演出
+	// ==========================================
+
+	/** @brief 是否处于 Beat 0 思索沉吟期（等待异步语义路由期间） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
+	bool bIsContemplating = false;
+
+	/** @brief 是否正在执行 Two-Beat（InspectTarget / DispatchMove / EngageHostile） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
+	bool bTwoBeatActive = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
+	EWorldVerb TwoBeatVerb = EWorldVerb::None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
+	FName TwoBeatTargetID = NAME_None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
+	FVector TwoBeatDestination = FVector::ZeroVector;
+
+	/** @brief 启动 Beat 0 沉吟（0.6s~0.8s 遮掩异步延迟） */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
+	void StartContemplation(float DurationSeconds = 0.7f);
+
+	/** @brief 结束 Beat 0 沉吟 */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
+	void StopContemplation();
+
+	/** @brief 启动两拍行动：Beat 1 物理走向目标点，抵达后触发 Beat 2 真相结算 */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
+	void StartTwoBeatAction(EWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds = 30.0f);
+
+	/** @brief 立即完成两拍行动抵达判定与 Beat-2 真相结算（用于无头验证或瞬时抵达边界） */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
+	void ForceCompleteTwoBeatArrival();
+
 	/**
 	 * @brief 设定警觉层级
 	 */
@@ -434,4 +472,12 @@ private:
 	/** @brief 帧级去重守卫：防止 BT 任务与 Controller Tick 在同一帧重复步进 */
 	uint64 LastPackageExecutedFrame = MAX_uint64;
 	uint64 LastPerceptionTickFrame = MAX_uint64;
+
+	/** @brief Step 2 Beat 0 / Two-Beat 内部计时器 */
+	float ContemplationRemaining = 0.0f;
+	bool bTwoBeatArrived = false;
+	float TwoBeatHoldRemaining = 0.0f;
+	float TwoBeatElapsed = 0.0f;
+
+	void TickTwoBeatAction(float DeltaTime);
 };

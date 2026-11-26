@@ -36,6 +36,50 @@ bool UWorldState::HasGlobalFact(FName FactID) const
 	return GlobalFacts.Contains(FactID);
 }
 
+FName UWorldState::MakeRelationKey(FName SubjectID, FName TargetID)
+{
+	return FName(*FString::Printf(TEXT("%s->%s"), *SubjectID.ToString(), *TargetID.ToString()));
+}
+
+FString UWorldState::GetWorldTruth(FName TruthKey, const FString& DefaultValue) const
+{
+	if (const FString* Found = WorldTruth.Find(TruthKey))
+	{
+		return *Found;
+	}
+	return DefaultValue;
+}
+
+bool UWorldState::IsWorldTruthTrue(FName TruthKey) const
+{
+	const FString Val = GetWorldTruth(TruthKey, TEXT("false"));
+	return Val.Equals(TEXT("true"), ESearchCase::IgnoreCase) || Val == TEXT("1");
+}
+
+FString UWorldState::GetNPCBelief(FName BeliefKey, const FString& DefaultValue) const
+{
+	if (const FString* Found = NPCBeliefs.Find(BeliefKey))
+	{
+		return *Found;
+	}
+	return DefaultValue;
+}
+
+bool UWorldState::IsNPCBeliefTrue(FName BeliefKey) const
+{
+	const FString Val = GetNPCBelief(BeliefKey, TEXT("false"));
+	return Val.Equals(TEXT("true"), ESearchCase::IgnoreCase) || Val == TEXT("1");
+}
+
+int32 UWorldState::GetRelation(FName SubjectID, FName TargetID, int32 DefaultValue) const
+{
+	if (const int32* Found = RelationMatrix.Find(MakeRelationKey(SubjectID, TargetID)))
+	{
+		return *Found;
+	}
+	return DefaultValue;
+}
+
 float UWorldState::GetEntityHealth(FName EntityID, float DefaultMaxHealth) const
 {
 	const float* Found = EntityHealth.Find(EntityID);
@@ -63,6 +107,9 @@ void UWorldState::ResetState()
 	// 完整清空所有容器、事实、定位、悬赏、生命与历史日志
 	Containers.Empty();
 	GlobalFacts.Empty();
+	WorldTruth.Empty();
+	NPCBeliefs.Empty();
+	RelationMatrix.Empty();
 	EntityLocations.Empty();
 	BountyLedger.Empty();
 	EntityHealth.Empty();

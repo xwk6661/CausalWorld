@@ -38,6 +38,7 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 	TArray<FItemStack>& SourceStacks = AuthoritativeState->Containers.FindOrAdd(SourceContainerID).Stacks;
 	int32 RemainingToDeduct = Quantity;
 	bool bWasStolenInSource = false;
+	bool bCanPlantInSource = false;
 	FName OriginalOwner = SourceContainerID;
 	float SourceUnitWeight = 1.0f;
 	int32 SourceUnitValue = 10;
@@ -47,6 +48,7 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 		if (SourceStacks[i].ItemID == ItemID)
 		{
 			bWasStolenInSource = SourceStacks[i].bIsStolen;
+			bCanPlantInSource = SourceStacks[i].bCanPlant;
 			SourceUnitWeight = SourceStacks[i].UnitWeight;
 			SourceUnitValue = SourceStacks[i].UnitValue;
 			if (SourceStacks[i].OriginalOwnerID != NAME_None)
@@ -102,6 +104,7 @@ bool UWorldSimulation::MoveItem(FName SourceContainerID, FName DestContainerID, 
 		NewStack.UnitValue = SourceUnitValue;
 		NewStack.bIsStolen = bNowStolen;
 		NewStack.OriginalOwnerID = OriginalOwner;
+		NewStack.bCanPlant = bCanPlantInSource;
 		DestStacks.Add(NewStack);
 	}
 
@@ -198,6 +201,130 @@ void UWorldSimulation::AddGlobalFact(const FSemanticEntry& Fact)
 	AuthoritativeState->GlobalFacts.Add(Fact.EntryID, Fact);
 	// 广播因果事实确立事件
 	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Cat.Fact.WorldAction"), false), FName(TEXT("System")), Fact.EntryID, Fact.DisplayName.ToString());
+}
+
+void UWorldSimulation::SetWorldTruth(FName TruthKey, const FString& Value)
+{
+	if (!AuthoritativeState || TruthKey.IsNone())
+	{
+		return;
+	}
+	AuthoritativeState->WorldTruth.Add(TruthKey, Value);
+	UE_LOG(LogCW, Log, TEXT("[WorldTruth] %s = %s"), *TruthKey.ToString(), *Value);
+}
+
+void UWorldSimulation::SetNPCBelief(FName BeliefKey, const FString& Value)
+{
+	if (!AuthoritativeState || BeliefKey.IsNone())
+	{
+		return;
+	}
+	AuthoritativeState->NPCBeliefs.Add(BeliefKey, Value);
+	const FString Payload = FString::Printf(TEXT("{\"Key\":\"%s\",\"Value\":\"%s\"}"), *BeliefKey.ToString(), *Value);
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Belief.Updated"), false), FName(TEXT("System")), BeliefKey, Payload);
+}
+
+int32 UWorldSimulation::ModifyRelation(FName SubjectID, FName TargetID, int32 DeltaOrAbsolute, bool bIsAbsolute)
+{
+	if (!AuthoritativeState || SubjectID.IsNone() || TargetID.IsNone())
+	{
+		return 0;
+	}
+
+	const FName RelKey = UWorldState::MakeRelationKey(SubjectID, TargetID);
+	const int32 OldVal = AuthoritativeState->GetRelation(SubjectID, TargetID, 0);
+	const int32 NewVal = FMath::Clamp(bIsAbsolute ? DeltaOrAbsolute : (OldVal + DeltaOrAbsolute), -100, 100);
+	AuthoritativeState->RelationMatrix.Add(RelKey, NewVal);
+
+	const FString Payload = FString::Printf(TEXT("{\"Subject\":\"%s\",\"Target\":\"%s\",\"Old\":%d,\"New\":%d}"),
+		*SubjectID.ToString(), *TargetID.ToString(), OldVal, NewVal);
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Relation.Modified"), false), SubjectID, TargetID, Payload);
+	return NewVal;
+}
+
+bool UWorldSimulation::PlantItem(FName SourceContainerID, FName TargetNPCID, FName ItemID, int32 Quantity, FName ActorID, bool bWitnessPresent)
+{
+	if (!AuthoritativeState || TargetNPCID.IsNone())
+	{
+		return false;
+	}
+
+	const FName TargetPocketID(*FString::Printf(TEXT("Pocket_%s"), *TargetNPCID.ToString()));
+
+	// 先查源物品是否允许被栽赃，以及记录重量价值
+	float UnitWeight = 0.2f;
+	int32 UnitValue = 10;
+	bool bCanPlant = false;
+	FName OriginalOwner = NAME_None;
+	if (const FItemStackContainer* SourceCont = AuthoritativeState->Containers.Find(SourceContainerID))
+	{
+		for (const FItemStack& Stk : SourceCont->Stacks)
+		{
+			if (Stk.ItemID == ItemID && Stk.Count >= Quantity)
+			{
+				UnitWeight = Stk.UnitWeight;
+				UnitValue = Stk.UnitValue;
+				bCanPlant = Stk.bCanPlant;
+				OriginalOwner = Stk.OriginalOwnerID;
+				break;
+			}
+		}
+	}
+
+	// 若未配置 bCanPlant 且属于标准栽赃物，做显式保护
+	if (!bCanPlant)
+	{
+		const FString IDStr = ItemID.ToString();
+		if (IDStr == TEXT("Item_SedativeVial") || IDStr == TEXT("Item_CipherBox") || IDStr == TEXT("Item_BlankDecoyBox") ||
+			IDStr == TEXT("Item_CellarLedger") || IDStr == TEXT("Item_AconiteResidue"))
+		{
+			bCanPlant = true;
+		}
+	}
+
+	if (!bCanPlant)
+	{
+		UE_LOG(LogCW, Warning, TEXT("[WorldSimulation::PlantItem] 物品 %s 不支持反向栽赃塞入！"), *ItemID.ToString());
+		return false;
+	}
+
+	if (!RemoveItemStack(SourceContainerID, ItemID, Quantity))
+	{
+		return false;
+	}
+
+	FItemStack PlantedStack(ItemID, Quantity, true, OriginalOwner, UnitWeight, UnitValue, true, true);
+	AddItemStack(TargetPocketID, PlantedStack);
+
+	// 写入客观真值标记：Truth.ItemPlanted.<ItemID>.<TargetNPCID>
+	const FName TruthKey(*FString::Printf(TEXT("Truth.ItemPlanted.%s.%s"), *ItemID.ToString(), *TargetNPCID.ToString()));
+	SetWorldTruth(TruthKey, TEXT("true"));
+
+	if (bWitnessPresent && !ActorID.IsNone())
+	{
+		AddBounty(ActorID, 50);
+	}
+
+	const FString Payload = FString::Printf(TEXT("{\"Item\":\"%s\",\"TargetNPC\":\"%s\",\"Qty\":%d,\"Witness\":%s}"),
+		*ItemID.ToString(), *TargetNPCID.ToString(), Quantity, bWitnessPresent ? TEXT("true") : TEXT("false"));
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Item.Planted"), false), ActorID, TargetNPCID, Payload);
+	return true;
+}
+
+bool UWorldSimulation::DestroyItemWithTruth(FName ContainerID, FName ItemID, int32 Quantity, FName TruthFlagKey, FName ActorID)
+{
+	if (!RemoveItemStack(ContainerID, ItemID, Quantity))
+	{
+		return false;
+	}
+	if (!TruthFlagKey.IsNone())
+	{
+		SetWorldTruth(TruthFlagKey, TEXT("true"));
+	}
+	const FString Payload = FString::Printf(TEXT("{\"Item\":\"%s\",\"Truth\":\"%s\"}"),
+		*ItemID.ToString(), *TruthFlagKey.ToString());
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Item.Destroyed"), false), ActorID, ItemID, Payload);
+	return true;
 }
 
 void UWorldSimulation::AddBounty(FName EntityID, int32 BountyDelta)
@@ -353,6 +480,8 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 			StackObj->SetStringField(TEXT("OriginalOwnerID"), Stack.OriginalOwnerID.ToString());
 			StackObj->SetNumberField(TEXT("UnitWeight"), Stack.UnitWeight);
 			StackObj->SetNumberField(TEXT("UnitValue"), Stack.UnitValue);
+			StackObj->SetBoolField(TEXT("bIsPlanted"), Stack.bIsPlanted);
+			StackObj->SetBoolField(TEXT("bCanPlant"), Stack.bCanPlant);
 			StacksArray.Add(MakeShared<FJsonValueObject>(StackObj));
 		}
 		ContainersObj->SetArrayField(Pair.Key.ToString(), StacksArray);
@@ -453,6 +582,28 @@ bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetObjectField(TEXT("EntityHealth"), HealthObj);
 
+	// 7. Step 2: 序列化 WorldTruth, NPCBeliefs, RelationMatrix
+	TSharedRef<FJsonObject> TruthObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : AuthoritativeState->WorldTruth)
+	{
+		TruthObj->SetStringField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("WorldTruth"), TruthObj);
+
+	TSharedRef<FJsonObject> BeliefsObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : AuthoritativeState->NPCBeliefs)
+	{
+		BeliefsObj->SetStringField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("NPCBeliefs"), BeliefsObj);
+
+	TSharedRef<FJsonObject> RelObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : AuthoritativeState->RelationMatrix)
+	{
+		RelObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("RelationMatrix"), RelObj);
+
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJsonString);
 	return FJsonSerializer::Serialize(RootObject, Writer);
 }
@@ -549,6 +700,8 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 						{
 							Stack.UnitValue = ValueVal;
 						}
+						StackObj->TryGetBoolField(TEXT("bIsPlanted"), Stack.bIsPlanted);
+						StackObj->TryGetBoolField(TEXT("bCanPlant"), Stack.bCanPlant);
 						NewContainer.Stacks.Add(Stack);
 					}
 				}
@@ -740,6 +893,52 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
+	// 7. Step 2: 还原 WorldTruth, NPCBeliefs, RelationMatrix
+	TMap<FName, FString> TempTruth;
+	TMap<FName, FString> TempBeliefs;
+	TMap<FName, int32> TempRelations;
+	bool bHasTruth = false;
+	bool bHasBeliefs = false;
+	bool bHasRelations = false;
+
+	const TSharedPtr<FJsonObject>* TruthObj;
+	if (RootObject->TryGetObjectField(TEXT("WorldTruth"), TruthObj) && TruthObj && (*TruthObj).IsValid())
+	{
+		bHasTruth = true;
+		for (const auto& Pair : (*TruthObj)->Values)
+		{
+			if (Pair.Value.IsValid())
+			{
+				TempTruth.Add(FName(*Pair.Key), Pair.Value->AsString());
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject>* BeliefsObj;
+	if (RootObject->TryGetObjectField(TEXT("NPCBeliefs"), BeliefsObj) && BeliefsObj && (*BeliefsObj).IsValid())
+	{
+		bHasBeliefs = true;
+		for (const auto& Pair : (*BeliefsObj)->Values)
+		{
+			if (Pair.Value.IsValid())
+			{
+				TempBeliefs.Add(FName(*Pair.Key), Pair.Value->AsString());
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject>* RelObj;
+	if (RootObject->TryGetObjectField(TEXT("RelationMatrix"), RelObj) && RelObj && (*RelObj).IsValid())
+	{
+		bHasRelations = true;
+		for (const auto& Pair : (*RelObj)->Values)
+		{
+			double RelNum = 0.0;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(RelNum))
+			{
+				TempRelations.Add(FName(*Pair.Key), static_cast<int32>(RelNum));
+			}
+		}
+	}
+
 	// P2-2: 全部解析成功，安全应用至 AuthoritativeState
 	if (bHasContainers)
 	{
@@ -764,6 +963,18 @@ bool UWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 	if (bHasHealth)
 	{
 		AuthoritativeState->EntityHealth = MoveTemp(TempHealth);
+	}
+	if (bHasTruth)
+	{
+		AuthoritativeState->WorldTruth = MoveTemp(TempTruth);
+	}
+	if (bHasBeliefs)
+	{
+		AuthoritativeState->NPCBeliefs = MoveTemp(TempBeliefs);
+	}
+	if (bHasRelations)
+	{
+		AuthoritativeState->RelationMatrix = MoveTemp(TempRelations);
 	}
 
 	// 广播读档恢复事件 Act.Save.Restored

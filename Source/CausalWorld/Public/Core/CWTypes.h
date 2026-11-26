@@ -27,12 +27,18 @@ enum class ETier : uint8
 	Partial     UMETA(DisplayName = "PARTIAL - 局部关联/线索单薄"),
 
 	/** REJECT: 无关证据驳回或存在严重逻辑矛盾 */
-	Reject      UMETA(DisplayName = "REJECT - 无关驳回/逻辑矛盾")
+	Reject      UMETA(DisplayName = "REJECT - 无关驳回/逻辑矛盾"),
+
+	/** CONTRADICTORY: 与局部认知矛盾或欺诈拆穿 (Step 2 通用 7-Slot) */
+	Contradictory UMETA(DisplayName = "CONTRADICTORY - 认知矛盾/欺诈拆穿"),
+
+	/** INVALID_AUTH: 越权越界或资源不足拦截 (Step 2 通用 7-Slot) */
+	InvalidAuth   UMETA(DisplayName = "INVALID_AUTH - 越权拦截")
 };
 
 /**
- * 槽位 3：[E] NPC 六大显性外部情绪表征 (Six external emotion displays)
- * 决定对话 UI 姿态前缀词库、NPC 动画姿态及语音语调。
+ * 槽位 3：[E] NPC 显性外部情绪表征 (External emotion displays)
+ * Step 1 保持 6 档，Step 2 通用 7-Slot 扩展为 8 档（兼容 Panic/Fearful、Rage/Hostile）。
  */
 UENUM(BlueprintType)
 enum class EEmotion : uint8
@@ -53,7 +59,19 @@ enum class EEmotion : uint8
 	Greed       UMETA(DisplayName = "GREED - 贪婪"),
 
 	/** RAGE: 暴怒敌对，拔剑相向 */
-	Rage        UMETA(DisplayName = "RAGE - 暴怒")
+	Rage        UMETA(DisplayName = "RAGE - 暴怒"),
+
+	/** COOPERATIVE: 商贸/结盟合作意愿 (Step 2 通用 7-Slot) */
+	Cooperative UMETA(DisplayName = "COOPERATIVE - 合作"),
+
+	/** DEFENSIVE: 推诿自保戒备 (Step 2 通用 7-Slot) */
+	Defensive   UMETA(DisplayName = "DEFENSIVE - 推诿自保"),
+
+	/** FEARFUL: 畏惧退缩（与 Panic 同义映射，Step 2 通用 7-Slot） */
+	Fearful     UMETA(DisplayName = "FEARFUL - 畏惧"),
+
+	/** HOSTILE: 敌意对抗（与 Rage 同义映射，Step 2 通用 7-Slot） */
+	Hostile     UMETA(DisplayName = "HOSTILE - 敌对")
 };
 
 /**
@@ -632,10 +650,18 @@ struct FItemStack
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
 	int32 UnitValue = 10;
 
+	/** 是否为玩家反向塞入他人随身口袋的栽赃物 (Step 2 PlantItem) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
+	bool bIsPlanted = false;
+
+	/** 是否允许通过潜行背身交互塞入他人随身口袋 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemStack")
+	bool bCanPlant = false;
+
 	FItemStack() = default;
 
-	FItemStack(FName InID, int32 InCount, bool bInStolen = false, FName InOwner = NAME_None, float InWeight = 1.0f, int32 InValue = 10)
-		: ItemID(InID), Count(InCount), bIsStolen(bInStolen), OriginalOwnerID(InOwner), UnitWeight(InWeight), UnitValue(InValue)
+	FItemStack(FName InID, int32 InCount, bool bInStolen = false, FName InOwner = NAME_None, float InWeight = 1.0f, int32 InValue = 10, bool bInPlanted = false, bool bInCanPlant = false)
+		: ItemID(InID), Count(InCount), bIsStolen(bInStolen), OriginalOwnerID(InOwner), UnitWeight(InWeight), UnitValue(InValue), bIsPlanted(bInPlanted), bCanPlant(bInCanPlant)
 	{}
 
 	bool operator==(const FItemStack& Other) const
@@ -774,4 +800,207 @@ struct FNegotiationTurnResult
 	/** 5-Slot 路由器输出明细 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Negotiation")
 	FRouterOutput RouterOutput;
+};
+
+// ==============================================================================
+// Step 2 通用开放世界 7-Slot 语义协议与筹码组合盘契约 [T][M][E][F][R][A][X]
+// ==============================================================================
+
+/**
+ * 通用筹码组合盘：6 档泛用社交意图 (严禁自由打字)
+ */
+UENUM(BlueprintType)
+enum class ESocialIntent : uint8
+{
+	RequestAccess       UMETA(DisplayName = "求通行/开锁 (RequestAccess)"),
+	TradeOrOffer        UMETA(DisplayName = "交易/贿赂 (TradeOrOffer)"),
+	PersuadeOrNegotiate UMETA(DisplayName = "说服/谈判 (PersuadeOrNegotiate)"),
+	IntimidateOrExtort  UMETA(DisplayName = "威吓/勒索 (IntimidateOrExtort)"),
+	ExposeOrAccuse      UMETA(DisplayName = "揭发/指控/举报 (ExposeOrAccuse)"),
+	RequestService      UMETA(DisplayName = "请求专业服务 (RequestService)")
+};
+
+/**
+ * 槽位 4：[F] Step 2 通用反馈立场 (7 档)
+ */
+UENUM(BlueprintType)
+enum class EFeedbackStance : uint8
+{
+	F_GrantAccess     UMETA(DisplayName = "F_GRANT_ACCESS - 采信放行/执行"),
+	F_AskGap          UMETA(DisplayName = "F_ASK_GAP - 指出缺失条件"),
+	F_BlackmailYield  UMETA(DisplayName = "F_BLACKMAIL_YIELD - 把柄受迫妥协"),
+	F_ExposeLie       UMETA(DisplayName = "F_EXPOSE_LIE - 拆穿伪证/谎言"),
+	F_DenyRule        UMETA(DisplayName = "F_DENY_RULE - 权限或资源拒绝"),
+	F_RedirectAlt     UMETA(DisplayName = "F_REDIRECT_ALT - 失效路径改道引导"),
+	F_WrongNPC        UMETA(DisplayName = "F_WRONG_NPC - 非管辖目标")
+};
+
+/**
+ * 槽位 5：[R] Step 2 通用理由码 (13 档：7 通用 + 6 M1 兼容)
+ */
+UENUM(BlueprintType)
+enum class ERationaleCode : uint8
+{
+	R_None                    UMETA(DisplayName = "R_NONE"),
+	R_MissingEvidenceOrItem   UMETA(DisplayName = "R_MISSING_EVIDENCE_OR_ITEM"),
+	R_UnmetPrerequisite       UMETA(DisplayName = "R_UNMET_PREREQUISITE"),
+	R_LowDisposition          UMETA(DisplayName = "R_LOW_DISPOSITION"),
+	R_ContradictsBelief       UMETA(DisplayName = "R_CONTRADICTS_BELIEF"),
+	R_InsufficientResources   UMETA(DisplayName = "R_INSUFFICIENT_RESOURCES"),
+	R_UnauthorizedAction      UMETA(DisplayName = "R_UNAUTHORIZED_ACTION"),
+	// M1 兼容码
+	G_MissIdentityLink        UMETA(DisplayName = "G_MISS_IDENTITY_LINK"),
+	G_MissLethalState         UMETA(DisplayName = "G_MISS_LETHAL_STATE"),
+	G_MissAuthSeal            UMETA(DisplayName = "G_MISS_AUTH_SEAL"),
+	G_ReasonRankFear          UMETA(DisplayName = "G_REASON_RANK_FEAR"),
+	G_ReasonSelfGuilt         UMETA(DisplayName = "G_REASON_SELF_GUILT"),
+	G_ReasonNoJurisdiction    UMETA(DisplayName = "G_REASON_NO_JURISDICTION")
+};
+
+/**
+ * 槽位 6：[A] Step 2 9 档通用开放世界原语 (World Verbs)
+ */
+UENUM(BlueprintType)
+enum class EWorldVerb : uint8
+{
+	None           UMETA(DisplayName = "Verb.None"),
+	GrantAccess    UMETA(DisplayName = "Verb.GrantAccess"),
+	TransferItem   UMETA(DisplayName = "Verb.TransferItem"),
+	InspectTarget  UMETA(DisplayName = "Verb.InspectTarget"),
+	DispatchMove   UMETA(DisplayName = "Verb.DispatchMove"),
+	ModifyRelation UMETA(DisplayName = "Verb.ModifyRelation"),
+	EngageHostile  UMETA(DisplayName = "Verb.EngageHostile"),
+	PerformService UMETA(DisplayName = "Verb.PerformService"),
+	UpdateBelief   UMETA(DisplayName = "Verb.UpdateBelief")
+};
+
+/**
+ * 通用 7-Slot 语义路由结构 [T][M][E][F][R][A][X]
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FSevenSlotOutput
+{
+	GENERATED_BODY()
+
+	/** [T] 充分度评估等级 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	ETier Tier = ETier::Reject;
+
+	/** [M] 目标任务节点或通用事务主题 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	FName TopicOrNode = FName(TEXT("Node_None"));
+
+	/** [E] 情绪状态 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	EEmotion Emotion = EEmotion::Calm;
+
+	/** [F] 反馈立场 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	EFeedbackStance Feedback = EFeedbackStance::F_WrongNPC;
+
+	/** [R] 理由码 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	ERationaleCode Rationale = ERationaleCode::R_None;
+
+	/** [A] 通用世界原语 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	EWorldVerb Verb = EWorldVerb::None;
+
+	/** [X] 目标实体白名单 ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	FName TargetID = FName(TEXT("None"));
+
+	/** 原始 7-Slot 紧凑字符串 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	FString Raw7SlotString;
+};
+
+/**
+ * 筹码组合盘提交上下文 (供 ISemanticProvider 消费)
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FSemanticQueryContext
+{
+	GENERATED_BODY()
+
+	/** 交互目标 NPC ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	FName TargetNPCID = NAME_None;
+
+	/** 玩家选定的通用意图 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	ESocialIntent Intent = ESocialIntent::PersuadeOrNegotiate;
+
+	/** 玩家从背包/已知事实点选的 0~2 个筹码 ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	TArray<FName> SelectedChipIDs;
+
+	/** 可选目标实体 ID (NPC / Gate / Zone / Item) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	FName OptionalTargetID = FName(TEXT("None"));
+
+	/** 目标 NPC 当前可公开认知摘要（严格隔离 WorldTruth） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	TMap<FName, FString> VisibleNPCBeliefs;
+
+	/** 目标 NPC 授权的动作原语白名单 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	TArray<EWorldVerb> AllowedVerbs;
+
+	/** 当前活跃节点列表 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	TArray<FName> ActiveQuestNodes;
+
+	/** 玩家随身持有的银币数量（只读快照） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	int32 PlayerCoins = 0;
+
+	/** 是否来自 Mock 开关或指定场景 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	FName ScenarioTag = FName(TEXT("MirehavenAbbey"));
+};
+
+/**
+ * 门禁后置最终裁决 (ActionValidator 输出，供 TextAssembler 与执行器消费)
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FPostGateVerdict
+{
+	GENERATED_BODY()
+
+	/** 是否通过门禁校验 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	bool bAllowed = false;
+
+	/** 是否触发了硬/软门禁越权拦截或覆写 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	bool bInterceptedByGate = false;
+
+	/** 拦截原因描述（供 Telemetry 与调试日志使用） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	FString InterceptReason;
+
+	/** 经门禁修正后的最终 7-Slot 协议结果 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	FSevenSlotOutput FinalSlots;
+
+	/** 是否需要两拍物理延迟演出 (InspectTarget / DispatchMove / EngageHostile) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	bool bRequiresTwoBeat = false;
+
+	/** 软门禁拆穿伪证时是否没收伪证 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	bool bConfiscateForgedItem = false;
+
+	/** 需扣除的玩家货币或交易成本 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	int32 CoinCost = 0;
+
+	/** 门禁裁决触发的额外悬赏增量 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	int32 BountyDelta = 0;
+
+	/** 若裁决需要写回的局部认知键 (如 Belief.Vael.SuspectsPoison) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
+	TMap<FName, FString> BeliefUpdates;
 };
