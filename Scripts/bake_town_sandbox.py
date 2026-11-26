@@ -219,6 +219,7 @@ def main():
         gate.set_editor_property("InteractVerb", unreal.Text("推开"))
         gate.set_interactable_type(unreal.CWInteractableType.GATE)
         gate.set_editor_property("bIsLocked", True)
+        gate.set_editor_property("RequiredKeyID", unreal.Name("Item_GateKey"))
 
     # 6. Spawn Thematic Props with persistent MaterialInstanceConstants
     cube_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube")

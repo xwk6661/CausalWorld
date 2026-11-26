@@ -80,7 +80,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
 	bool bIsLocked = false;
 
-	/** @brief 开锁所需物品 ID (如 "Item_NorthGate_Key") */
+	/** @brief 开锁所需物品 ID (如 "Item_GateKey") */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
 	FName RequiredKeyID = NAME_None;
 
@@ -219,6 +219,12 @@ protected:
 
 	/** 解决单写者世界仿真指针 */
 	UWorldSimulation* ResolveWorldSimulation() const;
+
+	/** 判定世界事实库是否已满足 RequiredFactTag */
+	bool HasRequiredFact(const UWorldSimulation* Sim) const;
+
+	/** 判定玩家背包是否持有 RequiredKeyID 对应钥匙 */
+	bool HasRequiredKey(const UWorldSimulation* Sim) const;
 
 private:
 	/** 大门开启过程中的当前平滑 Yaw */

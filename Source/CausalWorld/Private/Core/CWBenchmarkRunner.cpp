@@ -1918,6 +1918,51 @@ bool UCWBenchmarkRunner::RunSuite_P1CoreFrameworkAndMechanics()
 		return false;
 	}
 
+	// Test Gate RequiredKeyID unlock & key consumption
+	ACWInteractableActor* BenchKeyGate = NewObject<ACWInteractableActor>(this);
+	BenchKeyGate->WorldSimulationOverride = TestSim;
+	BenchKeyGate->InteractableID = FName(TEXT("Actor_NorthGate"));
+	BenchKeyGate->InteractableType = ECWInteractableType::Gate;
+	BenchKeyGate->bIsLocked = true;
+	BenchKeyGate->RequiredKeyID = FName(TEXT("Item_GateKey"));
+	BenchKeyGate->RequiredFactTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Fact.Guard.Yielded")), false);
+
+	if (BenchKeyGate->CanInteract(BenchChar, FailReason))
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Key-locked gate should refuse interaction without Item_GateKey!"));
+		return false;
+	}
+
+	TestSim->AddItemStack(FName(TEXT("Player_Inventory")), FItemStack(FName(TEXT("Item_GateKey")), 1, false, FName(TEXT("Guard_Greg")), 0.2f, 100));
+	if (!BenchKeyGate->CanInteract(BenchChar, FailReason))
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Key-locked gate should allow interaction when Player_Inventory has Item_GateKey! Reason: %s"), *FailReason);
+		return false;
+	}
+
+	if (!BenchKeyGate->OnInteract(BenchChar) || !BenchKeyGate->bIsOpened || BenchKeyGate->bIsLocked)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: OnInteract with Item_GateKey should unlock and open gate!"));
+		return false;
+	}
+
+	int32 RemainingGateKey = 0;
+	if (const FItemStackContainer* InvAfterKey = TestState->Containers.Find(FName(TEXT("Player_Inventory"))))
+	{
+		for (const FItemStack& Stk : InvAfterKey->Stacks)
+		{
+			if (Stk.ItemID == FName(TEXT("Item_GateKey")))
+			{
+				RemainingGateKey += Stk.Count;
+			}
+		}
+	}
+	if (RemainingGateKey != 0)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Item_GateKey should be consumed after unlocking gate! Remaining: %d"), RemainingGateKey);
+		return false;
+	}
+
 	UE_LOG(LogCW, Display, TEXT("  ✔ 11.6 M1 Sandbox Entities (Chest, NoticeBoard, Gate & Candlestick Flow) Verified."));
 
 	UE_LOG(LogCW, Display, TEXT("✔ Suite 11 PASSED: All P1 Core Framework mechanics & Skateboard demo capabilities 100%% verified."));

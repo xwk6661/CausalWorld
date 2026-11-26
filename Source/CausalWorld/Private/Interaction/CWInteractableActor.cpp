@@ -490,6 +490,44 @@ UWorldSimulation* ACWInteractableActor::ResolveWorldSimulation() const
 	return nullptr;
 }
 
+bool ACWInteractableActor::HasRequiredFact(const UWorldSimulation* Sim) const
+{
+	if (!RequiredFactTag.IsValid() || !Sim || !Sim->AuthoritativeState)
+	{
+		return false;
+	}
+
+	for (const auto& Kvp : Sim->AuthoritativeState->GlobalFacts)
+	{
+		if (Kvp.Value.AtomicTuple.ActionOrEffectTag == RequiredFactTag ||
+			Kvp.Value.NativeFuncTags.HasTag(RequiredFactTag))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool ACWInteractableActor::HasRequiredKey(const UWorldSimulation* Sim) const
+{
+	if (RequiredKeyID.IsNone() || !Sim || !Sim->AuthoritativeState)
+	{
+		return false;
+	}
+
+	if (const FItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
+	{
+		for (const FItemStack& Stack : PlayerInv->Stacks)
+		{
+			if (Stack.ItemID == RequiredKeyID && Stack.Count > 0)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFailReason) const
 {
 	if (!bIsActive)
@@ -506,22 +544,11 @@ bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFai
 
 	if (InteractableType == ECWInteractableType::Gate && bIsLocked)
 	{
-		// 检查世界事实是否已达成妥协放行
-		if (RequiredFactTag.IsValid())
+		if (const UWorldSimulation* Sim = ResolveWorldSimulation())
 		{
-			if (UWorldSimulation* Sim = ResolveWorldSimulation())
+			if (HasRequiredFact(Sim) || HasRequiredKey(Sim))
 			{
-				if (Sim->AuthoritativeState)
-				{
-					for (const auto& Kvp : Sim->AuthoritativeState->GlobalFacts)
-					{
-						if (Kvp.Value.AtomicTuple.ActionOrEffectTag == RequiredFactTag ||
-							Kvp.Value.NativeFuncTags.HasTag(RequiredFactTag))
-						{
-							return true;
-						}
-					}
-				}
+				return true;
 			}
 		}
 
@@ -650,12 +677,35 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 
 	case ECWInteractableType::Gate:
 	{
+		bool bUnlockedByKey = false;
+		if (bIsLocked && Sim && !HasRequiredFact(Sim) && HasRequiredKey(Sim))
+		{
+			if (Sim->RemoveItemStack(FName(TEXT("Player_Inventory")), RequiredKeyID, 1))
+			{
+				bUnlockedByKey = true;
+				if (Sim->AuthoritativeState)
+				{
+					if (const FItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
+					{
+						if (Interactor->SpecialStats)
+						{
+							Interactor->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
+						}
+						Interactor->UpdateMovementConstraints();
+					}
+				}
+			}
+		}
+
 		TriggerOpenGate();
 		if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
 		{
 			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 			{
-				AIHUD->ShowNotification(TEXT("【城门开启】厚重城门轰然开启，北门通道畅通！"), FLinearColor(0.4f, 1.0f, 0.5f), 3.0f);
+				const FString GateMsg = bUnlockedByKey
+					? FString::Printf(TEXT("【钥匙解锁】消耗【%s】，厚重城门轰然开启！"), *FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString())
+					: TEXT("【城门开启】厚重城门轰然开启，北门通道畅通！");
+				AIHUD->ShowNotification(GateMsg, FLinearColor(0.4f, 1.0f, 0.5f), 3.0f);
 			}
 		}
 

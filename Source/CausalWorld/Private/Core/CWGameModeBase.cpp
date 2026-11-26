@@ -1464,6 +1464,14 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 	if (NorthGate)
 	{
 		GatePos = NorthGate->GetActorLocation();
+		if (NorthGate->RequiredKeyID.IsNone())
+		{
+			NorthGate->RequiredKeyID = FName(TEXT("Item_GateKey"));
+		}
+		if (!NorthGate->RequiredFactTag.IsValid())
+		{
+			NorthGate->RequiredFactTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Fact.Guard.Yielded")), false);
+		}
 		NorthGate->ApplyVisualStyling();
 	}
 	else
@@ -1480,6 +1488,7 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 			NorthGate->InteractVerb = FText::FromString(TEXT("推开"));
 			NorthGate->SetInteractableType(ECWInteractableType::Gate);
 			NorthGate->bIsLocked = true;
+			NorthGate->RequiredKeyID = FName(TEXT("Item_GateKey"));
 			NorthGate->RequiredFactTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Fact.Guard.Yielded")), false);
 			NorthGate->ApplyVisualStyling();
 			UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 兜底部署北门防卫大门于: %s"), *GatePos.ToString());
