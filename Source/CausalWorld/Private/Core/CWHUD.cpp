@@ -633,13 +633,39 @@ void ACWHUD::HandleMouseClick()
 		return;
 	}
 
-	// Case 3: Pickpocketing is active
+	// Case 3: Pickpocketing is active (含双向窃取 / 潜行栽赃)
 	if (bIsPickpocketActive)
 	{
 		// 1. Close button check
 		if (bPickpocketCloseHovered || (PickpocketCloseButtonRect.bIsValid && PickpocketCloseButtonRect.IsInside(MousePos)))
 		{
 			ClosePickpocketing();
+			return;
+		}
+
+		// 1.5 Steal / Plant tab toggle check
+		if (PickpocketStealTabRect.bIsValid && PickpocketStealTabRect.IsInside(MousePos))
+		{
+			bPickpocketPlantTab = false;
+			return;
+		}
+		if (PickpocketPlantTabRect.bIsValid && PickpocketPlantTabRect.IsInside(MousePos))
+		{
+			bPickpocketPlantTab = true;
+			return;
+		}
+
+		if (bPickpocketPlantTab)
+		{
+			for (int32 i = 0; i < PickpocketPlantButtonRects.Num(); ++i)
+			{
+				if (PickpocketPlantButtonRects[i].bIsValid && PickpocketPlantButtonRects[i].IsInside(MousePos) &&
+					PickpocketPlantPlayerIndices.IsValidIndex(i))
+				{
+					PlantItem(PickpocketPlantPlayerIndices[i]);
+					return;
+				}
+			}
 			return;
 		}
 
@@ -760,6 +786,75 @@ void ACWHUD::HandleMouseClick()
 		if (bCloseButtonHovered || (CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos)))
 		{
 			CloseDialogue();
+			return;
+		}
+
+		// 1.5 Offer Tray mode toggle
+		if (OfferTrayTabToggleRect.bIsValid && OfferTrayTabToggleRect.IsInside(MousePos))
+		{
+			bOfferTrayTabActive = !bOfferTrayTabActive;
+			return;
+		}
+
+		if (bOfferTrayTabActive)
+		{
+			for (int32 i = 0; i < OfferTrayIntentRects.Num(); ++i)
+			{
+				if (OfferTrayIntentRects[i].bIsValid && OfferTrayIntentRects[i].IsInside(MousePos))
+				{
+					OfferTrayIntent = static_cast<ESocialIntent>(i);
+					return;
+				}
+			}
+
+			for (int32 i = 0; i < OfferTrayChipRects.Num(); ++i)
+			{
+				if (OfferTrayChipRects[i].bIsValid && OfferTrayChipRects[i].IsInside(MousePos) && OfferTrayChipIDs.IsValidIndex(i))
+				{
+					const FName ChipID = OfferTrayChipIDs[i];
+					if (OfferTraySelectedChips.Contains(ChipID))
+					{
+						OfferTraySelectedChips.Remove(ChipID);
+					}
+					else if (OfferTraySelectedChips.Num() < 2)
+					{
+						OfferTraySelectedChips.Add(ChipID);
+					}
+					return;
+				}
+			}
+
+			for (int32 i = 0; i < OfferTrayTargetRects.Num(); ++i)
+			{
+				if (OfferTrayTargetRects[i].bIsValid && OfferTrayTargetRects[i].IsInside(MousePos) && OfferTrayTargetIDs.IsValidIndex(i))
+				{
+					OfferTrayOptionalTarget = OfferTrayTargetIDs[i];
+					return;
+				}
+			}
+
+			if (OfferTraySubmitRect.bIsValid && OfferTraySubmitRect.IsInside(MousePos))
+			{
+				if (bOfferTrayAwaitingResponse)
+				{
+					if (UWorld* World = GetWorld())
+					{
+						if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+						{
+							if (GM->InteractionDispatcher)
+							{
+								GM->InteractionDispatcher->CancelPendingOfferTray(CurrentDialogueNPC);
+							}
+						}
+					}
+					bOfferTrayAwaitingResponse = false;
+				}
+				else
+				{
+					SubmitOfferTray();
+				}
+				return;
+			}
 			return;
 		}
 

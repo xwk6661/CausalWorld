@@ -14,6 +14,9 @@ class UDeclarativeQuestSubsystem;
 class UAgentMind;
 class UCWSaveManager;
 class UCWBenchmarkRunner;
+class UCWHttpSemanticProvider;
+class UCWTextAssembler;
+class UInteractionFlowDispatcher;
 
 /**
  * @class ACWGameModeBase
@@ -56,6 +59,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
 	UAgentMind* AgentMind;
 
+	/** @brief Step 2 异步语义路由供给器 (支持 Mock/HTTP 热切换与 CancelRequest) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
+	UCWHttpSemanticProvider* SemanticProvider;
+
+	/** @brief Step 2 门禁后置受控台词组装器 (L1/L2/L3 + 4 条反疲劳裁剪) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
+	UCWTextAssembler* TextAssembler;
+
+	/** @brief Step 2 通用交互与异步两拍仲裁调度器 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
+	UInteractionFlowDispatcher* InteractionDispatcher;
+
 	/** @brief 工业级存档与读档管理子系统 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SaveSystem")
 	UCWSaveManager* SaveManager;
@@ -63,6 +78,10 @@ public:
 	/** @brief 无头自动化回归基准执行器（按需懒加载） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Testing")
 	UCWBenchmarkRunner* BenchmarkRunner;
+
+	/** @brief 动态初始化《黑盐修道院：雾锁驿站》Step 2 高密度沙盒场景 (Find-Or-Spawn) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Demo")
+	void SetupMirehavenAbbeyScene();
 
 	/**
 	 * @brief 执行自动化无头回归基准测试矩阵 (-aiwbench -aiwscenario=...)
@@ -97,6 +116,9 @@ public:
 	 * 抓取视口渲染截图供自动化核验与肉眼精准校准。
 	 */
 	void RunSandboxVisualProbe();
+
+	/** @brief 《黑盐修道院》多机位视觉与机制校准探针 (-cwmirehavenprobe) */
+	void RunMirehavenVisualProbe();
 
 	/**
 	 * @brief 监听单写者广播的实时世界事件并自动推进声明式任务图谱（DeclarativeQuestSubsystem）

@@ -39,12 +39,22 @@ void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 	bCloseButtonHovered = false;
 	DialogueScrollOffset = 0;
 
+	// Step 2: 初始化筹码组合盘状态（修道院 NPC 默认优先展示通用筹码盘）
+	OfferTrayIntent = ESocialIntent::PersuadeOrNegotiate;
+	OfferTraySelectedChips.Empty();
+	OfferTrayOptionalTarget = FName(TEXT("None"));
+	bOfferTrayAwaitingResponse = false;
+	LatestOfferTrayDialogue.Empty();
+	const FString NPCIDStr = InNPC ? InNPC->NPCID.ToString() : FString();
+	bOfferTrayTabActive = NPCIDStr.Contains(TEXT("Vael")) || NPCIDStr.Contains(TEXT("Corvus")) ||
+		NPCIDStr.Contains(TEXT("Nera")) || NPCIDStr.Contains(TEXT("Dorn"));
+
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
 
 	if (CurrentDialogueNPC)
 	{
-		if (!CurrentDialogueNPC->DialogueSession)
+		if (!CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueScriptRelativePath.IsEmpty())
 		{
 			CurrentDialogueNPC->InitializeDialogue();
 		}
@@ -103,7 +113,22 @@ void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 
 void ACWHUD::CloseDialogue()
 {
+	if (bIsDialogueActive && CurrentDialogueNPC)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+			{
+				if (GM->InteractionDispatcher)
+				{
+					GM->InteractionDispatcher->CancelPendingOfferTray(CurrentDialogueNPC);
+				}
+			}
+		}
+	}
+
 	bIsDialogueActive = false;
+	bOfferTrayAwaitingResponse = false;
 	if (CurrentDialogueNPC)
 	{
 		if (ACWAIController* CWAI = CurrentDialogueNPC->GetCWAIController())
@@ -116,6 +141,12 @@ void ACWHUD::CloseDialogue()
 	HoveredOptionIndex = -1;
 	bCloseButtonHovered = false;
 	DialogueScrollOffset = 0;
+
+	OfferTraySelectedChips.Empty();
+	OfferTrayOptionalTarget = FName(TEXT("None"));
+	bOfferTrayAwaitingResponse = false;
+	LatestOfferTrayDialogue.Empty();
+	bOfferTrayTabActive = false;
 	DynamicOptionRects.Empty();
 	DynamicOptionEnabled.Empty();
 	DynamicOptionDisabledReasons.Empty();
@@ -371,7 +402,7 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 
 	// Bottom-anchored unified cinematic console: leaves upper 3D scene & NPC face unobstructed
 	const float ModalW = FMath::Min(960.0f, ScreenWidth - 80.0f);
-	const float ModalH = 344.0f;
+	const float ModalH = bOfferTrayTabActive ? 410.0f : 344.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = ScreenHeight - ModalH - 18.0f;
 
@@ -424,11 +455,33 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 		BadgeChar = TEXT("市");
 		FactionName = TEXT("暗巷黑市");
 	}
+	else if (CharacterIDStr.Contains(TEXT("Vael")))
+	{
+		BadgeChar = TEXT("审");
+		FactionName = TEXT("圣座宗教裁判所");
+	}
+	else if (CharacterIDStr.Contains(TEXT("Corvus")))
+	{
+		BadgeChar = TEXT("院");
+		FactionName = TEXT("黑盐修道院");
+	}
+	else if (CharacterIDStr.Contains(TEXT("Nera")))
+	{
+		BadgeChar = TEXT("药");
+		FactionName = TEXT("修道院草药房");
+	}
+	else if (CharacterIDStr.Contains(TEXT("Dorn")))
+	{
+		BadgeChar = TEXT("商");
+		FactionName = TEXT("过境商队");
+	}
 
 	DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), ModalX + 16.0f, ModalY + 8.0f, 26.0f, 26.0f);
 	DrawText(BadgeChar, FLinearColor::White, ModalX + 22.0f, ModalY + 11.0f, nullptr, 1.00f);
 
-	FString DisplayTitle = ActiveNode && !ActiveNode->SpeakerName.IsEmpty() ? ActiveNode->SpeakerName.ToString() : CurrentDialogueNPC->DisplayName.ToString();
+	FString DisplayTitle = (!bOfferTrayTabActive && ActiveNode && !ActiveNode->SpeakerName.IsEmpty())
+		? ActiveNode->SpeakerName.ToString()
+		: CurrentDialogueNPC->DisplayName.ToString();
 	DrawText(DisplayTitle, GoldTitle, ModalX + 52.0f, ModalY + 9.0f, nullptr, 1.22f);
 
 	// Clean Chinese Attitude Subtitle (no English debug enum tags)
@@ -447,6 +500,17 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 	}
 	const FString SubtitleStr = FString::Printf(TEXT("%s  ·  %s"), *FactionName, *EmotionStr);
 	DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), ModalX + 310.0f, ModalY + 12.0f, nullptr, 0.95f);
+
+	// Interactive Tab Toggle Button [筹码组合盘 / 对白分支]
+	const float TabW = 148.0f;
+	const float TabH = 26.0f;
+	const float TabX = ModalX + ModalW - 104.0f - TabW - 26.0f;
+	const float TabY = ModalY + 8.0f;
+	OfferTrayTabToggleRect = FBox2D(FVector2D(TabX, TabY), FVector2D(TabX + TabW, TabY + TabH));
+	DrawRect(bOfferTrayTabActive ? FLinearColor(0.55f, 0.42f, 0.14f, 0.95f) : FLinearColor(0.10f, 0.15f, 0.24f, 0.92f), TabX, TabY, TabW, TabH);
+	DrawLine(TabX, TabY, TabX + TabW, TabY, GoldBorder, 1.0f);
+	DrawLine(TabX, TabY + TabH, TabX + TabW, TabY + TabH, GoldBorder, 1.0f);
+	DrawText(bOfferTrayTabActive ? TEXT("模式: 通用筹码盘") : TEXT("切换: 通用筹码盘"), FLinearColor::White, TabX + 14.0f, TabY + 4.0f, nullptr, 0.88f);
 
 	// Interactive Close Button [✕ 离开 (Esc)]
 	const float CloseW = 104.0f;
@@ -480,7 +544,24 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 	FLinearColor TextCol = FLinearColor(0.95f, 0.96f, 0.98f);
 	FString BodyText;
 
-	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
+	if (bOfferTrayTabActive)
+	{
+		if (bOfferTrayAwaitingResponse || (CurrentDialogueNPC->GetCWAIController() && CurrentDialogueNPC->GetCWAIController()->bIsContemplating))
+		{
+			BodyText = TEXT("（对方皱眉沉吟片刻，正在权衡你的交涉条件…… 按 [Esc] 可随时中止交谈）");
+			AccentBarCol = FLinearColor(0.95f, 0.78f, 0.28f);
+			TextCol = FLinearColor(1.0f, 0.92f, 0.65f);
+		}
+		else if (!LatestOfferTrayDialogue.IsEmpty())
+		{
+			BodyText = LatestOfferTrayDialogue;
+		}
+		else
+		{
+			BodyText = TEXT("（请从下方组合 [意图] + [0~2 枚实体/认知筹码] + [可选指向目标] 发起交涉，严禁自由输入。）");
+		}
+	}
+	else if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
 		BodyText = CurrentDialogueNPC->DialogueSession->GetCurrentDialogueFullText();
 		if (ActiveNode)
@@ -520,13 +601,138 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 	DrawWrappedText(BodyText, TextCol, ContentX + 16.0f, SpeechBoxY + 10.0f, ContentW - 32.0f, 24.0f, 1.06f);
 
 	// ==============================================================
-	// 4. Executable Choice Cards Only (Unmet Requirements Hidden)
+	// 4. Step 2 Universal Offer Tray OR Legacy Choice Cards
 	// ==============================================================
 	DynamicOptionRects.Empty();
 	DynamicOptionEnabled.Empty();
 	DynamicOptionDisabledReasons.Empty();
 	DialogueScrollUpRect = FBox2D();
 	DialogueScrollDownRect = FBox2D();
+	OfferTrayIntentRects.Empty();
+	OfferTrayChipRects.Empty();
+	OfferTrayChipIDs.Empty();
+	OfferTrayTargetRects.Empty();
+	OfferTrayTargetIDs.Empty();
+	OfferTraySubmitRect = FBox2D();
+
+	if (bOfferTrayTabActive)
+	{
+		float RowY = SpeechBoxY + SpeechBoxH + 10.0f;
+
+		// Row 1: 6 档泛用意图 [Intent]
+		DrawText(TEXT("1. 选择意图:"), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
+		static const TCHAR* IntentLabels[6] = {
+			TEXT("求通行"), TEXT("交易贿赂"), TEXT("说服谈判"), TEXT("威吓勒索"), TEXT("揭发举报"), TEXT("请求服务")
+		};
+		float PillX = ContentX + 96.0f;
+		const float PillW = 128.0f;
+		const float PillH = 26.0f;
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const FBox2D Box(FVector2D(PillX, RowY), FVector2D(PillX + PillW, RowY + PillH));
+			OfferTrayIntentRects.Add(Box);
+			const bool bSelected = (static_cast<int32>(OfferTrayIntent) == i);
+			DrawRect(bSelected ? FLinearColor(0.68f, 0.50f, 0.14f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.13f, 0.92f), PillX, RowY, PillW, PillH);
+			DrawLine(PillX, RowY, PillX + PillW, RowY, bSelected ? GoldTitle : FLinearColor(0.28f, 0.34f, 0.44f), 1.0f);
+			DrawText(IntentLabels[i], bSelected ? GoldTitle : FLinearColor::White, PillX + 12.0f, RowY + 4.0f, nullptr, 0.88f);
+			PillX += PillW + 6.0f;
+		}
+
+		// Row 2: 0~2 枚筹码 [Chips]
+		RowY += 34.0f;
+		DrawText(FString::Printf(TEXT("2. 挂载筹码(%d/2):"), OfferTraySelectedChips.Num()), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
+		UWorld* World = GetWorld();
+		ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+		TArray<FName> AvailChips;
+		if (GM && GM->WorldState)
+		{
+			if (const FItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+			{
+				for (const FItemStack& Stk : PlayerInv->Stacks)
+				{
+					if (Stk.Count > 0)
+					{
+						AvailChips.AddUnique(Stk.ItemID);
+					}
+				}
+			}
+			for (const auto& FP : GM->WorldState->GlobalFacts)
+			{
+				AvailChips.AddUnique(FP.Key);
+			}
+			if (GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
+			{
+				AvailChips.AddUnique(FName(TEXT("Belief.Player.PoisonIsAconite")));
+			}
+			if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
+			{
+				AvailChips.AddUnique(FName(TEXT("Truth.CipherBox.Destroyed")));
+			}
+		}
+
+		float ChipX = ContentX + 126.0f;
+		float ChipY = RowY;
+		for (int32 i = 0; i < AvailChips.Num() && i < 10; ++i)
+		{
+			if (i == 5)
+			{
+				ChipX = ContentX + 126.0f;
+				ChipY += 30.0f;
+			}
+			const FName ChipID = AvailChips[i];
+			const float ChipW = 148.0f;
+			const float ChipH = 25.0f;
+			OfferTrayChipIDs.Add(ChipID);
+			OfferTrayChipRects.Add(FBox2D(FVector2D(ChipX, ChipY), FVector2D(ChipX + ChipW, ChipY + ChipH)));
+			const bool bSel = OfferTraySelectedChips.Contains(ChipID);
+			DrawRect(bSel ? FLinearColor(0.18f, 0.42f, 0.28f, 0.95f) : FLinearColor(0.05f, 0.07f, 0.11f, 0.92f), ChipX, ChipY, ChipW, ChipH);
+			DrawLine(ChipX, ChipY, ChipX + ChipW, ChipY, bSel ? FLinearColor(0.4f, 0.95f, 0.6f) : FLinearColor(0.25f, 0.32f, 0.42f), 1.0f);
+			const FString ChipTitle = FCWItemUtils::GetItemDisplayName(ChipID).ToString().Left(10);
+			DrawText(ChipTitle, bSel ? FLinearColor(0.75f, 1.0f, 0.8f) : FLinearColor(0.85f, 0.88f, 0.94f), ChipX + 8.0f, ChipY + 4.0f, nullptr, 0.82f);
+			ChipX += ChipW + 6.0f;
+		}
+
+		// Row 3: 可选指向目标 [Target]
+		RowY = ChipY + 34.0f;
+		DrawText(TEXT("3. 可选目标:"), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
+		static const FName CandidateTargets[6] = {
+			FName(TEXT("None")),
+			FName(TEXT("NPC_AbbotCorvus")),
+			FName(TEXT("NPC_CaravanMasterDorn")),
+			FName(TEXT("NPC_InquisitorVael")),
+			FName(TEXT("Zone_ApothecaryCellar")),
+			FName(TEXT("Gate_CellarVent"))
+		};
+		static const TCHAR* TargetLabels[6] = {
+			TEXT("无指定"), TEXT("院长科沃斯"), TEXT("商队多恩"), TEXT("裁判官维尔"), TEXT("草药地窖"), TEXT("地窖通风口")
+		};
+		float TgtX = ContentX + 96.0f;
+		const float TgtW = 110.0f;
+		const float TgtH = 25.0f;
+		for (int32 i = 0; i < 6; ++i)
+		{
+			OfferTrayTargetIDs.Add(CandidateTargets[i]);
+			OfferTrayTargetRects.Add(FBox2D(FVector2D(TgtX, RowY), FVector2D(TgtX + TgtW, RowY + TgtH)));
+			const bool bSel = (OfferTrayOptionalTarget == CandidateTargets[i]);
+			DrawRect(bSel ? FLinearColor(0.22f, 0.36f, 0.56f, 0.95f) : FLinearColor(0.05f, 0.07f, 0.11f, 0.92f), TgtX, RowY, TgtW, TgtH);
+			DrawText(TargetLabels[i], bSel ? GoldTitle : FLinearColor(0.82f, 0.86f, 0.92f), TgtX + 8.0f, RowY + 4.0f, nullptr, 0.82f);
+			TgtX += TgtW + 6.0f;
+		}
+
+		// Submit / Cancel Bar
+		const float SubW = 220.0f;
+		const float SubH = 34.0f;
+		const float SubX = ModalX + ModalW - SubW - 22.0f;
+		const float SubY = ModalY + ModalH - SubH - 12.0f;
+		OfferTraySubmitRect = FBox2D(FVector2D(SubX, SubY), FVector2D(SubX + SubW, SubY + SubH));
+		DrawRect(bOfferTrayAwaitingResponse ? FLinearColor(0.55f, 0.20f, 0.20f, 0.95f) : FLinearColor(0.16f, 0.45f, 0.26f, 0.95f), SubX, SubY, SubW, SubH);
+		DrawLine(SubX, SubY, SubX + SubW, SubY, GoldTitle, 1.4f);
+		DrawText(bOfferTrayAwaitingResponse ? TEXT("中止异步等待 [取消]") : TEXT("呈递筹码提案 [发送]"), FLinearColor::White, SubX + 28.0f, SubY + 7.0f, nullptr, 0.98f);
+
+		DrawText(TEXT("点选 [意图] + [0~2 筹码] + [目标] 进行结构化交涉  ·  严禁自由输入  ·  [Esc] 离开"),
+			FLinearColor(0.68f, 0.74f, 0.82f, 0.95f), ContentX, ModalY + ModalH - 24.0f, nullptr, 0.88f);
+		return;
+	}
 
 	TArray<FDialogueChoice> Choices;
 	if (CurrentDialogueNPC->DialogueSession && !CurrentDialogueNPC->DialogueSession->bIsEnded)
@@ -754,6 +960,63 @@ void ACWHUD::StealItem(int32 ItemIndex)
 	}
 }
 
+void ACWHUD::PlantItem(int32 PlayerInvIndex)
+{
+	const FPickpocketAttemptResult Result = UInteractionFlowDispatcher::ExecutePlantItemAttempt(GetWorld(), CurrentPickpocketNPC, PlayerInvIndex);
+	if (!Result.bValidAttempt)
+	{
+		return;
+	}
+	if (Result.bShouldCloseModal)
+	{
+		ClosePickpocketing();
+	}
+	if (!Result.NotificationMsg.IsEmpty())
+	{
+		ShowNotification(Result.NotificationMsg, Result.NotificationColor);
+	}
+}
+
+void ACWHUD::SubmitOfferTray()
+{
+	if (!bIsDialogueActive || !CurrentDialogueNPC || bOfferTrayAwaitingResponse)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	if (!GM || !GM->InteractionDispatcher)
+	{
+		return;
+	}
+
+	FSemanticQueryContext Ctx;
+	Ctx.TargetNPCID = CurrentDialogueNPC->NPCID;
+	Ctx.Intent = OfferTrayIntent;
+	Ctx.SelectedChipIDs = OfferTraySelectedChips;
+	Ctx.OptionalTargetID = OfferTrayOptionalTarget;
+
+	bOfferTrayAwaitingResponse = true;
+	TWeakObjectPtr<ACWHUD> WeakHUD(this);
+	GM->InteractionDispatcher->SubmitOfferTrayAsync(
+		World,
+		CurrentDialogueNPC,
+		Ctx,
+		[WeakHUD](const FPostGateVerdict& Verdict, const FString& DialogueLine)
+		{
+			if (WeakHUD.IsValid())
+			{
+				WeakHUD->bOfferTrayAwaitingResponse = false;
+				WeakHUD->LatestOfferTrayDialogue = DialogueLine;
+				if (!Verdict.bAllowed && !Verdict.InterceptReason.IsEmpty())
+				{
+					WeakHUD->ShowNotification(FString::Printf(TEXT("【门禁拦截】%s"), *Verdict.InterceptReason), FLinearColor(1.0f, 0.45f, 0.25f), 3.2f);
+				}
+			}
+		});
+}
+
 void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 {
 	if (!CurrentPickpocketNPC || CurrentPickpocketNPC->IsDead()) return;
@@ -820,11 +1083,66 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 
 	PickpocketStealButtonRects.Empty();
 	PickpocketSuccessChances.Empty();
+	PickpocketPlantButtonRects.Empty();
+	PickpocketPlantPlayerIndices.Empty();
 
-	float ItemY = SubheaderY + SubheaderH + 10.0f;
+	// 双向扒窃模式切换标签页：[顺手窃取] | [潜行栽赃]
+	const float ModeTabY = SubheaderY + SubheaderH + 6.0f;
+	const float ModeTabH = 26.0f;
+	const float ModeTabW = (ModalW - 44.0f) * 0.5f;
+	PickpocketStealTabRect = FBox2D(FVector2D(ModalX + 18.0f, ModeTabY), FVector2D(ModalX + 18.0f + ModeTabW, ModeTabY + ModeTabH));
+	PickpocketPlantTabRect = FBox2D(FVector2D(ModalX + 26.0f + ModeTabW, ModeTabY), FVector2D(ModalX + 26.0f + ModeTabW * 2.0f, ModeTabY + ModeTabH));
+
+	DrawRect(!bPickpocketPlantTab ? FLinearColor(0.58f, 0.42f, 0.14f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.12f, 0.90f),
+		ModalX + 18.0f, ModeTabY, ModeTabW, ModeTabH);
+	DrawText(TEXT("口袋窃取 (Steal)"), !bPickpocketPlantTab ? GoldTitle : FLinearColor::White, ModalX + 95.0f, ModeTabY + 4.0f, nullptr, 0.90f);
+
+	DrawRect(bPickpocketPlantTab ? FLinearColor(0.22f, 0.48f, 0.30f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.12f, 0.90f),
+		ModalX + 26.0f + ModeTabW, ModeTabY, ModeTabW, ModeTabH);
+	DrawText(TEXT("潜行塞入/栽赃 (Plant)"), bPickpocketPlantTab ? FLinearColor(0.75f, 1.0f, 0.80f) : FLinearColor::White, ModalX + 82.0f + ModeTabW, ModeTabY + 4.0f, nullptr, 0.90f);
+
+	float ItemY = ModeTabY + ModeTabH + 10.0f;
 	int32 ValidStackCount = 0;
 
-	if (PocketCont && PocketCont->Stacks.Num() > 0)
+	if (bPickpocketPlantTab)
+	{
+		FItemStackContainer* PlayerInv = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
+		if (PlayerInv)
+		{
+			for (int32 i = 0; i < PlayerInv->Stacks.Num(); ++i)
+			{
+				const FItemStack& Stack = PlayerInv->Stacks[i];
+				if (Stack.Count <= 0 || !Stack.bCanPlant) continue;
+				ValidStackCount++;
+
+				const float RowH = 44.0f;
+				const float RowX = ModalX + 18.0f;
+				const float RowW = ModalW - 36.0f;
+				DrawRect(FLinearColor(0.045f, 0.075f, 0.065f, 0.90f), RowX, ItemY, RowW, RowH);
+				DrawText(FString::Printf(TEXT("%s  x%d"), *FCWItemUtils::GetItemDisplayName(Stack.ItemID).ToString(), Stack.Count),
+					FLinearColor(0.85f, 1.0f, 0.88f), RowX + 14.0f, ItemY + 11.0f, nullptr, 1.00f);
+
+				const float BtnW = 114.0f;
+				const float BtnH = 28.0f;
+				const float BtnX = RowX + RowW - BtnW - 10.0f;
+				const float BtnY = ItemY + 8.0f;
+				PickpocketPlantButtonRects.Add(FBox2D(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH)));
+				PickpocketPlantPlayerIndices.Add(i);
+				DrawRect(FLinearColor(0.14f, 0.34f, 0.22f, 0.95f), BtnX, BtnY, BtnW, BtnH);
+				DrawText(TEXT("暗中塞入"), FLinearColor(0.65f, 1.0f, 0.75f), BtnX + 22.0f, BtnY + 5.0f, nullptr, 0.90f);
+
+				ItemY += RowH + 6.0f;
+				if (ValidStackCount >= 5) break;
+			}
+		}
+		if (ValidStackCount == 0)
+		{
+			DrawText(TEXT("背包内暂无可塞入他人兜里的密匣、文书等栽赃物品。"),
+				FLinearColor(0.68f, 0.72f, 0.78f), ModalX + 24.0f, ItemY + 24.0f, nullptr, 0.96f);
+		}
+		ValidStackCount = 1; // 避免触发下方“空空如也”提示
+	}
+	else if (PocketCont && PocketCont->Stacks.Num() > 0)
 	{
 		for (int32 i = 0; i < PocketCont->Stacks.Num(); ++i)
 		{
@@ -899,6 +1217,9 @@ void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 
 	DrawText(TEXT("失手被抓获将立即触发守卫追捕并追加悬赏"),
 		FLinearColor(1.0f, 0.50f, 0.45f, 0.95f), ModalX + 28.0f, WarningY + 7.0f, nullptr, 0.90f);
-	DrawText(TEXT("点击右侧 [窃取] 下手  ·  [Esc] 收手退出"),
+	const TCHAR* PickpocketFooter = bPickpocketPlantTab
+		? TEXT("点击右侧 [暗中塞入] 将物证栽赃入目标口袋  ·  [Esc] 收手退出")
+		: TEXT("点击右侧 [窃取] 下手  ·  [Esc] 收手退出");
+	DrawText(PickpocketFooter,
 		FLinearColor(0.68f, 0.74f, 0.82f, 0.95f), ModalX + 28.0f, WarningY + 28.0f, nullptr, 0.88f);
 }

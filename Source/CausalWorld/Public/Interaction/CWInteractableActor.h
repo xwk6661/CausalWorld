@@ -22,7 +22,11 @@ enum class ECWInteractableType : uint8
 	Generic      UMETA(DisplayName = "通用交互物 (Generic)"),
 	Chest        UMETA(DisplayName = "容器宝箱 (Chest)"),
 	NoticeBoard  UMETA(DisplayName = "告示牌/文书 (NoticeBoard)"),
-	Gate         UMETA(DisplayName = "机关大门 (Gate)")
+	Gate         UMETA(DisplayName = "城防大门 (Gate)"),
+	Fireplace    UMETA(DisplayName = "销毁壁炉 (Fireplace)"),
+	Corpse       UMETA(DisplayName = "可勘验遗体 (Corpse)"),
+	WoodDoor     UMETA(DisplayName = "室内/偏院木门 (WoodDoor)"),
+	VentHatch    UMETA(DisplayName = "潜行通风铁栅 (VentHatch)")
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractableTriggeredSignature, ACWInteractableActor*, Interactable, ACWCharacter*, Interactor);
@@ -140,6 +144,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Gate")
 	float GateOpenInterpSpeed = 3.0f;
 
+	/** @brief 是否要求潜行蹲伏才能穿过/操作（如修道院地窖通风口） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Gate")
+	bool bRequireStealthCrouch = false;
+
+	/** @brief 是否允许使用通用开锁器 Item_LockpickSet 解锁 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Gate")
+	bool bAllowLockpickItem = true;
+
 	/** @brief 大门子网格体（右扇或单门） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> GateDoorMesh;
@@ -211,6 +223,21 @@ public:
 	/** @brief 设置交互物类别并同步刷新视觉材质组装 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Interaction")
 	void SetInteractableType(ECWInteractableType NewType);
+
+	/** @brief 是否属于门禁类交互物 (Gate / WoodDoor / VentHatch) */
+	bool IsGateLikeType() const
+	{
+		return InteractableType == ECWInteractableType::Gate ||
+			InteractableType == ECWInteractableType::WoodDoor ||
+			InteractableType == ECWInteractableType::VentHatch;
+	}
+
+	/** @brief 是否属于可搜寻/勘验类容器 (Chest / Corpse) */
+	bool IsContainerLikeType() const
+	{
+		return InteractableType == ECWInteractableType::Chest ||
+			InteractableType == ECWInteractableType::Corpse;
+	}
 
 protected:
 	virtual void BeginPlay() override;

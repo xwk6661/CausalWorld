@@ -193,6 +193,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Compass")
 	void RegisterPOI(FName Name, const FVector& Location, FLinearColor Color = FLinearColor(1.f, 0.8f, 0.2f));
 
+	/** @brief 清空罗盘地标缓存（跨关卡切换防残留） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Compass")
+	void ClearPOIs() { TrackedPOIs.Empty(); }
+
 	/** @brief 计算罗盘图钉屏幕 X 坐标位置 */
 	UFUNCTION(BlueprintPure, Category = "CW|Compass")
 	static bool CalculateCompassPosition(
@@ -339,6 +343,36 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
 	void StealItem(int32 ItemIndex);
 
+	/** @brief Step 2 双向反扒窃：潜行状态下将背包可栽赃物品暗中塞入目标口袋 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void PlantItem(int32 PlayerInvIndex);
+
+	/** @brief 切换扒窃弹窗的窃取/栽赃标签页 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
+	void SetPickpocketPlantMode(bool bEnable) { bPickpocketPlantTab = bEnable; }
+
+	/** @brief Step 2 提交当前 HUD 筹码组合盘至异步语义路由器 */
+	UFUNCTION(BlueprintCallable, Category = "CW|OfferTray")
+	void SubmitOfferTray();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
+	bool bOfferTrayTabActive = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
+	ESocialIntent OfferTrayIntent = ESocialIntent::PersuadeOrNegotiate;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
+	TArray<FName> OfferTraySelectedChips;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
+	FName OfferTrayOptionalTarget = FName(TEXT("None"));
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
+	bool bOfferTrayAwaitingResponse = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
+	FString LatestOfferTrayDialogue;
+
 	// ==========================================
 	// 暂停菜单与存档浏览器状态
 	// ==========================================
@@ -445,12 +479,26 @@ private:
 	float HitMarkerTimer = 0.0f;
 	TArray<FFloatingDamage> ActiveFloatingDamages;
 
-	// 顺手牵羊交互命中包围盒
+	// 顺手牵羊交互命中包围盒 (含双向潜行塞入 Plant 标签页)
 	TArray<FBox2D> PickpocketStealButtonRects;
 	TArray<float> PickpocketSuccessChances;
 	int32 HoveredStealItemIndex = -1;
 	FBox2D PickpocketCloseButtonRect;
 	bool bPickpocketCloseHovered = false;
+	bool bPickpocketPlantTab = false;
+	FBox2D PickpocketStealTabRect;
+	FBox2D PickpocketPlantTabRect;
+	TArray<FBox2D> PickpocketPlantButtonRects;
+	TArray<int32> PickpocketPlantPlayerIndices;
+
+	// Step 2 通用筹码组合盘交互命中包围盒
+	FBox2D OfferTrayTabToggleRect;
+	TArray<FBox2D> OfferTrayIntentRects;
+	TArray<FBox2D> OfferTrayChipRects;
+	TArray<FName> OfferTrayChipIDs;
+	TArray<FBox2D> OfferTrayTargetRects;
+	TArray<FName> OfferTrayTargetIDs;
+	FBox2D OfferTraySubmitRect;
 
 	// 鼠标交互命中区域包围盒
 	FBox2D OptionRects[3];

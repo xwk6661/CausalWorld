@@ -329,12 +329,211 @@ void ACWInteractableActor::ApplyVisualStyling()
 				VisualTrimOrLock->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.10f, 0.10f, 0.12f), 0.4f, 0.85f));
 			}
 
-			// 门洞底座透明碰撞保持
+		// 门洞底座透明碰撞保持
 			if (CubeMesh) MeshComponent->SetStaticMesh(CubeMesh);
 			MeshComponent->SetRelativeLocation(FVector(0.f, 0.f, 180.f));
 			MeshComponent->SetRelativeRotation(FRotator::ZeroRotator);
 			MeshComponent->SetRelativeScale3D(FVector(0.30f, 3.60f, 3.50f));
 			MeshComponent->SetVisibility(false); // 隐藏抽象框，由双扇大门真实呈现
+		}
+		break;
+
+	case ECWInteractableType::Fireplace:
+		{
+			// 修道院石砌大壁炉（炉膛、侧柱、上方烟道罩与炽热火炭）
+			if (CubeMesh) MeshComponent->SetStaticMesh(CubeMesh);
+			MeshComponent->SetVisibility(true);
+			MeshComponent->SetRelativeLocation(FVector(0.f, 0.f, 45.f));
+			MeshComponent->SetRelativeRotation(FRotator::ZeroRotator);
+			MeshComponent->SetRelativeScale3D(FVector(1.05f, 1.75f, 0.90f));
+			MeshComponent->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.22f, 0.21f, 0.22f), 0.88f, 0.0f));
+
+			if (VisualTrimOrLock)
+			{
+				if (CylinderMesh) VisualTrimOrLock->SetStaticMesh(CylinderMesh);
+				VisualTrimOrLock->SetVisibility(true);
+				VisualTrimOrLock->SetRelativeLocation(FVector(32.f, 0.f, 34.f));
+				VisualTrimOrLock->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualTrimOrLock->SetRelativeScale3D(FVector(0.68f, 0.90f, 0.28f));
+				VisualTrimOrLock->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(1.0f, 0.32f, 0.04f), 0.2f, 0.0f));
+			}
+			if (VisualLeftPostOrPillar)
+			{
+				if (CubeMesh) VisualLeftPostOrPillar->SetStaticMesh(CubeMesh);
+				VisualLeftPostOrPillar->SetVisibility(true);
+				VisualLeftPostOrPillar->SetRelativeLocation(FVector(0.f, -82.f, 115.f));
+				VisualLeftPostOrPillar->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualLeftPostOrPillar->SetRelativeScale3D(FVector(1.00f, 0.32f, 2.30f));
+				VisualLeftPostOrPillar->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.26f, 0.25f, 0.26f), 0.85f, 0.0f));
+			}
+			if (VisualRightPostOrPillar)
+			{
+				if (CubeMesh) VisualRightPostOrPillar->SetStaticMesh(CubeMesh);
+				VisualRightPostOrPillar->SetVisibility(true);
+				VisualRightPostOrPillar->SetRelativeLocation(FVector(0.f, 82.f, 115.f));
+				VisualRightPostOrPillar->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualRightPostOrPillar->SetRelativeScale3D(FVector(1.00f, 0.32f, 2.30f));
+				VisualRightPostOrPillar->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.26f, 0.25f, 0.26f), 0.85f, 0.0f));
+			}
+			if (VisualLidOrRoofMesh)
+			{
+				if (CubeMesh) VisualLidOrRoofMesh->SetStaticMesh(CubeMesh);
+				VisualLidOrRoofMesh->SetVisibility(true);
+				VisualLidOrRoofMesh->SetRelativeLocation(FVector(-6.f, 0.f, 275.f));
+				VisualLidOrRoofMesh->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualLidOrRoofMesh->SetRelativeScale3D(FVector(0.90f, 1.95f, 1.25f));
+				VisualLidOrRoofMesh->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.24f, 0.23f, 0.24f), 0.85f, 0.0f));
+			}
+			if (GateDoorMesh) GateDoorMesh->SetVisibility(false);
+			if (VisualDetailPlacard) VisualDetailPlacard->SetVisibility(false);
+		}
+		break;
+
+	case ECWInteractableType::Corpse:
+		{
+			// 暴毙信使遗体造型：修长俯卧躯干 + 暗红血痕地面轮廓 + 头颅 + 牛皮信差包
+			if (CubeMesh) MeshComponent->SetStaticMesh(CubeMesh);
+			MeshComponent->SetVisibility(true);
+			MeshComponent->SetRelativeLocation(FVector(0.f, 0.f, 12.f));
+			MeshComponent->SetRelativeRotation(FRotator::ZeroRotator);
+			MeshComponent->SetRelativeScale3D(FVector(1.50f, 0.56f, 0.24f));
+			MeshComponent->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.18f, 0.14f, 0.15f), 0.85f, 0.0f));
+
+			if (VisualLidOrRoofMesh)
+			{
+				// 头颅
+				if (CylinderMesh) VisualLidOrRoofMesh->SetStaticMesh(CylinderMesh);
+				VisualLidOrRoofMesh->SetVisibility(true);
+				VisualLidOrRoofMesh->SetRelativeLocation(FVector(88.f, 0.f, 14.f));
+				VisualLidOrRoofMesh->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
+				VisualLidOrRoofMesh->SetRelativeScale3D(FVector(0.25f, 0.25f, 0.24f));
+				VisualLidOrRoofMesh->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.75f, 0.64f, 0.56f), 0.70f, 0.0f));
+			}
+			if (VisualDetailPlacard)
+			{
+				// 身下暗红毒发血迹轮廓
+				if (CylinderMesh) VisualDetailPlacard->SetStaticMesh(CylinderMesh);
+				VisualDetailPlacard->SetVisibility(true);
+				VisualDetailPlacard->SetRelativeLocation(FVector(25.f, 0.f, 1.5f));
+				VisualDetailPlacard->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualDetailPlacard->SetRelativeScale3D(FVector(1.25f, 0.95f, 0.02f));
+				VisualDetailPlacard->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.45f, 0.06f, 0.06f), 0.45f, 0.0f));
+			}
+			if (VisualTrimOrLock)
+			{
+				// 紧靠身侧牛皮信差挎包
+				if (CubeMesh) VisualTrimOrLock->SetStaticMesh(CubeMesh);
+				VisualTrimOrLock->SetVisibility(true);
+				VisualTrimOrLock->SetRelativeLocation(FVector(-5.f, 36.f, 10.f));
+				VisualTrimOrLock->SetRelativeRotation(FRotator(0.f, 18.f, 0.f));
+				VisualTrimOrLock->SetRelativeScale3D(FVector(0.32f, 0.22f, 0.16f));
+				VisualTrimOrLock->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.42f, 0.24f, 0.10f), 0.72f, 0.0f));
+			}
+			if (VisualLeftPostOrPillar) VisualLeftPostOrPillar->SetVisibility(false);
+			if (VisualRightPostOrPillar) VisualRightPostOrPillar->SetVisibility(false);
+			if (GateDoorMesh) GateDoorMesh->SetVisibility(false);
+		}
+		break;
+
+	case ECWInteractableType::WoodDoor:
+		{
+			// 室内/偏院标准尺寸橡木单扇门（宽 160cm x 高 240cm，匹配修道院隔墙洞口）
+			if (VisualLeftPostOrPillar)
+			{
+				if (CubeMesh) VisualLeftPostOrPillar->SetStaticMesh(CubeMesh);
+				VisualLeftPostOrPillar->SetVisibility(true);
+				VisualLeftPostOrPillar->SetRelativeLocation(FVector(0.f, -82.f, 120.f));
+				VisualLeftPostOrPillar->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualLeftPostOrPillar->SetRelativeScale3D(FVector(0.28f, 0.18f, 2.40f));
+				VisualLeftPostOrPillar->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.28f, 0.27f, 0.28f), 0.85f, 0.0f));
+			}
+			if (VisualRightPostOrPillar)
+			{
+				if (CubeMesh) VisualRightPostOrPillar->SetStaticMesh(CubeMesh);
+				VisualRightPostOrPillar->SetVisibility(true);
+				VisualRightPostOrPillar->SetRelativeLocation(FVector(0.f, 82.f, 120.f));
+				VisualRightPostOrPillar->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualRightPostOrPillar->SetRelativeScale3D(FVector(0.28f, 0.18f, 2.40f));
+				VisualRightPostOrPillar->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.28f, 0.27f, 0.28f), 0.85f, 0.0f));
+			}
+			if (VisualLidOrRoofMesh)
+			{
+				if (CubeMesh) VisualLidOrRoofMesh->SetStaticMesh(CubeMesh);
+				VisualLidOrRoofMesh->SetVisibility(true);
+				VisualLidOrRoofMesh->SetRelativeLocation(FVector(0.f, 0.f, 245.f));
+				VisualLidOrRoofMesh->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualLidOrRoofMesh->SetRelativeScale3D(FVector(0.32f, 1.84f, 0.22f));
+				VisualLidOrRoofMesh->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.26f, 0.25f, 0.26f), 0.85f, 0.0f));
+			}
+			if (GateDoorMesh)
+			{
+				if (CubeMesh) GateDoorMesh->SetStaticMesh(CubeMesh);
+				GateDoorMesh->SetVisibility(true);
+				GateDoorMesh->SetRelativeLocation(FVector(0.f, 0.f, 118.f));
+				GateDoorMesh->SetRelativeRotation(FRotator::ZeroRotator);
+				GateDoorMesh->SetRelativeScale3D(FVector(0.12f, 1.44f, 2.32f));
+				GateDoorMesh->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.30f, 0.19f, 0.10f), 0.72f, 0.05f));
+			}
+			if (VisualTrimOrLock)
+			{
+				// 黄铜门锁圆环扣
+				if (CubeMesh) VisualTrimOrLock->SetStaticMesh(CubeMesh);
+				VisualTrimOrLock->SetVisibility(true);
+				VisualTrimOrLock->SetRelativeLocation(FVector(9.f, 52.f, 108.f));
+				VisualTrimOrLock->SetRelativeRotation(FRotator::ZeroRotator);
+				VisualTrimOrLock->SetRelativeScale3D(FVector(0.06f, 0.12f, 0.14f));
+				VisualTrimOrLock->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.88f, 0.72f, 0.22f), 0.3f, 0.9f));
+			}
+			if (VisualDetailPlacard) VisualDetailPlacard->SetVisibility(false);
+			if (CubeMesh) MeshComponent->SetStaticMesh(CubeMesh);
+			MeshComponent->SetRelativeLocation(FVector(0.f, 0.f, 118.f));
+			MeshComponent->SetRelativeScale3D(FVector(0.22f, 1.50f, 2.32f));
+			MeshComponent->SetVisibility(false);
+		}
+		break;
+
+	case ECWInteractableType::VentHatch:
+		{
+			// 蹲伏高度地窖铁栅栏暗门（宽 120cm x 高 110cm，契合潜行通道）
+			if (VisualLeftPostOrPillar)
+			{
+				if (CubeMesh) VisualLeftPostOrPillar->SetStaticMesh(CubeMesh);
+				VisualLeftPostOrPillar->SetVisibility(true);
+				VisualLeftPostOrPillar->SetRelativeLocation(FVector(0.f, -64.f, 55.f));
+				VisualLeftPostOrPillar->SetRelativeScale3D(FVector(0.26f, 0.14f, 1.10f));
+				VisualLeftPostOrPillar->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.22f, 0.23f, 0.24f), 0.88f, 0.0f));
+			}
+			if (VisualRightPostOrPillar)
+			{
+				if (CubeMesh) VisualRightPostOrPillar->SetStaticMesh(CubeMesh);
+				VisualRightPostOrPillar->SetVisibility(true);
+				VisualRightPostOrPillar->SetRelativeLocation(FVector(0.f, 64.f, 55.f));
+				VisualRightPostOrPillar->SetRelativeScale3D(FVector(0.26f, 0.14f, 1.10f));
+				VisualRightPostOrPillar->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.22f, 0.23f, 0.24f), 0.88f, 0.0f));
+			}
+			if (VisualLidOrRoofMesh)
+			{
+				if (CubeMesh) VisualLidOrRoofMesh->SetStaticMesh(CubeMesh);
+				VisualLidOrRoofMesh->SetVisibility(true);
+				VisualLidOrRoofMesh->SetRelativeLocation(FVector(0.f, 0.f, 114.f));
+				VisualLidOrRoofMesh->SetRelativeScale3D(FVector(0.28f, 1.44f, 0.14f));
+				VisualLidOrRoofMesh->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.22f, 0.23f, 0.24f), 0.88f, 0.0f));
+			}
+			if (GateDoorMesh)
+			{
+				if (CubeMesh) GateDoorMesh->SetStaticMesh(CubeMesh);
+				GateDoorMesh->SetVisibility(true);
+				GateDoorMesh->SetRelativeLocation(FVector(0.f, 0.f, 54.f));
+				GateDoorMesh->SetRelativeRotation(FRotator::ZeroRotator);
+				GateDoorMesh->SetRelativeScale3D(FVector(0.08f, 1.16f, 1.06f));
+				GateDoorMesh->SetMaterial(0, CreateInteractableMaterial(this, FLinearColor(0.15f, 0.16f, 0.18f), 0.40f, 0.85f));
+			}
+			if (VisualTrimOrLock) VisualTrimOrLock->SetVisibility(false);
+			if (VisualDetailPlacard) VisualDetailPlacard->SetVisibility(false);
+			if (CubeMesh) MeshComponent->SetStaticMesh(CubeMesh);
+			MeshComponent->SetRelativeLocation(FVector(0.f, 0.f, 54.f));
+			MeshComponent->SetRelativeScale3D(FVector(0.22f, 1.20f, 1.06f));
+			MeshComponent->SetVisibility(false);
 		}
 		break;
 
@@ -345,14 +544,18 @@ void ACWInteractableActor::ApplyVisualStyling()
 
 void ACWInteractableActor::SetInteractableType(ECWInteractableType NewType)
 {
-	if (InteractableType == ECWInteractableType::Gate && NewType != ECWInteractableType::Gate)
+	const bool bWasGate = IsGateLikeType();
+	InteractableType = NewType;
+	const bool bIsGateNow = IsGateLikeType();
+
+	if (bWasGate && !bIsGateNow)
 	{
 		if (UWorldSimulation* Sim = ResolveWorldSimulation())
 		{
 			Sim->OnWorldEventEmitted.RemoveDynamic(this, &ACWInteractableActor::OnWorldEventReceived);
 		}
 	}
-	else if (InteractableType != ECWInteractableType::Gate && NewType == ECWInteractableType::Gate)
+	else if (!bWasGate && bIsGateNow)
 	{
 		if (UWorldSimulation* Sim = ResolveWorldSimulation())
 		{
@@ -360,7 +563,6 @@ void ACWInteractableActor::SetInteractableType(ECWInteractableType NewType)
 		}
 	}
 
-	InteractableType = NewType;
 	ApplyVisualStyling();
 }
 
@@ -374,7 +576,7 @@ void ACWInteractableActor::BeginPlay()
 	case ECWInteractableType::Chest:
 		if (DisplayName.IsEmpty() || DisplayName.ToString() == TEXT("交互实体"))
 		{
-			DisplayName = FText::FromString(TEXT("暗巷宝箱"));
+			DisplayName = FText::FromString(TEXT("储物箱"));
 		}
 		if (InteractVerb.IsEmpty() || InteractVerb.ToString() == TEXT("交互"))
 		{
@@ -382,10 +584,21 @@ void ACWInteractableActor::BeginPlay()
 		}
 		break;
 
+	case ECWInteractableType::Corpse:
+		if (DisplayName.IsEmpty() || DisplayName.ToString() == TEXT("交互实体"))
+		{
+			DisplayName = FText::FromString(TEXT("暴毙信使的尸体"));
+		}
+		if (InteractVerb.IsEmpty() || InteractVerb.ToString() == TEXT("交互"))
+		{
+			InteractVerb = FText::FromString(TEXT("勘验"));
+		}
+		break;
+
 	case ECWInteractableType::NoticeBoard:
 		if (DisplayName.IsEmpty() || DisplayName.ToString() == TEXT("交互实体"))
 		{
-			DisplayName = FText::FromString(TEXT("北门戒严告示牌"));
+			DisplayName = FText::FromString(TEXT("公告栏"));
 		}
 		if (InteractVerb.IsEmpty() || InteractVerb.ToString() == TEXT("交互"))
 		{
@@ -394,13 +607,15 @@ void ACWInteractableActor::BeginPlay()
 		break;
 
 	case ECWInteractableType::Gate:
+	case ECWInteractableType::WoodDoor:
+	case ECWInteractableType::VentHatch:
 		if (DisplayName.IsEmpty() || DisplayName.ToString() == TEXT("交互实体"))
 		{
-			DisplayName = FText::FromString(TEXT("北门防卫大门"));
+			DisplayName = FText::FromString(TEXT("通行门禁"));
 		}
 		if (InteractVerb.IsEmpty() || InteractVerb.ToString() == TEXT("交互"))
 		{
-			InteractVerb = FText::FromString(TEXT("推开"));
+			InteractVerb = FText::FromString(TEXT("开启"));
 		}
 		break;
 
@@ -410,9 +625,8 @@ void ACWInteractableActor::BeginPlay()
 
 	ApplyVisualStyling();
 
-	// 仅大门机关需要监听单写者全局世界事件广播 (针对大门放行事件)
-	// 避免宝箱或告示牌在生命周期销毁后留下悬垂委托引发 ProcessMulticastDelegate 崩溃
-	if (InteractableType == ECWInteractableType::Gate)
+	// 仅门禁类交互物需要监听单写者全局世界事件广播
+	if (IsGateLikeType())
 	{
 		if (UWorldSimulation* Sim = ResolveWorldSimulation())
 		{
@@ -440,22 +654,30 @@ void ACWInteractableActor::Tick(float DeltaSeconds)
 	if (bIsOpeningGateAnimation && GateDoorMesh)
 	{
 		CurrentGateYaw = FMath::FInterpTo(CurrentGateYaw, GateOpenTargetYaw, DeltaSeconds, GateOpenInterpSpeed);
-		
-		float Rad = FMath::DegreesToRadians(CurrentGateYaw);
+		const float Rad = FMath::DegreesToRadians(CurrentGateYaw);
 
-		// 右扇门: 铰链位于 Y = +180.f, 门身半宽 90.f
-		// 闭合时中心位于 (0, 90), 开启 90 度时中心滑移至 (90, 180) 贴靠右侧石柱
-		FVector RightLoc(90.f * FMath::Sin(Rad), 180.f - 90.f * FMath::Cos(Rad), 180.f);
-		FRotator RightRot(0.f, CurrentGateYaw, 0.f);
-		GateDoorMesh->SetRelativeLocationAndRotation(RightLoc, RightRot);
-
-		// 左扇门: 铰链位于 Y = -180.f, 门身半宽 90.f
-		// 闭合时中心位于 (0, -90), 开启 90 度时中心滑移至 (90, -180) 贴靠左侧石柱
-		if (VisualDetailPlacard)
+		if (InteractableType == ECWInteractableType::WoodDoor)
 		{
-			FVector LeftLoc(90.f * FMath::Sin(Rad), -180.f + 90.f * FMath::Cos(Rad), 180.f);
-			FRotator LeftRot(0.f, -CurrentGateYaw, 0.f);
-			VisualDetailPlacard->SetRelativeLocationAndRotation(LeftLoc, LeftRot);
+			// 室内单扇门：围绕左侧铰链 Y=-72 旋转 90°
+			const FVector LeafLoc(72.f * FMath::Sin(Rad), -72.f + 72.f * FMath::Cos(Rad), 118.f);
+			GateDoorMesh->SetRelativeLocationAndRotation(LeafLoc, FRotator(0.f, -CurrentGateYaw, 0.f));
+		}
+		else if (InteractableType == ECWInteractableType::VentHatch)
+		{
+			// 潜行铁栅栏：围绕左侧边轴向外掀开 90°
+			const FVector GrateLoc(58.f * FMath::Sin(Rad), -58.f + 58.f * FMath::Cos(Rad), 54.f);
+			GateDoorMesh->SetRelativeLocationAndRotation(GrateLoc, FRotator(0.f, -CurrentGateYaw, 0.f));
+		}
+		else
+		{
+			// 大型北门双扇对称展开
+			FVector RightLoc(90.f * FMath::Sin(Rad), 180.f - 90.f * FMath::Cos(Rad), 180.f);
+			GateDoorMesh->SetRelativeLocationAndRotation(RightLoc, FRotator(0.f, CurrentGateYaw, 0.f));
+			if (VisualDetailPlacard)
+			{
+				FVector LeftLoc(90.f * FMath::Sin(Rad), -180.f + 90.f * FMath::Cos(Rad), 180.f);
+				VisualDetailPlacard->SetRelativeLocationAndRotation(LeftLoc, FRotator(0.f, -CurrentGateYaw, 0.f));
+			}
 		}
 
 		if (VisualTrimOrLock)
@@ -533,16 +755,20 @@ bool ACWInteractableActor::HasRequiredKey(const UWorldSimulation* Sim) const
 
 bool ACWInteractableActor::CanStealthBypass(const ACWCharacter* Interactor, const UWorldSimulation* Sim) const
 {
-	if (InteractableType != ECWInteractableType::Gate || !bIsLocked || !Interactor || !Interactor->IsInStealthMode())
+	if (!IsGateLikeType() || !bIsLocked || !Interactor || !Interactor->IsInStealthMode())
 	{
 		return false;
 	}
 
-	const bool bHasLockpickSkill = Interactor->SpecialStats && Interactor->SpecialStats->GetLockpick() >= 30;
+	const bool bHasLockpickItem = bAllowLockpickItem && Sim && Sim->AuthoritativeState &&
+		(Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_LockpickSet")), 1) ||
+		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_Lockpick_Kit")), 1));
+	const bool bHasLockpickSkill = (Interactor->SpecialStats && Interactor->SpecialStats->GetLockpick() >= 30) || bHasLockpickItem;
 	const bool bHasGateBypassClue = Sim && Sim->AuthoritativeState &&
 		(Sim->AuthoritativeState->HasGlobalFact(FName(TEXT("Clue_Secret_Ledger"))) ||
 		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Clue_Secret_Ledger"))) ||
-		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("item_chest_key"))));
+		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("item_chest_key"))) ||
+		 bHasLockpickItem);
 	if (!bHasLockpickSkill && !bHasGateBypassClue)
 	{
 		return false;
@@ -574,24 +800,55 @@ bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFai
 		return false;
 	}
 
-	if (InteractableType == ECWInteractableType::Chest && bIsOpened)
+	if (IsContainerLikeType() && bIsOpened)
 	{
-		OutFailReason = TEXT("宝箱已被搜刮一空");
+		OutFailReason = (InteractableType == ECWInteractableType::Corpse) ? TEXT("遗体已被勘验搜查完毕") : TEXT("容器已被搜刮一空");
 		return false;
 	}
 
-	if (InteractableType == ECWInteractableType::Gate && bIsLocked)
+	if (IsGateLikeType() && bIsLocked)
 	{
+		if (bRequireStealthCrouch && Interactor && !Interactor->IsInStealthMode())
+		{
+			if (const UWorldSimulation* Sim = ResolveWorldSimulation())
+			{
+				if (!Sim->AuthoritativeState || !Sim->AuthoritativeState->IsWorldTruthTrue(FName(TEXT("Truth.Vent.Unlocked"))))
+				{
+					OutFailReason = TEXT("通道狭小隐蔽，需潜行蹲伏 [Ctrl/C] 或先通过情报解锁通风口！");
+					return false;
+				}
+			}
+		}
+
 		if (const UWorldSimulation* Sim = ResolveWorldSimulation())
 		{
-			if (HasRequiredFact(Sim) || HasRequiredKey(Sim) || CanStealthBypass(Interactor, Sim))
+			const FName GateTruthKey(*FString::Printf(TEXT("Truth.GateUnlocked.%s"), *InteractableID.ToString()));
+			const bool bVentUnlocked = (InteractableID == FName(TEXT("Gate_CellarVent"))) && Sim->AuthoritativeState &&
+				Sim->AuthoritativeState->IsWorldTruthTrue(FName(TEXT("Truth.Vent.Unlocked")));
+			const bool bGateTruthUnlocked = Sim->AuthoritativeState && Sim->AuthoritativeState->IsWorldTruthTrue(GateTruthKey);
+			if (bVentUnlocked || bGateTruthUnlocked || HasRequiredFact(Sim) || HasRequiredKey(Sim) || CanStealthBypass(Interactor, Sim))
 			{
 				return true;
 			}
 		}
 
-		OutFailReason = TEXT("城门紧闭，需要北门守卫放行手谕、钥匙或隐蔽潜行撬锁！");
+		OutFailReason = TEXT("门禁紧闭，需持有对应钥匙、NPC 授权放行，或潜行持开锁器撬锁！");
 		return false;
+	}
+
+	if (InteractableType == ECWInteractableType::Chest && bIsLocked)
+	{
+		if (const UWorldSimulation* Sim = ResolveWorldSimulation())
+		{
+			const bool bHasLockpick = bAllowLockpickItem && Sim->AuthoritativeState &&
+				Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_LockpickSet")), 1);
+			if (!HasRequiredKey(Sim) && !bHasLockpick)
+			{
+				OutFailReason = FString::Printf(TEXT("宝箱上锁，需要【%s】或开锁工具！"),
+					*FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString());
+				return false;
+			}
+		}
 	}
 
 	return true;
@@ -622,6 +879,7 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 	switch (InteractableType)
 	{
 	case ECWInteractableType::Chest:
+	case ECWInteractableType::Corpse:
 	{
 		bIsOpened = true;
 
@@ -684,8 +942,22 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 				{
 					if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 					{
-						FString Msg = FString::Printf(TEXT("【暗巷搜刮】获得【%s】(数量: %d, 重量: %.1fkg, 红标赃物)！"),
-							*ContainedItemDisplayName.ToString(), ContainedItemCount, ContainedItemWeight);
+						FString Msg;
+						if (InteractableType == ECWInteractableType::Corpse)
+						{
+							Msg = FString::Printf(TEXT("【现场勘验】从【%s】提取到【%s】(重量: %.1fkg)！"),
+								*DisplayName.ToString(), *ContainedItemDisplayName.ToString(), ContainedItemWeight);
+						}
+						else if (bContainedItemStolen)
+						{
+							Msg = FString::Printf(TEXT("【搜刮获物】获得【%s】(数量: %d, 重量: %.1fkg, 敏感赃物)！"),
+								*ContainedItemDisplayName.ToString(), ContainedItemCount, ContainedItemWeight);
+						}
+						else
+						{
+							Msg = FString::Printf(TEXT("【搜索发现】获得【%s】(数量: %d, 重量: %.1fkg)！"),
+								*ContainedItemDisplayName.ToString(), ContainedItemCount, ContainedItemWeight);
+						}
 						AIHUD->ShowNotification(Msg, FLinearColor(1.0f, 0.85f, 0.2f), 3.5f);
 					}
 				}
@@ -702,23 +974,28 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 	{
 		if (Sim)
 		{
-			// 向世界事实库登记阅读事实 (添加 false 防止未声明 tag 触发 ensure 停顿与报错卡顿)
+			// 向世界事实库登记阅读事实 (保留 Step 1 Fact_Notice_Read 兼容，同时写入具体告示 ID 事实)
+			const FName FactID = (InteractableID == FName(TEXT("Interactable_NoticeBoard")))
+				? FName(TEXT("Fact_Notice_Read"))
+				: FName(*FString::Printf(TEXT("Fact_%s_Read"), *InteractableID.ToString()));
+
 			FSemanticEntry NoticeFact;
-			NoticeFact.EntryID = FName(TEXT("Fact_Notice_Read"));
+			NoticeFact.EntryID = FactID;
 			NoticeFact.PayloadType = EPayloadType::WorldFact;
-			NoticeFact.DisplayName = FText::FromString(TEXT("已阅读北门戒严通告"));
+			NoticeFact.DisplayName = DisplayName.IsEmpty() ? FText::FromString(TEXT("已阅读通告文书")) : DisplayName;
 			NoticeFact.AtomicTuple.CategoryTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Cat.Fact.WorldAction")), false);
 			NoticeFact.AtomicTuple.SubjectEntityID = FName(TEXT("Player"));
 			NoticeFact.AtomicTuple.ActionOrEffectTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Item.Inspected")), false);
 			NoticeFact.AtomicTuple.ObjectEntityID = InteractableID;
 			NoticeFact.AtomicTuple.StateOrAuthTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Mod.Verified")), false);
 			Sim->AddGlobalFact(NoticeFact);
+			Sim->SetWorldTruth(FactID, TEXT("true"));
 
 			if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
 			{
 				if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 				{
-					AIHUD->ShowNotification(TEXT("【阅读告示】已知晓银烛台失窃案与戒严通令，因果事实已沉淀！"), FLinearColor(0.3f, 0.95f, 1.0f), 3.5f);
+					AIHUD->ShowNotification(TEXT("【阅读告示】已记录公告与核心案情线索！"), FLinearColor(0.3f, 0.95f, 1.0f), 3.5f);
 					AIHUD->OpenDocumentReader(DisplayName, DocumentContent);
 				}
 			}
@@ -728,7 +1005,67 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 		return true;
 	}
 
+	case ECWInteractableType::Fireplace:
+	{
+		if (Sim && Sim->AuthoritativeState)
+		{
+			const FName PlayerInv(TEXT("Player_Inventory"));
+			FName TargetItemToBurn = NAME_None;
+			FName TruthKey = NAME_None;
+			if (Sim->AuthoritativeState->HasItem(PlayerInv, FName(TEXT("Item_CipherBox")), 1))
+			{
+				TargetItemToBurn = FName(TEXT("Item_CipherBox"));
+				TruthKey = FName(TEXT("Truth.CipherBox.Destroyed"));
+			}
+			else if (Sim->AuthoritativeState->HasItem(PlayerInv, FName(TEXT("Item_CellarLedger")), 1))
+			{
+				TargetItemToBurn = FName(TEXT("Item_CellarLedger"));
+				TruthKey = FName(TEXT("Truth.Ledger.Destroyed"));
+			}
+
+			if (!TargetItemToBurn.IsNone())
+			{
+				if (Sim->DestroyItemWithTruth(PlayerInv, TargetItemToBurn, 1, TruthKey))
+				{
+					if (const FItemStackContainer* PlayerCont = Sim->AuthoritativeState->Containers.Find(PlayerInv))
+					{
+						if (Interactor->SpecialStats)
+						{
+							Interactor->SpecialStats->RecalculateCarryWeight(PlayerCont->Stacks);
+						}
+						Interactor->UpdateMovementConstraints();
+					}
+					if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+					{
+						if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
+						{
+							const FString BurnMsg = FString::Printf(
+								TEXT("【物理销毁】已将【%s】投入修道院壁炉焚毁，世界真相已永久变更！"),
+								*FCWItemUtils::GetItemDisplayName(TargetItemToBurn).ToString());
+							AIHUD->ShowNotification(BurnMsg, FLinearColor(1.0f, 0.45f, 0.15f), 4.0f);
+						}
+					}
+				}
+			}
+			else
+			{
+				if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+				{
+					if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
+					{
+						AIHUD->ShowNotification(TEXT("【修道院壁炉】炉火正旺，背包内暂无可投入焚毁的密匣或账本。"), FLinearColor(0.85f, 0.75f, 0.55f), 2.5f);
+					}
+				}
+			}
+		}
+
+		OnInteractableTriggered.Broadcast(this, Interactor);
+		return true;
+	}
+
 	case ECWInteractableType::Gate:
+	case ECWInteractableType::WoodDoor:
+	case ECWInteractableType::VentHatch:
 	{
 		bool bUnlockedByKey = false;
 		bool bUnlockedByStealth = false;
@@ -771,14 +1108,14 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 		{
 			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 			{
-				FString GateMsg = TEXT("【城门开启】厚重城门轰然开启，北门通道畅通！");
+				FString GateMsg = FString::Printf(TEXT("【通道开启】【%s】已打开，可以通行！"), *DisplayName.ToString());
 				if (bUnlockedByKey)
 				{
-					GateMsg = FString::Printf(TEXT("【钥匙解锁】消耗【%s】，厚重城门轰然开启！"), *FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString());
+					GateMsg = FString::Printf(TEXT("【钥匙解锁】消耗【%s】，【%s】已解锁开启！"), *FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString(), *DisplayName.ToString());
 				}
 				else if (bUnlockedByStealth)
 				{
-					GateMsg = TEXT("【潜行撬锁】趁守卫视线盲区悄然拔除门闩，北门已无声开启！（+30 经验）");
+					GateMsg = FString::Printf(TEXT("【潜行撬锁】趁视线盲区无声开启了【%s】！（+30 经验）"), *DisplayName.ToString());
 				}
 				AIHUD->ShowNotification(GateMsg, FLinearColor(0.4f, 1.0f, 0.5f), 3.0f);
 			}
@@ -796,24 +1133,34 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 
 void ACWInteractableActor::TriggerOpenGate()
 {
-	if (InteractableType == ECWInteractableType::Gate && !bIsOpened)
+	if (IsGateLikeType() && !bIsOpened)
 	{
 		bIsOpened = true;
 		bIsOpeningGateAnimation = true;
 		bIsLocked = false;
-		UInteractionFlowDispatcher::RetractNorthGateBarriers(GetWorld());
-		UE_LOG(LogCW, Display, TEXT("[Interactable] 机关大门触发开启并停用门前拒马阻挡: %s"), *InteractableID.ToString());
+		if (InteractableID == FName(TEXT("Actor_NorthGate")))
+		{
+			UInteractionFlowDispatcher::RetractNorthGateBarriers(GetWorld());
+		}
+		UE_LOG(LogCW, Display, TEXT("[Interactable] 门禁触发开启: %s"), *InteractableID.ToString());
 	}
 }
 
 void ACWInteractableActor::OnWorldEventReceived(const FWorldEvent& EmittedEvent)
 {
-	if (InteractableType == ECWInteractableType::Gate)
+	if (IsGateLikeType())
 	{
 		static const FGameplayTag GateOpenTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false);
 		if (EmittedEvent.EventTag == GateOpenTag)
 		{
-			TriggerOpenGate();
+			// 支持精确 TargetID 门禁开启；同时向后兼容 Step 1 Actor_NorthGate 泛用广播
+			const bool bExactTargetMatch = (EmittedEvent.TargetID == InteractableID);
+			const bool bLegacyNorthGate = (InteractableID == FName(TEXT("Actor_NorthGate"))) &&
+				(EmittedEvent.TargetID.IsNone() || !EmittedEvent.TargetID.ToString().StartsWith(TEXT("Gate_")));
+			if (bExactTargetMatch || bLegacyNorthGate)
+			{
+				TriggerOpenGate();
+			}
 		}
 	}
 }
@@ -824,8 +1171,16 @@ FVector ACWInteractableActor::GetOverheadPromptLocation() const
 	{
 	case ECWInteractableType::Chest:
 		return GetActorLocation() + FVector(0.0f, 0.0f, 65.0f);
+	case ECWInteractableType::Corpse:
+		return GetActorLocation() + FVector(0.0f, 0.0f, 60.0f);
+	case ECWInteractableType::Fireplace:
+		return GetActorLocation() + FVector(0.0f, 0.0f, 150.0f);
 	case ECWInteractableType::NoticeBoard:
 		return GetActorLocation() + FVector(0.0f, 0.0f, 220.0f);
+	case ECWInteractableType::VentHatch:
+		return GetActorLocation() + FVector(0.0f, 0.0f, 130.0f);
+	case ECWInteractableType::WoodDoor:
+		return GetActorLocation() + FVector(0.0f, 0.0f, 240.0f);
 	case ECWInteractableType::Gate:
 		return GetActorLocation() + FVector(0.0f, 0.0f, 280.0f);
 	default:
@@ -838,12 +1193,14 @@ FString ACWInteractableActor::GetFormattedPromptText() const
 	FString VerbStr = InteractVerb.IsEmpty() ? TEXT("交互") : InteractVerb.ToString();
 	FString NameStr = DisplayName.IsEmpty() ? InteractableID.ToString() : DisplayName.ToString();
 
-	if (InteractableType == ECWInteractableType::Chest && bIsOpened)
+	if (IsContainerLikeType() && bIsOpened)
 	{
-		return FString::Printf(TEXT("【%s】 [已搜刮一空]"), *NameStr);
+		return (InteractableType == ECWInteractableType::Corpse)
+			? FString::Printf(TEXT("【%s】 [已勘验完毕]"), *NameStr)
+			: FString::Printf(TEXT("【%s】 [已搜刮一空]"), *NameStr);
 	}
 
-	if (InteractableType == ECWInteractableType::Gate && bIsLocked)
+	if (IsGateLikeType() && bIsLocked)
 	{
 		return FString::Printf(TEXT("[E] 调查 【%s】 (锁闭)"), *NameStr);
 	}

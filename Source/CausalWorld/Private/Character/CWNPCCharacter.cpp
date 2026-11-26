@@ -23,6 +23,7 @@
 #include "SpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Interaction/InteractionFlowDispatcher.h"
+#include "Interaction/CWActionRuleSetDataAsset.h"
 #include "Simulation/Quest/PreemptiveFactTracker.h"
 #include "Dialogue/CWDialogueTypes.h"
 #include "DrawDebugHelpers.h"
@@ -231,7 +232,71 @@ void ACWNPCCharacter::BeginPlay()
 		}
 	}
 
-	InitializeDialogue();
+	// Step 2: 黑盐修道院 NPC 禁用 Step 1 北门守卫默认对白脚本，防止串戏至传统分支；同时配置差异化外观识别色
+	const FString NPCIDString = NPCID.ToString();
+	if (NPCIDString.Contains(TEXT("Vael")) || NPCIDString.Contains(TEXT("Corvus")) ||
+		NPCIDString.Contains(TEXT("Nera")) || NPCIDString.Contains(TEXT("Dorn")))
+	{
+		DialogueScriptRelativePath.Empty();
+		if (NPCID == FName(TEXT("NPC_InquisitorVael")))
+		{
+			AvatarBaseColor = FLinearColor(0.65f, 0.14f, 0.18f, 1.0f);
+		}
+		else if (NPCID == FName(TEXT("NPC_AbbotCorvus")))
+		{
+			AvatarBaseColor = FLinearColor(0.26f, 0.16f, 0.42f, 1.0f);
+		}
+		else if (NPCID == FName(TEXT("NPC_ApothecaryNera")))
+		{
+			AvatarBaseColor = FLinearColor(0.16f, 0.48f, 0.30f, 1.0f);
+		}
+		else if (NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
+		{
+			AvatarBaseColor = FLinearColor(0.68f, 0.45f, 0.16f, 1.0f);
+		}
+		if (UMaterialInstanceDynamic* SkelMat = GetMesh() ? GetMesh()->CreateAndSetMaterialInstanceDynamic(0) : nullptr)
+		{
+			SkelMat->SetVectorParameterValue(TEXT("Tint"), AvatarBaseColor);
+			SkelMat->SetVectorParameterValue(TEXT("BaseColor"), AvatarBaseColor);
+		}
+		// 挂载角色身份识别肩披挂饰（附着 spine_03，确保远距一眼区分 4 名修道院 NPC）
+		if (GetMesh() && GetMesh()->DoesSocketExist(FName(TEXT("spine_03"))))
+		{
+			if (UStaticMesh* CubeAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+			{
+				UStaticMeshComponent* RoleCloak = NewObject<UStaticMeshComponent>(this, TEXT("MirehavenRoleCloak"));
+				if (RoleCloak)
+				{
+					RoleCloak->SetStaticMesh(CubeAsset);
+					RoleCloak->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					RoleCloak->RegisterComponent();
+					RoleCloak->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, FName(TEXT("spine_03")));
+					RoleCloak->SetRelativeLocation(FVector(0.0f, -12.0f, 8.0f));
+					RoleCloak->SetRelativeRotation(FRotator(0.0f, 0.0f, 8.0f));
+					RoleCloak->SetRelativeScale3D(FVector(0.38f, 0.08f, 0.48f));
+					if (UMaterialInterface* FlatMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol")))
+					{
+						if (UMaterialInstanceDynamic* CloakDyn = UMaterialInstanceDynamic::Create(FlatMat, this))
+						{
+							CloakDyn->SetVectorParameterValue(TEXT("Color"), AvatarBaseColor);
+							CloakDyn->SetVectorParameterValue(TEXT("BaseColor"), AvatarBaseColor);
+							RoleCloak->SetMaterial(0, CloakDyn);
+						}
+					}
+				}
+			}
+		}
+	}
+	else
+	{
+		InitializeDialogue();
+	}
+
+	// Step 2: 若为修道院原型角色且未显式装配 ActionRuleSet，自动加载内建权限白名单
+	if (!ActionRuleSet)
+	{
+		ActionRuleSet = UCWActionRuleSetDataAsset::CreateMirehavenDefaultRuleSet(this, NPCID);
+	}
 
 	// 初始化活体随身口袋容器 (Pocket_<NPCID>)，支持顺手牵羊窃取
 	InitializePocketContainer();
@@ -552,6 +617,13 @@ void ACWNPCCharacter::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 
 void ACWNPCCharacter::InitializeDialogue()
 {
+	if (DialogueScriptRelativePath.IsEmpty())
+	{
+		DialogueScript = nullptr;
+		DialogueSession = nullptr;
+		return;
+	}
+
 	DialogueScript = NewObject<UDialogueScriptAsset>(this);
 	bool bLoaded = DialogueScript->LoadFromFile(DialogueScriptRelativePath);
 	if (!bLoaded)
@@ -1123,6 +1195,30 @@ void ACWNPCCharacter::InitializePocketContainer()
 		// 黑市弗里茨：开锁工具包与大量黑钱
 		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_Lockpick_Kit")), 2, false, NPCID, 0.3f, 45));
 		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_GoldCoin")), 120, false, NPCID, 0.05f, 120));
+	}
+	else if (NPCID == FName(TEXT("NPC_InquisitorVael")))
+	{
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_RoyalPass")), 1, false, NPCID, 0.1f, 150));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_StudyKey")), 1, false, NPCID, 0.2f, 80));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_PlayerCoins")), 40, false, NPCID, 0.05f, 40));
+	}
+	else if (NPCID == FName(TEXT("NPC_AbbotCorvus")))
+	{
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_BellTowerKey")), 1, false, NPCID, 0.2f, 120));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_PlayerCoins")), 50, false, NPCID, 0.05f, 50));
+	}
+	else if (NPCID == FName(TEXT("NPC_ApothecaryNera")))
+	{
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_LockpickSet")), 2, false, NPCID, 0.3f, 25));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_ApothecaryNote")), 1, false, NPCID, 0.1f, 30));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_PlayerCoins")), 35, false, NPCID, 0.05f, 35));
+	}
+	else if (NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
+	{
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_StableKey")), 1, false, NPCID, 0.2f, 90));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_CaravanGold")), 1, false, NPCID, 0.8f, 100));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_AconiteResidue")), 1, false, NPCID, 0.2f, 60));
+		PocketContainer.Stacks.Add(FItemStack(FName(TEXT("Item_PlayerCoins")), 75, false, NPCID, 0.05f, 75));
 	}
 	else
 	{

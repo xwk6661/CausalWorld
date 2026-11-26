@@ -7,6 +7,7 @@
 #include "Core/CWTypes.h"
 #include "AI/CWAIPackageTypes.h"
 #include "Combat/ICWCombatEntityInterface.h"
+#include "Dialogue/CWTextAssembler.h"
 #include "CWNPCCharacter.generated.h"
 
 class USpecialStatsComponent;
@@ -21,6 +22,7 @@ class ACWAIController;
 class UCWCombatComponent;
 class UCWWeaponDataAsset;
 class UCameraComponent;
+class UCWActionRuleSetDataAsset;
 
 /**
  * @enum ENPCBehaviorPackage
@@ -375,6 +377,14 @@ public:
 	/** @brief 当前对话激活的节点名（具有持久化记忆能力） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	FName CurrentDialogueNode = FName(TEXT("Greeting"));
+
+	/** @brief Step 2 NPC 动作原语与目标权限白名单资产 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
+	TObjectPtr<UCWActionRuleSetDataAsset> ActionRuleSet;
+
+	/** @brief Step 2 对话反疲劳与两拍动词上下文状态（RingBuffer 深度 3） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	FNPCDialogueState DialogueState;
 
 	/** @brief NPC 唯一标识符（如 Guard_Greg, Merchant_Alena） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")

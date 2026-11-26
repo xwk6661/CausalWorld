@@ -11,6 +11,7 @@
 #include "Interaction/CWInteractionComponent.h"
 #include "Interaction/CWInteractableActor.h"
 #include "Core/CWGameModeBase.h"
+#include "Simulation/Quest/DeclarativeQuestSubsystem.h"
 #include "SpecialStatsComponent.h"
 #include "InteractionFlowDispatcher.h"
 #include "WorldSimulation.h"
@@ -365,22 +366,99 @@ void ACWHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
 	DrawLine(CardX, CardY, CardX, CardY + CardH, GoldBorder, 1.5f);
 
 	float CurrentY = CardY + 12.0f;
-	DrawText(TEXT("北门哨卡 · 城镇动向"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
-	CurrentY += 26.0f;
-	DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
-	CurrentY += 10.0f;
-
-	DrawText(TEXT("全城戒严：北门暂无手谕不得通行"), FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.92f);
-	CurrentY += 22.0f;
-
-	// Check player inventory for key item (without spoiling test locations)
-	FString HeldStr = TEXT("行囊凭据：暂未持有通关凭证");
-	FLinearColor HeldColor(0.68f, 0.74f, 0.82f);
 
 	UWorld* World = GetWorld();
-	if (ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr)
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	FString MapName = World ? World->GetMapName() : TEXT("");
+	if (World)
 	{
-		if (GM->WorldState)
+		MapName.RemoveFromStart(World->StreamingLevelsPrefix);
+	}
+	const bool bIsMirehaven = MapName.Contains(TEXT("Mirehaven")) ||
+		(GM && GM->QuestSubsystem && GM->QuestSubsystem->RegisteredNodes.Contains(FName(TEXT("Q3_EscapeAbbey"))));
+	const bool bIsArena = MapName.Contains(TEXT("CombatArena"));
+
+	if (bIsMirehaven)
+	{
+		DrawText(TEXT("黑盐修道院 · 雾锁驿站"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
+		CurrentY += 26.0f;
+		DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
+		CurrentY += 10.0f;
+
+		FString StatusLine = TEXT("修道院封锁：信使暴毙于堂前，密匣下落不明");
+		FString ClueLine = TEXT("行囊筹码：暂未查明毒因与通行凭据");
+		FLinearColor ClueColor(0.68f, 0.74f, 0.82f);
+
+		if (GM && GM->WorldState)
+		{
+			if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated"))))
+			{
+				StatusLine = TEXT("沉冤洗清：已揭破内鬼，可凭证离开修道院");
+			}
+			else if (GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Vael.SuspectsPoison"))))
+			{
+				StatusLine = TEXT("案情骤变：裁判官维尔已怀疑信使遭下毒谋害");
+			}
+			else if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
+			{
+				StatusLine = TEXT("密匣已焚：正途受阻，另寻地窖暗道或实告");
+			}
+
+			const FName PlayerInv(TEXT("Player_Inventory"));
+			if (GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_RoyalPass")), 1))
+			{
+				ClueLine = TEXT("通关凭据：圣座裁判官通行手谕");
+				ClueColor = FLinearColor(0.42f, 0.92f, 0.58f);
+			}
+			else if (GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_CipherBox")), 1))
+			{
+				ClueLine = TEXT("核心物证：王室加密铁匣 (可交易/栽赃/焚毁)");
+				ClueColor = GoldTitle;
+			}
+			else if (GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
+			{
+				ClueLine = TEXT("已掌认知：信使死于致命乌头碱毒液");
+				ClueColor = FLinearColor(0.45f, 0.85f, 1.0f);
+			}
+			else if (GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_SedativeVial")), 1))
+			{
+				ClueLine = TEXT("现场线索：半瓶可疑安神药水 (可找涅拉鉴毒)");
+				ClueColor = FLinearColor(0.45f, 0.85f, 1.0f);
+			}
+		}
+
+		DrawText(StatusLine, FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		CurrentY += 22.0f;
+		DrawText(ClueLine, ClueColor, CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		CurrentY += 22.0f;
+		DrawText(TEXT("[E] 筹码组合盘 / [Ctrl+E] 扒窃栽赃 / [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.84f);
+	}
+	else if (bIsArena)
+	{
+		DrawText(TEXT("训练竞技场 · 类魂实战"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
+		CurrentY += 26.0f;
+		DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
+		CurrentY += 10.0f;
+		DrawText(TEXT("纯净战斗测试场景：格挡 / 弹反 / 闪避 / 三段连招"), FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		CurrentY += 22.0f;
+		DrawText(TEXT("对手状态：敏捷环绕待战"), FLinearColor(0.45f, 0.85f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		CurrentY += 22.0f;
+		DrawText(TEXT("[Q] 锁定对手  ·  [左键] 连击  ·  [F] 弹反"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+	}
+	else
+	{
+		DrawText(TEXT("北门哨卡 · 城镇动向"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
+		CurrentY += 26.0f;
+		DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
+		CurrentY += 10.0f;
+
+		DrawText(TEXT("全城戒严：北门暂无手谕不得通行"), FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.92f);
+		CurrentY += 22.0f;
+
+		FString HeldStr = TEXT("行囊凭据：暂未持有通关凭证");
+		FLinearColor HeldColor(0.68f, 0.74f, 0.82f);
+
+		if (GM && GM->WorldState)
 		{
 			if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
 			{
@@ -411,12 +489,12 @@ void ACWHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
 				}
 			}
 		}
+
+		DrawText(HeldStr, HeldColor, CardX + 14.0f, CurrentY, nullptr, 0.92f);
+		CurrentY += 22.0f;
+
+		DrawText(TEXT("对准人物或物件按 [E] 交互  ·  [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
 	}
-
-	DrawText(HeldStr, HeldColor, CardX + 14.0f, CurrentY, nullptr, 0.92f);
-	CurrentY += 22.0f;
-
-	DrawText(TEXT("对准人物或物件按 [E] 交互  ·  [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
 
 	// Perception Debug Legend Card (when N/F3 visualizer is active)
 	if (ACWNPCCharacter::IsGlobalPerceptionVisualizerEnabled())

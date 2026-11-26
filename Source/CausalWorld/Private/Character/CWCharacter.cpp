@@ -1453,8 +1453,9 @@ void ACWCharacter::Tick(float DeltaTime)
 		}
 	}
 
-	// 0.1 探索里程碑检测：成功跨越北门哨卡分界线 (X > 550)
-	if (!bReachedNorthGateMilestone && GetActorLocation().X > 550.0f)
+	// 0.1 探索里程碑检测：仅在 L_Town 城镇地图中检测跨越北门哨卡分界线 (X > 550)
+	if (!bReachedNorthGateMilestone && GetActorLocation().X > 550.0f &&
+		GetWorld() && GetWorld()->GetMapName().Contains(TEXT("Town")))
 	{
 		bReachedNorthGateMilestone = true;
 		if (APlayerController* PC = Cast<APlayerController>(GetController()))
