@@ -2,9 +2,9 @@
 
 > **文档性质**：面向关卡策划、UE C++ 客户端开发与自动化测试的《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）正式关卡部署与 Step 2/Step 3 联调执行规约。  
 > **适用对象**：UE5 客户端主程、关卡策划、系统策划、内容配置与 QA 自动化测试工程师。  
-> **工程基准**：UE 5.6 C++ / Windows PC Standalone；交互限定为**禁止自由打字的“通用筹码组合盘”（`[通用意图] + [1~2件物品/世界事实筹码] + [可选目标]`）**；语义路由维持**第三方大模型 API（标准异步 HTTP 请求 + `0.6s~0.8s` NPC 沉思延迟掩盖 + `CancelRequest()`）+ 本地确定性 Mock（`cw.Semantic.UseMock`）**（原 SSE 首行台词断流方案已归档）；输出协议升级为**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**；台词严格后置于 Action Gate 查表组装，物理延迟动作采用**两拍演出制（Two-Beat Execution）**。  
-> **更新日期**：2026-11-26（Phase 2 压缩与通用化定版）  
-> **信源等级**：B 类工程规约（`L_MirehavenAbbey` 部署、通用 7-Slot 协议对齐与 Step 2 增量施工的唯一权威定义；Step 1 现行源码基线以 `Source/` 与 [01_研发状态与交接看板.md](01_研发状态与交接看板.md) 为准）。  
+> **工程基准**：UE 5.6 C++ / Windows PC Standalone；Step 2 核心能力、三表静态 CSV、`L_MirehavenAbbey.umap` 烘焙与双闭环验真已全部落地（`step2_mirehaven` PASS + 8 机位探针 `Mirehaven_01~08` PASS）；交互限定为**禁止自由打字的“通用筹码组合盘”（`[通用意图] + [0~2件物品/世界事实筹码] + [可选目标]`）**；语义路由维持**第三方大模型 API（标准异步 HTTP 请求 + `0.6s~0.8s` NPC 沉思延迟掩盖 + `CancelRequest()`）+ 本地确定性 Mock（`cw.Semantic.UseMock`）**（原 SSE 首行台词断流方案已归档）；输出协议采用**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**；台词严格后置于 Action Gate 查表组装，物理延迟动作采用**两拍演出制（Two-Beat Execution）**。  
+> **更新日期**：2026-11-27（Step 2 全量实装、多机位视觉校准与脚本验收通过）  
+> **信源等级**：B 类工程规约（`L_MirehavenAbbey` 部署、通用 7-Slot 协议对齐与 Step 2/3 联调的唯一权威定义；整体进度以 [01_研发状态与交接看板.md](01_研发状态与交接看板.md) 为准）。  
 > **关联文档**：[01_研发状态与交接看板.md](01_研发状态与交接看板.md)（进度与已定案决策）｜[客户端求职战略与面试指南.md](../A_人类导读/客户端求职战略与面试指南.md)｜[测试场景委托与交接规约.md](专项_动画与外包规约/测试场景委托与交接规约.md)｜[05_关卡内容与对话脚本配置指南.md](05_关卡内容与对话脚本配置指南.md)（静态入图与 `Find-Or-Spawn`）｜[02_环境构建与自动化测试规约.md](02_环境构建与自动化测试规约.md)（双闭环门禁）｜[../README.md](../README.md)（总索引）。
 
 ---
@@ -14,7 +14,7 @@
 - [第一章：部署定位、设计边界与压缩原则](#第一章部署定位设计边界与压缩原则)
   - [1.1 场景目标与“通用组合盘”下 AI 的不可替代性](#11-场景目标与通用组合盘下-ai-的不可替代性)
   - [1.2 四条硬性工程边界与规模压缩口径](#12-四条硬性工程边界与规模压缩口径)
-  - [1.3 现行 Step 1 基座能力与 Step 2/Step 3 增量差距总览](#13-现行-step-1-基座能力与-step-2step-3-增量差距总览)
+  - [1.3 Step 1 基座与 Step 2 落地 / Step 3 待办对照总览](#13-step-1-基座与-step-2-落地--step-3-待办对照总览)
 - [第二章：通用开放世界 7-Slot 协议、异步调度与两拍演出制](#第二章通用开放世界-7-slot-协议异步调度与两拍演出制)
   - [2.1 通用筹码组合盘契约与延迟掩盖机制](#21-通用筹码组合盘契约与延迟掩盖机制)
   - [2.2 通用开放世界七槽封闭枚举权威表与 `CWTypes.h` 迁移映射](#22-通用开放世界七槽封闭枚举权威表与-cwtypesh-迁移映射)
@@ -38,7 +38,7 @@
   - [6.3 UE 5.6 数据结构与三张静态 DataTable Schema](#63-ue-56-数据结构与三张静态-datatable-schema)
   - [6.4 离线批量生产流程与 Python CI Linter 强校验](#64-离线批量生产流程与-python-ci-linter-强校验)
 - [第七章：Step 2/3 C++ 增量施工任务与 15 组回归验收用例](#第七章step-23-c-增量施工任务与-15-组回归验收用例)
-  - [7.1 Step 2 核心 C++ 增量改造清单](#71-step-2-核心-c-增量改造清单)
+  - [7.1 Step 2 已完成改造清单与 Step 3 遗留项](#71-step-2-已完成改造清单与-step-3-遗留项)
   - [7.2 15 组 AI 专项回归测试用例矩阵（TC-01 ~ TC-15）](#72-15-组-ai-专项回归测试用例矩阵tc-01--tc-15)
   - [7.3 关卡正式部署验收门（G-A ~ G-E）](#73-关卡正式部署验收门g-a--g-e)
 - [修订记录](#修订记录)
@@ -64,16 +64,16 @@
 | **3** | **零运行时台词生成 + 两拍演出制** | LLM **只输出通用 7-Slot 结构化决策**，严禁生成自由台词；文本 100% 由门禁后置的三表静态组装器生成；凡涉及寻路/查验的延迟动作必须执行**两拍演出（Beat 1 派发动作 $\to$ 物理抵达核查 $\to$ Beat 2 结算与回执）**。 |
 | **4** | **紧凑体量与原语复用** | 全图由原 7 NPC / 16 物品 / 4 区压缩为 **4 名高反差原型 NPC（+1 具开场固定尸体容器 `Corpse_Messenger`） / 9 件多用途物品 / 3 个紧凑区域**；交互严格落在箱、文书、门、拾取、背身扒窃/塞物、尸体搜刮、Ch1/2/3 交互与徒手战斗内，按 [05_关卡内容与对话脚本配置指南.md](05_关卡内容与对话脚本配置指南.md) §2.1 静态入图。 |
 
-## 1.3 现行 Step 1 基座能力与 Step 2/Step 3 增量差距总览
+## 1.3 Step 1 基座与 Step 2 落地 / Step 3 待办对照总览
 
-| 能力域 | Step 1 源码基线（2026-11-26） | 部署 `L_MirehavenAbbey` 所需增量（Step 2 / Step 3） |
+| 能力域 | Step 1 源码基线（`L_Town` 兼容保留） | Step 2 已落地实现（`L_MirehavenAbbey` ✅）与 Step 3 待办（⬜） |
 |---|---|---|
-| **语义协议与提供器** | `CWTypes.h` 为 5-Slot `FRouterOutput`；`AgentMind` 接通 `L_Town` 规则路由 | 扩展为**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**；接入 `ISemanticProvider`（异步 `IHttpRequest` + `CancelRequest()` + Mock） |
-| **世界状态与认知** | 单写者血量、事实捕获与任务图谱已接线实机 | 新增 `NPCBeliefs` 局部认知层、$4 \times 4$ `RelationMatrix`、`Truth.*` 真值隔离与 `Truth.DecoyTimer.*` |
-| **扒窃与反向塞物** | `MoveItem` 已下沉 `UInteractionFlowDispatcher`，仅单向扒窃 | 开放背身 $\ge 78.5^\circ$ **双向转移 UI（`PlantItem`）** 与 `FItemStack::bIsPlanted` 标记 |
-| **动作门禁与两拍 BT** | `ActionValidator` 仅校验交易/盗窃；BT 与 `Tick` 已做互斥 | 新增 `UCWActionRuleSetDataAsset`、`ValidateSemanticAction`、`Verb.*` 通用原语、两拍 `InspectTarget`/`DispatchMove`/`EngageHostile` 与 NPC 火并 |
-| **组合盘 UI 与台词** | Canvas / UMG 行囊已落地，对话为 `.dialogue` 与旧 Ch3 入口 | 落地三张 DataTable（`DT_EntityDisplayNames` / `L1` / `L2`）、**通用筹码组合盘 UMG**、0.6s 沉思遮掩与 `CWCausalTelemetryWidget`（Step 3） |
-| **场景实体与地图** | 存在 `L_Town` 与 `L_CombatArena` | 新建 `L_MirehavenAbbey.umap`（3 区静态入图）；补齐壁炉销毁触发器、通风栅栏反开与 45s 掉包拆穿定时器 |
+| **语义协议与提供器** | `CWTypes.h` 为 5-Slot `FRouterOutput`；`AgentMind` 接通 `L_Town` 规则路由 | ✅ 已扩展为**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**（`FSevenSlotOutput`）；✅ 已落地 `ISemanticProvider`（`UCWHttpSemanticProvider` + `CancelRequest()` + `UCWMockSemanticProvider`） |
+| **世界状态与认知** | 单写者血量、事实捕获与任务图谱已接线实机 | ✅ 已新增 `WorldTruth` / `NPCBeliefs` 双层隔离、$4 \times 4$ `RelationMatrix` 与 `Truth.DecoyTimer.*` |
+| **扒窃与反向塞物** | `MoveItem` 已下沉 `UInteractionFlowDispatcher`，仅单向扒窃 | ✅ 已开放背身 $\ge 78.5^\circ$ **双向转移 UI（`[Steal / Plant]`）**、`PlantItem` 与 `FItemStack::bIsPlanted` |
+| **动作门禁与两拍 BT** | `ActionValidator` 仅校验交易/盗窃；BT 与 `Tick` 已做互斥 | ✅ 已落地 `UCWActionRuleSetDataAsset`、`ValidateSemanticAction`、`EWorldVerb` 通用原语、两拍 `InspectTarget`/`DispatchMove`/`EngageHostile` 与 NPC 火并 |
+| **组合盘 UI 与台词** | Canvas / UMG 行囊已落地，对话为 `.dialogue` 与旧 Ch3 入口 | ✅ 已落地三张 CSV（`Content/Narrative/DataTables/DT_*.csv` + `UCWTextAssembler`）、**通用筹码组合盘（`UCWOfferTrayWidget` + `ACWHUD` 原生面板）**、Beat 0 沉思遮掩；⬜ **Step 3 待建**：`CWCausalTelemetryWidget` |
+| **场景实体与地图** | 存在 `L_Town` 与 `L_CombatArena` | ✅ 已烘焙 `L_MirehavenAbbey.umap`（3 物理密封区 + `MI_Abbey_*`）；✅ 已实装 `Fireplace` / `Corpse` / `WoodDoor` / `VentHatch` 专用交互与 45s 掉包拆穿；可直接用 `Run_Mirehaven_Abbey.bat` / `Run_Mirehaven_Probe.bat` 游走验证 |
 
 ---
 
@@ -239,13 +239,13 @@ sequenceDiagram
 | 实体 ID | UE 实体类 / 类型 | 所在区域 | 交互 / 解锁条件（任一满足即生效） | 特殊机制说明 |
 |---|---|---|---|---|
 | **`Board_QuarantineDecree`** | `ACWInteractableActor` (`NoticeBoard`) | Z1 大厅 | 无前置（0 AI） | 弹出羊皮纸告示，写入 `Fact.Read.QuarantineRule` |
-| **`Corpse_Messenger`** | `ACWNPCCharacter`（初始 `bIsDead = true`） | Z1 侧室 | 准星交互（0 AI） | 预置信使尸体容器，旁置地面 `Item_SedativeVial` |
-| **`Prop_HearthFireplace`** | `ACWInteractableActor` (`Generic`) | Z1 壁炉 | 持 `Item_CipherBox` 或 `Item_CellarLedger` | 原子销毁道具并写入 `Truth.CipherBox.Destroyed = true` |
+| **`Corpse_Messenger`** | `ACWInteractableActor` (`Corpse`) + `Corpse_Messenger` 容器 | Z1 侧室 | 准星交互（0 AI） | 预置信使遗体勘验容器，旁置地面 `Item_SedativeVial` |
+| **`Prop_HearthFireplace`** | `ACWInteractableActor` (`Fireplace`) | Z1 壁炉 | 持 `Item_CipherBox` 或 `Item_CellarLedger` | 原子销毁道具并写入 `Truth.CipherBox.Destroyed = true` |
 | **`Chest_CellarLockbox`** | `ACWInteractableActor` (`Chest`) | Z2 地窖 | 需 `Item_LockpickSet`（撬锁）或潜行解锁 | 内置 `Item_CellarLedger`（`Owner = Abbot`） |
 | **`Chest_CellarJunk`** | `ACWInteractableActor` (`Chest`) | Z2 地窖 | 无锁（0 AI） | 内置 `Item_BlankDecoyBox` |
-| **`Gate_CellarVent`** | `ACWInteractableActor` (`Gate`) | Z2 $\to$ Z3 | `Fact.Knows.CellarVent`（涅拉泄密）/ `Item_LockpickSet` / 内侧反开 | 低矮通风通道，潜行半蹲通过直入 Z3 偏殿 |
-| **`Gate_StudyDoor`** | `ACWInteractableActor` (`Gate`) | Z1 $\to$ Z3 | `Item_StudyKey` \| `Fact.Abbot.Arrested` \| `Verb.GrantAccess` | 偏殿主门；院长被捕时维尔广播敞开（同时关闭门前拒马阻挡碰撞） |
-| **`Gate_BellTowerSecret`** | `ACWInteractableActor` (`Gate`) | Z3 出口 | `Item_BellTowerKey` \| `Item_LockpickSet` \| `Verb.GrantAccess` | 通往山道撤离点 `Exit_BellTower` |
+| **`Gate_CellarVent`** | `ACWInteractableActor` (`VentHatch`) | Z2 $\to$ Z3 | `Fact.Knows.CellarVent`（涅拉泄密）/ `Item_LockpickSet` / 内侧反开 | 低矮通风通道，潜行半蹲通过直入 Z3 偏殿 |
+| **`Gate_StudyDoor`** | `ACWInteractableActor` (`WoodDoor`) | Z1 $\to$ Z3 | `Item_StudyKey` \| `Fact.Abbot.Arrested` \| `Verb.GrantAccess` | 偏殿木门；院长被捕时维尔广播敞开（同时关闭阻挡碰撞） |
+| **`Gate_BellTowerSecret`** | `ACWInteractableActor` (`WoodDoor`) | Z3 出口 | `Item_BellTowerKey` \| `Item_LockpickSet` \| `Verb.GrantAccess` | 通往山道撤离点 `Exit_BellTower` |
 | **`Chest_CaravanCrate`** | `ACWInteractableActor` (`Chest`) | Z3 货棚 | 潜行避开多恩视线开启 | 内置 `Item_CipherBox`（`5.0kg`，`Owner = Dorn`） |
 | **`Gate_StableExit`** | `ACWInteractableActor` (`Gate`) | Z3 出口 | `Item_StableKey` \| `Item_RoyalPass` \| `Verb.GrantAccess` | 通往马车撤离点 `Exit_MountainRoad` |
 
@@ -334,16 +334,16 @@ struct FNPCDialogueState
 
 # 第七章：Step 2/3 C++ 增量施工任务与 15 组回归验收用例
 
-## 7.1 Step 2 核心 C++ 增量改造清单
+## 7.1 Step 2 已完成改造清单与 Step 3 遗留项
 
-| 任务项 | 涉及模块 | 具体改造清单 |
+| 任务项 | 涉及模块 | 完成状态与交付说明 |
 |---|---|---|
-| **1. 通用 7-Slot 与异步 API** | `CWTypes`, `AgentMind`, `ISemanticProvider`（新建） | `CWTypes.h` 扩展通用开放世界 7-Slot `[T][M][E][F][R][A][X]`（9 档 `Verb.*`）；新建 `ISemanticProvider`（标准异步 `IHttpRequest` + `CancelRequest()` + Mock `cw.Semantic.UseMock`） |
-| **2. 双层状态与关系矩阵** | `WorldState`, `WorldSimulation`, `ActionValidator` | `UWorldState` 新增 `NPCBeliefs`、`RelationMatrix` 与 `Truth.*` 隔离；新建 `UCWActionRuleSetDataAsset`；实现硬/软双层门禁与 `FPostGateVerdict` |
-| **3. 反向塞物与交互扩展** | `InteractionFlowDispatcher`, `CWHUD_Dialogue`, `CWInteractableActor`, `FItemStack` | 扒窃模态扩为双向转移支持 `PlantItem`（业务经 `UInteractionFlowDispatcher` 提交 `WorldSimulation`，标记 `bIsPlanted` 与 `Truth.ItemPlanted.*`）；扩展壁炉销毁、通风栅栏反开、45s 掉包拆穿定时器与开局 `Corpse_Messenger` |
-| **4. 两拍 BT 演出与火并** | `CWAIController`, `CWNPCCharacter`, `BTTask_*` | 基于 Step 1 已收敛的单一移动通道与 BT 互斥，实装 Beat 0（`0.6s~0.8s` 沉思姿态）及 `InspectTarget`（两拍走近搜口袋）、`DispatchMove`、`EngageHostile`；`RelationMatrix <= -50` 触发 NPC 火并 |
-| **5. 组合盘 UI 与三表台词** | `UI/`, `CWTextAssembler`, `UNPCDialogueStateComponent` | 落地**“通用筹码组合盘” UMG（`[意图]+[1~2 物品/事实筹码]+[可选目标]`）**与三表防疲劳台词组装（含 Beat 1/Beat 2 台词分离）；Step 3 落地 `CWCausalTelemetryWidget`（`UInvalidationBox` 动静分离展示 7-Slot、门禁爆红告警、`NPCBeliefs` 与 `RelationMatrix`） |
-| **6. 静态入图与 Suite 15~17** | `CWGameModeBase`, `CWBenchmarkRunner`, `L_MirehavenAbbey` | 注册压缩版 `L_MirehavenAbbey` `Find-Or-Spawn` 绑定；Step 3 新增 Suite 15~17 覆盖 TC-01~TC-15 全部用例 |
+| **1. 通用 7-Slot 与异步 API** | `CWTypes`, `AgentMind`, `SemanticProvider` | ✅ 已落地 `FSevenSlotOutput`（`[T][M][E][F][R][A][X]` + 9 档 `EWorldVerb`）、`ISemanticProvider`（`UCWHttpSemanticProvider` + `CancelRequest()` + `UCWMockSemanticProvider` `cw.Semantic.UseMock`） |
+| **2. 双层状态与关系矩阵** | `WorldState`, `WorldSimulation`, `ActionValidator`, `CWActionRuleSetDataAsset` | ✅ 已落地 `WorldTruth`、`NPCBeliefs`、$4 \times 4$ `RelationMatrix`、`PlantItem`、`DestroyItemWithTruth`、`UCWActionRuleSetDataAsset` 与硬/软 `ValidateSemanticAction` |
+| **3. 反向塞物与交互扩展** | `InteractionFlowDispatcher`, `CWHUD_Dialogue`, `CWInteractableActor` | ✅ 已落地 `[Steal / Plant]` 双向扒窃 UI、`FItemStack::bIsPlanted`、`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch` 专用交互与多恩 45s 掉包拆穿定时器 |
+| **4. 两拍 BT 演出与火并** | `CWAIController`, `CWNPCCharacter`, `BTTask_*` | ✅ 已落地 Beat 0（`0.6s~0.8s` 沉思）及 `InspectTarget`、`DispatchMove`、`EngageHostile` 两拍执行；`RelationMatrix <= -50` 触发 NPC 火并 |
+| **5. 组合盘 UI 与三表台词** | `UI/`, `CWHUD_Dialogue`, `CWTextAssembler`, `Content/Narrative/DataTables/` | ✅ 已落地 `UCWOfferTrayWidget` + `ACWHUD` 原生组合盘与三表台词组装（`Scripts/lint_mirehaven_dialogue.py`）；⬜ **Step 3 待建**：`CWCausalTelemetryWidget` |
+| **6. 静态入图与双回归验真** | `CWGameModeBase`, `CWBenchmarkRunner`, `L_MirehavenAbbey`, `Run_*.bat` | ✅ 已烘焙 `L_MirehavenAbbey.umap`（`Scripts/bake_mirehaven_abbey.py`），落地 `-aiwscenario=step2_mirehaven`（TC-01~15）与 `-cwmirehavenprobe`（8 机位截图）；⬜ **Step 3 待建**：合编 Suite 15~17 |
 
 ## 7.2 15 组 AI 专项回归测试用例矩阵（TC-01 ~ TC-15）
 
@@ -369,13 +369,13 @@ struct FNPCDialogueState
 
 ## 7.3 关卡正式部署验收门（G-A ~ G-E）
 
-| 验收门 | 验收内容 | 通过标准 |
+| 验收门 | 验收内容 | 通过标准与当前状态 |
 |---|---|---|
-| **G-A（静态入图与寻路）** | `L_MirehavenAbbey.umap` 三区建筑、碰撞体、`Dynamic` NavMesh 与 4 NPC/1 尸体/9 物品摆位 | 无悬空/穿地；探针截图无 `NAVMESH NEEDS TO BE REBUILT` 红字与穿模 |
-| **G-B（数据表与 Linter）** | `DT_EntityDisplayNames`、`DT_Dialogue_L1_Hero`、`DT_Dialogue_L2_Micro` 及初始状态配置表 | Python CI Linter 零报错（白名单/字数 $\le 65$/标点/变体重合 $<50\%$）；导入零警告 |
-| **G-C（无头自动化回归）** | `Run_Immersion_Benchmark.bat`（原 14 套 + Step 3 新增 Suite 15~17 覆盖 TC-01~TC-15） | **17/17 Suites 100% PASS**；Mock 与第三方 API 校验均无越权变更与崩溃 |
-| **G-D（异步调度、延迟掩盖与两拍）** | 实机运行 `cw.Semantic.UseMock 0`（标准异步 HTTP + 0.6s 沉思遮掩 + Esc 取消）与 `1` 测试 TC-06、TC-11~13 与 TC-03/04 两拍搜身 | 无主线程阻塞；越权覆写即时生效且 Telemetry HUD 爆红；两拍搜身必先走近后结算 |
-| **G-E（性能与防疲劳）** | Unreal Insights 抓帧 + 连续 5 次对话维尔冒泡验证 | 对话与 Telemetry `UInvalidationBox` 零每帧 Tick；A 段仅情绪跳变触发、Ring Buffer 无连击复读 |
+| **G-A（静态入图与寻路）** | `L_MirehavenAbbey.umap` 三区建筑、碰撞体、`Dynamic` NavMesh 与 4 NPC/1 尸体/9 物品摆位 | ✅ 已通过：`Run_Mirehaven_Probe.bat` 8 机位截图（`Mirehaven_01~08`）实看校准，无悬空/穿地与旧关残留 |
+| **G-B（数据表与 Linter）** | `DT_EntityDisplayNames`、`DT_Dialogue_L1_Hero`、`DT_Dialogue_L2_Micro` 及 `Scripts/lint_mirehaven_dialogue.py` | ✅ 已通过：`Content/Narrative/DataTables/*.csv` 零报错 |
+| **G-C（无头自动化回归）** | `Run_Immersion_Benchmark.bat`（`tes_features` 14 套 + `step2_mirehaven` 覆盖 TC-01~TC-15） | ✅ Step 1 14/14 + Step 2 `step2_mirehaven` 全部 **PASS**（Step 3 合编 Suite 15~17 后更新为 17/17） |
+| **G-D（异步调度、延迟掩盖与两拍）** | 实机运行 `cw.Semantic.UseMock 0`（标准异步 HTTP + 0.6s 沉思遮掩 + Esc 取消）、TC-06/11~13 拦截与两拍搜身 | ✅ Step 2 异步双轨、门禁覆写与两拍演化已落地；⬜ Step 3 补齐 Telemetry HUD 爆红展示 |
+| **G-E（性能与防疲劳）** | Unreal Insights 抓帧 + 连续对话防复读验证 | ✅ Ring Buffer 防复读与 `UInvalidationBox` 架构已就绪；⬜ Step 3 补齐 Unreal Insights 最终抓帧成片 |
 
 ---
 
@@ -385,3 +385,4 @@ struct FNPCDialogueState
 |---|---|---|---|
 | v1 | 2026-11-26 | 初版：整理并重构《黑盐修道院：雾锁驿站》委托方案，对齐 7 槽封闭枚举、16 物品清单与 15 用例 | 初版方案收敛与枚举对齐 |
 | v2 | 2026-11-26 | **Phase 2 压缩与通用化定版**：① 协议泛化为通用开放世界 7-Slot `[T][M][E][F][R][A][X]`（`[R]` 理由码 + 9 档 `Verb.*`）；② 归档“SSE 首行文本断流”，统一改为标准异步 HTTP + 0.6s 沉思延迟掩盖 + Esc 取消 + 双层门禁；③ 新增“通用筹码组合盘”契约与物理动作**两拍演出制**；④ 将关卡规模由 7 NPC / 16 物品 / 4 区精简压缩为 **4 名高反差原型 NPC（+1 尸体） / 9 件一物多用物品 / 3 区紧凑箱庭**并同步 TC-01~TC-15 | 解决原方案偏侦探化、预设按钮伪 AI、两拍演出脱节及 7 人体量偏重等问题，使其成为真正高泛用开放世界测试床 |
+| v3 | 2026-11-27 | **Step 2 实装落地与验收同步**：① 标注 `CWTypes` / `SemanticProvider` / `CWActionRuleSetDataAsset` / `CWTextAssembler` / `CWOfferTrayWidget` / `CWInteractableActor`（`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch`）全部落地；② 记录 `L_MirehavenAbbey.umap` 烘焙与 `Run_Mirehaven_Probe.bat` 8 机位校准、`Run_Mirehaven_Abbey.bat` 独立窗口及 `Run_Immersion_Benchmark.bat`（`step2_mirehaven` PASS）验证状态，明确仅 Telemetry HUD 与 Suite 15~17 留归 Step 3 | 对齐已落地的 Step 2 源码与烘焙地图，避免文档保留待建口径 |
