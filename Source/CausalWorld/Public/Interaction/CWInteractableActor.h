@@ -226,6 +226,9 @@ protected:
 	/** 判定玩家背包是否持有 RequiredKeyID 对应钥匙 */
 	bool HasRequiredKey(const UWorldSimulation* Sim) const;
 
+	/** 判定玩家是否处于潜行且避开守卫视线满足开锁/绕行门槛 */
+	bool CanStealthBypass(const ACWCharacter* Interactor, const UWorldSimulation* Sim) const;
+
 private:
 	/** 大门开启过程中的当前平滑 Yaw */
 	float CurrentGateYaw = 0.0f;

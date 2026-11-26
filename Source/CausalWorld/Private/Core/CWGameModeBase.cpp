@@ -95,6 +95,7 @@ void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, F
 	// 2. 初始化权威单写者世界模拟器 (WorldSimulation)
 	WorldSimulation = NewObject<UWorldSimulation>(this, TEXT("WorldSimulation"));
 	WorldSimulation->Initialize(WorldState);
+	WorldSimulation->OnWorldEventEmitted.AddDynamic(this, &ACWGameModeBase::HandleLiveWorldEvent);
 
 	// 3. 初始化语义等价标签匹配器并加载默认同义闭包规则
 	TagMatcher = NewObject<UTagMatcher>(this, TEXT("TagMatcher"));
@@ -719,10 +720,17 @@ static void SpawnThematicProp(UWorld* World, const FVector& Location, const FRot
 	}
 	else if (PropType == TEXT("Barricade"))
 	{
-		// 防卫木制拒马 (尖桩交叉 + 横梁锁固)
-		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 45.f), FRotator(35.f, 0.f, 0.f), FVector(0.16f, 0.16f, 1.40f), FLinearColor(0.30f, 0.20f, 0.12f), 0.8f, 0.0f);
-		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 45.f), FRotator(-35.f, 0.f, 0.f), FVector(0.16f, 0.16f, 1.40f), FLinearColor(0.30f, 0.20f, 0.12f), 0.8f, 0.0f);
-		AddMeshPart(CylinderMesh, FVector(0.f, 0.f, 45.f), FRotator(0.f, 0.f, 90.f), FVector(0.14f, 0.14f, 1.90f), FLinearColor(0.26f, 0.16f, 0.10f), 0.8f, 0.0f);
+		// 防卫木制拒马 (尖桩交叉 + 横梁锁固)，统一追加 NorthGateBarrier 标记以便大门打开后统一收起碰撞
+		auto TagBarricade = [](AStaticMeshActor* Part)
+		{
+			if (Part && !Part->ActorHasTag(FName(TEXT("NorthGateBarrier"))))
+			{
+				Part->Tags.Add(FName(TEXT("NorthGateBarrier")));
+			}
+		};
+		TagBarricade(SpawnPropMeshPart(World, CylinderMesh, Location + Rotation.RotateVector(FVector(0.f, 0.f, 45.f)), (Rotation.Quaternion() * FRotator(35.f, 0.f, 0.f).Quaternion()).Rotator(), FVector(0.16f, 0.16f, 1.40f), FLinearColor(0.30f, 0.20f, 0.12f), 0.8f, 0.0f));
+		TagBarricade(SpawnPropMeshPart(World, CylinderMesh, Location + Rotation.RotateVector(FVector(0.f, 0.f, 45.f)), (Rotation.Quaternion() * FRotator(-35.f, 0.f, 0.f).Quaternion()).Rotator(), FVector(0.16f, 0.16f, 1.40f), FLinearColor(0.30f, 0.20f, 0.12f), 0.8f, 0.0f));
+		TagBarricade(SpawnPropMeshPart(World, CylinderMesh, Location + Rotation.RotateVector(FVector(0.f, 0.f, 45.f)), (Rotation.Quaternion() * FRotator(0.f, 0.f, 90.f).Quaternion()).Rotator(), FVector(0.14f, 0.14f, 1.90f), FLinearColor(0.26f, 0.16f, 0.10f), 0.8f, 0.0f));
 	}
 	else if (PropType == TEXT("WineBarrel"))
 	{
@@ -911,7 +919,10 @@ void ACWGameModeBase::SetupPlayableDemoScene()
 		if (It->ActorHasTag(TEXT("CWThematicProp")))
 		{
 			bHasBakedThematicProps = true;
-			break;
+			if (It->GetName().Contains(TEXT("Barricade")) && !It->ActorHasTag(TEXT("NorthGateBarrier")))
+			{
+				It->Tags.Add(FName(TEXT("NorthGateBarrier")));
+			}
 		}
 	}
 
@@ -1750,4 +1761,75 @@ void ACWGameModeBase::SetupCombatArenaScene()
 	}
 
 	UE_LOG(LogCW, Log, TEXT("[CombatArena] 纯净战斗场景装配完毕 (1 地面, 1 玩家, 1 敌人)！"));
+}
+
+void ACWGameModeBase::HandleLiveWorldEvent(const FWorldEvent& EmittedEvent)
+{
+	if (!QuestSubsystem || QuestSubsystem->RegisteredNodes.Num() == 0 || !EmittedEvent.EventTag.IsValid())
+	{
+		return;
+	}
+
+	if (QuestSubsystem->CurrentActiveNodeID == FName(TEXT("Node_Gate_Passed")))
+	{
+		return;
+	}
+
+	FRouterOutput LiveRouter;
+	LiveRouter.Tier = ETier::Decisive;
+	LiveRouter.Emotion = EEmotion::Calm;
+	LiveRouter.Feedback = EFeedback::FB_01;
+	LiveRouter.GapReason = EGapReason::None;
+
+	static const FGameplayTag GateOpenTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false);
+	static const FGameplayTag DoorUnlockTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Door.Unlock")), false);
+	static const FGameplayTag StealthUnlockTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Stealth.Unlocked")), false);
+	static const FGameplayTag PermitIssuedTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Permit.Issued")), false);
+	static const FGameplayTag FencedTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Item.Fenced")), false);
+	static const FGameplayTag InspectedTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Item.Inspected")), false);
+	static const FGameplayTag TheftTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Theft")), false);
+	static const FGameplayTag PickpocketTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Pickpocket")), false);
+	static const FGameplayTag DeathTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Combat.Death")), false);
+	static const FGameplayTag FactActionTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Cat.Fact.WorldAction")), false);
+
+	const FGameplayTag& Tag = EmittedEvent.EventTag;
+	if (Tag == FactActionTag && EmittedEvent.TargetID == FName(TEXT("Fact.Milestone.NorthGatePassed")))
+	{
+		if (QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Confront_NorthGate")) &&
+			QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Gate_Passed")))
+		{
+			QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Confront_NorthGate")), LiveRouter);
+		}
+		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Gate_Passed")), LiveRouter);
+	}
+	else if (Tag == GateOpenTag || Tag == DoorUnlockTag || Tag == StealthUnlockTag ||
+		(Tag == FactActionTag && EmittedEvent.TargetID == FName(TEXT("Fact.Guard.Yielded"))))
+	{
+		if (QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Confront_NorthGate")) &&
+			QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Gate_Passed")))
+		{
+			QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Confront_NorthGate")), LiveRouter);
+		}
+		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Gate_Passed")), LiveRouter);
+	}
+	else if (Tag == PermitIssuedTag)
+	{
+		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Approach_Bailiff")), LiveRouter);
+	}
+	else if (Tag == FencedTag)
+	{
+		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Fence_Blackmarket")), LiveRouter);
+	}
+	else if (Tag == InspectedTag || Tag == TheftTag || Tag == PickpocketTag ||
+		(Tag == FactActionTag && EmittedEvent.TargetID == FName(TEXT("Clue_Secret_Ledger"))))
+	{
+		if (QuestSubsystem->CurrentActiveNodeID == FName(TEXT("Node_NorthGate_Start")))
+		{
+			QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Investigate_Kunesh")), LiveRouter);
+		}
+	}
+	else if (Tag == DeathTag && (EmittedEvent.TargetID == FName(TEXT("Guard_Greg")) || EmittedEvent.TargetID == FName(TEXT("Guard_Hans"))))
+	{
+		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Confront_NorthGate")), LiveRouter);
+	}
 }

@@ -160,149 +160,23 @@ void ACWHUD::DropInventoryItem(int32 ItemIndex)
 
 void ACWHUD::UseInventoryItem(int32 ItemIndex)
 {
-	UWorld* World = GetWorld();
-	if (!World)
+	const FInventoryUseResult Result = UInteractionFlowDispatcher::ExecuteUseInventoryItem(GetWorld(), ItemIndex);
+	if (!Result.bHandled)
 	{
 		return;
 	}
 
-	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
-	if (!GM || !GM->WorldState || !GM->WorldSimulation)
+	if (Result.bOpenDocument)
 	{
-		return;
+		OpenDocumentReader(Result.DocumentTitle, Result.DocumentContent);
 	}
-
-	const FName PlayerInvID(TEXT("Player_Inventory"));
-	FItemStackContainer* Inv = GM->WorldState->Containers.Find(PlayerInvID);
-	if (!Inv || !Inv->Stacks.IsValidIndex(ItemIndex))
+	if (Result.bShowFloatingHeal)
 	{
-		return;
+		AddFloatingDamage(Result.HealAmount, true, Result.FloatingLocation);
 	}
-
-	const FItemStack StackToUse = Inv->Stacks[ItemIndex];
-	const FName ItemID = StackToUse.ItemID;
-
-	APlayerController* PC = GetOwningPlayerController();
-	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	if (!Pawn)
+	if (!Result.NotificationMsg.IsEmpty())
 	{
-		return;
-	}
-
-	USpecialStatsComponent* Stats = Pawn->FindComponentByClass<USpecialStatsComponent>();
-	if (!Stats)
-	{
-		return;
-	}
-
-	// 1. Check consumable type and apply status effect
-	bool bConsumed = false;
-	FString ConsumedMsg;
-
-	if (ItemID == FName(TEXT("Item_Potion_Health")) || ItemID == FName(TEXT("item_potion_health")))
-	{
-		const float MaxHP = Stats->GetMaxHealth();
-		if (Stats->CurrentHealth >= MaxHP)
-		{
-			ShowNotification(TEXT("【使用提示】生命值已处于满值状态，无需饮用药水。"), FLinearColor(1.0f, 0.85f, 0.3f), 3.0f);
-			return;
-		}
-
-		const float HealAmount = 50.0f;
-		Stats->CurrentHealth = FMath::Clamp(Stats->CurrentHealth + HealAmount, 0.0f, MaxHP);
-		bConsumed = true;
-		ConsumedMsg = FString::Printf(TEXT("【药剂使用】饮用了金创药水，恢复了 %.0f 点生命值！(当前 HP: %.0f/%.0f)"), HealAmount, Stats->CurrentHealth, MaxHP);
-
-		AddFloatingDamage(HealAmount, true, Pawn->GetActorLocation() + FVector(0.f, 0.f, 40.0f));
-	}
-	else if (ItemID == FName(TEXT("Item_Ration")) || ItemID == FName(TEXT("item_ration")))
-	{
-		const float MaxAP = Stats->GetMaxActionPoints();
-		if (Stats->CurrentActionPoints >= MaxAP)
-		{
-			ShowNotification(TEXT("【使用提示】行动力处于充沛状态，无需进食。"), FLinearColor(1.0f, 0.85f, 0.3f), 3.0f);
-			return;
-		}
-
-		const float RestoreAmount = 40.0f;
-		Stats->CurrentActionPoints = FMath::Clamp(Stats->CurrentActionPoints + RestoreAmount, 0.0f, MaxAP);
-		bConsumed = true;
-		ConsumedMsg = FString::Printf(TEXT("【补给食用】食用了干粮便当，补充了 %.0f 点行动力！(当前 AP: %.0f/%.0f)"), RestoreAmount, Stats->CurrentActionPoints, MaxAP);
-	}
-	else if (ItemID == FName(TEXT("Item_KunishLedger")) || ItemID == FName(TEXT("Clue_Secret_Ledger")) || ItemID == FName(TEXT("Item_DebtContract")))
-	{
-		OpenDocumentReader(
-			FText::FromString(TEXT("【库尼什的隐秘欠据账本】")),
-			FText::FromString(TEXT(
-				"【债务凭据与抵押契约】\n\n"
-				"立字据人：木工 库尼什\n"
-				"兹欠东市行会商人哈根白银二十两，约定麦收之月归还本息。\n"
-				"因手头紧迫逾期未付，特以工坊全套刨锯铁具、北门哨卡备用锁匙一枚作为抵押押于哈根处……\n\n"
-				"附言密记：『北门哨卫马库斯喜饮黑麦烧酒，入夜第二巡查时常打瞌睡，持有铜匙者轻推门闩即可出入……』\n\n"
-				"证人画押：斯卡利茨木匠 库尼什\n"
-				"（物证评定：具有极高交涉把柄价值，可令木工恐慌求饶或向治安官告发）"
-			))
-		);
-		if (GM->WorldSimulation)
-		{
-			GM->WorldSimulation->AddGlobalFact(FSemanticEntry::MakeClue(
-				FName(TEXT("Clue_Secret_Ledger")), FText::FromString(TEXT("库尼什的隐秘欠据账本")),
-				FGameplayTag::RequestGameplayTag(TEXT("Clue.Theft"), false),
-				FName(TEXT("NPC_Kunesh")), FGameplayTag::RequestGameplayTag(TEXT("Act.Debt.Overdue"), false),
-				FName(TEXT("Item_DebtContract")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Confidential"), false), 25));
-		}
-		ShowNotification(TEXT("【阅读线索】你仔细研读了秘密账本，获得了关于木工债务与北门铜匙的因果把柄！"), FLinearColor(0.2f, 0.9f, 0.4f), 3.5f);
-		return;
-	}
-	else if (ItemID == FName(TEXT("Item_TownClearance")) || ItemID == FName(TEXT("Item_PassagePermit")))
-	{
-		OpenDocumentReader(
-			FText::FromString(TEXT("【城镇公堂特别通行手谕】")),
-			FText::FromString(TEXT(
-				"【斯卡利茨城镇执政司 通行教谕】\n\n"
-				"奉城镇治安官拉迪姆·冯·斯卡利茨阁下之命：\n\n"
-				"兹证明手谕持有者受命执行城镇特别公务。城镇四方守卫队、北门哨卡及巡逻哨兵，"
-				"凡遇执此手谕者，应予立即放行，免受通缉搜检，并提供一切必要便利。\n\n"
-				"阻挠此手谕者，按公堂抗令罪严惩不贷！\n\n"
-				"签发人：城镇治安官 拉迪姆·冯·斯卡利茨（公堂火漆金印）\n"
-				"（官方凭证：出示给北门守卫马库斯即可依法直接放行通行）"
-			))
-		);
-		if (GM->WorldSimulation)
-		{
-			GM->WorldSimulation->AddGlobalFact(FSemanticEntry::MakeItem(
-				FName(TEXT("Item_PassagePermit")), FText::FromString(TEXT("治安官公堂通行手谕")),
-				FGameplayTag::RequestGameplayTag(TEXT("Item.Official"), false),
-				FName(TEXT("NPC_Radim")), FGameplayTag::RequestGameplayTag(TEXT("Act.Permit.Issued"), false),
-				FName(TEXT("Item_PassagePermit")), FGameplayTag::RequestGameplayTag(TEXT("Mod.Official"), false), 30));
-		}
-		ShowNotification(TEXT("【阅读手谕】你阅读了治安官公堂通行手谕，确信凭借此物可通行全城！"), FLinearColor(0.2f, 0.85f, 1.0f), 3.5f);
-		return;
-	}
-	else
-	{
-		ShowNotification(FString::Printf(TEXT("【使用提示】%s 不是可直接消耗或阅读的物品。"), *ItemID.ToString()), FLinearColor(0.8f, 0.8f, 0.8f), 3.0f);
-		return;
-	}
-
-	if (bConsumed)
-	{
-		// Deduct 1 item stack from single-writer simulation
-		GM->WorldSimulation->RemoveItemStack(PlayerInvID, ItemID, 1);
-
-		// Recalculate carry weight
-		if (FItemStackContainer* UpdatedInv = GM->WorldState->Containers.Find(PlayerInvID))
-		{
-			Stats->RecalculateCarryWeight(UpdatedInv->Stacks);
-		}
-
-		if (ACWCharacter* AIChar = Cast<ACWCharacter>(Pawn))
-		{
-			AIChar->UpdateMovementConstraints();
-		}
-
-		ShowNotification(ConsumedMsg, FLinearColor(0.25f, 1.0f, 0.45f), 4.5f);
-		UE_LOG(LogCW, Log, TEXT("[Inventory] Player consumed 1x %s. %s"), *ItemID.ToString(), *ConsumedMsg);
+		ShowNotification(Result.NotificationMsg, Result.NotificationColor, Result.NotificationDuration);
 	}
 }
 

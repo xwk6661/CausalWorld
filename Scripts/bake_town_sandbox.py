@@ -257,6 +257,8 @@ def main():
             sma.set_actor_label(f"Prop_{idx:02d}_{prop_type}_{part_idx}")
             sma.set_folder_path("5_Props")
             sma.tags.append(unreal.Name("CWThematicProp"))
+            if prop_type == "Barricade":
+                sma.tags.append(unreal.Name("NorthGateBarrier"))
             sma.set_actor_scale3d(scale)
             smc = sma.static_mesh_component
             if smc:

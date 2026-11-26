@@ -802,6 +802,15 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 					if ((*PlayerJson)->TryGetNumberField(TEXT("CurrentHealth"), PHPVal))
 					{
 						PlayerChar->SpecialStats->CurrentHealth = static_cast<float>(PHPVal);
+						if (GM && GM->WorldSimulation)
+						{
+							GM->WorldSimulation->SyncEntityHealth(FName(TEXT("Player")), PlayerChar->SpecialStats->CurrentHealth);
+						}
+						else if (GM && GM->WorldState)
+						{
+							GM->WorldState->SetEntityHealth(FName(TEXT("Player")), PlayerChar->SpecialStats->CurrentHealth);
+						}
+						PlayerChar->SpecialStats->OnSpecialStatsChanged.Broadcast();
 					}
 					if ((*PlayerJson)->TryGetNumberField(TEXT("CurrentActionPoints"), PAPVal))
 					{
@@ -920,22 +929,11 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 						if (bDead && !NPC->IsDead())
 						{
 							NPC->Die();
-							if (GM && GM->WorldState)
-							{
-								GM->WorldState->DeadEntities.Add(NPC->NPCID);
-								GM->WorldState->SetEntityHealth(NPC->NPCID, 0.0f);
-							}
 						}
 						else if (!bDead && NPC->IsDead())
 						{
 							// P1-1: 读档复活同步权威世界状态
 							NPC->Revive();
-							if (GM && GM->WorldState)
-							{
-								GM->WorldState->DeadEntities.Remove(NPC->NPCID);
-								const float RevivedHealth = NPC->SpecialStats ? NPC->SpecialStats->GetMaxHealth() : 100.0f;
-								GM->WorldState->SetEntityHealth(NPC->NPCID, RevivedHealth);
-							}
 						}
 
 						if (NPCObj->HasField(TEXT("CurrentHealth")) && NPC->SpecialStats)
@@ -944,10 +942,18 @@ bool UCWSaveManager::LoadGame(const FString& SlotName)
 							if (NPCObj->TryGetNumberField(TEXT("CurrentHealth"), NpcHP))
 							{
 								NPC->SpecialStats->CurrentHealth = static_cast<float>(NpcHP);
-								if (!bDead && GM && GM->WorldState)
+								if (!bDead && GM)
 								{
-									GM->WorldState->SetEntityHealth(NPC->NPCID, NPC->SpecialStats->CurrentHealth);
+									if (GM->WorldSimulation)
+									{
+										GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, NPC->SpecialStats->CurrentHealth);
+									}
+									else if (GM->WorldState)
+									{
+										GM->WorldState->SetEntityHealth(NPC->NPCID, NPC->SpecialStats->CurrentHealth);
+									}
 								}
+								NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
 							}
 						}
 

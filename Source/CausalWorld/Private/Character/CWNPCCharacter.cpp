@@ -22,6 +22,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
+#include "Interaction/InteractionFlowDispatcher.h"
+#include "Simulation/Quest/PreemptiveFactTracker.h"
 #include "Dialogue/CWDialogueTypes.h"
 #include "DrawDebugHelpers.h"
 #include "Core/CWLog.h"
@@ -271,6 +273,7 @@ void ACWNPCCharacter::BeginPlay()
 	if (SpecialStats)
 	{
 		SpecialStats->CurrentHealth = SpecialStats->GetMaxHealth();
+		SpecialStats->OnSpecialStatsChanged.Broadcast();
 	}
 
 	// 注册到 WorldState，确保 WorldSimulation 与全局因果模拟认可 NPC 真实血量
@@ -280,7 +283,15 @@ void ACWNPCCharacter::BeginPlay()
 		{
 			if (!GM->WorldState->EntityHealth.Contains(NPCID))
 			{
-				GM->WorldState->SetEntityHealth(NPCID, SpecialStats ? SpecialStats->GetMaxHealth() : 100.0f);
+				const float InitHP = SpecialStats ? SpecialStats->GetMaxHealth() : 100.0f;
+				if (GM->WorldSimulation)
+				{
+					GM->WorldSimulation->SyncEntityHealth(NPCID, InitHP);
+				}
+				else
+				{
+					GM->WorldState->SetEntityHealth(NPCID, InitHP);
+				}
 			}
 		}
 	}
@@ -653,12 +664,7 @@ bool ACWNPCCharacter::IsInvulnerable() const
 
 void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride)
 {
-	if (bIsDead)
-	{
-		return;
-	}
-
-	if (IsInvulnerable())
+	if (bIsDead || IsInvulnerable() || DamageAmount <= 0.0f)
 	{
 		return;
 	}
@@ -669,9 +675,58 @@ void ACWNPCCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float 
 		CombatComponent->ApplyPoiseDamage(PoiseDamageOverride >= 0.0f ? PoiseDamageOverride : DamageAmount * 1.2f, Attacker);
 	}
 
-	if (SpecialStats)
+	FName AttackerID = Attacker ? Attacker->GetFName() : NAME_None;
+	if (Cast<ACWCharacter>(Attacker))
+	{
+		AttackerID = FName(TEXT("Player"));
+	}
+	else if (ACWNPCCharacter* AttackerNPC = Cast<ACWNPCCharacter>(Attacker))
+	{
+		AttackerID = AttackerNPC->NPCID;
+	}
+
+	bool bKilledInSim = false;
+	if (UWorld* World = GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation && GM->WorldState)
+			{
+				if (!GM->WorldState->EntityHealth.Contains(NPCID))
+				{
+					const float InitHP = SpecialStats ? SpecialStats->CurrentHealth : 100.0f;
+					GM->WorldSimulation->SyncEntityHealth(NPCID, InitHP);
+				}
+				if (GM->WorldSimulation->ApplyDamage(
+					AttackerID,
+					NPCID,
+					DamageAmount,
+					FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
+					bKilledInSim))
+				{
+					if (SpecialStats)
+					{
+						SpecialStats->CurrentHealth = GM->WorldState->GetEntityHealth(NPCID, 0.0f);
+						SpecialStats->OnSpecialStatsChanged.Broadcast();
+					}
+				}
+			}
+			else if (SpecialStats)
+			{
+				SpecialStats->TakeDamage(DamageAmount);
+				SpecialStats->OnSpecialStatsChanged.Broadcast();
+			}
+		}
+		else if (SpecialStats)
+		{
+			SpecialStats->TakeDamage(DamageAmount);
+			SpecialStats->OnSpecialStatsChanged.Broadcast();
+		}
+	}
+	else if (SpecialStats)
 	{
 		SpecialStats->TakeDamage(DamageAmount);
+		SpecialStats->OnSpecialStatsChanged.Broadcast();
 	}
 
 	// 材质受创红闪
@@ -898,13 +953,26 @@ void ACWNPCCharacter::Die()
 	}
 
 	// 在单真理源 WorldState 中初始化老滚式尸体掉落容器 (Corpse Container)
+	if (SpecialStats)
+	{
+		SpecialStats->CurrentHealth = 0.0f;
+		SpecialStats->OnSpecialStatsChanged.Broadcast();
+	}
+
 	if (UWorld* World = GetWorld())
 	{
 		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 		{
+			if (GM->WorldSimulation)
+			{
+				GM->WorldSimulation->SyncEntityHealth(NPCID, 0.0f);
+			}
+			else if (GM->WorldState)
+			{
+				GM->WorldState->MarkEntityDead(NPCID);
+			}
 			if (GM->WorldState)
 			{
-				GM->WorldState->DeadEntities.Add(NPCID);
 				FName CorpseContainerID = FName(*FString::Printf(TEXT("Corpse_%s"), *NPCID.ToString()));
 				if (!GM->WorldState->Containers.Contains(CorpseContainerID))
 				{
@@ -964,6 +1032,22 @@ void ACWNPCCharacter::Die()
 
 					GM->WorldState->Containers.Add(CorpseContainerID, CorpseContainer);
 					UE_LOG(LogCW, Log, TEXT("[NPC Combat] 成功初始化尸体搜刮容器 %s"), *CorpseContainerID.ToString());
+				}
+			}
+		}
+	}
+
+	// 物理阵亡事件与先置击杀事实同步至玩家感知链路
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn()))
+			{
+				if (PlayerChar->SpecialStats)
+				{
+					UPreemptiveFactTracker::CaptureEliminationFact(PlayerChar->SpecialStats, NPCID, DisplayName);
+					PlayerChar->SpecialStats->OnSpecialStatsChanged.Broadcast();
 				}
 			}
 		}
@@ -1089,6 +1173,24 @@ void ACWNPCCharacter::Revive()
 	if (SpecialStats)
 	{
 		SpecialStats->CurrentHealth = SpecialStats->GetMaxHealth();
+		SpecialStats->OnSpecialStatsChanged.Broadcast();
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			const float RevivedHP = SpecialStats ? SpecialStats->CurrentHealth : 100.0f;
+			if (GM->WorldSimulation)
+			{
+				GM->WorldSimulation->SyncEntityHealth(NPCID, RevivedHP);
+			}
+			else if (GM->WorldState)
+			{
+				GM->WorldState->DeadEntities.Remove(NPCID);
+				GM->WorldState->SetEntityHealth(NPCID, RevivedHP);
+			}
+		}
 	}
 
 	DispatchBehaviorPackage(ENPCBehaviorPackage::Sentry_Idle);
@@ -1167,16 +1269,8 @@ void ACWNPCCharacter::Tick(float DeltaTime)
 			{
 				if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(CombatTarget.Get()))
 				{
-					if (ACWGameModeBase* GM = GetWorld()->GetAuthGameMode<ACWGameModeBase>())
-					{
-						if (GM->WorldSimulation)
-						{
-							bool bKilled = false;
-							GM->WorldSimulation->ApplyDamage(NPCID, FName(TEXT("Player")), 12.0f, FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), bKilled);
-						}
-						PlayerChar->ReceiveDamage(12.0f, this);
-						UE_LOG(LogCW, Log, TEXT("[NPC Combat] %s 命中玩家，造成 12 点近战伤害！"), *NPCID.ToString());
-					}
+					PlayerChar->ReceiveDamage(12.0f, this);
+					UE_LOG(LogCW, Log, TEXT("[NPC Combat] %s 命中玩家，发起 12 点近战判定！"), *NPCID.ToString());
 				}
 			}
 		}
@@ -1356,18 +1450,10 @@ void ACWNPCCharacter::DispatchBehaviorPackage(ENPCBehaviorPackage NewPackage)
 			}
 		}
 
-		// 收起/打开北门实体路障
+		// 收起/打开北门实体路障（统一经 UInteractionFlowDispatcher 停用碰撞）
 		if (UWorld* World = GetWorld())
 		{
-			for (TActorIterator<AActor> It(World); It; ++It)
-			{
-				if (It->ActorHasTag(FName(TEXT("NorthGateBarrier"))))
-				{
-					It->SetActorEnableCollision(false);
-					It->SetActorHiddenInGame(true);
-					UE_LOG(LogCW, Display, TEXT("[NPC ActionPackage] 北门哨卡路障已收起开放！"));
-				}
-			}
+			UInteractionFlowDispatcher::RetractNorthGateBarriers(World);
 
 			if (APlayerController* PC = World->GetFirstPlayerController())
 			{

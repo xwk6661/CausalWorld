@@ -107,6 +107,25 @@ public:
 	bool ApplyDamage(FName AttackerID, FName TargetID, float DamageAmount, FGameplayTag DamageTypeTag, bool& bOutKilled);
 
 	/**
+	 * 单写者同步实体生命值（用于角色初始化、复活或读档还原）
+	 * @param TargetID   实体 ID（玩家为 "Player"，NPC 为 NPCID）
+	 * @param NewHealth  目标生命值（> 0 时同步移出死亡名单）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Combat")
+	void SyncEntityHealth(FName TargetID, float NewHealth);
+
+	/**
+	 * 单写者权威生命恢复事务（治疗药剂 / 恢复效果专用）
+	 * @param TargetID     实体 ID
+	 * @param HealAmount   恢复量（需 > 0）
+	 * @param MaxHealth    目标最大生命上限
+	 * @param OutNewHealth 恢复后的权威生命值
+	 * @return 恢复成功返回 true；目标已阵亡或状态无效返回 false
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Combat")
+	bool HealEntity(FName TargetID, float HealAmount, float MaxHealth, float& OutNewHealth);
+
+	/**
 	 * 将世界增量状态导出为 JSON 字符串 (供老滚式增量存档使用)
 	 * @param OutJsonString [输出] 序列化后的 JSON 文本
 	 * @return 导出成功返回 true

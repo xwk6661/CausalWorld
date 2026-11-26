@@ -4,10 +4,10 @@
 #include "SpecialStatsComponent.h"
 #include "WorldState.h"
 #include "WorldSimulation.h"
+#include "InteractionFlowDispatcher.h"
 #include "Character/CWNPCCharacter.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWHUD.h"
-#include "EngineUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Core/CWLog.h"
@@ -774,173 +774,24 @@ void UDialogueSession::DispatchEvent(FName EventTag)
 		);
 	}
 
-	const FName PlayerInvID(TEXT("Player_Inventory"));
+	// 所有涉及世界账本、库存、悬赏与 NPC 状态的业务突变均下沉至 UInteractionFlowDispatcher 统一处理
+	FString NotificationMsg;
+	FLinearColor NotificationColor = FLinearColor::White;
+	float NotificationDuration = 4.5f;
+	UInteractionFlowDispatcher::HandleDialogueWorldEvent(
+		World,
+		EventTag,
+		CachedNPC.Get(),
+		CachedPlayer.Get(),
+		CurrentNodeID,
+		NotificationMsg,
+		NotificationColor,
+		NotificationDuration
+	);
 
-	// ==========================================
-	// 核心剧情因果分支专有事件响应
-	// ==========================================
-
-	// 1. 关卡路障放行：北门守卫妥协或通关
-	if (EventTag == FName(TEXT("Act.Gate.Open")) || EventTag == FName(TEXT("Act.Door.Unlock")))
+	if (AIHUD && !NotificationMsg.IsEmpty())
 	{
-		if (ACWNPCCharacter* NPC = CachedNPC.Get())
-		{
-			NPC->BaseNegotiationDifficulty = 0;
-			NPC->SetCurrentDialogueNode(FName(TEXT("GateAlreadyOpen")));
-			NPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Yield_OpenGate);
-			UE_LOG(LogCW, Log, TEXT("[DialogueSession] Act.Gate.Open 已派发，守卫妥协放行！"));
-		}
-
-		if (World)
-		{
-			for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
-			{
-				ACWNPCCharacter* GuardNPC = *It;
-				if (GuardNPC && (GuardNPC->NPCID == FName(TEXT("Guard_Greg")) || GuardNPC->NPCID == FName(TEXT("Guard_Hans"))))
-				{
-					GuardNPC->BaseNegotiationDifficulty = 0;
-					GuardNPC->SetCurrentDialogueNode(FName(TEXT("GateAlreadyOpen")));
-					if (GuardNPC->CurrentBehaviorPackage != ENPCBehaviorPackage::Yield_OpenGate)
-					{
-						GuardNPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Yield_OpenGate);
-					}
-				}
-			}
-		}
-	}
-	// 2. 黑市销赃事务 (弗里茨): 扣除领主银烛台 -> 增加 120 金币 + 清除玩家通缉悬赏
-	else if (EventTag == FName(TEXT("Act.Item.Fenced")))
-	{
-		if (GM && GM->WorldSimulation && GM->WorldState)
-		{
-			GM->WorldSimulation->RemoveItemStack(PlayerInvID, FName(TEXT("Item_Silver_Candlestick")), 1);
-
-			FItemStack GoldReward(FName(TEXT("Item_GoldCoin")), 120, false, NAME_None, 0.01f, 1);
-			GM->WorldSimulation->AddItemStack(PlayerInvID, GoldReward);
-
-			FName FritzContainerID = CachedNPC.IsValid() ? CachedNPC->NPCID : FName(TEXT("NPC_Fritz"));
-			FItemStack FencedStack(FName(TEXT("Item_Silver_Candlestick")), 1, false, FritzContainerID, 2.5f, 120);
-			GM->WorldSimulation->AddItemStack(FritzContainerID, FencedStack);
-
-			GM->WorldSimulation->ClearBounty(FName(TEXT("Player")));
-
-			// 刷新载重
-			if (APawn* PlayerPawn = CachedPlayer.Get())
-			{
-				if (USpecialStatsComponent* Stats = PlayerPawn->FindComponentByClass<USpecialStatsComponent>())
-				{
-					if (FItemStackContainer* UpdatedInv = GM->WorldState->Containers.Find(PlayerInvID))
-					{
-						Stats->RecalculateCarryWeight(UpdatedInv->Stacks);
-					}
-				}
-			}
-
-			if (AIHUD)
-			{
-				AIHUD->ShowNotification(TEXT("【黑市销赃成功】领主银烛台已兑换为 120 金币，通缉悬赏已撤销！"), FLinearColor(1.0f, 0.85f, 0.2f), 5.0f);
-			}
-			UE_LOG(LogCW, Log, TEXT("[DialogueSession] Act.Item.Fenced 销赃事务完成。"));
-		}
-	}
-	// 3. 催债办结事务 (库尼什): 获得 35 金币 + 木箱钥匙
-	else if (EventTag == FName(TEXT("Act.Debt.Settled")))
-	{
-		if (GM && GM->WorldSimulation && GM->WorldState)
-		{
-			FItemStack DebtGold(FName(TEXT("Item_GoldCoin")), 35, false, NAME_None, 0.01f, 1);
-			GM->WorldSimulation->AddItemStack(PlayerInvID, DebtGold);
-
-			FItemStack ChestKey(FName(TEXT("item_chest_key")), 1, false, NAME_None, 0.2f, 15);
-			GM->WorldSimulation->AddItemStack(PlayerInvID, ChestKey);
-
-			if (APawn* PlayerPawn = CachedPlayer.Get())
-			{
-				if (USpecialStatsComponent* Stats = PlayerPawn->FindComponentByClass<USpecialStatsComponent>())
-				{
-					if (FItemStackContainer* UpdatedInv = GM->WorldState->Containers.Find(PlayerInvID))
-					{
-						Stats->RecalculateCarryWeight(UpdatedInv->Stacks);
-					}
-				}
-			}
-
-			if (AIHUD)
-			{
-				AIHUD->ShowNotification(TEXT("【催债办结】获得木箱钥匙与 35 枚流通金币！"), FLinearColor(0.2f, 1.0f, 0.45f), 5.0f);
-			}
-			UE_LOG(LogCW, Log, TEXT("[DialogueSession] Act.Debt.Settled 催债事务完成。"));
-		}
-	}
-	// 4. 杂货商购买金创药水事务 (阿莱娜): 消耗 30 金币购得金创药水 x1
-	else if (EventTag == FName(TEXT("Act.Item.BuyPotion")))
-	{
-		if (GM && GM->WorldSimulation && GM->WorldState)
-		{
-			const int32 CurrentGold = GM->WorldState->GetItemCount(PlayerInvID, FName(TEXT("Item_GoldCoin")));
-			if (CurrentGold >= 30)
-			{
-				GM->WorldSimulation->RemoveItemStack(PlayerInvID, FName(TEXT("Item_GoldCoin")), 30);
-
-				FItemStack PotionStack(FName(TEXT("Item_Potion_Health")), 1, false, NAME_None, 0.5f, 30);
-				GM->WorldSimulation->AddItemStack(PlayerInvID, PotionStack);
-
-				if (APawn* PlayerPawn = CachedPlayer.Get())
-				{
-					if (USpecialStatsComponent* Stats = PlayerPawn->FindComponentByClass<USpecialStatsComponent>())
-					{
-						if (FItemStackContainer* UpdatedInv = GM->WorldState->Containers.Find(PlayerInvID))
-						{
-							Stats->RecalculateCarryWeight(UpdatedInv->Stacks);
-						}
-					}
-				}
-
-				if (AIHUD)
-				{
-					AIHUD->ShowNotification(TEXT("【交易达成】花费 30 金币购得金创药水 x1，已放入背包！"), FLinearColor(0.25f, 1.0f, 0.45f), 5.0f);
-				}
-			}
-			else
-			{
-				if (AIHUD)
-				{
-					AIHUD->ShowNotification(FString::Printf(TEXT("【交易失败】金币不足！购买金创药水需要 30 金币 (当前持有: %d)"), CurrentGold), FLinearColor(1.0f, 0.3f, 0.3f), 4.0f);
-				}
-			}
-		}
-	}
-	// 5. 治安官签发特别通行手谕事务 (拉迪姆): 获得手谕道具 + 北门所有守卫放行
-	else if (EventTag == FName(TEXT("Act.Permit.Issued")))
-	{
-		if (GM && GM->WorldSimulation && GM->WorldState)
-		{
-			FItemStack PermitStack(FName(TEXT("Item_PassagePermit")), 1, false, NAME_None, 0.1f, 100);
-			GM->WorldSimulation->AddItemStack(PlayerInvID, PermitStack);
-
-			if (World)
-			{
-				for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
-				{
-					ACWNPCCharacter* GuardNPC = *It;
-					if (GuardNPC && (GuardNPC->NPCID == FName(TEXT("Guard_Greg")) || GuardNPC->NPCID == FName(TEXT("Guard_Hans"))))
-					{
-						GuardNPC->BaseNegotiationDifficulty = 0;
-						GuardNPC->SetCurrentDialogueNode(FName(TEXT("GateAlreadyOpen")));
-						if (GuardNPC->CurrentBehaviorPackage != ENPCBehaviorPackage::Yield_OpenGate)
-						{
-							GuardNPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Yield_OpenGate);
-						}
-					}
-				}
-			}
-
-			if (AIHUD)
-			{
-				AIHUD->ShowNotification(TEXT("【手谕签发】获得治安官亲笔签署的【北门通行手谕】，哨卡已准予放行！"), FLinearColor(0.3f, 0.9f, 1.0f), 5.0f);
-			}
-			UE_LOG(LogCW, Log, TEXT("[DialogueSession] Act.Permit.Issued 治安官手谕签发完毕。"));
-		}
+		AIHUD->ShowNotification(NotificationMsg, NotificationColor, NotificationDuration);
 	}
 }
 

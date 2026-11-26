@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Core/CWTypes.h"
 #include "CWGameModeBase.generated.h"
 
 class UWorldState;
@@ -96,6 +97,12 @@ public:
 	 * 抓取视口渲染截图供自动化核验与肉眼精准校准。
 	 */
 	void RunSandboxVisualProbe();
+
+	/**
+	 * @brief 监听单写者广播的实时世界事件并自动推进声明式任务图谱（DeclarativeQuestSubsystem）
+	 */
+	UFUNCTION()
+	void HandleLiveWorldEvent(const FWorldEvent& EmittedEvent);
 };
 
 // ==========================================

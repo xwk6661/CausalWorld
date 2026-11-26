@@ -289,6 +289,44 @@ bool UWorldSimulation::ApplyDamage(FName AttackerID, FName TargetID, float Damag
 	return true;
 }
 
+void UWorldSimulation::SyncEntityHealth(FName TargetID, float NewHealth)
+{
+	if (!AuthoritativeState || TargetID.IsNone())
+	{
+		return;
+	}
+
+	const float ClampedHP = FMath::Max(0.0f, NewHealth);
+	if (ClampedHP > 0.0f)
+	{
+		AuthoritativeState->DeadEntities.Remove(TargetID);
+	}
+	AuthoritativeState->SetEntityHealth(TargetID, ClampedHP);
+}
+
+bool UWorldSimulation::HealEntity(FName TargetID, float HealAmount, float MaxHealth, float& OutNewHealth)
+{
+	OutNewHealth = 0.0f;
+	if (!AuthoritativeState || TargetID.IsNone() || HealAmount <= 0.0f)
+	{
+		return false;
+	}
+
+	if (AuthoritativeState->IsEntityDead(TargetID))
+	{
+		return false;
+	}
+
+	const float SafeMaxHealth = FMath::Max(1.0f, MaxHealth);
+	const float CurrentHP = AuthoritativeState->GetEntityHealth(TargetID, SafeMaxHealth);
+	OutNewHealth = FMath::Min(SafeMaxHealth, CurrentHP + HealAmount);
+	AuthoritativeState->SetEntityHealth(TargetID, OutNewHealth);
+
+	const FString HealPayload = FString::Printf(TEXT("{\"HealAmount\":%.1f,\"NewHP\":%.1f}"), HealAmount, OutNewHealth);
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Heal"), false), TargetID, TargetID, HealPayload);
+	return true;
+}
+
 bool UWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 {
 	if (!AuthoritativeState)

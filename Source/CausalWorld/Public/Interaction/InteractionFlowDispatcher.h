@@ -10,6 +10,77 @@
 class USpecialStatsComponent;
 class UCWSmartObjectComponent;
 class UTagMatcher;
+class ACWNPCCharacter;
+class APawn;
+class UWorld;
+
+/** 背包物品使用结算结果（供 HUD / UI 仅承担表现反馈） */
+USTRUCT(BlueprintType)
+struct FInventoryUseResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bHandled = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bConsumed = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bOpenDocument = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	FText DocumentTitle;
+
+	UPROPERTY(BlueprintReadOnly)
+	FText DocumentContent;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bShowFloatingHeal = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	float HealAmount = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly)
+	FVector FloatingLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString NotificationMsg;
+
+	UPROPERTY(BlueprintReadOnly)
+	FLinearColor NotificationColor = FLinearColor::White;
+
+	UPROPERTY(BlueprintReadOnly)
+	float NotificationDuration = 3.5f;
+};
+
+/** 活体扒窃结算结果（供 HUD 仅承担弹窗关闭与提示表现） */
+USTRUCT(BlueprintType)
+struct FPickpocketAttemptResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bValidAttempt = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bSuccess = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bShouldCloseModal = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString NotificationMsg;
+
+	UPROPERTY(BlueprintReadOnly)
+	FLinearColor NotificationColor = FLinearColor::White;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString SecondaryNotificationMsg;
+
+	UPROPERTY(BlueprintReadOnly)
+	FLinearColor SecondaryNotificationColor = FLinearColor::White;
+};
 
 /**
  * @class UInteractionFlowDispatcher
@@ -74,4 +145,42 @@ public:
 		int32& OutDeltaNorm,
 		float& OutSuccessProbability,
 		ENegotiationBand& OutBand);
+
+	/**
+	 * @brief 执行玩家背包物品消耗或线索阅读业务（经由单写者 WorldSimulation 修改生命与事实，HUD 仅做展示）
+	 */
+	static FInventoryUseResult ExecuteUseInventoryItem(UWorld* World, int32 ItemIndex);
+
+	/**
+	 * @brief 执行活体背身扒窃概率掷骰、原子物品转移、悬赏犯罪与守卫联防调度（HUD 仅做通知）
+	 */
+	static FPickpocketAttemptResult ExecutePickpocketAttempt(UWorld* World, ACWNPCCharacter* TargetNPC, int32 ItemIndex);
+
+	/**
+	 * @brief 统一承接对白 DSL 派发的世界因果/库存/悬赏/NPC 行为包变更事务
+	 */
+	static bool HandleDialogueWorldEvent(
+		UWorld* World,
+		FName EventTag,
+		ACWNPCCharacter* SourceNPC,
+		APawn* PlayerPawn,
+		FName CurrentDialogueNode,
+		FString& OutNotificationMsg,
+		FLinearColor& OutNotificationColor,
+		float& OutNotificationDuration);
+
+	/**
+	 * @brief 收起/禁用北门拒马物理路障碰撞与显示（门开启或守卫妥协时统一调用）
+	 */
+	static void RetractNorthGateBarriers(UWorld* World);
+
+	/**
+	 * @brief 实机驱动 UAgentMind::RouteInteraction + DeclarativeQuestSubsystem 抢占式跃迁
+	 */
+	static FRouterOutput EvaluateLiveSemanticRoute(
+		UWorld* World,
+		ACWNPCCharacter* TargetNPC,
+		const FGameplayTag& PlayerIntent,
+		FName OfferedItemID,
+		FString& OutControlledFeedback);
 };

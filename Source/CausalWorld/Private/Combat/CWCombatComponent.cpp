@@ -2052,25 +2052,9 @@ void UCWCombatComponent::CommitDamage(AActor* Victim, AActor* Attacker, float Da
 		VictimID = VictimNPC->NPCID;
 	}
 
-	if (UWorld* World = GetWorld())
-	{
-		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
-		{
-			if (GM->WorldSimulation)
-			{
-				bool bKilled = false;
-				GM->WorldSimulation->ApplyDamage(
-					AttackerID,
-					VictimID,
-					Damage,
-					FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
-					bKilled
-				);
-			}
-		}
-	}
-
-	// 实体层受创：NPC 走统一 ReceiveDamage（生命/AI/死亡/尸体），玩家扣减属性与受击反馈，其他战斗实体仅结算韧性
+	// 实体层受创与单写者权威收敛：
+	// 对玩家与 NPC，由 ReceiveDamage 优先执行 I-Frame / 格挡 / 弹反减免判定后统一写入 WorldSimulation，
+	// 防止未减伤前污染权威血量账本或发生双重扣血。
 	if (ACWNPCCharacter* VictimNPC = Cast<ACWNPCCharacter>(Victim))
 	{
 		VictimNPC->ReceiveDamage(Damage, Attacker, PoiseDamage);
@@ -2079,9 +2063,30 @@ void UCWCombatComponent::CommitDamage(AActor* Victim, AActor* Attacker, float Da
 	{
 		VictimPlayer->ReceiveDamage(Damage, Attacker, PoiseDamage);
 	}
-	else if (UCWCombatComponent* VictimCombat = Victim->FindComponentByClass<UCWCombatComponent>())
+	else
 	{
-		VictimCombat->ApplyPoiseDamage(PoiseDamage, Attacker);
+		if (UWorld* World = GetWorld())
+		{
+			if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+			{
+				if (GM->WorldSimulation)
+				{
+					bool bKilled = false;
+					GM->WorldSimulation->ApplyDamage(
+						AttackerID,
+						VictimID,
+						Damage,
+						FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
+						bKilled
+					);
+				}
+			}
+		}
+
+		if (UCWCombatComponent* VictimCombat = Victim->FindComponentByClass<UCWCombatComponent>())
+		{
+			VictimCombat->ApplyPoiseDamage(PoiseDamage, Attacker);
+		}
 	}
 }
 

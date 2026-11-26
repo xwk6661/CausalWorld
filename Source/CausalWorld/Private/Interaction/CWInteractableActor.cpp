@@ -9,7 +9,10 @@
 #include "SpecialStatsComponent.h"
 #include "Simulation/WorldSimulation.h"
 #include "Simulation/WorldState.h"
+#include "Simulation/Quest/PreemptiveFactTracker.h"
+#include "Interaction/InteractionFlowDispatcher.h"
 #include "Core/CWGameModeBase.h"
+#include "EngineUtils.h"
 #include "Core/CWHUD.h"
 #include "Core/CWLog.h"
 #include "Engine/World.h"
@@ -528,6 +531,41 @@ bool ACWInteractableActor::HasRequiredKey(const UWorldSimulation* Sim) const
 	return false;
 }
 
+bool ACWInteractableActor::CanStealthBypass(const ACWCharacter* Interactor, const UWorldSimulation* Sim) const
+{
+	if (InteractableType != ECWInteractableType::Gate || !bIsLocked || !Interactor || !Interactor->IsInStealthMode())
+	{
+		return false;
+	}
+
+	const bool bHasLockpickSkill = Interactor->SpecialStats && Interactor->SpecialStats->GetLockpick() >= 30;
+	const bool bHasGateBypassClue = Sim && Sim->AuthoritativeState &&
+		(Sim->AuthoritativeState->HasGlobalFact(FName(TEXT("Clue_Secret_Ledger"))) ||
+		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Clue_Secret_Ledger"))) ||
+		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("item_chest_key"))));
+	if (!bHasLockpickSkill && !bHasGateBypassClue)
+	{
+		return false;
+	}
+
+	// 必须避开所有存活守卫视线才可悄然潜行撬锁
+	if (const UWorld* World = GetWorld())
+	{
+		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		{
+			const ACWNPCCharacter* NPC = *It;
+			if (NPC && !NPC->IsDead() && NPC->SpecialStats &&
+				NPC->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")) &&
+				NPC->CanSeeActor(Interactor))
+			{
+				return false;
+			}
+		}
+	}
+
+	return true;
+}
+
 bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFailReason) const
 {
 	if (!bIsActive)
@@ -546,13 +584,13 @@ bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFai
 	{
 		if (const UWorldSimulation* Sim = ResolveWorldSimulation())
 		{
-			if (HasRequiredFact(Sim) || HasRequiredKey(Sim))
+			if (HasRequiredFact(Sim) || HasRequiredKey(Sim) || CanStealthBypass(Interactor, Sim))
 			{
 				return true;
 			}
 		}
 
-		OutFailReason = TEXT("城门紧闭，需要北门守卫放行手谕或钥匙！");
+		OutFailReason = TEXT("城门紧闭，需要北门守卫放行手谕、钥匙或隐蔽潜行撬锁！");
 		return false;
 	}
 
@@ -614,7 +652,18 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 
 			if (bSuccess)
 			{
-				// 重新计算负重
+				// 实机搜刮宝箱：同步记录先置事实（赃物盗窃 / 破箱侵入）并重算负重
+				if (Interactor->SpecialStats)
+				{
+					if (bContainedItemStolen || ContainedItemOwnerID != FName(TEXT("Player")))
+					{
+						UPreemptiveFactTracker::CaptureTheftFact(Interactor->SpecialStats, ContainedItemID, ContainedItemOwnerID);
+					}
+					if (bIsLocked)
+					{
+						UPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
+					}
+				}
 				if (Sim->AuthoritativeState)
 				{
 					if (FItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
@@ -625,6 +674,10 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 						}
 						Interactor->UpdateMovementConstraints();
 					}
+				}
+				if (Interactor->SpecialStats)
+				{
+					Interactor->SpecialStats->OnSpecialStatsChanged.Broadcast();
 				}
 
 				if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
@@ -678,9 +731,10 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 	case ECWInteractableType::Gate:
 	{
 		bool bUnlockedByKey = false;
-		if (bIsLocked && Sim && !HasRequiredFact(Sim) && HasRequiredKey(Sim))
+		bool bUnlockedByStealth = false;
+		if (bIsLocked && Sim && !HasRequiredFact(Sim))
 		{
-			if (Sim->RemoveItemStack(FName(TEXT("Player_Inventory")), RequiredKeyID, 1))
+			if (HasRequiredKey(Sim) && Sim->RemoveItemStack(FName(TEXT("Player_Inventory")), RequiredKeyID, 1))
 			{
 				bUnlockedByKey = true;
 				if (Sim->AuthoritativeState)
@@ -695,6 +749,21 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 					}
 				}
 			}
+			else if (CanStealthBypass(Interactor, Sim))
+			{
+				bUnlockedByStealth = true;
+				Sim->EmitEvent(
+					FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Stealth.Unlocked")), false),
+					FName(TEXT("Player")),
+					InteractableID,
+					TEXT("{\"Method\":\"StealthLockpick\"}"));
+				if (Interactor->SpecialStats)
+				{
+					Interactor->SpecialStats->AddXP(30);
+					UPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
+					Interactor->SpecialStats->OnSpecialStatsChanged.Broadcast();
+				}
+			}
 		}
 
 		TriggerOpenGate();
@@ -702,9 +771,15 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 		{
 			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 			{
-				const FString GateMsg = bUnlockedByKey
-					? FString::Printf(TEXT("【钥匙解锁】消耗【%s】，厚重城门轰然开启！"), *FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString())
-					: TEXT("【城门开启】厚重城门轰然开启，北门通道畅通！");
+				FString GateMsg = TEXT("【城门开启】厚重城门轰然开启，北门通道畅通！");
+				if (bUnlockedByKey)
+				{
+					GateMsg = FString::Printf(TEXT("【钥匙解锁】消耗【%s】，厚重城门轰然开启！"), *FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString());
+				}
+				else if (bUnlockedByStealth)
+				{
+					GateMsg = TEXT("【潜行撬锁】趁守卫视线盲区悄然拔除门闩，北门已无声开启！（+30 经验）");
+				}
 				AIHUD->ShowNotification(GateMsg, FLinearColor(0.4f, 1.0f, 0.5f), 3.0f);
 			}
 		}
@@ -726,7 +801,8 @@ void ACWInteractableActor::TriggerOpenGate()
 		bIsOpened = true;
 		bIsOpeningGateAnimation = true;
 		bIsLocked = false;
-		UE_LOG(LogCW, Display, TEXT("[Interactable] 机关大门触发开启: %s"), *InteractableID.ToString());
+		UInteractionFlowDispatcher::RetractNorthGateBarriers(GetWorld());
+		UE_LOG(LogCW, Display, TEXT("[Interactable] 机关大门触发开启并停用门前拒马阻挡: %s"), *InteractableID.ToString());
 	}
 }
 

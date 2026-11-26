@@ -70,6 +70,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|AI")
 	TObjectPtr<UCWNPCAIDataAsset> AIDataAsset;
 
+	/**
+	 * @brief 双模调度互斥开关：
+	 * - false（默认，无活跃 BehaviorTree 运行时）：由 ACWAIController::Tick 单点驱动感知与行为包；
+	 * - true（或检测到 BehaviorTreeComponent->IsRunning()）：交由原生 BT 服务与 BTTask_CWExecutePackage 驱动，Tick 自动退让避免双重调用。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|AI")
+	bool bDrivePackagesFromBehaviorTree = false;
+
 	// ==========================================
 	// 行为包堆栈与状态机
 	// ==========================================
@@ -362,6 +370,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|AI|Packages")
 	bool HasActivePackage() const { return bHasActivePackage; }
 
+	/** @brief 当前是否由原生 BehaviorTree 独占驱动感知与行为包步进（与 Tick 严格互斥） */
+	UFUNCTION(BlueprintPure, Category = "CW|AI")
+	bool IsDrivenByBehaviorTree() const;
+
 	/** @brief 获取最近一次播报台词 */
 	UFUNCTION(BlueprintPure, Category = "CW|AI|Dialogue")
 	FText GetLastEmittedBark() const { return LastEmittedBark; }
@@ -403,10 +415,23 @@ protected:
 	/** @brief 妥协让路/求饶包执行 */
 	void ExecuteYieldPackage(float DeltaTime);
 
+	/**
+	 * @brief 单通道目标移动驱动：优先尝试 NavMesh MoveToLocation 寻路；
+	 * 当缺少 NavMesh（如白盒空图或无头测试）时退回单次 AddMovementInput，彻底根除 MoveTo + AddActorWorldOffset + AddMovementInput 三方叠用冲突。
+	 */
+	void DriveMovementTowards(const FVector& TargetLocation, float AcceptanceRadius, float InputScale = 1.0f, bool bAllowNavMeshPathfinding = true);
+
+	/** @brief 单通道方向移动驱动（用于环绕/拉扯/后撤微调，自动中止冲突路径请求） */
+	void DriveMovementAlongDirection(const FVector& WorldDirection, float InputScale = 1.0f);
+
 private:
 	/** @brief 当前对话交互对象 */
 	TWeakObjectPtr<AActor> CurrentDialoguePartner;
 
 	/** @brief 上一次评估时的警觉层级，用于捕捉状态跳变 */
 	ECWAlertLevel PreviousAlertLevel = ECWAlertLevel::Normal;
+
+	/** @brief 帧级去重守卫：防止 BT 任务与 Controller Tick 在同一帧重复步进 */
+	uint64 LastPackageExecutedFrame = MAX_uint64;
+	uint64 LastPerceptionTickFrame = MAX_uint64;
 };

@@ -12,6 +12,7 @@
 #include "Core/CWLog.h"
 #include "SpecialStatsComponent.h"
 #include "NavigationSystem.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "EngineUtils.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
@@ -435,6 +436,58 @@ void ACWAIController::EvaluateActivePackage()
 	}
 }
 
+bool ACWAIController::IsDrivenByBehaviorTree() const
+{
+	return bDrivePackagesFromBehaviorTree || (BehaviorTreeComponent && BehaviorTreeComponent->IsRunning());
+}
+
+void ACWAIController::DriveMovementTowards(const FVector& TargetLocation, float AcceptanceRadius, float InputScale, bool bAllowNavMeshPathfinding)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead())
+	{
+		return;
+	}
+
+	const FVector MoveDir = (TargetLocation - NPC->GetActorLocation()).GetSafeNormal2D();
+	if (MoveDir.IsNearlyZero())
+	{
+		return;
+	}
+
+	if (bAllowNavMeshPathfinding)
+	{
+		const EPathFollowingRequestResult::Type MoveReq = MoveToLocation(TargetLocation, AcceptanceRadius, false, true, true, false);
+		if (MoveReq == EPathFollowingRequestResult::RequestSuccessful)
+		{
+			return;
+		}
+	}
+
+	NPC->AddMovementInput(MoveDir, FMath::Clamp(InputScale, 0.0f, 1.0f));
+}
+
+void ACWAIController::DriveMovementAlongDirection(const FVector& WorldDirection, float InputScale)
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC || NPC->IsDead())
+	{
+		return;
+	}
+
+	const FVector MoveDir = WorldDirection.GetSafeNormal2D();
+	if (MoveDir.IsNearlyZero())
+	{
+		return;
+	}
+
+	if (GetMoveStatus() == EPathFollowingStatus::Moving)
+	{
+		StopMovement();
+	}
+	NPC->AddMovementInput(MoveDir, FMath::Clamp(InputScale, 0.0f, 1.0f));
+}
+
 void ACWAIController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -445,14 +498,19 @@ void ACWAIController::Tick(float DeltaTime)
 		return;
 	}
 
-	// 1. 评估并执行感知反馈（玩家靠近注目、问候、听觉警觉）
-	TickPerceptionFeedback(DeltaTime);
+	const bool bBTDriven = IsDrivenByBehaviorTree();
+
+	// 1. 仅在非 BehaviorTree 接管模式下由 Tick 评估感知，避免与 BTService_CWPerception 双重触发
+	if (!bBTDriven)
+	{
+		TickPerceptionFeedback(DeltaTime);
+	}
 
 	// 2. 周期性检查行为包堆栈抢占条件
 	EvaluateActivePackage();
 
-	// 3. 步进当前行为包位移与逻辑
-	if (bHasActivePackage)
+	// 3. 仅在非 BehaviorTree 接管模式下由 Tick 步进行为包位移，避免与 BTTask_CWExecutePackage 冲突
+	if (!bBTDriven && bHasActivePackage)
 	{
 		ExecuteCurrentPackage(DeltaTime);
 	}
@@ -460,6 +518,12 @@ void ACWAIController::Tick(float DeltaTime)
 
 void ACWAIController::ExecuteCurrentPackage(float DeltaTime)
 {
+	if (LastPackageExecutedFrame == GFrameCounter)
+	{
+		return;
+	}
+	LastPackageExecutedFrame = GFrameCounter;
+
 	switch (CurrentPackage.PackageType)
 	{
 	case ECWAIPackageType::Patrol:
@@ -532,11 +596,7 @@ void ACWAIController::ExecutePatrolPackage(float DeltaTime)
 		{
 			FRotator TargetRot = MoveDir.Rotation();
 			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
-			MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
-
-			FHitResult SweepHit;
-			NPC->AddActorWorldOffset(MoveDir * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
-			NPC->AddMovementInput(MoveDir, 1.0f);
+			DriveMovementTowards(CurrentDestination, CurrentPackage.AcceptanceRadius, 1.0f, true);
 		}
 	}
 }
@@ -582,11 +642,7 @@ void ACWAIController::ExecuteWanderPackage(float DeltaTime)
 		{
 			FRotator TargetRot = MoveDir.Rotation();
 			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
-			MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
-
-			FHitResult SweepHit;
-			NPC->AddActorWorldOffset(MoveDir * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
-			NPC->AddMovementInput(MoveDir, 1.0f);
+			DriveMovementTowards(CurrentDestination, CurrentPackage.AcceptanceRadius, 1.0f, true);
 		}
 	}
 }
@@ -606,11 +662,7 @@ void ACWAIController::ExecuteSentryPackage(float DeltaTime)
 		FVector MoveDir = (CurrentDestination - PawnLoc).GetSafeNormal2D();
 		FRotator TargetRot = MoveDir.Rotation();
 		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 6.0f));
-		MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
-
-		FHitResult SweepHit;
-		NPC->AddActorWorldOffset(MoveDir * (120.0f * DeltaTime), true, &SweepHit);
-		NPC->AddMovementInput(MoveDir, 0.6f);
+		DriveMovementTowards(CurrentDestination, CurrentPackage.AcceptanceRadius, 0.6f, true);
 	}
 	else
 	{
@@ -646,11 +698,7 @@ void ACWAIController::ExecuteInvestigatePackage(float DeltaTime)
 		{
 			FRotator TargetRot = MoveDir.Rotation();
 			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
-			MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
-
-			FHitResult SweepHit;
-			NPC->AddActorWorldOffset(MoveDir * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
-			NPC->AddMovementInput(MoveDir, 1.0f);
+			DriveMovementTowards(CurrentDestination, CurrentPackage.AcceptanceRadius, 1.0f, true);
 		}
 	}
 	else
@@ -876,11 +924,7 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 
 			FVector TangentDir = FVector::CrossProduct(ToTarget, FVector::UpVector) * (float)StrafeDirection;
 			FVector RecoveryDriftDir = (-ToTarget * 0.3f + TangentDir * 0.7f).GetSafeNormal2D();
-			const float SpacingSpeed = 30.0f; // 极低速调息踱步，确保玩家轻易跟上并痛击敌人
-
-			FHitResult SweepHit;
-			NPC->AddActorWorldOffset(RecoveryDriftDir * (SpacingSpeed * DeltaTime), true, &SweepHit);
-			NPC->AddMovementInput(RecoveryDriftDir, 0.2f);
+			DriveMovementAlongDirection(RecoveryDriftDir, 0.2f);
 
 			if (CombatRetreatTimer <= 0.0f || Dist2D >= 300.0f)
 			{
@@ -952,11 +996,7 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 		{
 			// 远距离：平缓踱步逼近
 			SetActionState(ECWAIActionState::Moving);
-			MoveToLocation(TargetLoc, OptimalMeleeDist, false, true, true, false);
-
-			FHitResult SweepHit;
-			NPC->AddActorWorldOffset(ToTarget * (DuelMoveSpeed * 1.2f * DeltaTime), true, &SweepHit);
-			NPC->AddMovementInput(ToTarget, 1.0f);
+			DriveMovementTowards(TargetLoc, OptimalMeleeDist, 1.0f, true);
 		}
 		else if (Dist2D > 130.0f)
 		{
@@ -974,17 +1014,13 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 				StrafeDir = TangentDir;
 			}
 
-			FHitResult SweepHit;
-			NPC->AddActorWorldOffset(StrafeDir * (DuelMoveSpeed * DeltaTime), true, &SweepHit);
-			NPC->AddMovementInput(StrafeDir, 0.75f);
+			DriveMovementAlongDirection(StrafeDir, 0.75f);
 		}
 		else
 		{
 			// 极近距离 (<130cm)：纯侧向微调身位，坚决不向后滑步逃跑，方便玩家出拳命中
 			SetActionState(ECWAIActionState::Moving);
-			FHitResult SweepHit;
-			NPC->AddActorWorldOffset(TangentDir * (DuelMoveSpeed * 0.5f * DeltaTime), true, &SweepHit);
-			NPC->AddMovementInput(TangentDir, 0.4f);
+			DriveMovementAlongDirection(TangentDir, 0.4f);
 		}
 
 		// 9. 战术进攻决策：开启前摇蓄势 (Telegraphed Attack Windup)
@@ -1074,20 +1110,13 @@ void ACWAIController::ExecuteCombatPackage(float DeltaTime)
 	if ((Mode == ECWCombatMode::Ranged || Mode == ECWCombatMode::Magic) && Dist2D < 200.0f)
 	{
 		SetActionState(ECWAIActionState::Moving);
-		FVector AwayDir = -ToTarget;
-		FHitResult SweepHit;
-		NPC->AddActorWorldOffset(AwayDir * ((CurrentPackage.MovementSpeed * 0.75f) * DeltaTime), true, &SweepHit);
-		NPC->AddMovementInput(AwayDir, 0.75f);
+		DriveMovementAlongDirection(-ToTarget, 0.75f);
 	}
 	else if (Dist2D > EngagementDist)
 	{
 		// 处于攻击范围外：平滑跑步追击
 		SetActionState(ECWAIActionState::Moving);
-		MoveToLocation(TargetLoc, EngagementDist, false, true, true, false);
-
-		FHitResult SweepHit;
-		NPC->AddActorWorldOffset(ToTarget * (CurrentPackage.MovementSpeed * DeltaTime), true, &SweepHit);
-		NPC->AddMovementInput(ToTarget, 1.0f);
+		DriveMovementTowards(TargetLoc, EngagementDist, 1.0f, true);
 	}
 	else
 	{
@@ -1159,13 +1188,7 @@ void ACWAIController::ExecuteFleePackage(float DeltaTime)
 		// 严密面向行进逃跑方向，绝对不再与玩家朝向对抗
 		FRotator TargetRot = MoveDir.Rotation();
 		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 10.0f));
-
-		MoveToLocation(CurrentDestination, CurrentPackage.AcceptanceRadius, false, true, true, false);
-
-		const float FleeSpeed = CurrentPackage.MovementSpeed > 0.0f ? CurrentPackage.MovementSpeed : 380.0f;
-		FHitResult SweepHit;
-		NPC->AddActorWorldOffset(MoveDir * (FleeSpeed * DeltaTime), true, &SweepHit);
-		NPC->AddMovementInput(MoveDir, 1.0f);
+		DriveMovementTowards(CurrentDestination, CurrentPackage.AcceptanceRadius, 1.0f, true);
 	}
 }
 
@@ -1208,15 +1231,17 @@ void ACWAIController::ExecuteYieldPackage(float DeltaTime)
 		FVector Dir = (YieldTarget - PawnLoc).GetSafeNormal2D();
 		FRotator TargetRot = Dir.Rotation();
 		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
-
-		FHitResult SweepHit;
-		NPC->AddActorWorldOffset(Dir * (150.0f * DeltaTime), true, &SweepHit);
-		NPC->AddMovementInput(Dir, 0.5f);
+		DriveMovementTowards(YieldTarget, 20.0f, 0.5f, true);
 	}
 }
 
 void ACWAIController::TickPerceptionFeedback(float DeltaTime)
 {
+	if (LastPerceptionTickFrame == GFrameCounter)
+	{
+		return;
+	}
+	LastPerceptionTickFrame = GFrameCounter;
 	ACWNPCCharacter* NPC = GetControlledNPC();
 	if (!NPC || NPC->IsDead())
 	{

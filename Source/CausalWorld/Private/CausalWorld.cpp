@@ -88,6 +88,7 @@ static void RegisterNativeTags()
 	AddTag("Act.Favor.Received", "受领恩惠人情");
 	AddTag("Act.Combat.Eliminated", "武装击杀除名");
 	AddTag("Act.Combat.Hit", "近战普通击中");
+	AddTag("Act.Combat.Heal", "生命恢复治疗事件");
 	AddTag("Act.Combat.Death", "角色战斗阵亡死亡");
 	AddTag("Act.Combat.AllyAssisted", "守卫同盟协同戒备");
 	AddTag("State.Stealth", "角色潜行潜伏状态");

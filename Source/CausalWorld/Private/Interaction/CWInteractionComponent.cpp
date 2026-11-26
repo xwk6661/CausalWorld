@@ -11,6 +11,7 @@
 #include "Core/CWLog.h"
 #include "WorldSimulation.h"
 #include "Simulation/WorldState.h"
+#include "Simulation/Quest/PreemptiveFactTracker.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -479,19 +480,24 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 			}
 		}
 
-		// 重新统计玩家行囊负重并更新移动速度/跳跃约束
+		// 重新统计玩家行囊负重并更新移动速度/跳跃约束；若拾取他人物品同步记录先置盗窃事实
 		if (ACWCharacter* Char = Cast<ACWCharacter>(GetOwner()))
 		{
-			if (Sim->AuthoritativeState)
+			if (Char->SpecialStats)
 			{
-				if (FItemStackContainer* Inv = Sim->AuthoritativeState->Containers.Find(PlayerContainerID))
+				if (bTransferred && (ItemActor->bIsStolen || ItemActor->OriginalOwnerID != FName(TEXT("Player"))))
 				{
-					if (Char->SpecialStats)
+					UPreemptiveFactTracker::CaptureTheftFact(Char->SpecialStats, ItemActor->ItemUniqueId, ItemActor->OriginalOwnerID);
+				}
+				if (Sim->AuthoritativeState)
+				{
+					if (FItemStackContainer* Inv = Sim->AuthoritativeState->Containers.Find(PlayerContainerID))
 					{
 						Char->SpecialStats->RecalculateCarryWeight(Inv->Stacks);
 					}
-					Char->UpdateMovementConstraints();
 				}
+				Char->UpdateMovementConstraints();
+				Char->SpecialStats->OnSpecialStatsChanged.Broadcast();
 			}
 		}
 	}

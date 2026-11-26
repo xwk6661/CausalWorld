@@ -214,6 +214,24 @@ void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
 		bool bOk = CurrentDialogueNPC->DialogueSession->ChooseOption(ChoiceIdx);
 		if (bOk)
 		{
+			// 若玩家在声明式对白中选择 Channel 3（语义呈证/因果交涉），同步触发实机 AgentMind 路由与任务跳步评估
+			if (RawChoices[ChoiceIdx].Channel == EInteractionChannel::Channel3_EvidenceLeverage)
+			{
+				FString SemanticFeedback;
+				LatestNegotiationResult.Channel = EInteractionChannel::Channel3_EvidenceLeverage;
+				LatestNegotiationResult.RouterOutput = UInteractionFlowDispatcher::EvaluateLiveSemanticRoute(
+					GetWorld(),
+					CurrentDialogueNPC,
+					FGameplayTag::RequestGameplayTag(FName(TEXT("Intent.Persuade")), false),
+					NAME_None,
+					SemanticFeedback);
+				if (!SemanticFeedback.IsEmpty())
+				{
+					LatestNegotiationResult.ControlledDialogue = SemanticFeedback;
+					bHasNegotiationResult = true;
+				}
+			}
+
 			DialogueScrollOffset = 0;
 			const FDialogueNode* CurrentNode = CurrentDialogueNPC->DialogueSession->GetCurrentNode();
 			if (CurrentNode)
@@ -322,6 +340,22 @@ void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
 		static_cast<uint64>(Seed),
 		CurrentDialogueNPC->BaseNegotiationDifficulty
 	);
+
+	if (TargetChannel == EInteractionChannel::Channel3_EvidenceLeverage)
+	{
+		FString LiveFeedback;
+		const FRouterOutput LiveRouter = UInteractionFlowDispatcher::EvaluateLiveSemanticRoute(
+			GetWorld(),
+			CurrentDialogueNPC,
+			FGameplayTag::RequestGameplayTag(FName(TEXT("Intent.Persuade")), false),
+			OfferedPayload,
+			LiveFeedback);
+		LatestNegotiationResult.RouterOutput = LiveRouter;
+		if (!LiveFeedback.IsEmpty())
+		{
+			LatestNegotiationResult.ControlledDialogue = LiveFeedback;
+		}
+	}
 
 	bHasNegotiationResult = true;
 }
@@ -700,125 +734,23 @@ void ACWHUD::ClosePickpocketing()
 
 void ACWHUD::StealItem(int32 ItemIndex)
 {
-	if (!CurrentPickpocketNPC || CurrentPickpocketNPC->IsDead()) return;
-
-	UWorld* World = GetWorld();
-	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	if (!GM || !GM->WorldSimulation || !GM->WorldState) return;
-
-	APlayerController* PC = GetOwningPlayerController();
-	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
-	if (!PlayerChar) return;
-
-	const FName PocketID = CurrentPickpocketNPC->GetPocketContainerID();
-	FItemStackContainer* PocketCont = GM->WorldState->Containers.Find(PocketID);
-	if (!PocketCont || !PocketCont->Stacks.IsValidIndex(ItemIndex)) return;
-
-	const FItemStack TargetStack = PocketCont->Stacks[ItemIndex];
-	if (TargetStack.Count <= 0) return;
-
-	// SPECIAL stats evaluation
-	const int32 PlayerAGI = PlayerChar->SpecialStats ? PlayerChar->SpecialStats->Agility : 5;
-	const int32 PlayerSleight = PlayerChar->SpecialStats ? PlayerChar->SpecialStats->GetSleight() : 15;
-	const int32 TargetPER = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->Perception : 5;
-	const int32 TargetOBS = CurrentPickpocketNPC->SpecialStats ? CurrentPickpocketNPC->SpecialStats->GetObservation() : 10;
-	const float ItemWeight = TargetStack.UnitWeight * TargetStack.Count;
-	const int32 ItemValue = TargetStack.UnitValue * TargetStack.Count;
-
-	const float SuccessChance = USpecialStatsComponent::EvaluatePickpocketSuccessChance(
-		PlayerSleight, PlayerAGI, TargetPER, TargetOBS, ItemWeight, ItemValue
-	);
-
-	const float Roll = FMath::FRandRange(0.0f, 100.0f);
-	const bool bSuccess = (Roll <= SuccessChance);
-
-	const FString ItemName = FCWItemUtils::GetItemDisplayName(TargetStack.ItemID).ToString();
-
-	if (bSuccess)
+	const FPickpocketAttemptResult Result = UInteractionFlowDispatcher::ExecutePickpocketAttempt(GetWorld(), CurrentPickpocketNPC, ItemIndex);
+	if (!Result.bValidAttempt)
 	{
-		// 1. Move item from pocket to player inventory atomically
-		bool bOk = GM->WorldSimulation->MoveItem(
-			PocketID,
-			FName(TEXT("Player_Inventory")),
-			TargetStack.ItemID,
-			TargetStack.Count,
-			false,
-			FName(TEXT("Player"))
-		);
-
-		if (bOk)
-		{
-			// 2. Award stealth experience
-			if (PlayerChar->SpecialStats)
-			{
-				PlayerChar->SpecialStats->AddXP(25);
-				if (FItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
-				{
-					PlayerChar->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
-				}
-				PlayerChar->UpdateMovementConstraints();
-			}
-
-			ShowNotification(
-				FString::Printf(TEXT("【顺手牵羊成功】神不知鬼不觉窃取 %s x%d！(成功率: %.0f%% | +25 潜行经验)"),
-					*ItemName, TargetStack.Count, SuccessChance),
-				FLinearColor(0.25f, 1.0f, 0.45f)
-			);
-
-			// Check if target pocket is emptied
-			int32 RemainingCount = 0;
-			for (const FItemStack& Stk : PocketCont->Stacks)
-			{
-				if (Stk.Count > 0) RemainingCount++;
-			}
-			if (RemainingCount == 0)
-			{
-				ShowNotification(TEXT("【搜扒一空】目标衣兜与随身口袋已空！"), FLinearColor(0.35f, 0.95f, 1.0f));
-				ClosePickpocketing();
-			}
-		}
+		return;
 	}
-	else
+
+	if (Result.bShouldCloseModal)
 	{
-		// FAILURE: Caught red-handed!
-		ACWNPCCharacter* CaughtNPC = CurrentPickpocketNPC;
 		ClosePickpocketing();
-
-		// Force exit stealth
-		PlayerChar->SetStealthMode(false);
-
-		// Show notification
-		ShowNotification(
-			FString::Printf(TEXT("【扒窃失败 · 当场抓获】%s 察觉了你的偷窃企图！(悬赏 +100)"), *CaughtNPC->DisplayName.ToString()),
-			FLinearColor(1.0f, 0.2f, 0.2f)
-		);
-
-		// Turn NPC towards player
-		FVector Dir = PlayerChar->GetActorLocation() - CaughtNPC->GetActorLocation();
-		Dir.Z = 0.0f;
-		if (!Dir.IsNearlyZero())
-		{
-			CaughtNPC->SetActorRotation(Dir.Rotation());
-		}
-
-		// Accrue crime bounty in simulation
-		GM->WorldSimulation->AddBounty(FName(TEXT("Player")), 100);
-		GM->WorldSimulation->EmitEvent(
-			FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Pickpocket"), false),
-			FName(TEXT("Player")),
-			CaughtNPC->NPCID
-		);
-
-		// Transition NPC to melee combat & rage emotion
-		CaughtNPC->DispatchBehaviorPackage(ENPCBehaviorPackage::Combat_Melee);
-		CaughtNPC->CombatTarget = PlayerChar;
-		if (CaughtNPC->SpecialStats)
-		{
-			CaughtNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
-		}
-
-		// Broadcast alert to nearby town guards
-		CaughtNPC->NotifyNearbyAlliesOfAttack(PlayerChar);
+	}
+	if (!Result.NotificationMsg.IsEmpty())
+	{
+		ShowNotification(Result.NotificationMsg, Result.NotificationColor);
+	}
+	if (!Result.SecondaryNotificationMsg.IsEmpty())
+	{
+		ShowNotification(Result.SecondaryNotificationMsg, Result.SecondaryNotificationColor);
 	}
 }
 

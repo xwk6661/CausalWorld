@@ -193,6 +193,8 @@ ACWCharacter::ACWCharacter()
 	SpecialStats->Luck = 6;
 	// 初始分配口才点数：派生 Speech = 2 + (Charisma*2) + (Luck/2) + LevelUp = 2 + 12 + 3 + 15 = 32
 	SpecialStats->SkillLevelUpPoints.Add(FName(TEXT("Speech")), 15);
+	SpecialStats->CurrentHealth = SpecialStats->GetMaxHealth();
+	SpecialStats->CurrentActionPoints = SpecialStats->GetMaxActionPoints();
 
 	// 8. 白盒角色躯干网格体 (AvatarMesh)
 	AvatarMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AvatarMesh"));
@@ -386,7 +388,7 @@ void ACWCharacter::BeginPlay()
 		}
 	}
 
-	// 初始化世界里程碑事实状态校验
+	// 初始化世界里程碑事实状态校验与单写者玩家生命同步
 	if (UWorld* MyWorld = GetWorld())
 	{
 		if (ACWGameModeBase* GM = MyWorld->GetAuthGameMode<ACWGameModeBase>())
@@ -394,6 +396,27 @@ void ACWCharacter::BeginPlay()
 			if (GM->WorldState && GM->WorldState->HasGlobalFact(FName(TEXT("Fact.Milestone.NorthGatePassed"))))
 			{
 				bReachedNorthGateMilestone = true;
+			}
+			if (SpecialStats && GM->WorldState)
+			{
+				const FName PlayerID(TEXT("Player"));
+				if (GM->WorldState->EntityHealth.Contains(PlayerID))
+				{
+					SpecialStats->CurrentHealth = GM->WorldState->GetEntityHealth(PlayerID, SpecialStats->GetMaxHealth());
+				}
+				else
+				{
+					SpecialStats->CurrentHealth = SpecialStats->GetMaxHealth();
+					if (GM->WorldSimulation)
+					{
+						GM->WorldSimulation->SyncEntityHealth(PlayerID, SpecialStats->CurrentHealth);
+					}
+					else
+					{
+						GM->WorldState->SetEntityHealth(PlayerID, SpecialStats->CurrentHealth);
+					}
+				}
+				SpecialStats->OnSpecialStatsChanged.Broadcast();
 			}
 		}
 	}
@@ -1556,18 +1579,6 @@ void ACWCharacter::Tick(float DeltaTime)
 									}
 									else
 									{
-										ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
-										bool bKilled = false;
-										if (GM && GM->WorldSimulation)
-										{
-											GM->WorldSimulation->ApplyDamage(
-												FName(TEXT("Player")),
-												TargetNPC->NPCID,
-												FinalDMG,
-												FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false),
-												bKilled
-											);
-										}
 										TargetNPC->ReceiveDamage(FinalDMG, this);
 									}
 
@@ -1655,69 +1666,113 @@ void ACWCharacter::StartMeleeAttack()
 
 void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride)
 {
-	// 1. 无敌帧闪避免疫 (I-Frames)
+	// 1. 无敌帧闪避免疫 (I-Frames) 与无效伤害早退
 	if (IsInvulnerable())
 	{
 		UE_LOG(LogCW, Log, TEXT("[Player] Damage avoided via I-Frame!"));
 		return;
 	}
+	if (DamageAmount <= 0.0f)
+	{
+		return;
+	}
 
-	// 2. 若由精准扫掠权威已完成防御裁决 (PoiseDamageOverride >= 0)，直接结算削韧与生命，避免重复双重判定
+	// 2. 先行完成削韧与防御减免裁决，再向单写者提交真实有效伤害
 	if (PoiseDamageOverride >= 0.0f)
 	{
 		if (CombatComponent)
 		{
 			CombatComponent->ApplyPoiseDamage(PoiseDamageOverride, Attacker);
 		}
-		if (SpecialStats)
-		{
-			SpecialStats->TakeDamage(DamageAmount);
-		}
 	}
-	else
+	else if (CombatComponent)
 	{
 		// 回退路径：外部直接调用 ReceiveDamage（如测试套件或原生近战）
-		if (CombatComponent)
+		if (CombatComponent->bIsParryWindowOpen)
 		{
-			if (CombatComponent->bIsParryWindowOpen)
+			OnParrySuccess(Attacker);
+			if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(Attacker))
 			{
-				OnParrySuccess(Attacker);
-				if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(Attacker))
+				Entity->OnDeflected(GetActorLocation(), GetActorForwardVector());
+				if (UCWCombatComponent* AtkCombat = Attacker->FindComponentByClass<UCWCombatComponent>())
 				{
-					Entity->OnDeflected(GetActorLocation(), GetActorForwardVector());
-					if (UCWCombatComponent* AtkCombat = Attacker->FindComponentByClass<UCWCombatComponent>())
-					{
-						AtkCombat->ApplyPoiseDamage(100.0f, this);
-					}
+					AtkCombat->ApplyPoiseDamage(100.0f, this);
 				}
-				return;
 			}
+			return;
+		}
 
-			if (CombatComponent->CurrentCombatState == ECWCombatActionState::Blocking)
+		if (CombatComponent->CurrentCombatState == ECWCombatActionState::Blocking)
+		{
+			const float StaminaCost = DamageAmount * 0.75f;
+			if (CombatComponent->ConsumeStamina(StaminaCost))
 			{
-				const float StaminaCost = DamageAmount * 0.75f;
-				if (CombatComponent->ConsumeStamina(StaminaCost))
-				{
-					DamageAmount *= 0.15f; // 85% 伤害减免
-					CombatComponent->TriggerHitStop(0.06f, 0.08f);
-				}
-				else
-				{
-					// 防御精力打崩：架势破防！
-					CombatComponent->ApplyPoiseDamage(100.0f, Attacker);
-					OnPoiseBreak(Attacker);
-				}
+				DamageAmount *= 0.15f; // 85% 伤害减免
+				CombatComponent->TriggerHitStop(0.06f, 0.08f);
 			}
 			else
 			{
-				CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
+				// 防御精力打崩：架势破防！
+				CombatComponent->ApplyPoiseDamage(100.0f, Attacker);
+				OnPoiseBreak(Attacker);
 			}
 		}
+		else
+		{
+			CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
+		}
+	}
 
-		if (SpecialStats)
+	// 3. 单写者权威生命扣减与本地表现层镜像同步
+	const FName PlayerID(TEXT("Player"));
+	FName AttackerID = Attacker ? Attacker->GetFName() : NAME_None;
+	if (ACWNPCCharacter* AttackerNPC = Cast<ACWNPCCharacter>(Attacker))
+	{
+		AttackerID = AttackerNPC->NPCID;
+	}
+
+	bool bKilledInSim = false;
+	if (UWorld* World = GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation && GM->WorldState)
+			{
+				if (!GM->WorldState->EntityHealth.Contains(PlayerID))
+				{
+					const float InitHP = SpecialStats ? SpecialStats->CurrentHealth : 200.0f;
+					GM->WorldSimulation->SyncEntityHealth(PlayerID, InitHP);
+				}
+				if (GM->WorldSimulation->ApplyDamage(
+					AttackerID,
+					PlayerID,
+					DamageAmount,
+					FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
+					bKilledInSim))
+				{
+					if (SpecialStats)
+					{
+						SpecialStats->CurrentHealth = GM->WorldState->GetEntityHealth(PlayerID, 0.0f);
+						SpecialStats->OnSpecialStatsChanged.Broadcast();
+					}
+				}
+			}
+			else if (SpecialStats)
+			{
+				SpecialStats->TakeDamage(DamageAmount);
+				SpecialStats->OnSpecialStatsChanged.Broadcast();
+			}
+		}
+		else if (SpecialStats)
 		{
 			SpecialStats->TakeDamage(DamageAmount);
+			SpecialStats->OnSpecialStatsChanged.Broadcast();
 		}
+	}
+	else if (SpecialStats)
+	{
+		SpecialStats->TakeDamage(DamageAmount);
+		SpecialStats->OnSpecialStatsChanged.Broadcast();
 	}
 
 	// 角色材质红闪反馈
