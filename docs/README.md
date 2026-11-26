@@ -2,7 +2,7 @@
 
 > **项目定位**：基于 UE5 C++ 的高可靠性因果决策与动作战斗混合引擎底座（High-Reliability Causal Decision & Combat Hybrid Engine Framework in UE5）。
 > **核心战略**：直击一线游戏大厂（腾讯、网易、米哈游、库洛等）客户端核心考核维度，聚焦“多线程异步推理调度、确定性因果单写者仲裁、TDD 无头自动化回归与现代客户端工程化”。
-> **更新日期**：2026-11-26（同步 7-Slot、禁止自由打字、第三方 API 主线与《黑盐修道院》关卡部署规约）
+> **更新日期**：2026-11-26 Phase 2（Step 1 已在 Device B 完成全量 UBT 编译与 14/14 无头 + 9 机位视觉探针双闭环验真；同步通用开放世界 7-Slot `[T][M][E][F][R][A][X]`、通用筹码组合盘、归档 SSE 首行文本熔断、压缩版《黑盐修道院》及 Device A/B 环境隔离）
 > **信源等级**：权威信源（目录结构、文档路由与冲突裁决以本文为准）。
 > **战略导引**：全面战略转型与求职竞争力纲要详见 [客户端架构演进与大厂求职战略纲要.md](02_工程执行/客户端架构演进与大厂求职战略纲要.md)。
 
@@ -27,8 +27,8 @@
 4. **自洽好玩的基础 RPG 原生系统**：在无需 AI 介入的前提下，系统底座已内建：① 6 套 NPC 表演演出手势（`Talking`, `Head_Nod_Yes`, `Dismissing_Gesture`, `Pointing_Gesture`, `Pain_Gesture`, `Quick_Formal_Bow`）；② 老滚式 SPECIAL 属性与技能点升级分配面板；③ 羊皮纸书信文书阅读模态（阅读自动沉淀 5D Clue/Fact 事实并推送线索）。
 5. **语义路由与外部 API 的真实状态**：
    - **0.5B 语义路由器**：离线 POC 已封存，运行时不集成、不重训。`Source/CausalWorld/CausalWorld.Build.cs` 无 ONNX / DirectML 依赖，M1 现行 `AgentMind.cpp` 为 5-Slot 本地规则路由；
-   - **M2/M3 现行演进定案（2026-11-26）**：① 交互前端**严禁自由打字**，仅保留既定结构化 `[意图] + [物证/目标]` 组合选项；② 协议由 M1 的 5-Slot 升级为 **7-Slot `[T][M][E][F][G][A][X]`**（[黑盐修道院关卡部署规约.md](02_工程执行/黑盐修道院关卡部署规约.md) §二）；③ 目前及后续测试阶段维持**第三方大模型 API（HTTP SSE 首行熔断）+ 本地确定性 Mock（`cw.Semantic.UseMock`）**双轨，不生成自由台词，门禁后由三张静态 DataTable 组装气泡；④ `01_设计体系/` 内的 GDD v1.5 / TDD v2.6 / 白皮书为只读设计基线，其中旧版 5-Slot、自由输入与 0.5B 集成表述已由本节及 `02_工程执行/` 现行文档取代。
-6. **自动化回归基准测试**：14/14 Suites 100% 全部 PASS（涵盖 Suite 14.6 纯空手判定与 Suite 14.7 加点/演出）。
+   - **Phase 2 现行演进定案（2026-11-26，Step 1 → Step 2 → Step 3）**：① **Step 1（✅ 已完成并双闭环验真）**：清理单写者血量、`ACWHUD` 业务下沉 `InteractionFlowDispatcher`、`ACWAIController` 运动互斥技术债，并将因果核心与 `NorthGateBarrier` 碰撞收起接通至 `L_Town` 实机交互；在 Device B 通过 UE AutoSDK（`UE_SDKS_ROOT=E:\UE_AutoSDK`）与 `CausalWorldEditor.Target.cs` 条件 `EngineWire` 保护完成编译（`BUILD_EXIT=0`）并复验通过 14/14 无头回归与 9 机位视口探针；② **Step 2（待开工）**：交互前端严禁自由打字，改为**通用筹码组合盘（`[通用意图] + [1~2 物品/世界事实] + [可选目标]`）**并辅以 **`0.6s~0.8s` NPC 沉思动作**掩盖网络延迟；协议升级为**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**（9 档通用 `Verb.*`，[黑盐修道院关卡部署规约.md](02_工程执行/黑盐修道院关卡部署规约.md) §二）与**两拍演出制（Two-Beat Execution）**；因 AI 零直出自由台词，“SSE 首行台词熔断”已**正式归档**，线上维持**标准异步第三方大模型 API（含 `CancelRequest`）+ 本地 Mock（`cw.Semantic.UseMock`）**双轨；`L_MirehavenAbbey` 压缩为 **4 名高反差原型 NPC / 9 多用途物品 / 3 紧凑区域**；③ **Step 3（待开工）**：`CWCausalTelemetryWidget` + Suite 15~17；④ `01_设计体系/` 内的 GDD v1.5 / TDD v2.6 / 白皮书为只读设计基线，相关演进统一由本节及 `02_工程执行/` 覆盖。
+6. **自动化回归基准测试**：14/14 Suites 100% 全部 PASS（涵盖 Step 1 重构后的全量复验：`2026.11.26-08.54.53`、Suite 14.6 纯空手判定与 Suite 14.7 加点/演出）。
 7. **资产实况口径（2026-11-25 复核）**：`Content/Combat/Data/` 实际仅有 `DA_MannyCombat`、`DA_SwordCombat`、`DA_GreatSwordCombat` 三个武器数据资产，**`DA_AxeCombat` / `AM_Axe_Combo` / 战斧网格体均不存在**；`[Z]` 键为纯徒手锁定后的占位键，按下只弹提示并回退 `DA_MannyCombat`。竞技场陪练守卫由 `Endurance = 46` 派生 **1000 HP**（非 500）。`L_MirehavenAbbey` 处于设计规约收口阶段，尚未入库 `.umap`。
 
 ### 冲突裁决顺序
@@ -52,7 +52,7 @@ docs/
 │   └── 历史设计演进归档/                       ← 基线稿→方案稿→落地稿→复盘稿→评估稿
 ├── 02_工程执行/                                ← 执行信源与实操规约
 │   ├── 客户端架构演进与大厂求职战略纲要.md       ← 【核心】求职定位重塑与三大技术战役
-│   ├── CausalWorld_技术现状与规划交接审议报告.md  ← 专家裁决、场景升维与 M1~M4 任务书
+│   ├── CausalWorld_技术现状与规划交接审议报告.md  ← 专家裁决、场景升维与 Step 1~3 路线图
 │   ├── 研发交接记录.md                         ← 进度/决策唯一信源（含附录 B 文档校准台账）
 │   ├── 武器系统剥离与重新装载指南.md             ← 纯徒手格斗锁定与 4 步无损复原指南
 │   ├── 代码框架导读.md                         ← 源码阅读路线与文件职责
@@ -61,7 +61,7 @@ docs/
 │   ├── 工程构建与避坑指南.md                   ← 裸工程搭建与 41 大避坑点
 │   ├── 内容配置与对话脚本指南.md               ← 关卡、NPC、物品与类 SUDS 对白
 │   ├── 测试场景委托与交接规约.md               ← 向第三方委托设计复杂 AI 测试场景的交接规约
-│   ├── 黑盐修道院关卡部署规约.md               ← 【M2/M3】L_MirehavenAbbey 部署、7-Slot 对齐与 15 用例
+│   ├── 黑盐修道院关卡部署规约.md               ← 【Step 2/3】压缩版 L_MirehavenAbbey、通用 7-Slot 与两拍制规约
 │   ├── 类魂战斗系统配置指南.md                 ← 招式表、连招、打击感与判定
 │   ├── 沙盒视觉探针与迭代校准工作法.md           ← 9 机位视口截图质检与双闭环
 │   ├── 骨骼动画重定向通用指南.md               ← 任意骨架通用原理与流程
@@ -85,7 +85,7 @@ docs/
 
 ### 客户端主程 / 接手人
 1. [研发交接记录.md](02_工程执行/研发交接记录.md)（开工前必读）；
-2. [系统架构总纲.md](系统架构总纲.md) → [黑盐修道院关卡部署规约.md](02_工程执行/黑盐修道院关卡部署规约.md)（M2 7-Slot 与场景部署口径）；
+2. [系统架构总纲.md](系统架构总纲.md) → [黑盐修道院关卡部署规约.md](02_工程执行/黑盐修道院关卡部署规约.md)（Step 2 通用 7-Slot 与场景部署口径）；
 3. [代码框架导读.md](02_工程执行/代码框架导读.md) → [UE5架构与自动化测试规约.md](02_工程执行/UE5架构与自动化测试规约.md)；
 4. 动作与武器管理：[武器系统剥离与重新装载指南.md](02_工程执行/武器系统剥离与重新装载指南.md) 与 [类魂战斗系统配置指南.md](02_工程执行/类魂战斗系统配置指南.md)。
 
@@ -103,11 +103,12 @@ docs/
 ## 五、快速命令
 
 ```bat
-:: 增量编译编辑器
-"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development ^
-  -project="<ProjectRoot>\CausalWorld.uproject" -WaitMutex
+:: 说明：根目录 Run_*.bat 已支持按 UE_ENGINE_ROOT -> D:\UnrealEngine\UE_5.6 (Device A) -> F:\UnrealEngine\UE_5.6 (Device B) 自动识别
+:: 增量编译编辑器（Device A 用 D:\UnrealEngine\UE_5.6，Device B 用 F:\UnrealEngine\UE_5.6）
+"<UE_ENGINE_ROOT>\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development ^
+  -project="<ProjectRoot>\CausalWorld.uproject" -WaitMutex -NoHotReload
 
 :: 无头全量自动化回归（14 套全通，注意必须带 -game）
-"D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" ^
+"<UE_ENGINE_ROOT>\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" ^
   "<ProjectRoot>\CausalWorld.uproject" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
 ```

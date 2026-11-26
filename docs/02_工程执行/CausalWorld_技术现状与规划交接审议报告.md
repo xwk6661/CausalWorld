@@ -1,6 +1,6 @@
 # CausalWorld 项目技术现状、演进历程与架构交接审议报告
 
-> **报告版本**：v1.1.0（2026-11-26 同步 7-Slot、禁止自由打字、第三方 API 主线与《黑盐修道院》部署规约）  
+> **报告版本**：v1.2.0（2026-11-26 Phase 2 同步：通用开放世界 7-Slot、通用筹码组合盘、归档 SSE 断流与压缩版《黑盐修道院》）  
 > **面向对象**：技术导师 / 资深游戏客户端架构师 / 评审专家  
 > **项目定位**：面向国内头部大厂（腾讯 IEG、网易伏羲/雷火等）游戏客户端开发暑期实习的 C++ 核心技术作品  
 > **汇报人**：研二在读硕士（游戏客户端方向，备战 8~10 周暑期实习求职）  
@@ -30,7 +30,7 @@
    - 议题 3：Telemetry HUD 监视器的渲染呈现技术选型
    - 议题 4：开发阶段拆分与里程碑规划建议
 6. [专家审议裁决与沙盒架构升级决议](#六-专家审议裁决与沙盒架构升级决议)
-7. [四周落地详细任务书（M1 ~ M4）](#七-四周落地详细任务书m1--m4)
+7. [三步式演进落地任务书（M1 基础闭环 + Step 1 ~ Step 3）](#七-三步式演进落地任务书m1-基础闭环--step-1--step-3)
 
 ---
 
@@ -183,7 +183,7 @@ graph LR
 3. **闭环玩法**：城门紧闭。玩家必须通过语义交涉、出示证据、逻辑施压或寻找破绽，使守卫 NPC 的内部态度发生转变，最终触发开门动作放行玩家。
 
 ### 4.2 核心展示看点：因果与规则监视看板（Causal Telemetry HUD）
-> **演进提示（2026-11-26）**：本节为初版基于 `L_Town` 与 5-Slot 设想的展示原型；现行 M2/M3 已按 §6.3 与 §七升级为 **7-Slot `[T][M][E][F][G][A][X]` + 无自由打字结构化组合选项 +《黑盐修道院》（`L_MirehavenAbbey`）**，`NPCBeliefs` 与 `RelationMatrix` 亦纳入看板监控。
+> **演进提示（2026-11-26 Phase 2）**：本节为初版基于 `L_Town` 与 5-Slot 设想的展示原型；现行方案已按 §6.3 与 §七升级为 **通用开放世界 7-Slot `[T][M][E][F][R][A][X]`（9 档 `Verb.*`）+ 通用筹码组合盘（`[意图]+[1~2 筹码]+[可选目标]`）+ 压缩版《黑盐修道院》（4 NPC / 9 物品 / 3 区）**，`NPCBeliefs`、`RelationMatrix` 与两拍执行状态亦纳入看板监控。
 
 这是投递客户端岗位的“核武器”——在屏幕右侧常驻或按 Tab 呼出的半透明调试监视面板，实时向面试官证明系统底层的技术含量：
 1. **5 槽位实时解构流**：毫秒级展示 `[Target] [Modal] [Event] [Fact] [Goal]` 槽位抽取过程。
@@ -214,8 +214,8 @@ graph LR
   在 C++ 中预置 10~15 组典型的语义意图模板与槽位分支。优点是零外部依赖、响应延迟恒定在 5ms 以内，无网络断网风险，演示视频录制 100% 稳定；面试时重点讲“客户端接收到意图后的规则校验与渲染对齐架构”。
 - **方案 1B（本地混合轻量 ONNX / 嵌入式 SLM）**：
   在客户端进程内加载一个极轻量的本地小型 NLP 分类模型提取意图。
-- **方案 1C（接入真实云端 LLM API + SSE 流式传输）**：
-  通过 HTTP/WebSocket 请求真实大模型（如 DeepSeek / 通义千问），实现真机自由打字交互。优点是逼格最高，但需要处理网络延迟、Key 鉴权与流式 Token 组包。
+- **方案 1C（接入真实云端 LLM API）[历史方案 · 2026-11-26 已收敛]**：
+  早期构想自由打字 + SSE 流式传输；**现行 Phase 2 裁定**：前端禁用自由打字，改为通用筹码组合盘；因 AI 零直出自由台词，SSE 断流已正式归档，线上采用标准异步 `IHttpRequest` 第三方大模型 API（+ `0.6s~0.8s` NPC 沉思动作掩盖延迟）+ 本地 Mock（`cw.Semantic.UseMock 0/1`）。
 
 ### 议题 2：交互呈现与相机系统风格
 进入交涉时，视口体验的倾向选择：
@@ -244,10 +244,10 @@ graph LR
 
 | 决策议题 | 最终裁决方案 | 核心工程理由与架构定调 |
 | :--- | :--- | :--- |
-| **议题 1：语义推理管线** | **双轨架构：云端 LLM API (SSE 流式) 为主，本地确定性 Mock 为无缝降级与测试基座** | • 否决本地 ONNX/SLM（避免包体暴涨、显存争抢与指令漂移）；<br>• 不单独选 Mock（必须展示客户端 FHttpModule 异步流式组包、跨线程弱指针安全回调与请求取消机制）；<br>• 通过 CVar `cw.Semantic.UseMock 0/1` 运行时秒切。 |
+| **议题 1：语义推理管线** | **双轨架构：云端标准异步 LLM API（含 `0.6s~0.8s` 沉思延迟掩盖）为主，本地确定性 Mock 为测试基座** | • 否决本地 0.5B ONNX/SLM（避免现阶段显存争抢与集成成本；当前本地硬件暂不承担端侧推理，云端延迟由 `0.6s~0.8s` NPC 沉思动作自然遮掩）；<br>• 2026-11-26 Phase 2 裁定：因运行时彻底零自由台词输出，**原“SSE 首行文本断流熔断”已正式归档**，线上改为标准异步 `IHttpRequest` + `CancelRequest()` + 本地确定性 Action Gate；<br>• 通过 CVar `cw.Semantic.UseMock 0/1` 运行时秒切。 |
 | **议题 2：交互与相机系统** | **采用 2A（轻量化过肩特写沉浸视角）** | • 规避复杂 Sequencer 轨道成本，在 NPC 侧前方挂载固定 `DialogueCameraAnchor`，通过 `SetViewTargetWithBlend` 0.35s 快速实现；<br>• 自然展示 Enhanced Input 优先级切换与 NPC 面向插值，屏幕右侧留白给 Telemetry HUD。 |
 | **议题 3：Telemetry HUD 选型** | **采用 3A（纯 UMG + InvalidationBox 动静分离架构）** | • 复用战役三已建立的 `CWUserWidget` 架构，作为对 UE Slate 渲染优化掌控力的最强背书；<br>• 严格实施**动静分离**：低频 Fact DAG 走失效缓存，高频流式与帧率设为 `Volatile`。 |
-| **议题 4：工期与推进节奏** | **研发硬锁在 4 周内（M1 ~ M4），留出 4~6 周面试复习** | • 必须杜绝“无休止做 Demo 挤压面试复习”的陷阱；<br>• 每一个里程碑（M1~M4）必须具备编辑器内（PIE）肉眼可见的最小闭环。 |
+| **议题 4：工期与推进节奏** | **研发收敛为紧凑三步式（Step 1 ~ Step 3），留出 4~6 周面试复习** | • 必须杜绝“无休止做 Demo 挤压面试复习”的陷阱；<br>• Step 1~3 均以可实机操作与自动化回归验真的最小闭环为 DoD；压缩版《黑盐修道院》控制为 4 NPC / 9 物品 / 3 区。 |
 
 ---
 
@@ -270,41 +270,40 @@ graph LR
 2. **抢占式乱序与任务自愈**：跳过告示牌与前置对话，开局直接摸出银烛台或拿到手谕 $\to$ `PreemptiveFactTracker` 捕获原子事实 $\to$ `DeclarativeQuestSubsystem` 自动收束前置跑腿节点（`EJumpablePolicy::Full`），注入默认事实，无缝跃迁至核验节点。
 3. **破坏性操作与路径重算**：拿到银烛台后在弗里茨处销赃（`Act.Item.Fenced` 扣除物品）或在背包丢弃 $\to$ 呈交证物分支在 DAG 中动态变灰失效，系统自动保留“伪造手谕 / 力量威慑 / 盲区潜行”三条解法。
 4. **真伪凭据与谎言拆穿**：空手声称持有手谕，或出示从弗里茨处购得的 `AuthenticityTag = Forged_Low` 劣质手谕 $\to$ `AgentMind` 比对 `WorldState` 真值库失败，输出 `[T:REJECT][E:SUSPICIOUS][G:MissAuthSeal]` 当场拆穿。
-5. **两阶段首行流式熔断拦截**：对守卫提交越权组合请求（如越权索取城门钥匙或命令平民执法） $\to$ 客户端在解析完首行（M1 规划 5-Slot / 11-26 定案升级为 7-Slot）时立即被规则门禁拦截，**主动物理断开尚未接收完毕的 HTTP SSE 传输**，阻断状态突变，由门禁后置受控台词输出确定性安全拒绝。
+5. **通用 7-Slot 异步门禁拦截（原 SSE 断流已归档）**：对守卫提交越权组合请求（如平民要求逮捕或空手欺诈） $\to$ 客户端收到通用 **7-Slot `[T][M][E][F][R][A][X]`** 后立即经硬/软双层规则门禁拦截，直接覆写为 `Verb.None` 安全拒答（原“SSE 首行台词物理断流”因零自由台词生成已归档，当前 `CancelRequest()` 用于 Esc 取消与超时熔断），保障世界状态与库存 100% 不受污染。
 
 ---
 
-### 6.3 核心技术规范澄清与 2026-11-26 演进修订（7-Slot 与禁止自由打字）
+### 6.3 核心技术规范澄清与 2026-11-26 Phase 2 通用化演进修订
 
-> **2026-11-26 演进校准注记**：基于后续测试场景升维与工程评审，M2/M3 原 11-24 初版规划已作如下关键升级（M1 现行源码基线仍为 5-Slot 本地规则，未受影响）：
-> 1. **交互模式定案（严禁自由打字）**：废除 M2 原拟的“自由文本输入框”，Ch3 前端严格限定为**既定结构化组合选项（`[意图] + [物证/目标]`）**；
-> 2. **推理协议升级（5-Slot $\to$ 7-Slot）**：M2 目标协议升级为 **7-Slot `[T][M][E][F][G][A][X]`**，新增 `[A]`（7 动作原语白名单）与 `[X]`（目标实体 ID），将任务节点推进与战术动作规划解耦；
-> 3. **推理引擎与台词管线**：目前及后续测试阶段**维持第三方 LLM API（HTTP SSE 首行 7-Slot 物理断流熔断）+ 本地确定性 Mock（`cw.Semantic.UseMock`）**双轨（0.5B POC 永久封存）；台词严禁 LLM 运行时生成，由门禁后置的三张静态 DataTable（`DT_EntityDisplayNames` / `L1` / `L2`）组装；目标测试关卡升级为《黑盐修道院》（`L_MirehavenAbbey`，详见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md)）。
+> **2026-11-26 Phase 2 演进校准注记**：基于多场景通用性与体量评估，后续演进已明确收敛为 **Step 1 → Step 2 → Step 3** 三步推进：
+> 1. **交互模式定案（通用筹码组合盘，严禁自由打字）**：既废除自由打字，也废除针对单人的预设按钮；前端改用 **`[通用意图] + [1~2 随身物品/世界事实筹码] + [可选目标]`**，以 **`0.6s~0.8s` NPC 沉思动画**掩盖云端 API 延迟，证明 AI 路由在高组合熵下的不可替代性；
+> 2. **通用开放世界 7-Slot 协议（`[T][M][E][F][R][A][X]`）**：将偏侦探向的 `[G]` 泛化为跨领域理由码 **`[R]`（RationaleCode）**，将 `[A]` 扩展为 **9 档领域无关世界原语 `Verb.*`**（含 `GrantAccess`/`TransferItem`/`InspectTarget`/`DispatchMove`/`ModifyRelation`/`EngageHostile`/`PerformService`/`UpdateBelief`/`None`），同时覆盖商业、服务、外交、护卫调度与侦查；
+> 3. **归档 SSE 文本断流 + 引入两拍演出制**：由于 AI 零直出自由台词，SSE 断流省流意义消失并正式归档，维持**标准异步第三方 HTTP API + 本地 Mock（`cw.Semantic.UseMock`）**；凡涉及寻路与物理查验的原语（如 `InspectTarget`）一律采用**两拍演出制（Beat 1 派发祈使 $\to$ 走近现场核查 $\to$ Beat 2 结算）**；压缩版《黑盐修道院》（**4 名高反差原型 NPC / 9 件多用途物品 / 3 区**）规范详见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md)。
 
 1. **槽位结构体演进对齐**：
-   - **M1 现行源码基线**：[CWTypes.h#L523](../../Source/CausalWorld/Public/Core/CWTypes.h#L523) 中的 `FRouterOutput` 当前仍为 5-Slot（`ETier`, `MappedNodeAlias`, `EEmotion`, `EFeedback`, `EGapReason`）；
-   - **M2 目标扩展（7-Slot 封闭表见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md) §2.2）**：
-     - `[T:ETier]`：充分度与冲突分级（`DECISIVE`, `LEVERAGE`, `PARTIAL`, `REJECT`, `CONTRADICTORY`, `INVALID_AUTH`）
-     - `[M:NodeID]`：声明式任务节点 ID 或 `STAY` / `Node_None`
-     - `[E:EEmotion]`：显性情绪（`CALM`, `COOPERATIVE`, `DEFENSIVE`, `SUSPICIOUS`, `ALERT`, `FEARFUL`[兼容 `Panic`], `GREED`, `HOSTILE`[兼容 `Rage`]）
-     - `[F:EFeedback]`：结构化反馈码（`F_GRANT_ACCESS`, `F_ASK_GAP`, `F_BLACKMAIL_YIELD`, `F_EXPOSE_LIE`, `F_DENY_RULE`, `F_REDIRECT_ALT`, `F_WRONG_NPC`）
-     - `[G:EGapReason]`：逻辑断层/拦截代码（含 `G_NONE`、`G_MISS_*`、`G_REASON_*`、`G_MISSING_DIRECT_LINK`、`G_FORGED_OR_COMPROMISED`、`G_ACTION_GATE_BLOCKED` 等）
-     - `[A:Action]`：封闭 7 项动作原语（`Act.None` / `Act.Gate.Open` / `Act.NPC.Search` / `Act.NPC.Arrest` / `Act.NPC.Distract` / `Act.NPC.Escort` / `Act.Item.Grant`）
-     - `[X:TargetID]`：场景合法实体白名单（`NPC_*` / `Gate_*` / `Zone_*` / `Item_*` / `None`）
+   - **Step 1 现行源码基线**：[CWTypes.h#L523](../../Source/CausalWorld/Public/Core/CWTypes.h#L523) 中的 `FRouterOutput` 仍为 5-Slot（正开展单写者血量、HUD 下沉、AI 互斥与 `L_Town` 实机接线）；
+   - **Step 2 通用开放世界 7-Slot（权威表见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md) §2.2）**：
+     - `[T:OutcomeTier]`：`DECISIVE`, `LEVERAGE`, `PARTIAL`, `REJECT`, `CONTRADICTORY`, `INVALID_AUTH`
+     - `[M:TopicOrNode]`：声明式任务节点/通用话题 ID 或 `STAY` / `Node_None`
+     - `[E:Emotion]`：`CALM`, `COOPERATIVE`, `DEFENSIVE`, `SUSPICIOUS`, `ALERT`, `FEARFUL`, `GREED`, `HOSTILE`
+     - `[F:FeedbackStance]`：`F_GRANT_ACCESS`, `F_ASK_GAP`, `F_BLACKMAIL_YIELD`, `F_EXPOSE_LIE`, `F_DENY_RULE`, `F_REDIRECT_ALT`, `F_WRONG_NPC`
+     - `[R:RationaleCode]`（兼容 M1 `[G]`）：通用 7 码（`R_NONE`, `R_MISSING_EVIDENCE_OR_ITEM`, `R_UNMET_PREREQUISITE`, `R_LOW_DISPOSITION`, `R_CONTRADICTS_BELIEF`, `R_INSUFFICIENT_RESOURCES`, `R_UNAUTHORIZED_ACTION`）+ 兼容 M1 6 码（`G_MISS_*` / `G_REASON_*`）
+     - `[A:WorldVerb]`：9 档通用原语（`Verb.None` / `GrantAccess` / `TransferItem` / `InspectTarget` / `DispatchMove` / `ModifyRelation` / `EngageHostile` / `PerformService` / `UpdateBelief`）
+     - `[X:TargetID]`：场景合法实体白名单（`NPC_*` / `Gate_*` / `Zone_*` / `Item_*` / `Container_*` / `None`）
 2. **术语严谨性与大厂面试防御**：
-   - 客户端规则校验在学术上属于 **Deterministic Action Gate（确定性动作门禁）**，演示与面试中统一表述为“前置 Structured Schema 约束 + 后置确定性规则门禁”双层纵深防御；
-   - 明确 **Shared Core（逻辑核与表现解耦）** 定位：`Simulation/`、`Interaction/`、`Dialogue/` 纯 C++ 核心在当前单机演示中由客户端权威运行，但设计上与渲染无耦合，在网游场景下可 100% 无缝下沉至专用服务器（DS）。
+   - 客户端规则校验在学术上属于 **Deterministic Action Gate（确定性动作门禁）**，演示与面试中统一表述为“前置 Structured Schema 约束 + 后置确定性动作门禁 + 两拍物理核查”纵深防御；
+   - 明确 **Shared Core（逻辑核与表现解耦）** 定位：`Simulation/`、`Interaction/`、`Dialogue/` 纯 C++ 核心在当前单机演示中由客户端权威运行，在网游场景下可 100% 无缝下沉至专用服务器（DS）。
 
 ---
 
-## 七. 四周落地详细任务书（M1 ~ M4）
+## 七. 三步式演进落地任务书（M1 基础闭环 + Step 1 ~ Step 3）
 
-| 里程碑与周期 | 核心攻坚目标 | 具体工程任务拆解 | 编辑器内可玩验收标准（DoD） |
+| 阶段 / 里程碑 | 核心攻坚目标 | 具体工程任务拆解 | 编辑器与无头双闭环验收标准（DoD） |
 | :--- | :--- | :--- | :--- |
-| **M1（第 1 周：5~6天）**<br>沙盒舞台与交互背包闭环<br>**✅ 已完成（2026-11-25）** | 闭合“视口交互断层”，跑通探索、交互与背包操作 | **M1-1**：接入 Enhanced Input（E 键交涉、I 键背包、Esc 取消），打通射线聚焦与屏幕提示 Widget；<br>**M1-2**：NPC 挂载 `DialogueCameraAnchor`，实现 `SetViewTargetWithBlend(0.35s)` 过肩视角与输入模式切换；<br>**M1-3**：实现 `CWInteractableActor` 基类（容器拾取、告示牌阅读、城门机关）；<br>**M1-4**：在 `L_Town` 部署 2 NPC + 3 物件，打通物品与 `CWInventoryWidget` 联动。 | 在 `L_Town` 自由行走：能阅读告示牌、暗巷开箱拿烛台并见背包增重、丢弃物品生成掉落物；靠近双 NPC 按 E 均可平滑切入过肩视角，按 Esc 丝滑退出。<br>**实际交付**：已达成，并额外完成场景静态入图 + `Find-Or-Spawn`、9 机位视觉探针、4 阶段蹲伏全周期、111 个 GameplayTag 原生注册。 |
-| **M2（第 2 周：7~8天）**<br>7-Slot 第三方 API 双轨与首行熔断因果<br>**⬜ 未开工** | 禁止自由打字，打通 7-Slot 第三方 API 路由、双层认知隔离与首行熔断 | **M2-1**：扩展 `CWTypes.h` 至 7-Slot 封闭枚举，扩展 `WorldState` 支持 `NPCBeliefs`、`RelationMatrix` 与 `PlantItem`；<br>**M2-2**：实现 `ISemanticProvider`（第三方 OpenAI 兼容 SSE 流式 + 本地 Mock，CVar `cw.Semantic.UseMock 0/1`）；<br>**M2-3**：实现 `CWActionRuleSetDataAsset` 与硬/软双层 `ValidateSemanticAction` + `DialogueSessionController` 首行 7-Slot 解析与 `CancelRequest()` 物理断流；<br>**M2-4**：落地**无自由打字的结构化组合交互 UMG（`[意图]+[物证/目标]`）**与门禁后置三表台词组装器（`DT_EntityDisplayNames`/`L1`/`L2`），接入 BT `Search`/`Arrest`/`Distract`/`Escort`。 | 在《黑盐修道院》或白盒图跑通 TC-01~TC-15：验证物理栽赃+实机搜身、软认知伪证欺骗与冲突拆穿、空匣掉包挑拨火并，以及越权指令在首行被物理断流、城门与库存绝不误改。 |
-| **M3（第 3 周：5~6天）**<br>3D表现对齐与动静分离HUD<br>**⬜ 未开工** | 将后台 7-Slot 因果、局部认知与门禁拦截转化为直观可视化反馈 | **M3-1**：情绪姿态与 `[A][X]` 动作驱动 NPC 3D 表现（LookAt、走近搜口袋/逮捕、火并状态切换）；<br>**M3-2**：构建右侧半透明 `CWCausalTelemetryWidget`（严格实施 InvalidationBox 动静分离，展示 7-Slot 矩阵、规则拦截爆红条、`NPCBeliefs` vs `WorldTruth`、`RelationMatrix` 与动态延迟）；<br>**M3-3**：实现一键沙盒重置指令（秒级复原初始干净快照）。 | 交互时无需 Output Log，仅凭 NPC 动作和右侧 Telemetry HUD 即可看清完整因果与拦截链；按重置键秒级恢复沙盒。 |
-| **M4（第 4 周：4~5天）**<br>并发健壮性与性能成片封装<br>**⬜ 未开工** | 工业级异常加固、测试扩容与 2 分钟切片录制 | **M4-1**：异常防御（对话中途 Esc 强退触发取消请求、弱网回退 Mock、畸形输出安全降级）；<br>**M4-2**：扩展自动化测试 Suite 15~17 覆盖 TC-01~TC-15（跨 NPC 认知、7-Slot 权限拦截、UI 零 Tick 验证），保持 100% PASS；<br>**M4-3**：Unreal Insights 抓帧分析，录制 2 分钟实机技术视频，提炼简历 STAR 话术。 | 连续乱序与高频压力交互不卡死；全量测试套件 100% PASS；输出 1080P/60FPS 演示成片与性能分析报告。 |
+| **M1 + Step 1（基座巩固与因果实机接线）**<br>**✅ 已完成并通过双闭环验真（2026-11-26）** | 闭合视口断层，清偿 P3 架构技术债并接通 `L_Town` 因果核心与双设备编译 | **M1 舞台**：Enhanced Input 类接入 + 0.35s 过肩特写 + `CWInteractableActor`（宝箱/告示牌/北门钥匙开门）+ 4 阶段蹲伏 + 111 Native Tags + `Find-Or-Spawn`；<br>**Step 1 整改**：`WorldSimulation` 统一单写者血量、`InteractionFlowDispatcher` 承接 HUD/对白业务、`ACWAIController` BT/Tick 互斥与单移动管线 `MoveNPCTowards`、`PreemptiveFactTracker`/`DeclarativeQuestSubsystem`/`AgentMind` 实机接线与北门拒马碰撞停用（`RetractNorthGateBarriers`）及潜行撬锁；<br>**双设备隔离**：批处理自动探测 + `CausalWorldEditor.Target.cs` 条件禁用缺失 `EngineWire` + Device B AutoSDK（`UE_SDKS_ROOT`）挂载 VS2022 MSVC 14.44。 | Device B 实测：`Build.bat` 全量编过（53/53 `BUILD_EXIT=0`）、`Run_Immersion_Benchmark.bat` **14/14 Suites PASS**（`2026.11.26-08.54.53`）、`Run_Sandbox_Probe.bat` 9 机位实机截图闭环通过；A 机 `.uproject` 零改动。 |
+| **Step 2（通用 7-Slot + 异步双轨 + 压缩版修道院）**<br>**⬜ 待开工** | 废除自由打字与预设专人按钮，落地通用开放世界 7-Slot、双层认知隔离、两拍 BT 与通用筹码组合盘 | **S2-1**：升级 `CWTypes.h` 至**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**（`[R]` 跨领域理由码 + 9 档 `Verb.*` 原语），扩展 `WorldState` 支持 `WorldTruth` vs `NPCBeliefs`、`4x4 RelationMatrix` 与 `PlantItem`；<br>**S2-2**：实现 `ISemanticProvider`（**标准异步 HTTP 第三方大模型 API + 本地 Mock，`cw.Semantic.UseMock 0/1`**；**原 SSE 首行台词断流已归档**，以 **`0.6s~0.8s` NPC 沉思动作**掩盖延迟并支持 `Esc`/`CancelRequest()` 取消）；<br>**S2-3**：实现 `CWActionRuleSetDataAsset` 与硬/软双层 `ActionValidator` 门禁（越权提案直接覆写为 `Verb.None` 安全拒答）；<br>**S2-4**：落地**无自由打字的通用筹码组合盘（`[通用意图]+[1~2筹码]+[可选目标]`）**、门禁后置三表台词组装器（`DT_EntityDisplayNames`/`L1`/`L2`）与**两拍演出制 BT**（`InspectTarget` / `DispatchMove` / `EngageHostile`），部署压缩版 **4 NPC / 9 物品 / 3 区**《黑盐修道院》（`L_MirehavenAbbey`）。 | 在《黑盐修道院》跑通 TC-01~TC-15：验证通用组合投喂、两拍物理栽赃+实机搜身、软认知伪证欺骗与冲突拆穿、$4\times 4$ 阵营火并，以及越权指令被门禁拦截为 `Verb.None`、库存与城门绝不误改。 |
+| **Step 3（3D 表现、动静分离 HUD 与扩测成片）**<br>**⬜ 待开工** | 将后台 7-Slot 因果、双层认知与门禁拦截转化为直观可视化反馈并完成性能验收 | **S3-1**：情绪姿态与 `[A][X]` 动作驱动 NPC 3D 表现 + 一键沙盒快照重置；<br>**S3-2**：构建右侧半透明 `CWCausalTelemetryWidget`（`UInvalidationBox` 动静分离展示 7-Slot 矩阵、门禁拦截爆红条、`NPCBeliefs` vs `WorldTruth`、`4x4 RelationMatrix`，高频帧率/延迟设 Volatile）；<br>**S3-3**：异常防御（Esc 撤回/弱网自动回退 Mock/畸形降级）、扩展自动化测试 **Suite 15~17** 覆盖 TC-01~TC-15 与零 Tick 验证、Unreal Insights 抓帧与 2 分钟 1080P/60FPS 演示成片。 | 交互无需看 Output Log，凭 NPC 两拍动作与右侧 Telemetry HUD 即看清因果与拦截链；Suite 1~17 全部 100% PASS。 |
 
 > **M1-1 输入实现口径（校准）**：`DefaultInput.ini` 已将 `DefaultPlayerInputClass` / `DefaultInputComponentClass` 设为 Enhanced Input 类，但键位实际仍由 `+ActionMappings`（Legacy）与 `CWCharacter` 内的 `BindKey`（`I`/`C`/`CapsLock`/`[`/`]`/`F9`）驱动，**尚未创建任何 `InputAction`/`InputMappingContext` 资产**。对外表述应写“输入层已切至 Enhanced Input 类，映射仍为 Legacy 兼容路径”。
 
