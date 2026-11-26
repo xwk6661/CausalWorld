@@ -5,7 +5,7 @@
 > **工程基准**：Unreal Engine 5.6 C++ / Windows PC Standalone。  
 > **更新日期**：2026-11-26  
 > **信源等级**：权威信源（客户端架构与测试口径的唯一依据）。  
-> **关联文档**：[`代码框架导读.md`](代码框架导读.md)（源码怎么读）、[`工程构建与避坑指南.md`](工程构建与避坑指南.md)（从零搭工程）、[`研发交接记录.md`](研发交接记录.md)（进度与决策）、[`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md)（M2 7-Slot 与 15 组用例）。  
+> **关联文档**：[`代码框架导读.md`](代码框架导读.md)（源码怎么读）、[`工程构建与避坑指南.md`](工程构建与避坑指南.md)（从零搭工程）、[`研发交接记录.md`](研发交接记录.md)（进度与决策）、[`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md)（Step 2 通用 7-Slot 与 15 组用例）。  
 > **基准来源**：整合 `old/` 体系中 UE 5.6 C++ 骨架、单写者世界模拟、GAS 与 GameplayTags 选型结论、上古卷轴沉浸特性（刚体休眠、射线拾取、罗盘 HUD、增量存档 Delta Save），并与 `new/` 体系的声明式任务与 0.5B 语义路由对接。
 
 ---
@@ -17,7 +17,7 @@
   - [1.1 模块目录结构与工业化架构解耦](#11-模块目录结构与工业化架构解耦)
   - [1.2 单写者 WorldSimulation 权威架构与事件溯源](#12-单写者-worldsimulation-权威架构与事件溯源)
   - [1.3 GAS 评估结论与 GameplayTags 轻量化选型定案](#13-gas-评估结论与-gameplaytags-轻量化选型定案)
-  - [1.4 异步语义推理与首行熔断调度（M2 第三方 API + Mock 主线 / 0.5B POC 已封存）](#14-异步语义推理与首行熔断调度m2-第三方-api--mock-主线--05b-poc-已封存)
+  - [1.4 异步语义推理与两拍门禁调度（Step 2 第三方 API + Mock 主线 / 0.5B 已封存）](#14-异步语义推理与两拍门禁调度step-2-第三方-api--mock-主线--05b-已封存)
 - [第二章：上古卷轴沉浸式开放世界核心子系统实装](#第二章上古卷轴沉浸式开放世界核心子系统实装)
   - [2.1 Chaos 刚体物理掉落与 0.6s 落地休眠机制](#21-chaos-刚体物理掉落与-06s-落地休眠机制)
   - [2.2 第三人称过肩视口射线拾取与 50cm 磁性吸附](#22-第三人称过肩视口射线拾取与-50cm-磁性吸附)
@@ -140,17 +140,17 @@ sequenceDiagram
 
 ---
 
-## 1.4 异步语义推理与首行熔断调度（M2 第三方 API + Mock 主线 / 0.5B POC 已封存）
+## 1.4 异步语义推理与两拍门禁调度（Step 2 第三方 API + Mock 主线 / 0.5B 已封存）
 
-> **现行状态（2026-11-26 更新）**：原 0.5B ONNX / DirectML 方案已封存为离线 POC（评估见 [`../03_实验报告/W6_go_no_go.md`](../03_实验报告/W6_go_no_go.md)），**当前及后续测试阶段均不集成 0.5B 模型**。M1 源码为 `AgentMind.cpp` 5-Slot 本地规则路由；M2 阶段将通过 `ISemanticProvider` 接入**第三方大模型 API（`FHttpModule` 异步 HTTP SSE 流式）+ 本地 Mock（`cw.Semantic.UseMock`）双轨**，输入端严格**禁止自由打字**（仅传结构化 `[意图]+[物证/目标]` 组合与 `NPCBeliefs`），并执行**两阶段首行 7-Slot 熔断协议**：
+> **现行状态（2026-11-26 Phase 2 更新）**：原 0.5B ONNX / DirectML 方案已封存为离线 POC；同时因运行时禁止 AI 生成自由台词，“SSE 首行流式文本断流熔断”已失去运行时收益并**正式归档备忘**。Step 1 源码维持 `AgentMind.cpp` 5-Slot 本地规则路由并已接入实机；Step 2 将通过 `ISemanticProvider` 接入**标准异步 HTTP 第三方大模型 API（`IHttpRequest`）+ 本地 Mock（`cw.Semantic.UseMock`）双轨**，输入端由**通用筹码组合盘**组装，输出采用**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**：
 
-1. **异步 HTTP SSE 非阻塞主线程**：
-   - Ch3 组合选项提交后，GameThread 永不阻塞等待网络回包；`ISemanticProvider` 经异步回调与弱指针校验回传结果，NPC 播放审视思索动作（0.6s~1.0s）遮掩网络延迟；
-2. **首行 7-Slot 解析与 `CancelRequest()` 物理断流**：
-   - 第三方 API 仅输出首行紧凑 7-Slot `[T][M][E][F][G][A][X]`（严禁生成自由台词）；
-   - 客户端在首行到达时立即执行 `ActionValidator` 硬物理与权限白名单校验，若越权或格式异常立即调用 `CancelRequest()` 物理断开连接并覆写 `FPostGateVerdict`（`[A:Act.None]`）；
+1. **标准异步 HTTP 请求 + `0.6s~0.8s` 沉思延迟掩盖**：
+   - 提交后 GameThread 永不阻塞；NPC 切入 `Contemplating` 思索姿态掩盖网络延迟，玩家按 Esc 或超时自动调用 `CancelRequest()` 安全撤销；
+2. **双层 Action Gate 确定性校验 + 两拍 BT 演出**：
+   - 收到定长 7-Slot 后立即经 `ActionValidator` 执行硬物理校验（查 `WorldTruth`/背包/`UCWActionRuleSetDataAsset`）与软认知校验（查 `NPCBeliefs`），越权立即覆写 `FPostGateVerdict`（`[A:Verb.None]`）；
+   - 涉及寻路查验的动作（如 `Verb.InspectTarget`）按**两拍演出制（Two-Beat Execution）**执行：Beat 1 播前导短祈使并走近目标，Beat 2 抵达后扫描现场并结算终局回执；
 3. **异常超时降级与门禁后置台词**：
-   - 弱网断线、异常取消或超时立即降级回本地 Mock / 安全兜底符号；台词气泡由门禁后置的三张静态 DataTable 组装（详见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md) §2.3 & 第六章）。
+   - 弱网断线、取消或超时立即降级回本地 Mock / 安全兜底符号；气泡文本由门禁后置三张静态 DataTable 组装（详见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md) §2.3 & 第六章）。
 
 ---
 
@@ -500,21 +500,23 @@ $$\text{FullDialogue} = \text{Segment A (情绪姿态)} + \text{Segment B (核�
 | **Suite 13** | `GenericAIAndBehaviorPackages` | 上古卷轴式昼夜日程 Packages、行为树黑板驱动、仇恨追踪与视线警戒巡逻、单写者交接 | **100% PASS** |
 | **Suite 14** | `SoulsCombatAndPrecisionTrace` | 动作状态机、输入缓冲、韧性削减、解剖学骨骼扫掠、纯徒手格斗连招与招式解耦判定 (14.6)、RPG属性加点与文书阅读模态 (14.7) | **100% PASS** |
 
-> **M4 扩容计划（待开工）**：后续在完成 `L_MirehavenAbbey` 与 M2 7-Slot 增量后，将新增 **Suite 15~17** 覆盖 `NPCBeliefs` 认知隔离、`PlantItem` 物理栽赃与实机搜身、$7 \times 7$ `RelationMatrix` 火并、7-Slot 硬/软动作门禁拦截（TC-01~TC-15）及三表台词与 `UInvalidationBox` 零 Tick 校验，验收规格见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md) 第七章。
+> **Step 3 扩容计划（待开工）**：后续在完成压缩版 `L_MirehavenAbbey` 与 Step 2 通用 7-Slot 增量后，将新增 **Suite 15~17** 覆盖 `NPCBeliefs` 认知隔离、`PlantItem` 物理栽赃与两拍 `InspectTarget` 搜身、$4 \times 4$ `RelationMatrix` 火并、通用 7-Slot 硬/软动作门禁拦截（TC-01~TC-15）及三表台词与 `UInvalidationBox` 零 Tick 校验，验收规格见 [`黑盐修道院关卡部署规约.md`](黑盐修道院关卡部署规约.md) 第七章。
 
 ---
 
-## 3.2 UBT 编译脚本与 MSVC 工具链规范
+## 3.2 UBT 编译脚本与 MSVC 工具链规范（双设备隔离）
 
 ### 1. 编译命令
 ```bat
-"D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development ^
+:: Device A（D:\UnrealEngine\UE_5.6）/ Device B（F:\UnrealEngine\UE_5.6），可用 %UE_ENGINE_ROOT% 覆盖
+"<UE_ENGINE_ROOT>\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development ^
   -project="<ProjectRoot>/CausalWorld.uproject" -WaitMutex -NoHotReload
 ```
 
-### 2. 编译环境锁
-- **MSVC 编译器**：Visual Studio 2022 (v14.36 / v14.44)，必须包含 C++ 核心桌面开发组件；
-- **Windows SDK**：`10.0.26100.0` 或 `10.0.19041.0`；
+### 2. 双设备环境隔离与编译锁
+- **Device A（原始主机 + `EngineWire`）**：`E:\llmUsage\CausalWorld`，UE `D:\UnrealEngine\UE_5.6`，挂载 `E:\llmUsage\Unreal_mcp\plugins\EngineWire`；
+- **Device B（克隆开发机）**：`E:\E-Download\CausalWorld`，UE `F:\UnrealEngine\UE_5.6`，Visual Studio 2022 位于 `E:\Program Files\Microsoft Visual Studio\2022`（MSVC `14.44.35207` + Windows SDK `10.0.26100.0`）。因 B 机 `vswhere` 未注册该实例，已通过 UE 5.6 官方 **AutoSDK 机制**（用户环境变量 `UE_SDKS_ROOT=E:\UE_AutoSDK`，以 NTFS Junction 联接 `VS2022\14.44.35207` 与 `DIA SDK\VS2022`）原生识别并 97.58s 完成 53/53 全量编译（`BUILD_EXIT=0`）；
+- **`EngineWire` 双设备零破坏隔离**：**严禁删除 `CausalWorld.uproject` 中的 A 机 `EngineWire` 声明**；由 `Source/CausalWorldEditor.Target.cs` 在缺失 `EngineWire` 目录时自动执行 `DisablePlugins.Add("EngineWire")`，从而在编译期跳过并在 `Binaries/Win64/CausalWorldEditor.target` 回执写入 `"EngineWire": false`，使 B 机 `-nullrhi` 基准与独立窗口探针均无需修改 `.uproject` 即可零报错运行，而 A 机仍原生启用 `EngineWire`；
 - **禁止项**：严禁在运行中触发 HotReload（热重载），所有代码修改一律关闭编辑器后通过 UBT 干净编译。
 
 ---
@@ -638,7 +640,8 @@ Saved/CausalWorld/
 | v1 | 2026-11-06 | 三章初版：工程架构与分层、开放世界子系统实装、自动化回归管线 | —— |
 | v2 | 2026-11-16 | ① 头部改为统一元信息块（补更新日期/信源等级/关联文档）；② 补修订记录 | `02_工程执行` 统一文档规范，需可判断时效与适用边界 |
 | v3 | 2026-11-24 | 写入 3.4 节《全生命周期“双闭环”研发与视口校准规约》，确立逻辑回归与视口肉眼截图双闭环强制执行标准 | 根除动作浮空/沉地、场景无材质与移速滑步缺陷，固化自动化验收流程 |
-| v4 | 2026-11-26 | 更新 §1.4 为第三方 API SSE + Mock 双轨与 7-Slot 首行熔断规范（明确 0.5B POC 已封存），并在 §3.1 登记 M4 Suite 15~17 扩容规划 | 对齐 11-26 7-Slot、禁止自由打字与第三方 API 架构决策 |
+| v4 | 2026-11-26 | 更新 §1.4 为第三方 API 异步请求 + Mock 双轨与 7-Slot 动作门禁规范（明确 0.5B POC 已封存），并在 §3.1 登记 Suite 15~17 扩容规划 | 对齐 11-26 7-Slot、禁止自由打字与第三方 API 架构决策 |
+| v5 | 2026-11-26 | Phase 2 同步：§1.4 归档 SSE 首行文本断流改为标准异步 HTTP + 0.6s~0.8s 沉思遮掩 + 两拍演出制；§3.2 登记 Device B AutoSDK（`UE_SDKS_ROOT`）与 `CausalWorldEditor.Target.cs` 双机 `EngineWire` 条件保护及 14/14 Step 1 实测复验 | 同步 Phase 2 通用化方案、Device B 工具链打通与 Step 1 双闭环验收 |
 
 ---
 
