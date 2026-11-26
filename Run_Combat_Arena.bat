@@ -33,9 +33,18 @@ echo   [Tab/I/K]   开启老滚式角色面板与属性/技能加点 (有点数�
 echo   [Esc]       系统暂停菜单
 echo ================================================================
 
-set "ENGINE_EXE=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor.exe"
-set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-set "BUILD_CMD=D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat"
+if not defined UE_ENGINE_ROOT (
+    if exist "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
+        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
+    ) else if exist "F:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
+        set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
+    ) else (
+        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
+    )
+)
+set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
+set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if not exist "%ENGINE_CMD%" (

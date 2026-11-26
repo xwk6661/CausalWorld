@@ -32,9 +32,18 @@ echo   2. 锁定敌人时其胸口将显示金色 [◆ 锁定] 准星，屏幕�
 echo   3. 解剖学立体扫掠：拳脚招式均基于手部拳峰与脚尖骨骼解剖学 Sweep 检测，拒绝拖尾光效假碰撞！
 echo ================================================================
 
-set "ENGINE_EXE=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor.exe"
-set "ENGINE_CMD=D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-set "BUILD_CMD=D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat"
+if not defined UE_ENGINE_ROOT (
+    if exist "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
+        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
+    ) else if exist "F:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
+        set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
+    ) else (
+        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
+    )
+)
+set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
+set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if exist "%ENGINE_EXE%" (
