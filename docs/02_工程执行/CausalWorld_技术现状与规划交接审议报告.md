@@ -258,7 +258,7 @@ graph LR
 • Fritz (NPC B) ----------------- 暗巷黑市掮客，挂载 DA_RuleSet_BlackMarket (黑市交易规则集)
 • Container_AlleyChest ---------- 暗巷宝箱，内置 Item_Silver_Candlestick (失窃银烛台)
 • Interactable_NoticeBoard ------ 城门告示牌 (阅读写入世界事实)
-• Actor_NorthGate --------------- 城门机关 (仅响应 WorldSimulation 的 Act.Gate.Open)
+• Actor_NorthGate --------------- 城门机关 (校验 Fact.Guard.Yielded / 钥匙 Item_GateKey，或响应 Act.Gate.Open)
 • Player_Inventory -------------- 真实背包 (CWInventoryWidget，支持物品拾取/出示/丢弃/销赃)
 ```
 
