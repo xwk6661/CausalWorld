@@ -2,8 +2,8 @@
 chcp 65001 >nul
 setlocal
 echo ================================================================
-echo   CausalWorld 类魂战斗系统与开放世界交互切片 (Playable Demo)
-echo   启动独立窗口化体验 (1280x720)
+echo   CausalWorld [Step 1] 北门哨卡城镇沙盒与类魂战斗 (L_Town)
+echo   启动独立窗口化体验 (1280x720) — Step 2 修道院请用 Run_Mirehaven_Abbey.bat
 echo ================================================================
 echo 【类魂格斗与解剖学判定 (Souls-Like Combat)】:
 echo   [Q / 鼠标中键]  目标锁定 (Lock-On): 镜头自适应对准前锋敌人，切换八向平移
@@ -68,7 +68,7 @@ if "%ERRORLEVEL%"=="0" (
 
 echo.
 echo [启动中] 正在启动独立测试视口 (L_Town 城镇微型系统沙盒)...
-"%LAUNCH_BIN%" "%PROJECT_PATH%" -game -windowed -ResX=1280 -ResY=720 -log
+"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/Maps/L_Town" -game -windowed -ResX=1280 -ResY=720 -log
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)

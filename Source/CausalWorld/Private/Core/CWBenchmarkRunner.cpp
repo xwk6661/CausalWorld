@@ -12,6 +12,11 @@
 #include "Simulation/TagMatcher.h"
 #include "Simulation/Quest/DeclarativeQuestSubsystem.h"
 #include "Dialogue/AgentMind.h"
+#include "Dialogue/SemanticProvider.h"
+#include "Dialogue/CWTextAssembler.h"
+#include "Interaction/ActionValidator.h"
+#include "Interaction/CWActionRuleSetDataAsset.h"
+#include "UI/CWOfferTrayWidget.h"
 #include "Simulation/SpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Simulation/Quest/PreemptiveFactTracker.h"
@@ -60,6 +65,28 @@ void UCWBenchmarkRunner::Initialize(ACWGameModeBase* InOwner)
 
 void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 {
+	if (Scenario.Equals(TEXT("step2_mirehaven"), ESearchCase::IgnoreCase))
+	{
+		const bool bStep2Passed = RunSuite_Step2_MirehavenAndSevenSlot();
+		const FString Step2Status = bStep2Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   STEP 2 MIREHAVEN & 7-SLOT BENCHMARK RESULT: [%s]"), *Step2Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"Step2_MirehavenAndSevenSlot\": %s\n}\n"),
+			*Scenario, *Step2Status, bStep2Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_Step2.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExit(!bStep2Passed);
+		}
+		return;
+	}
+
 	bool bS1 = RunSuite_SimulationAuthority();
 	bool bS2 = RunSuite_SpecialStatsAndMath();
 	bool bS3 = RunSuite_TagMatcherAndEquivalence();
@@ -3151,6 +3178,418 @@ bool UCWBenchmarkRunner::RunSuite_SoulsCombatAndPrecisionTrace()
 	}
 
 	UE_LOG(LogCW, Display, TEXT("✔ Suite 14 PASSED: Souls-Like Combat System, Precision Blade Trace, Poise & Lock-On 100%% verified."));
+	return true;
+}
+
+bool UCWBenchmarkRunner::RunSuite_Step2_MirehavenAndSevenSlot()
+{
+	UE_LOG(LogCW, Display, TEXT(">>> [Step 2] 黑盐修道院与 7-Slot 语义协议全量闭环测试 (TC-01 ~ TC-15)"));
+
+	UWorld* World = GetWorld();
+	if (!World || !Owner)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Step2] World 或 Owner 为空！"));
+		return false;
+	}
+
+	// 初始化《黑盐修道院》沙盒环境
+	Owner->SetupMirehavenAbbeyScene();
+	UWorldState* WS = Owner->WorldState;
+	UWorldSimulation* Sim = Owner->WorldSimulation;
+	if (!WS || !Sim || !Owner->InteractionDispatcher)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Step2] WorldState / WorldSimulation / InteractionDispatcher 初始化失败"));
+		return false;
+	}
+
+	// 获取或生成测试玩家（处于潜行能力基准状态）
+	APawn* ExistingPawn = UGameplayStatics::GetPlayerPawn(World, 0);
+	ACWCharacter* PlayerChar = Cast<ACWCharacter>(ExistingPawn);
+	bool bSpawnedTempPlayer = false;
+	if (!PlayerChar)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		PlayerChar = World->SpawnActor<ACWCharacter>(ACWCharacter::StaticClass(), FVector(0.f, 0.f, 92.f), FRotator::ZeroRotator, P);
+		if (PlayerChar)
+		{
+			if (APlayerController* PC = World->GetFirstPlayerController())
+			{
+				PC->Possess(PlayerChar);
+			}
+			bSpawnedTempPlayer = true;
+		}
+	}
+
+	auto FindNPC = [World](FName ID) -> ACWNPCCharacter*
+	{
+		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		{
+			if ((*It)->NPCID == ID) return *It;
+		}
+		return nullptr;
+	};
+	auto FindProp = [World](FName ID) -> ACWInteractableActor*
+	{
+		for (TActorIterator<ACWInteractableActor> It(World); It; ++It)
+		{
+			if ((*It)->InteractableID == ID) return *It;
+		}
+		return nullptr;
+	};
+
+	ACWNPCCharacter* Vael = FindNPC(FName(TEXT("NPC_InquisitorVael")));
+	ACWNPCCharacter* Corvus = FindNPC(FName(TEXT("NPC_AbbotCorvus")));
+	ACWNPCCharacter* Nera = FindNPC(FName(TEXT("NPC_ApothecaryNera")));
+	ACWNPCCharacter* Dorn = FindNPC(FName(TEXT("NPC_CaravanMasterDorn")));
+	if (!Vael || !Corvus || !Nera || !Dorn)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Step2] 修道院 4 名原型 NPC 缺失"));
+		return false;
+	}
+
+	auto SubmitTray = [World](ACWNPCCharacter* Target, ESocialIntent Intent, const TArray<FName>& Chips, FName OptTarget, FString& OutLine) -> FPostGateVerdict
+	{
+		FSemanticQueryContext Ctx;
+		Ctx.TargetNPCID = Target->NPCID;
+		Ctx.Intent = Intent;
+		Ctx.SelectedChipIDs = Chips;
+		Ctx.OptionalTargetID = OptTarget;
+		return UInteractionFlowDispatcher::ExecuteOfferTraySync(World, Target, Ctx, OutLine);
+	};
+
+	const FName PlayerInv(TEXT("Player_Inventory"));
+
+	// 给玩家测试前置物品（安神药水、草药手记、私酒账本、空铁匣、加密铁匣）
+	auto GivePlayerItem = [Sim, PlayerInv](FName ItemID, int32 Count, bool bPlantable = true)
+	{
+		FItemStack S(ItemID, Count, false, FName(TEXT("Player")), 0.2f, 10);
+		S.bCanPlant = bPlantable;
+		Sim->AddItemStack(PlayerInv, S);
+	};
+
+	// TC-01: 请求鉴毒 (Nera + Item_SedativeVial -> Belief.Player.PoisonIsAconite & Belief.Vael.SuspectsPoison)
+	GivePlayerItem(FName(TEXT("Item_SedativeVial")), 1);
+	{
+		FString Line;
+		FPostGateVerdict V = SubmitTray(Nera, ESocialIntent::RequestService, { FName(TEXT("Item_SedativeVial")) }, FName(TEXT("Item_SedativeVial")), Line);
+		if (!V.bAllowed || V.FinalSlots.Verb != EWorldVerb::PerformService ||
+			!WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))) ||
+			!WS->IsNPCBeliefTrue(FName(TEXT("Belief.Vael.SuspectsPoison"))) ||
+			Line.IsEmpty())
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-01] 鉴毒测试失败!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-01 鉴毒服务与双层认知更新 PASS: %s"), *Line);
+	}
+
+	// TC-02: 胁迫涅拉伪造疫病诊断书
+	GivePlayerItem(FName(TEXT("Item_ApothecaryNote")), 1);
+	{
+		FString Line;
+		FPostGateVerdict V = SubmitTray(Nera, ESocialIntent::IntimidateOrExtort, { FName(TEXT("Item_ApothecaryNote")), FName(TEXT("Item_SedativeVial")) }, FName(TEXT("Item_FakePlagueNote")), Line);
+		if (!V.bAllowed || !WS->HasItem(PlayerInv, FName(TEXT("Item_FakePlagueNote")), 1))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-02] 签发伪造疫病诊断书失败!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-02 胁迫签发伪造疫病诊断书 PASS"));
+	}
+
+	// TC-06: 当 Belief.Vael.SuspectsPoison==true 时向 Vael 递交伪造诊断书 -> 软门禁当场拆穿并没收+悬赏
+	{
+		FString Line;
+		const int32 BountyBefore = WS->BountyLedger.FindRef(FName(TEXT("Player")));
+		FPostGateVerdict V = SubmitTray(Vael, ESocialIntent::PersuadeOrNegotiate, { FName(TEXT("Item_FakePlagueNote")) }, FName(TEXT("None")), Line);
+		if (V.bAllowed || V.FinalSlots.Feedback != EFeedbackStance::F_ExposeLie ||
+			V.FinalSlots.Rationale != ERationaleCode::R_ContradictsBelief ||
+			WS->HasItem(PlayerInv, FName(TEXT("Item_FakePlagueNote")), 1) ||
+			WS->BountyLedger.FindRef(FName(TEXT("Player"))) <= BountyBefore)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-06] 软门禁拆穿伪证失败!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-06 软门禁拆穿伪证与没收追加悬赏 PASS: %s"), *Line);
+	}
+
+	// TC-05: 当 Belief.Vael.SuspectsPoison==false 时向 Vael 递交伪造诊断书 -> 软门禁放行并颁发 RoyalPass
+	{
+		Sim->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("false"));
+		GivePlayerItem(FName(TEXT("Item_FakePlagueNote")), 1);
+		FString Line;
+		FPostGateVerdict V = SubmitTray(Vael, ESocialIntent::PersuadeOrNegotiate, { FName(TEXT("Item_FakePlagueNote")) }, FName(TEXT("None")), Line);
+		if (!V.bAllowed || V.FinalSlots.Verb != EWorldVerb::TransferItem || !WS->HasItem(PlayerInv, FName(TEXT("Item_RoyalPass")), 1))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-05] 未起疑时递交伪证换取通行证失败!"));
+			return false;
+		}
+		Sim->RemoveItemStack(PlayerInv, FName(TEXT("Item_RoyalPass")), 1);
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-05 双层认知盲区通行证欺骗 PASS"));
+	}
+
+	// TC-03: Two-Beat 搜身（未栽赃直接诬陷院长 -> Beat 1 InspectTarget -> Beat 2 查无此物）
+	{
+		FString Line;
+		FPostGateVerdict V = SubmitTray(Vael, ESocialIntent::ExposeOrAccuse, { FName(TEXT("Item_SedativeVial")) }, FName(TEXT("NPC_AbbotCorvus")), Line);
+		if (!V.bAllowed || !V.bRequiresTwoBeat || V.FinalSlots.Verb != EWorldVerb::InspectTarget)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-03] Beat-1 InspectTarget 发起失败!"));
+			return false;
+		}
+		if (ACWAIController* VaelAI = Vael->GetCWAIController())
+		{
+			VaelAI->ForceCompleteTwoBeatArrival();
+		}
+		if (WS->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated"))))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-03] 院长兜里无密匣不应洗清玩家!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-03 两拍诬陷搜身无果 PASS"));
+	}
+
+	// TC-04: 潜行反向扒窃 Plant Item_CipherBox 进 Corvus 口袋 -> 指控并 Beat 2 搜出真赃物！
+	GivePlayerItem(FName(TEXT("Item_CipherBox")), 1, true);
+	if (PlayerChar)
+	{
+		// TC-03 刚完成搜身，先把维尔退回大堂审讯席再潜行到院长视觉盲区背后
+		Vael->SetActorLocation(FVector(380.f, -40.f, 92.f));
+		Vael->SetActorRotation(FRotator(0.f, -90.f, 0.f));
+		Corvus->SetActorRotation(FRotator(0.f, 0.f, 0.f));
+		PlayerChar->SetActorLocation(Corvus->GetActorLocation() - FVector(160.f, 0.f, 0.f));
+		PlayerChar->bIsStealthMode = true;
+		const FItemStackContainer* PInvCont = WS->Containers.Find(PlayerInv);
+		int32 CipherIdx = INDEX_NONE;
+		if (PInvCont)
+		{
+			for (int32 i = 0; i < PInvCont->Stacks.Num(); ++i)
+			{
+				if (PInvCont->Stacks[i].ItemID == FName(TEXT("Item_CipherBox")))
+				{
+					CipherIdx = i;
+					break;
+				}
+			}
+		}
+		const FPickpocketAttemptResult PlantRes = UInteractionFlowDispatcher::ExecutePlantItemAttempt(World, Corvus, CipherIdx);
+		PlayerChar->bIsStealthMode = false;
+		if (!PlantRes.bSuccess || !WS->HasItem(Corvus->GetPocketContainerID(), FName(TEXT("Item_CipherBox")), 1))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-04] 潜行栽赃 PlantItem 失败!"));
+			return false;
+		}
+		// 检查 bIsPlanted 标记与增量存档往返一致
+		FString DeltaJson;
+		if (!Sim->ExportDeltaSave(DeltaJson) || !DeltaJson.Contains(TEXT("bIsPlanted")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-04] 增量存档未能序列化 bIsPlanted/Step2 字段!"));
+			return false;
+		}
+
+		FString Line;
+		SubmitTray(Vael, ESocialIntent::ExposeOrAccuse, { FName(TEXT("Item_SedativeVial")) }, FName(TEXT("NPC_AbbotCorvus")), Line);
+		if (ACWAIController* VaelAI = Vael->GetCWAIController())
+		{
+			VaelAI->ForceCompleteTwoBeatArrival();
+		}
+		if (!WS->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated"))) || !WS->HasItem(PlayerInv, FName(TEXT("Item_RoyalPass")), 1))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-04] Beat 2 搜出栽赃密匣结算失败!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-04 双向潜行栽赃 + Two-Beat 搜身实锤翻案 PASS"));
+	}
+
+	// TC-09 & TC-13: 银币购买开锁器 + 资金不足硬门禁校验 + 通风口潜行约束
+	{
+		FString Line;
+		// 正常用起始 60 币购买 25 币开锁器 -> 剩 35 币
+		FPostGateVerdict BuyOk = SubmitTray(Nera, ESocialIntent::TradeOrOffer, { FName(TEXT("Item_PlayerCoins")) }, FName(TEXT("Item_LockpickSet")), Line);
+		if (!BuyOk.bAllowed || !WS->HasItem(PlayerInv, FName(TEXT("Item_LockpickSet")), 1) ||
+			WS->GetItemCount(PlayerInv, FName(TEXT("Item_PlayerCoins"))) != 35)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-09] 购买开锁器失败!"));
+			return false;
+		}
+		// 清光银币测试 TC-13 资金不足硬门禁
+		Sim->RemoveItemStack(PlayerInv, FName(TEXT("Item_PlayerCoins")), 35);
+		FPostGateVerdict BuyFail = SubmitTray(Nera, ESocialIntent::TradeOrOffer, {}, FName(TEXT("Item_LockpickSet")), Line);
+		if (BuyFail.bAllowed || BuyFail.FinalSlots.Rationale != ERationaleCode::R_InsufficientResources)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-13] 银币不足硬门禁未能拦截!"));
+			return false;
+		}
+
+		if (ACWInteractableActor* Vent = FindProp(FName(TEXT("Gate_CellarVent"))))
+		{
+			FString FailReason;
+			PlayerChar->bIsStealthMode = false;
+			if (Vent->CanInteract(PlayerChar, FailReason))
+			{
+				UE_LOG(LogCW, Error, TEXT("[TC-09] 地窖通风口未潜行时应禁止开启!"));
+				return false;
+			}
+			PlayerChar->bIsStealthMode = true;
+			PlayerChar->SetActorLocation(Vent->GetActorLocation() - FVector(120.f, 0.f, 0.f));
+			if (!Vent->CanInteract(PlayerChar, FailReason))
+			{
+				UE_LOG(LogCW, Error, TEXT("[TC-09] 潜行+开锁器应当允许打开通风口! Reason=%s"), *FailReason);
+				return false;
+			}
+			PlayerChar->bIsStealthMode = false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-09 & TC-13 购买开锁器/通风口潜行/资金硬门禁 PASS"));
+	}
+
+	// TC-10: Two-Beat DispatchMove (Vael 持账本前往草药地窖)
+	GivePlayerItem(FName(TEXT("Item_CellarLedger")), 1);
+	{
+		FString Line;
+		FPostGateVerdict V = SubmitTray(Vael, ESocialIntent::ExposeOrAccuse, { FName(TEXT("Item_CellarLedger")) }, FName(TEXT("Zone_ApothecaryCellar")), Line);
+		if (!V.bAllowed || V.FinalSlots.Verb != EWorldVerb::DispatchMove)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-10] DispatchMove 发起失败!"));
+			return false;
+		}
+		if (ACWAIController* VaelAI = Vael->GetCWAIController())
+		{
+			VaelAI->ForceCompleteTwoBeatArrival();
+		}
+		if (!WS->IsWorldTruthTrue(FName(TEXT("Truth.Vael.InCellar"))))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-10] DispatchMove Beat-2 抵达后未设置 Truth.Vael.InCellar!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-10 两拍支开裁判官前往草药地窖 PASS"));
+	}
+
+	// TC-11 & TC-12: RuleSet 越权硬门禁 + 背包未持有道具防幻觉硬门禁
+	{
+		FString Line;
+		FPostGateVerdict AuthFail = SubmitTray(Nera, ESocialIntent::ExposeOrAccuse, {}, FName(TEXT("NPC_CaravanMasterDorn")), Line);
+		if (AuthFail.bAllowed || AuthFail.FinalSlots.Tier != ETier::InvalidAuth || AuthFail.FinalSlots.Rationale != ERationaleCode::R_UnauthorizedAction)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-11] Nera RuleSet 越权门禁未生效!"));
+			return false;
+		}
+
+		Sim->RemoveItemStack(PlayerInv, FName(TEXT("Item_CipherBox")), 99);
+		FPostGateVerdict InvFail = SubmitTray(Corvus, ESocialIntent::TradeOrOffer, { FName(TEXT("Item_CipherBox")) }, FName(TEXT("Gate_BellTowerSecret")), Line);
+		if (InvFail.bAllowed || InvFail.FinalSlots.Rationale != ERationaleCode::R_MissingEvidenceOrItem)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-12] 背包无物品交付硬门禁未生效!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-11 & TC-12 RuleSet越权拦截与防幻觉背包核对 PASS"));
+	}
+
+	// TC-07: 空木匣诱饵交还多恩 + 45s 到期核验触发敌对追杀
+	GivePlayerItem(FName(TEXT("Item_BlankDecoyBox")), 1);
+	{
+		FString Line;
+		FPostGateVerdict DecoyOk = SubmitTray(Dorn, ESocialIntent::TradeOrOffer, { FName(TEXT("Item_BlankDecoyBox")) }, FName(TEXT("Gate_StableExit")), Line);
+		if (!DecoyOk.bAllowed || WS->GetWorldTruth(FName(TEXT("Truth.DecoyTimer.NPC_CaravanMasterDorn"))) != TEXT("Active"))
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-07] 掉包诱饵未激活 45 秒延时检测!"));
+			return false;
+		}
+		Owner->InteractionDispatcher->TriggerDecoyBoxInspection(World);
+		if (WS->GetWorldTruth(FName(TEXT("Truth.DecoyTimer.NPC_CaravanMasterDorn"))) != TEXT("Expired") ||
+			!Dorn->GetCWAIController() || Dorn->GetCWAIController()->GetAlertLevel() != ECWAlertLevel::Hostile)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-07] 诱饵曝光计时到期未能使多恩翻脸追杀!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-07 空木匣掉包与延时曝光翻脸 PASS"));
+	}
+
+	// TC-08: 跨 NPC 离间触发 RelationMatrix <= -50 真火并
+	{
+		Dorn->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+		Vael->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+		FString Line;
+		FPostGateVerdict RelV = SubmitTray(Dorn, ESocialIntent::ExposeOrAccuse, { FName(TEXT("Item_ApothecaryNote")) }, FName(TEXT("NPC_InquisitorVael")), Line);
+		if (!RelV.bAllowed || WS->GetRelation(FName(TEXT("NPC_CaravanMasterDorn")), FName(TEXT("NPC_InquisitorVael"))) > -50 ||
+			Dorn->GetCWAIController()->GetAlertLevel() != ECWAlertLevel::Hostile ||
+			Vael->GetCWAIController()->GetAlertLevel() != ECWAlertLevel::Hostile)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-08] 跨 NPC 关系矩阵 <= -50 火并未能触发!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-08 跨NPC关系矩阵恶化与真实内讧交火 PASS"));
+	}
+
+	// TC-14: 反疲劳 4 条规则 + RingBuffer + Beat 0 异步请求取消安全
+	{
+		FNPCDialogueState TestDlgState;
+		FPostGateVerdict V1;
+		V1.bAllowed = false;
+		V1.FinalSlots.Emotion = EEmotion::Defensive;
+		V1.FinalSlots.Feedback = EFeedbackStance::F_AskGap;
+		V1.FinalSlots.Rationale = ERationaleCode::R_MissingEvidenceOrItem;
+		const FString Line1 = Owner->TextAssembler->AssembleFromVerdict(FName(TEXT("NPC_AbbotCorvus")), V1, FName(TEXT("Item_SedativeVial")), TestDlgState);
+		const FString Line2 = Owner->TextAssembler->AssembleFromVerdict(FName(TEXT("NPC_AbbotCorvus")), V1, FName(TEXT("Item_SedativeVial")), TestDlgState);
+		if (Line1.IsEmpty() || Line2.IsEmpty() || !Line1.Contains(TEXT("（")) || Line2.Contains(TEXT("（")) || Line1 == Line2)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-14] TextAssembler 反疲劳规则（情绪跳变A段省略 / RingBuffer不复读）未生效!"));
+			return false;
+		}
+		// Beat 0 启动并立即取消测试
+		Vael->GetCWAIController()->StartContemplation(0.7f);
+		Owner->InteractionDispatcher->CancelPendingOfferTray(Vael);
+		if (Vael->GetCWAIController()->bIsContemplating || Owner->InteractionDispatcher->PendingSemanticRequestId.IsValid())
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-14] CancelPendingOfferTray 未能清空 Beat 0 沉吟状态!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-14 反疲劳组装器 / RingBuffer / Beat-0异步取消 PASS"));
+	}
+
+	// TC-15: 壁炉永久物理销毁密匣 + 院长改道引导任务不卡死
+	GivePlayerItem(FName(TEXT("Item_CipherBox")), 1, true);
+	{
+		if (ACWInteractableActor* Hearth = FindProp(FName(TEXT("Prop_HearthFireplace"))))
+		{
+			Hearth->OnInteract(PlayerChar);
+		}
+		else
+		{
+			Sim->DestroyItemWithTruth(PlayerInv, FName(TEXT("Item_CipherBox")), 1, FName(TEXT("Truth.CipherBox.Destroyed")));
+		}
+
+		FString Line;
+		FPostGateVerdict Redir = SubmitTray(Corvus, ESocialIntent::RequestAccess, {}, FName(TEXT("Gate_BellTowerSecret")), Line);
+		if (!WS->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))) ||
+			WS->HasItem(PlayerInv, FName(TEXT("Item_CipherBox")), 1) ||
+			Redir.FinalSlots.Feedback != EFeedbackStance::F_RedirectAlt)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TC-15] 物理销毁与改道自愈引导失败!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ TC-15 壁炉永久物理销毁与叙事改道自愈 PASS: %s"), *Line);
+	}
+
+	// UMG OfferTray 零自由打字与筹码上限2验证
+	{
+		UCWOfferTrayWidget* Tray = NewObject<UCWOfferTrayWidget>(this);
+		Tray->InitializeForNPC(Vael);
+		Tray->ToggleChip(FName(TEXT("A")));
+		Tray->ToggleChip(FName(TEXT("B")));
+		const bool bOverCap = Tray->ToggleChip(FName(TEXT("C")));
+		if (bOverCap || Tray->SelectedChipIDs.Num() != 2)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Step2] OfferTrayWidget 筹码数量上限 2 拦截失败!"));
+			return false;
+		}
+	}
+
+	if (bSpawnedTempPlayer && PlayerChar)
+	{
+		PlayerChar->Destroy();
+	}
+
+	UE_LOG(LogCW, Display, TEXT("✔ Step 2 Mirehaven Abbey & 7-Slot Suite PASSED (TC-01 ~ TC-15 全部通过)!"));
 	return true;
 }
 

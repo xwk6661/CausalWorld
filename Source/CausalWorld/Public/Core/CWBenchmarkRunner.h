@@ -63,6 +63,7 @@ private:
 	bool RunSuite_StealthAndPickpocketingMechanics();
 	bool RunSuite_GenericBehaviorTreeAIFramework();
 	bool RunSuite_SoulsCombatAndPrecisionTrace();
+	bool RunSuite_Step2_MirehavenAndSevenSlot();
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACWGameModeBase> Owner;
