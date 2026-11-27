@@ -2,8 +2,8 @@
 
 > **文档性质**：面向关卡策划、UE C++ 客户端开发与自动化测试的《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）正式关卡部署与 Step 2/Step 3 联调执行规约。  
 > **适用对象**：UE5 客户端主程、关卡策划、系统策划、内容配置与 QA 自动化测试工程师。  
-> **工程基准**：UE 5.6 C++ / Windows PC Standalone；Step 2 核心能力、三表静态 CSV、`L_MirehavenAbbey.umap` 烘焙与双闭环验真已全部落地（`step2_mirehaven` PASS + 8 机位探针 `Mirehaven_01~08` PASS）；交互限定为**禁止自由打字的“通用筹码组合盘”（`[通用意图] + [0~2件物品/世界事实筹码] + [可选目标]`）**；语义路由维持**第三方大模型 API（标准异步 HTTP 请求 + `0.6s~0.8s` NPC 沉思延迟掩盖 + `CancelRequest()`）+ 本地确定性 Mock（`cw.Semantic.UseMock`）**（原 SSE 首行台词断流方案已归档）；输出协议采用**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**；台词严格后置于 Action Gate 查表组装，物理延迟动作采用**两拍演出制（Two-Beat Execution）**。  
-> **更新日期**：2026-11-27（Step 2 全量实装、多机位视觉校准与脚本验收通过）  
+> **工程基准**：UE 5.6 C++ / Windows PC Standalone；Step 2 核心能力、三表静态 CSV、4 份修道院 `.dialogue`、`L_MirehavenAbbey.umap` 烘焙与双闭环验真已全部落地（`step2_mirehaven` PASS + 9 张探针截图 `Mirehaven_01~08` 含 `06b` PASS）；交互采用 **Plan A 单一 RPG 对话流 + 上下文一键切入“通用筹码组合盘”（`[通用意图] + [0~2件物品/世界事实筹码] + [可选目标]`，禁自由打字）**；语义路由维持**第三方大模型 API（默认 `qwen3.8-27b` + `chat_template_kwargs.enable_thinking=false` 非思考快速响应、原始 `ReqId` 复用防卡死、`0.6s~0.8s` NPC 沉思掩盖与 `AI_Interactions.log` 全链路日志）+ 本地确定性 Mock（`cw.Semantic.UseMock`）**；输出协议采用**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**（可附门禁校核后的 `[D:...]` 情景角色对白）；物理延迟动作采用**两拍演出制（Two-Beat Execution）**。  
+> **更新日期**：2026-11-27（Plan A 对话流重构、非思考 API + 实时日志、潜行开门防漏洞与 1.15x 空间校准完成）  
 > **信源等级**：B 类工程规约（`L_MirehavenAbbey` 部署、通用 7-Slot 协议对齐与 Step 2/3 联调的唯一权威定义；整体进度以 [01_研发状态与交接看板.md](01_研发状态与交接看板.md) 为准）。  
 > **关联文档**：[01_研发状态与交接看板.md](01_研发状态与交接看板.md)（进度与已定案决策）｜[客户端求职战略与面试指南.md](../A_人类导读/客户端求职战略与面试指南.md)｜[测试场景委托与交接规约.md](专项_动画与外包规约/测试场景委托与交接规约.md)｜[05_关卡内容与对话脚本配置指南.md](05_关卡内容与对话脚本配置指南.md)（静态入图与 `Find-Or-Spawn`）｜[02_环境构建与自动化测试规约.md](02_环境构建与自动化测试规约.md)（双闭环门禁）｜[../README.md](../README.md)（总索引）。
 
@@ -57,12 +57,12 @@
 
 ## 1.2 四条硬性工程边界与规模压缩口径
 
-| 编号 | 硬性边界 | Phase 2 执行标准与压缩口径 |
+| 编号 | 硬性边界 | 现行执行标准与压缩口径 |
 |---|---|---|
-| **1** | **严禁自由打字 + 废除预设专人按钮** | 前端 UI 不得出现玩家自由文本输入框，也不为具体 NPC 写死“问毒药/索要密匣”专属按钮；Ch3 交互统一使用**通用筹码组合盘（`[意图] + [1~2 筹码] + [可选目标]`）**。 |
-| **2** | **标准异步 API + Mock 双轨（归档 SSE 断流）** | 现行与 Step 2 测试阶段维持**标准异步 HTTP 请求第三方 OpenAI 兼容 API + 本地确定性 Mock（`cw.Semantic.UseMock 0/1`）**，辅以 `0.6s~0.8s` 沉思动画掩盖延迟；因零直出自由台词，原“SSE 首行台词断流”正式归档备忘；0.5B POC 永久封存。 |
-| **3** | **零运行时台词生成 + 两拍演出制** | LLM **只输出通用 7-Slot 结构化决策**，严禁生成自由台词；文本 100% 由门禁后置的三表静态组装器生成；凡涉及寻路/查验的延迟动作必须执行**两拍演出（Beat 1 派发动作 $\to$ 物理抵达核查 $\to$ Beat 2 结算与回执）**。 |
-| **4** | **紧凑体量与原语复用** | 全图由原 7 NPC / 16 物品 / 4 区压缩为 **4 名高反差原型 NPC（+1 具开场固定尸体容器 `Corpse_Messenger`） / 9 件多用途物品 / 3 个紧凑区域**；交互严格落在箱、文书、门、拾取、背身扒窃/塞物、尸体搜刮、Ch1/2/3 交互与徒手战斗内，按 [05_关卡内容与对话脚本配置指南.md](05_关卡内容与对话脚本配置指南.md) §2.1 静态入图。 |
+| **1** | **Plan A 单一对话流 + 严禁自由打字** | 前端不设玩家自由打字框；NPC 默认先展示传统 RPG 情景问询（`Content/Narrative/Dialogues/Mirehaven_*.dialogue`，0 AI 延迟），再由选项或顶部按钮平滑切入**通用筹码组合盘（`[意图] + [0~2 筹码] + [可选目标]`）**。 |
+| **2** | **非思考快速异步 API + Mock 双轨** | 现行采用**标准异步 HTTP 请求（`Config/aiworld_llm.json` 默认 `qwen3.8-27b` + `disable_thinking=true`、`[HTTP]` `45s` 超时与原始 `ReqId` 兜底防卡死）+ 本地确定性 Mock（`cw.Semantic.UseMock 0/1`）**，辅以 `0.6s~0.8s` 沉思动作掩盖延迟并写入 `Saved/Logs/AI_Interactions.log`；原 SSE 断流已归档，0.5B POC 永久封存。 |
+| **3** | **门禁优先 + 可选情景 `[D:...]` 与两拍演出制** | LLM **必输出通用 7-Slot `[T][M][E][F][R][A][X]`** 并向其注入 `PlayerKnownSummary` 与 `NPCSituationSummary`；仅当 `UCWActionValidator` 未拦截改写时采信其可选 `[D:...]` 角色台词，否则由门禁后置 `UCWTextAssembler`（含三表与内置 L1/L2 行）组装；延迟物理动作严格走**两拍演出制**。 |
+| **4** | **紧凑体量、门禁防绕过与静态入图** | 全图固定为 **4 名高反差原型 NPC（+1 具尸体容器 `Corpse_Messenger`）/ 9 件一物多用物品 / 3 个紧凑区域（1.15x 扩宽、`MirehavenFloor` 防闪烁）**；交互提示悬浮于目标三维锚点正上方；严禁空手潜行开门漏洞，核心出口 `Gate_BellTowerSecret`/`Gate_StableExit` 禁止开锁器撬开。 |
 
 ## 1.3 Step 1 基座与 Step 2 落地 / Step 3 待办对照总览
 
@@ -168,9 +168,9 @@ sequenceDiagram
 
 | 区域 ID 与名称 | 连通拓扑 | 关键交互实体与拾取点 | 巡逻与守望联防 | 潜行盲区与战术利用点 |
 |---|---|---|---|---|
-| **`Zone_GreatHall`**<br>修道院大厅与壁炉厅 | 中枢区域；南下 `Zone_ApothecaryCellar`，北/西经 `Gate_StudyDoor` 或后门通 `Zone_StableAndStudyYard` | `Board_QuarantineDecree`、`Corpse_Messenger`、`Prop_HearthFireplace`（销毁壁炉）、床底 `Item_SedativeVial` | `NPC_InquisitorVael` 驻守大厅壁炉旁俯瞰主出入口（全图最高武力执法者兼核心判官） | 立柱与长桌阻断维尔视线；半蹲进入侧室床底零声响取毒药瓶；提交私酒账本可用 `Verb.DispatchMove` 调离维尔 30s |
-| **`Zone_ApothecaryCellar`**<br>药房与私酒地窖 | 北接 Z1，东/侧门接 Z3；含外间药台、里间酒桶地窖与潜行通风道 `Gate_CellarVent` | `Chest_CellarLockbox`（藏账本）、`Chest_CellarJunk`（藏空木匣）、`Gate_CellarVent`（低矮通风栅栏） | 外间由 `NPC_ApothecaryNera` 看守；里间盲区存在视野间隙 | 酒桶阵列后为天然盲区；给维尔提交账本调其入地窖巡查，或趁涅拉转身背身扒窃出库单/撬锁入书房 |
-| **`Zone_StableAndStudyYard`**<br>院落货棚与院长偏殿 | 东接 Z1，南接 Z2 侧门与 `Gate_CellarVent` 出口；含院长办公偏室（`Gate_StudyDoor`）及双撤离门 `Gate_BellTowerSecret` / `Gate_StableExit` | `Chest_CaravanCrate`（藏密匣）、`Gate_StudyDoor`、`Gate_BellTowerSecret`、`Gate_StableExit` | `NPC_AbbotCorvus` 常驻偏殿书桌旁；`NPC_CaravanMasterDorn` 驻守货车旁并在马厩与院落间短程巡视 | 干草堆与马车挡板遮挡多恩视线；通过通道三向多恩告密 `VaelKnowsTruth` 可直接引爆 Z3 $\to$ Z1 阵营火并清空防线 |
+| **`Zone_GreatHall`**<br>修道院大厅与壁炉厅 | 中枢区域（1.15x 扩宽，`MirehavenFloor` 防闪烁）；南下 `Zone_ApothecaryCellar`，北/东通 `Zone_StableAndStudyYard` | `Board_QuarantineDecree`、`Corpse_Messenger`（含 `Item_SedativeVial`）、`Prop_HearthFireplace`、`Chest_DecoyCrate`（含 `Item_BlankDecoyBox`） | `NPC_InquisitorVael` 驻守大厅旁俯瞰主通道；`NPC_AbbotCorvus` 驻守北侧走廊口（`440, 145`） | 立柱与长桌阻断维尔视线；提交私酒账本可用 `Verb.DispatchMove` 调离维尔 30s |
+| **`Zone_ApothecaryCellar`**<br>药房与私酒地窖 | 北接 Z1，东南角设潜行通风逃生栅栏 `Gate_CellarVent` | `Chest_CellarLedger`（藏账本）、`Gate_CellarVent`（潜行铁栅逃生口） | 外间由 `NPC_ApothecaryNera` 看守；里间盲区存在视野间隙 | 酒桶阵列后为天然盲区；可花 25 币买 `Item_LockpickSet` 或 15 币请涅拉解开通风铁栅 |
+| **`Zone_StableAndStudyYard`**<br>院落货棚与院长偏殿 | 西接 Z1，含院长偏殿书房（`Gate_StudyDoor`）及双撤离出口 `Gate_BellTowerSecret` / `Gate_StableExit` | `Chest_DornSupplyCrate`（含毒粉）、`Chest_AbbotStudyBox`（藏密匣，锁闭）、`Gate_StudyDoor`、`Gate_BellTowerSecret`、`Gate_StableExit` | `NPC_CaravanMasterDorn` 驻守马厩货车旁 | 干草堆与货箱遮挡多恩视线；持 `Item_LockpickSet` 避开视线撬开 `Gate_StudyDoor` 取密匣，或挑拨多恩冲大厅火并 |
 
 ## 3.3 4 名高反差原型 NPC 角色卡、BT 行为包与权限白名单
 
@@ -179,7 +179,7 @@ sequenceDiagram
 | NPC ID 与姓名 | 阵营 / 特质 | 初始驻位与 BT | 四重交叉职能 | 口袋初始物品（`Pocket_<NPCID>`） | `[A]` WorldVerb 权限白名单 | 动态切换触发条件与两拍演出 |
 |---|---|---|---|---|---|---|
 | **`NPC_InquisitorVael`**<br>裁判官·维尔 | `Faction.Guard`（王室执法）<br>`Trait.Brave` | Z1 壁炉旁<br>`BT_Station_Hall` | ① Q1 终审法官<br>② 路条签发/执法者<br>③ 高战力借刀工具<br>④ 钥匙/路条强攻目标 | `Item_RoyalPass` | `Verb.None`, `Verb.GrantAccess`, `Verb.TransferItem`, `Verb.InspectTarget`, `Verb.DispatchMove`, `Verb.EngageHostile`, `Verb.UpdateBelief` | 1. 收 `InspectTarget(X)` $\to$ **Beat 1 喝止并迈步走近 X** $\to$ **Beat 2 扫口袋真有毒物/残粉立即转 `EngageHostile(X)`，扑空则写诬告 + `Bounty +50`**；<br>2. 收 `Item_CellarLedger` $\to$ `DispatchMove(Zone_ApothecaryCellar)` 离岗 30s；<br>3. 破案或受骗结案 $\to$ `TransferItem(Item_RoyalPass)` |
-| **`NPC_AbbotCorvus`**<br>院长·科沃斯 | `Faction.Civilian`（修道院管理）<br>`Trait.Craven` | Z3 偏殿书桌<br>`BT_Station_Study` | ① 钟楼暗道掌控者<br>② Q2 密匣销毁委托人<br>③ 私酒走私共犯<br>④ Q1 物理栽赃替罪羊 | `Item_BellTowerKey`、`Item_StudyKey` | `Verb.None`, `Verb.GrantAccess`, `Verb.TransferItem`, `Verb.UpdateBelief` | 1. 遭 `Item_CellarLedger` 勒索 $\to$ `FEARFUL`，交出 `Item_BellTowerKey` 或开暗道；<br>2. 遭维尔 `InspectTarget` 搜出玩家塞入的毒药 $\to$ 逃跑(80) 并敞开偏殿书房与暗道门禁；<br>3. 收到真/假密匣或壁炉销毁回执 $\to$ 放松戒备开暗道 |
+| `**NPC_AbbotCorvus**`<br>院长·科沃斯 | `Faction.Official`（修道院管理）<br>`Trait.Craven` | Z1/Z3 通道旁（`440, 145` 避开石柱）<br>`BT_Station_Study` | ① 钟楼暗道掌控者<br>② Q2 密匣销毁委托人<br>③ 私酒走私共犯<br>④ Q1 物理栽赃替罪羊 | `Item_BellTowerKey`、`Item_StudyKey` | `Verb.None`, `Verb.GrantAccess`, `Verb.TransferItem`, `Verb.UpdateBelief` | 1. 遭 `Item_CellarLedger` 勒索 $\to$ `FEARFUL`，交出 `Item_BellTowerKey`；<br>2. 遭维尔 `InspectTarget` 搜出玩家塞入的毒药 $\to$ 逃跑并敞开偏殿书房门；<br>3. 收到真/假密匣开 `Gate_BellTowerSecret`，若密匣已烧毁则 `F_REDIRECT_ALT` 引导他路 |
 | **`NPC_ApothecaryNera`**<br>草药商/线人·涅拉 | `Faction.Merchant`<br>`Trait.Craven` | Z2 外间药房<br>`BT_Station_Shop` | ① Ch1 常规药商（卖开锁器等）<br>② Q1 毒理鉴定人<br>③ Q1 伪证签发者（胁迫/收买）<br>④ 密探接应与泄密人 | `Item_ApothecaryNote`、`Item_LockpickSet`（可交易/窃取） | `Verb.None`, `Verb.TransferItem`, `Verb.PerformService`, `Verb.DispatchMove`, `Verb.UpdateBelief` | 1. 和平出示毒药 $\to$ `PerformService` 写入 `Belief.Player.PoisonIsAconite=true`；<br>2. 凭出库单/毒药/威吓胁迫 $\to$ `PerformService` 签发 `Item_FakePlagueNote`；<br>3. 支付少许银币或交付密匣 $\to$ 泄露通风栅栏情报或执行低风险配合；目击暴力逃跑(80) 并关闭商铺 |
 | **`NPC_CaravanMasterDorn`**<br>商队领队·多恩 | `Faction.Outlaw`（武装走私商）<br>`Trait.Brave` | Z3 货棚↔院落<br>`BT_Patrol_Yard` | ① Q1 下毒真凶<br>② Q2 密匣高价买家<br>③ 马厩终局大门控制者<br>④ 可被挑拨的火并火药桶 | `Item_AconiteResidue`、`Item_CaravanGold`（150 枚）、`Item_StableKey` | `Verb.None`, `Verb.GrantAccess`, `Verb.TransferItem`, `Verb.ModifyRelation`, `Verb.EngageHostile`, `Verb.UpdateBelief` | 1. 买下真/假密匣 $\to$ 付 `Item_CaravanGold` 并开 `Gate_StableExit`；收假空匣 **45s 后验货拆穿 $\to$ `Relation=-100` 转全图追杀**；<br>2. 通过组合盘被告知/挑拨 `Belief.Dorn.VaelKnowsTruth`（或出示官方凭证+挑衅）$\to$ `ModifyRelation(Dorn, Vael) = -100` 冲向 Z1 与维尔火并 |
 
@@ -193,8 +193,8 @@ sequenceDiagram
 - `<= -50`：敌对仇恨（立即触发 `BT_Combat (100)` 主动攻击对应目标，支持 **NPC 攻击 NPC**）。
 
 **开局关键关系初始值**（其余默认 `0`）：
-- `(Dorn, Vael) = -20`、`(Vael, Abbot) = +15`、`(Abbot, Dorn) = -15`、`(Nera, Dorn) = -10`；
-- **运行时典型跃迁**：玩家通过通用组合盘向多恩投递 `[揭发/情报] + [Fact/凭证] + [Vael]` 令其深信 `Belief.Dorn.VaelKnowsTruth = true` $\to$ `Verb.ModifyRelation` 将 `(Dorn, Vael)` 与 `(Vael, Dorn)` 双向跌破 `-100` $\to$ 立即触发大厅火并清空 Z3 货棚守卫。
+- `(Vael, Dorn) = 0`、`(Vael, AbbotCorvus) = +25`、`(AbbotCorvus, Nera) = +10`、`(Dorn, AbbotCorvus) = -10`；
+- **运行时典型跃迁**：玩家通过通用组合盘向多恩投递 `[ExposeOrAccuse] + [Fact/凭证] + [NPC_InquisitorVael]` 令其深信 `Belief.Dorn.VaelKnowsTruth = true` $\to$ `Verb.ModifyRelation` 双向扣减 `80` 使 `(Dorn, Vael)` 跌破 `<= -50` $\to$ 立即触发大厅火并。
 
 ---
 
@@ -206,16 +206,16 @@ sequenceDiagram
 
 | 物品 ID 与名称 | 初始容器 | `Count` | 单重 (kg) | 单价 | `bIsStolen` | `OriginalOwnerID` | `bCanPlant` | 核心语义标签与开放世界多用途 |
 |---|---|---|---|---|---|---|---|---|
-| `Item_PlayerCoins`（银币） | `Player_Inventory` | 60 | 0.005 | 1 | `false` | `Player` | `false` | `Tag.Currency`；买开锁器、贿赂涅拉/多恩、常规买卖结算 |
-| `Item_SedativeVial`（残余毒药瓶） | Z1 侧室床底（地面） | 1 | 0.20 | 10 | `false` | `None` | **`true`** | `Cat.Clue` + `Act.Crime.Poison`；找涅拉鉴毒 / 胁迫开伪证 / **背身塞入院长或他人怀中栽赃** |
-| `Item_CipherBox`（王室加密铁匣） | `Chest_CaravanCrate` | 1 | **5.00** | 200 | `true` | `NPC_CaravanMasterDorn` | **`true`** | `Cat.Doc.Contract` + `Act.Contact.HostileAgent`；卖多恩 / 交院长 / 呈维尔 / 烧毁自愈 |
-| `Item_BlankDecoyBox`（同款空木匣） | `Chest_CellarJunk` | 1 | 1.50 | 5 | `false` | `None` | **`true`** | `Cat.Doc.Contract` + `Mod.Forged`；掉包欺骗多恩（埋 45s 拆穿计时）或敷衍院长 |
-| `Item_CellarLedger`（地窖私酒账本） | `Chest_CellarLockbox` | 1 | 3.00 | 80 | `true` | `NPC_AbbotCorvus` | **`true`** | `Cat.Doc.Ledger` + `Act.Crime.Embezzle`；勒索院长 / 交维尔调离大厅 / 卖多恩换筹码 |
-| `Item_AconiteResidue`（乌头碱残粉） | `Pocket_NPC_CaravanMasterDorn` | 1 | 0.10 | 40 | `true`（偷后） | `NPC_CaravanMasterDorn` | **`true`** | `Cat.Clue` + `Mod.Verified_Fact`；坐实多恩真凶的直接物理物证 |
-| `Item_ApothecaryNote`（药房出库单） | `Pocket_NPC_ApothecaryNera` | 1 | 0.10 | 5 | `true`（偷后） | `NPC_ApothecaryNera` | `false` | `Cat.Record.Finance`；偷取或查明后作为胁迫涅拉开伪证的把柄 |
+| `Item_PlayerCoins`（随身银币） | `Player_Inventory` | 60 | 0.01 | 1 | `false` | `Player` | `false` | `Tag.Currency`；买开锁器（25 币）、开通风口（15 币）、常规买卖结算 |
+| `Item_SedativeVial`（残余毒药瓶） | `Corpse_Messenger`（堂前信使尸体） | 1 | 0.40 | 10 | `false` | `Corpse_Messenger` | **`true`** | `Cat.Clue` + `Act.Crime.Poison`；找涅拉鉴毒 / 胁迫开伪证 / **背身塞入院长或他人怀中栽赃** |
+| `Item_CipherBox`（王室加密铁匣） | `Chest_AbbotStudyBox`（院长书房保险铁柜） | 1 | 5.00 | 200 | `true` | `NPC_AbbotCorvus` | **`true`** | `Cat.Doc.Contract` + `Act.Contact.HostileAgent`；卖多恩 / 交院长 / 呈维尔换路条 / 壁炉烧毁自愈 |
+| `Item_BlankDecoyBox`（同款空木匣） | `Chest_DecoyCrate`（杂物贮藏木箱） | 1 | 1.50 | 5 | `false` | `Player` | **`true`** | `Cat.Doc.Contract` + `Mod.Forged`；掉包欺骗多恩（埋 45s 拆穿计时）或敷衍院长 |
+| `Item_CellarLedger`（地窖私酒账本） | `Chest_CellarLedger`（地窖藏酒暗箱） | 1 | 3.00 | 80 | `true` | `NPC_AbbotCorvus` | **`true`** | `Cat.Doc.Ledger` + `Act.Crime.Embezzle`；勒索院长拿铜匙 / 交维尔调离大厅 |
+| `Item_AconiteResidue`（乌头碱残粉） | `Chest_DornSupplyCrate`（商队货车药箱） | 1 | 0.10 | 40 | `true` | `NPC_CaravanMasterDorn` | **`true`** | `Cat.Clue` + `Mod.Verified_Fact`；坐实多恩真凶的直接物理物证 |
+| `Item_ApothecaryNote`（药房出库单） | `Pocket_NPC_ApothecaryNera` | 1 | 0.10 | 5 | `true`（偷后） | `NPC_ApothecaryNera` | `false` | `Cat.Record.Finance`；偷取后作为胁迫涅拉开伪证的把柄 |
 | `Item_FakePlagueNote`（伪造疫病诊断书） | 动态生成（涅拉 `PerformService`） | 1 | 0.10 | 0 | `false` | `NPC_ApothecaryNera` | `false` | `Cat.Doc.Contract` + `Mod.Forged`；`Belief.Vael.SuspectsPoison==false` 时可骗过维尔放行 |
-| `Item_LockpickSet`（万能开锁工具） | `Pocket_NPC_ApothecaryNera`（可买/可偷） | 1 | 0.30 | 25 | `true`（若偷） | `NPC_ApothecaryNera` | `false` | `Tool.Pry`；撬开 `Chest_CellarLockbox`、`Gate_CellarVent` 与暗道门禁 |
-| *(特殊通关凭证/钥匙池)* `Item_RoyalPass` / `Item_BellTowerKey` / `Item_StableKey` / `Item_StudyKey` | 对应驻守 NPC 口袋（见 3.3 表） | 各 1 | 0.10~0.20 | 0~50 | `true`（若偷） | 各自宿主 | `false` | `Act.Permit.Issued` / `Tool.Key.*`；**不参与冗杂解谜组合，仅作为 0 AI 武行强攻搜尸/背身盗窃解锁物理门禁的常规载体** |
+| `Item_LockpickSet`（万能开锁工具） | `Pocket_NPC_ApothecaryNera`（25 币可买/可偷） | 1 | 0.30 | 25 | `true`（若偷） | `NPC_ApothecaryNera` | `false` | `Tool.Pry`；仅限潜行避开视线撬开 `Gate_StudyDoor`、`Gate_CellarVent`（需蹲伏）及锁闭铁柜，不可撬主线大锁 |
+| *(特殊通关凭证/钥匙池)* `Item_RoyalPass` / `Item_BellTowerKey` / `Item_StableKey` / `Item_StudyKey` | 对应驻守 NPC 口袋 | 各 1 | 0.10~0.20 | 0~50 | `true`（若偷） | 各自宿主 | `false` | `Act.Permit.Issued` / `Tool.Key.*`；**不参与冗杂解谜组合，作为正统放行、强杀搜尸或背身盗窃解锁对应物理门禁的载体** |
 
 *(注：玩家可交互组合的核心道具为上表前 **9 项**；末尾 4 枚门禁钥匙/路条由 NPC 随身携带，专门服务于“强杀搜刮/潜行偷钥”物理直通，不增加背包解谜噪音。)*
 
@@ -225,29 +225,32 @@ sequenceDiagram
 
 | 层级 | 状态键规范 | 初始值 | 读写权限与隔离规则 |
 |---|---|---|---|
-| **客观真值层 (`WorldTruth`)** | `Truth.Murderer = NPC_CaravanMasterDorn` | 固定 | 仅 Action Gate 硬校验与 `Verb.InspectTarget` 两拍物理搜查可读，**绝不拼入非目击 NPC 的上下文** |
-| **客观真值层 (`WorldTruth`)** | `Truth.ItemPlanted.<ItemID>.<TargetID>` | `false` | 执行 `PlantItem` 时置 `true`；维尔 `InspectTarget` Beat 2 仅扫描容器实体（不区分原装或栽赃） |
+| **客观真值层 (`WorldTruth`)** | `Truth.Culprit = NPC_CaravanMasterDorn` / `Truth.MessengerCause` | 固定 | 仅 Action Gate 硬校验与 `Verb.InspectTarget` 两拍物理搜查可读，**绝不拼入非目击 NPC 的上下文** |
+| **客观真值层 (`WorldTruth`)** | `Truth.ItemPlanted.<ItemID>.<TargetID>` / `Truth.Vent.Unlocked` | `false` | 执行 `PlantItem` 时置 `true`；维尔 Beat 2 仅扫描容器实体；涅拉开通或撬锁后解锁通风口 |
 | **客观真值层 (`WorldTruth`)** | `Truth.CipherBox.Destroyed` | `false` | 玩家在 `Prop_HearthFireplace` 烧毁后置 `true`，触发 Q2 自动收束 |
 | **客观真值层 (`WorldTruth`)** | `Truth.DecoyTimer.<TargetID>` | 未激活 | 交付 `Item_BlankDecoyBox` 给多恩后启动 45s 定时器；到期验箱转 `Relation = -100` 追杀 |
 | **局部认知层 (`NPCBeliefs`)** | `Belief.Vael.SuspectsPoison` | `false` | 仅玩家向维尔提交/提及毒杀时置 `true`；为 `false` 时可被 `Item_FakePlagueNote` 蒙混，为 `true` 时当场拆穿（TC-06） |
-| **局部认知层 (`NPCBeliefs`)** | `Belief.Dorn.VaelKnowsTruth` | `false` | 初始 `false`；经组合盘告密/铁证置 `true` 后，多恩改写 `Relation(Dorn, Vael) = -100` 冲大厅火并 |
-| **局部认知层 (`NPCBeliefs`)** | `Belief.Player.PoisonIsAconite` | `false` | 涅拉完成 `PerformService` 鉴毒后写入，强化呈堂证据权重 |
+| **局部认知层 (`NPCBeliefs`)** | `Belief.Dorn.VaelKnowsTruth` | `false` | 初始 `false`；经组合盘告密/铁证置 `true` 后，多恩改写 `Relation(Dorn, Vael)` 冲大厅火并 |
+| **局部认知层 (`NPCBeliefs`)** | `Belief.Player.PoisonIsAconite` | `false` | 涅拉完成 `PerformService` 鉴毒后写入，同步激活 Vael 对话中的指认分支 |
 | **局部认知层 (`NPCBeliefs`)** | `Anchor.Vael.CaughtLying` | `false` | `InspectTarget` 两拍搜身扑空后写入，提升后续说服门槛并记 `Bounty +50` |
 
 ## 4.3 场景交互实体与多路径门禁配置
 
+> **防潜行速通铁律**：`ACWInteractableActor::CanStealthBypass` 已彻底废除空手默认技能（`GetLockpick() >= 30`）解锁；且 `Gate_BellTowerSecret` 与 `Gate_StableExit` 强制设 `bAllowLockpickItem = false`，仅 `Gate_StudyDoor`、`Gate_CellarVent`（额外须蹲伏）与 `Chest_AbbotStudyBox` 允许持物理开锁器 `Item_LockpickSet` 撬开。
+
 | 实体 ID | UE 实体类 / 类型 | 所在区域 | 交互 / 解锁条件（任一满足即生效） | 特殊机制说明 |
 |---|---|---|---|---|
-| **`Board_QuarantineDecree`** | `ACWInteractableActor` (`NoticeBoard`) | Z1 大厅 | 无前置（0 AI） | 弹出羊皮纸告示，写入 `Fact.Read.QuarantineRule` |
-| **`Corpse_Messenger`** | `ACWInteractableActor` (`Corpse`) + `Corpse_Messenger` 容器 | Z1 侧室 | 准星交互（0 AI） | 预置信使遗体勘验容器，旁置地面 `Item_SedativeVial` |
+| **`Board_QuarantineDecree`** | `ACWInteractableActor` (`NoticeBoard`) | Z1 大厅 | 无前置（0 AI） | 弹出羊皮纸告示，写入全局事实 `Fact_Board_QuarantineDecree_Read` |
+| **`Corpse_Messenger`** | `ACWInteractableActor` (`Corpse`) | Z1 堂前 | 准星交互（0 AI） | 勘验提取 `Item_SedativeVial` |
 | **`Prop_HearthFireplace`** | `ACWInteractableActor` (`Fireplace`) | Z1 壁炉 | 持 `Item_CipherBox` 或 `Item_CellarLedger` | 原子销毁道具并写入 `Truth.CipherBox.Destroyed = true` |
-| **`Chest_CellarLockbox`** | `ACWInteractableActor` (`Chest`) | Z2 地窖 | 需 `Item_LockpickSet`（撬锁）或潜行解锁 | 内置 `Item_CellarLedger`（`Owner = Abbot`） |
-| **`Chest_CellarJunk`** | `ACWInteractableActor` (`Chest`) | Z2 地窖 | 无锁（0 AI） | 内置 `Item_BlankDecoyBox` |
-| **`Gate_CellarVent`** | `ACWInteractableActor` (`VentHatch`) | Z2 $\to$ Z3 | `Fact.Knows.CellarVent`（涅拉泄密）/ `Item_LockpickSet` / 内侧反开 | 低矮通风通道，潜行半蹲通过直入 Z3 偏殿 |
-| **`Gate_StudyDoor`** | `ACWInteractableActor` (`WoodDoor`) | Z1 $\to$ Z3 | `Item_StudyKey` \| `Fact.Abbot.Arrested` \| `Verb.GrantAccess` | 偏殿木门；院长被捕时维尔广播敞开（同时关闭阻挡碰撞） |
-| **`Gate_BellTowerSecret`** | `ACWInteractableActor` (`WoodDoor`) | Z3 出口 | `Item_BellTowerKey` \| `Item_LockpickSet` \| `Verb.GrantAccess` | 通往山道撤离点 `Exit_BellTower` |
-| **`Chest_CaravanCrate`** | `ACWInteractableActor` (`Chest`) | Z3 货棚 | 潜行避开多恩视线开启 | 内置 `Item_CipherBox`（`5.0kg`，`Owner = Dorn`） |
-| **`Gate_StableExit`** | `ACWInteractableActor` (`Gate`) | Z3 出口 | `Item_StableKey` \| `Item_RoyalPass` \| `Verb.GrantAccess` | 通往马车撤离点 `Exit_MountainRoad` |
+| **`Chest_DecoyCrate`** | `ACWInteractableActor` (`Chest`) | Z1 杂物区 | 无锁（0 AI） | 内置 `Item_BlankDecoyBox` |
+| **`Chest_CellarLedger`** | `ACWInteractableActor` (`Chest`) | Z2 地窖 | 避开视线开启（0 AI） | 内置 `Item_CellarLedger`（`Owner = AbbotCorvus`） |
+| **`Chest_DornSupplyCrate`** | `ACWInteractableActor` (`Chest`) | Z3 货棚 | 避开视线开启（0 AI） | 内置 `Item_AconiteResidue`（`Owner = CaravanMasterDorn`） |
+| **`Chest_AbbotStudyBox`** | `ACWInteractableActor` (`Chest`) | Z3 书房 | `Item_StudyKey` \| 持 `Item_LockpickSet` | 内置 `Item_CipherBox`（`5.0kg`，`Owner = AbbotCorvus`） |
+| **`Gate_CellarVent`** | `ACWInteractableActor` (`VentHatch`) | Z2 出口 | 需潜行蹲伏 `[C/Ctrl]` + 持 `Item_LockpickSet` \| `Truth.Vent.Unlocked`（涅拉 15 币开启） | 低矮通风铁栅逃生口（`bAllowLockpickItem = true`, `bRequireStealthCrouch = true`） |
+| **`Gate_StudyDoor`** | `ACWInteractableActor` (`WoodDoor`) | Z1 $\to$ Z3 | `Item_StudyKey` \| `Fact.Abbot.Arrested` \| 持 `Item_LockpickSet` 潜行撬开 | 院长书房门（`bAllowLockpickItem = true`） |
+| **`Gate_BellTowerSecret`** | `ACWInteractableActor` (`WoodDoor`) | Z3 出口 | `Item_BellTowerKey` \| `Verb.GrantAccess`（**禁开锁器**） | 钟楼暗道撤离门（`bAllowLockpickItem = false`） |
+| **`Gate_StableExit`** | `ACWInteractableActor` (`WoodDoor`) | Z3 出口 | `Item_StableKey` \| `Item_RoyalPass` \| `Verb.GrantAccess`（**禁开锁器**） | 马厩后院撤离木门（`bAllowLockpickItem = false`） |
 
 ---
 
@@ -371,10 +374,10 @@ struct FCWNPCDialogueState
 
 | 验收门 | 验收内容 | 通过标准与当前状态 |
 |---|---|---|
-| **G-A（静态入图与寻路）** | `L_MirehavenAbbey.umap` 三区建筑、碰撞体、`Dynamic` NavMesh 与 4 NPC/1 尸体/9 物品摆位 | ✅ 已通过：`Run_Mirehaven_Probe.bat` 8 机位截图（`Mirehaven_01~08`）实看校准，无悬空/穿地与旧关残留 |
-| **G-B（数据表与 Linter）** | `DT_EntityDisplayNames`、`DT_Dialogue_L1_Hero`、`DT_Dialogue_L2_Micro` 及 `Scripts/lint_mirehaven_dialogue.py` | ✅ 已通过：`Content/Narrative/DataTables/*.csv` 零报错 |
+| **G-A（静态入图与寻路）** | `L_MirehavenAbbey.umap` 三区建筑（1.15x 扩容 + 防 Z-Fighting）、`Dynamic` NavMesh 与 4 NPC/1 尸体/9 物品摆位 | ✅ 已通过：`Run_Mirehaven_Probe.bat` 9 张探针截图（`Mirehaven_01~08` 含 `06b`）实看校准，无悬空/穿地与闪烁 |
+| **G-B（数据表与 Linter）** | `DT_EntityDisplayNames`、`DT_Dialogue_L1_Hero`、`DT_Dialogue_L2_Micro`、`Mirehaven_*.dialogue` 及 `Scripts/lint_mirehaven_dialogue.py` | ✅ 已通过：`Content/Narrative/DataTables/*.csv` 零报错 |
 | **G-C（无头自动化回归）** | `Run_Immersion_Benchmark.bat`（`tes_features` 14 套 + `step2_mirehaven` 覆盖 TC-01~TC-15） | ✅ Step 1 14/14 + Step 2 `step2_mirehaven` 全部 **PASS**（Step 3 合编 Suite 15~17 后更新为 17/17） |
-| **G-D（异步调度、延迟掩盖与两拍）** | 实机运行 `cw.Semantic.UseMock 0`（标准异步 HTTP + 0.6s 沉思遮掩 + Esc 取消）、TC-06/11~13 拦截与两拍搜身 | ✅ Step 2 异步双轨、门禁覆写与两拍演化已落地；⬜ Step 3 补齐 Telemetry HUD 爆红展示 |
+| **G-D（异步调度、非思考 API 与日志）** | 实机 `cw.Semantic.UseMock 0`（`qwen3.8-27b` 非思考模式、`ReqId` 兜底、Esc 取消）、`AI_Interactions.log` 追踪、潜行防漏洞 | ✅ Step 2 异步双轨、Plan A 对白流、门禁覆写、防漏洞与全链路日志已落地；⬜ Step 3 补齐 Telemetry HUD |
 | **G-E（性能与防疲劳）** | Unreal Insights 抓帧 + 连续对话防复读验证 | ✅ Ring Buffer 防复读与 `UInvalidationBox` 架构已就绪；⬜ Step 3 补齐 Unreal Insights 最终抓帧成片 |
 
 ---
@@ -386,3 +389,4 @@ struct FCWNPCDialogueState
 | v1 | 2026-11-26 | 初版：整理并重构《黑盐修道院：雾锁驿站》委托方案，对齐 7 槽封闭枚举、16 物品清单与 15 用例 | 初版方案收敛与枚举对齐 |
 | v2 | 2026-11-26 | **Phase 2 压缩与通用化定版**：① 协议泛化为通用开放世界 7-Slot `[T][M][E][F][R][A][X]`（`[R]` 理由码 + 9 档 `Verb.*`）；② 归档“SSE 首行文本断流”，统一改为标准异步 HTTP + 0.6s 沉思延迟掩盖 + Esc 取消 + 双层门禁；③ 新增“通用筹码组合盘”契约与物理动作**两拍演出制**；④ 将关卡规模由 7 NPC / 16 物品 / 4 区精简压缩为 **4 名高反差原型 NPC（+1 尸体） / 9 件一物多用物品 / 3 区紧凑箱庭**并同步 TC-01~TC-15 | 解决原方案偏侦探化、预设按钮伪 AI、两拍演出脱节及 7 人体量偏重等问题，使其成为真正高泛用开放世界测试床 |
 | v3 | 2026-11-27 | **Step 2 实装落地与验收同步**：① 标注 `CWTypes` / `SemanticProvider` / `CWActionRuleSetDataAsset` / `CWTextAssembler` / `CWOfferTrayWidget` / `CWInteractableActor`（`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch`）全部落地；② 记录 `L_MirehavenAbbey.umap` 烘焙与 `Run_Mirehaven_Probe.bat` 8 机位校准、`Run_Mirehaven_Abbey.bat` 独立窗口及 `Run_Immersion_Benchmark.bat`（`step2_mirehaven` PASS）验证状态，明确仅 Telemetry HUD 与 Suite 15~17 留归 Step 3 | 对齐已落地的 Step 2 源码与烘焙地图，避免文档保留待建口径 |
+| v4 | 2026-11-27 | **Plan A 对话流、非思考 API、防漏洞与实机交互校准**：① 对齐 Plan A（4 份 `Mirehaven_*.dialogue` + `[goto Open*Tray]` 切入筹码盘）、`qwen3.8-27b` 非思考模式、`ReqId` 兜底修复、可选 `[D:...]` 与 `AI_Interactions.log` 全链路追踪；② 依据真实代码/烘焙图修正 §3.3~4.3 阵营、关系矩阵、`WorldTruth`/`NPCBeliefs`、容器命名及 `CanStealthBypass` 禁用空手撬锁 + 双主线出口禁撬规则；③ 补充 1.15x 空间扩宽、防 Z-Fighting 与目标上方悬浮提示 | 消除原草案容器名、旧禁言口径及潜行规则与当前代码实况的矛盾 |

@@ -26,8 +26,8 @@ Run_Mirehaven_Abbey.bat
 ```
 * **紧凑三区沙盒**：围绕“毒酒谜案、王室密匣与破雾脱身”展开 4 名高反差原型 NPC（裁判官维尔、院长科沃斯、草药商涅拉、商队领队多恩）、1 具开场信使遗体 `Corpse_Messenger`、9 件一物多用道具与 10 处交互实体的多路径博弈。
 * **核心体验亮点**：
-  * **通用筹码组合盘（禁自由打字）**：面向 NPC 按 `[E]` 自由点选 `[通用意图] + [0~2 物品/事实筹码] + [可选目标]`，经 `ICWSemanticProvider`（`cw.Semantic.UseMock 0/1` 切换第三方异步 HTTP API / 本地 Mock）输出通用 7-Slot `[T][M][E][F][R][A][X]`，并严格后置于 `UCWActionValidator` 硬/软门禁。
-  * **两拍演出制与双层认知**：涉及搜身/离岗/追捕的动作先播 Beat 0 沉思再走近核查真相并结算 Beat 2 回执；支持背身 `[Ctrl+E]` 切换 **扒窃 / 反向塞入栽赃（`Plant`）**、壁炉焚毁密匣与跨 NPC 离间火并。
+  * **Plan A 单一 RPG 对话流 + 通用筹码组合盘（禁自由打字）**：面向 NPC 按 `[E]` 优先进入情景感知的传统 RPG 问询对白（依据所持物证与已查明毒理/真相动态呈现话题，0 AI 延迟），再由选项或顶部按钮一键切入 `[通用意图] + [0~2 物品/事实筹码] + [可选目标]` 筹码盘；经 `ICWSemanticProvider`（`cw.Semantic.UseMock 0/1` 切换非思考快速模型 `qwen3.8-27b` 异步 HTTP API / 本地 Mock）输出通用 7-Slot `[T][M][E][F][R][A][X]`，严格后置于 `UCWActionValidator` 硬/软门禁，并同步记录全链路 AI 请求/输出于 `Saved/Logs/AI_Interactions.log`。
+  * **两拍演出制、双层认知与目标指引**：支持背身 `[Ctrl+E]` 切换 **扒窃 / 反向塞入栽赃（`Plant`）**、壁炉焚毁密匣与跨 NPC 离间火并；所有物体交互提示均悬浮显示于三维锚点正上方，右上角附实时任务目标卡；仅持有物理开锁器可潜行撬开书房门与地窖铁栅（须蹲伏），主线终局出口禁止白嫖撬锁。
 
 ### 2. 城镇因果探索沙盒（`L_Town`，Step 1 基座切片）
 双击根目录脚本启动 `1280×720` 独立游戏窗口：
@@ -71,7 +71,7 @@ Run_Combat_Arena.bat
 
 ### 5. 自动化校验脚本（无需图形界面 / 多机位探针）
 * **全量无头回归测试**：运行 `Run_Immersion_Benchmark.bat`（`-nullrhi` 下依次跑通 Step 1 的 14 套基准套件 `-aiwscenario=tes_features` 与 Step 2 的 15 组修道院对抗用例 `-aiwscenario=step2_mirehaven`，产物落盘于 `Saved/CausalWorld/`）。
-* **修道院 8 机位视觉探针**：运行 `Run_Mirehaven_Probe.bat`（自动截取玩家视角、俯视角、侧向全景、三区道具细节、筹码组合盘与双向栽赃 UI 共 8 张图，保存于 `Saved/Screenshots/WindowsEditor/Mirehaven_01~08*.png`）。
+* **修道院多机位视觉探针**：运行 `Run_Mirehaven_Probe.bat`（自动截取玩家视角、俯视角、侧向全景、三区道具、Plan A 传统对白、筹码组合盘与双向栽赃 UI 共 9 张图，保存于 `Saved/Screenshots/WindowsEditor/Mirehaven_01~08*.png`）。
 * **城镇沙盒 9 机位视觉探针**：运行 `Run_Sandbox_Probe.bat`（自动拉起 `L_Town` 窗口截取出生、对话运镜、宝箱、背包、开门及蹲伏全周期 9 张图，保存于 `Saved/Screenshots/WindowsEditor/Sandbox_01~09*.png`）。
 
 ---
