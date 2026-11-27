@@ -10,7 +10,7 @@
 
 class UStaticMeshComponent;
 class ACWCharacter;
-class UWorldSimulation;
+class UCWWorldSimulation;
 
 /**
  * @enum ECWInteractableType
@@ -182,7 +182,7 @@ public:
 
 	/** @brief 可选显式注入的世界仿真单写者 (供测试桩与单元测试依赖注入使用) */
 	UPROPERTY(Transient)
-	TObjectPtr<UWorldSimulation> WorldSimulationOverride = nullptr;
+	TObjectPtr<UCWWorldSimulation> WorldSimulationOverride = nullptr;
 
 	// ==========================================
 	// 虚函数与核心契约
@@ -215,7 +215,7 @@ public:
 
 	/** @brief 响应单写者广播的全局因果事件 */
 	UFUNCTION()
-	void OnWorldEventReceived(const FWorldEvent& EmittedEvent);
+	void OnWorldEventReceived(const FCWWorldEvent& EmittedEvent);
 
 	/** @brief 应用类别专属真实材质与几何造型组装 */
 	void ApplyVisualStyling();
@@ -245,16 +245,16 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** 解决单写者世界仿真指针 */
-	UWorldSimulation* ResolveWorldSimulation() const;
+	UCWWorldSimulation* ResolveWorldSimulation() const;
 
 	/** 判定世界事实库是否已满足 RequiredFactTag */
-	bool HasRequiredFact(const UWorldSimulation* Sim) const;
+	bool HasRequiredFact(const UCWWorldSimulation* Sim) const;
 
 	/** 判定玩家背包是否持有 RequiredKeyID 对应钥匙 */
-	bool HasRequiredKey(const UWorldSimulation* Sim) const;
+	bool HasRequiredKey(const UCWWorldSimulation* Sim) const;
 
 	/** 判定玩家是否处于潜行且避开守卫视线满足开锁/绕行门槛 */
-	bool CanStealthBypass(const ACWCharacter* Interactor, const UWorldSimulation* Sim) const;
+	bool CanStealthBypass(const ACWCharacter* Interactor, const UCWWorldSimulation* Sim) const;
 
 private:
 	/** 大门开启过程中的当前平滑 Yaw */

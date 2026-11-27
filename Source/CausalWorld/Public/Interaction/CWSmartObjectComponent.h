@@ -9,7 +9,7 @@
 #include "CWSmartObjectComponent.generated.h"
 
 /** 警戒状态转变多播委托签名 (新状态, 当前警戒积分) */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAlertStateChanged, EAlertState, NewState, float, CurrentScore);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAlertStateChanged, ECWAlertState, NewState, float, CurrentScore);
 
 /** 智能对象被交互多播委托签名 (交互者ID, 交互动作标签) */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSmartObjectInteracted, FName, InstigatorID, const FGameplayTag&, ActionTag);
@@ -58,7 +58,7 @@ public:
 
 	/** 当前所处的警戒离散阶梯状态 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Alert")
-	EAlertState AlertState = EAlertState::Hidden;
+	ECWAlertState AlertState = ECWAlertState::Hidden;
 
 	/** 警戒阶梯发生变动时的广播事件 */
 	UPROPERTY(BlueprintAssignable, Category = "Alert")
@@ -99,8 +99,3 @@ protected:
 	/** 根据当前 AlertScore 动态计算并更新 AlertState 阶梯 */
 	void UpdateAlertStateFromScore();
 };
-
-// ==========================================
-// 向后兼容类型别名 (Deprecated Aliases)
-// ==========================================
-using UAIWorldSmartObjectComponent = UCWSmartObjectComponent;

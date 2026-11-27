@@ -7,73 +7,73 @@ UCWTextAssembler::UCWTextAssembler()
 	EnsureBuiltinTablesInitialized();
 }
 
-FName UCWTextAssembler::EmotionToName(EEmotion Emotion)
+FName UCWTextAssembler::EmotionToName(ECWEmotion Emotion)
 {
 	switch (Emotion)
 	{
-	case EEmotion::Calm: return FName(TEXT("CALM"));
-	case EEmotion::Cooperative: return FName(TEXT("COOPERATIVE"));
-	case EEmotion::Defensive: return FName(TEXT("DEFENSIVE"));
-	case EEmotion::Suspicious: return FName(TEXT("SUSPICIOUS"));
-	case EEmotion::Alert: return FName(TEXT("ALERT"));
-	case EEmotion::Fearful:
-	case EEmotion::Panic: return FName(TEXT("FEARFUL"));
-	case EEmotion::Greed: return FName(TEXT("GREED"));
-	case EEmotion::Hostile:
-	case EEmotion::Rage: return FName(TEXT("HOSTILE"));
+	case ECWEmotion::Calm: return FName(TEXT("CALM"));
+	case ECWEmotion::Cooperative: return FName(TEXT("COOPERATIVE"));
+	case ECWEmotion::Defensive: return FName(TEXT("DEFENSIVE"));
+	case ECWEmotion::Suspicious: return FName(TEXT("SUSPICIOUS"));
+	case ECWEmotion::Alert: return FName(TEXT("ALERT"));
+	case ECWEmotion::Fearful:
+	case ECWEmotion::Panic: return FName(TEXT("FEARFUL"));
+	case ECWEmotion::Greed: return FName(TEXT("GREED"));
+	case ECWEmotion::Hostile:
+	case ECWEmotion::Rage: return FName(TEXT("HOSTILE"));
 	default: return FName(TEXT("CALM"));
 	}
 }
 
-FName UCWTextAssembler::FeedbackToName(EFeedbackStance Feedback)
+FName UCWTextAssembler::FeedbackToName(ECWFeedbackStance Feedback)
 {
 	switch (Feedback)
 	{
-	case EFeedbackStance::F_GrantAccess: return FName(TEXT("F_GRANT_ACCESS"));
-	case EFeedbackStance::F_AskGap: return FName(TEXT("F_ASK_GAP"));
-	case EFeedbackStance::F_BlackmailYield: return FName(TEXT("F_BLACKMAIL_YIELD"));
-	case EFeedbackStance::F_ExposeLie: return FName(TEXT("F_EXPOSE_LIE"));
-	case EFeedbackStance::F_DenyRule: return FName(TEXT("F_DENY_RULE"));
-	case EFeedbackStance::F_RedirectAlt: return FName(TEXT("F_REDIRECT_ALT"));
-	case EFeedbackStance::F_WrongNPC:
+	case ECWFeedbackStance::F_GrantAccess: return FName(TEXT("F_GRANT_ACCESS"));
+	case ECWFeedbackStance::F_AskGap: return FName(TEXT("F_ASK_GAP"));
+	case ECWFeedbackStance::F_BlackmailYield: return FName(TEXT("F_BLACKMAIL_YIELD"));
+	case ECWFeedbackStance::F_ExposeLie: return FName(TEXT("F_EXPOSE_LIE"));
+	case ECWFeedbackStance::F_DenyRule: return FName(TEXT("F_DENY_RULE"));
+	case ECWFeedbackStance::F_RedirectAlt: return FName(TEXT("F_REDIRECT_ALT"));
+	case ECWFeedbackStance::F_WrongNPC:
 	default: return FName(TEXT("F_WRONG_NPC"));
 	}
 }
 
-FName UCWTextAssembler::RationaleToName(ERationaleCode Rationale)
+FName UCWTextAssembler::RationaleToName(ECWRationaleCode Rationale)
 {
 	switch (Rationale)
 	{
-	case ERationaleCode::R_None: return FName(TEXT("R_NONE"));
-	case ERationaleCode::R_MissingEvidenceOrItem: return FName(TEXT("R_MISSING_EVIDENCE_OR_ITEM"));
-	case ERationaleCode::R_UnmetPrerequisite: return FName(TEXT("R_UNMET_PREREQUISITE"));
-	case ERationaleCode::R_LowDisposition: return FName(TEXT("R_LOW_DISPOSITION"));
-	case ERationaleCode::R_ContradictsBelief: return FName(TEXT("R_CONTRADICTS_BELIEF"));
-	case ERationaleCode::R_InsufficientResources: return FName(TEXT("R_INSUFFICIENT_RESOURCES"));
-	case ERationaleCode::R_UnauthorizedAction: return FName(TEXT("R_UNAUTHORIZED_ACTION"));
-	case ERationaleCode::G_MissIdentityLink: return FName(TEXT("G_MISS_IDENTITY_LINK"));
-	case ERationaleCode::G_MissLethalState: return FName(TEXT("G_MISS_LETHAL_STATE"));
-	case ERationaleCode::G_MissAuthSeal: return FName(TEXT("G_MISS_AUTH_SEAL"));
-	case ERationaleCode::G_ReasonRankFear: return FName(TEXT("G_REASON_RANK_FEAR"));
-	case ERationaleCode::G_ReasonSelfGuilt: return FName(TEXT("G_REASON_SELF_GUILT"));
-	case ERationaleCode::G_ReasonNoJurisdiction:
+	case ECWRationaleCode::R_None: return FName(TEXT("R_NONE"));
+	case ECWRationaleCode::R_MissingEvidenceOrItem: return FName(TEXT("R_MISSING_EVIDENCE_OR_ITEM"));
+	case ECWRationaleCode::R_UnmetPrerequisite: return FName(TEXT("R_UNMET_PREREQUISITE"));
+	case ECWRationaleCode::R_LowDisposition: return FName(TEXT("R_LOW_DISPOSITION"));
+	case ECWRationaleCode::R_ContradictsBelief: return FName(TEXT("R_CONTRADICTS_BELIEF"));
+	case ECWRationaleCode::R_InsufficientResources: return FName(TEXT("R_INSUFFICIENT_RESOURCES"));
+	case ECWRationaleCode::R_UnauthorizedAction: return FName(TEXT("R_UNAUTHORIZED_ACTION"));
+	case ECWRationaleCode::G_MissIdentityLink: return FName(TEXT("G_MISS_IDENTITY_LINK"));
+	case ECWRationaleCode::G_MissLethalState: return FName(TEXT("G_MISS_LETHAL_STATE"));
+	case ECWRationaleCode::G_MissAuthSeal: return FName(TEXT("G_MISS_AUTH_SEAL"));
+	case ECWRationaleCode::G_ReasonRankFear: return FName(TEXT("G_REASON_RANK_FEAR"));
+	case ECWRationaleCode::G_ReasonSelfGuilt: return FName(TEXT("G_REASON_SELF_GUILT"));
+	case ECWRationaleCode::G_ReasonNoJurisdiction:
 	default: return FName(TEXT("G_REASON_NO_JURISDICTION"));
 	}
 }
 
-FName UCWTextAssembler::VerbToName(EWorldVerb Verb)
+FName UCWTextAssembler::VerbToName(ECWWorldVerb Verb)
 {
 	switch (Verb)
 	{
-	case EWorldVerb::GrantAccess: return FName(TEXT("Verb.GrantAccess"));
-	case EWorldVerb::TransferItem: return FName(TEXT("Verb.TransferItem"));
-	case EWorldVerb::InspectTarget: return FName(TEXT("Verb.InspectTarget"));
-	case EWorldVerb::DispatchMove: return FName(TEXT("Verb.DispatchMove"));
-	case EWorldVerb::ModifyRelation: return FName(TEXT("Verb.ModifyRelation"));
-	case EWorldVerb::EngageHostile: return FName(TEXT("Verb.EngageHostile"));
-	case EWorldVerb::PerformService: return FName(TEXT("Verb.PerformService"));
-	case EWorldVerb::UpdateBelief: return FName(TEXT("Verb.UpdateBelief"));
-	case EWorldVerb::None:
+	case ECWWorldVerb::GrantAccess: return FName(TEXT("Verb.GrantAccess"));
+	case ECWWorldVerb::TransferItem: return FName(TEXT("Verb.TransferItem"));
+	case ECWWorldVerb::InspectTarget: return FName(TEXT("Verb.InspectTarget"));
+	case ECWWorldVerb::DispatchMove: return FName(TEXT("Verb.DispatchMove"));
+	case ECWWorldVerb::ModifyRelation: return FName(TEXT("Verb.ModifyRelation"));
+	case ECWWorldVerb::EngageHostile: return FName(TEXT("Verb.EngageHostile"));
+	case ECWWorldVerb::PerformService: return FName(TEXT("Verb.PerformService"));
+	case ECWWorldVerb::UpdateBelief: return FName(TEXT("Verb.UpdateBelief"));
+	case ECWWorldVerb::None:
 	default: return FName(TEXT("Verb.None"));
 	}
 }
@@ -218,7 +218,7 @@ const FCWEntityDisplayNameRow* UCWTextAssembler::FindEntityRow(FName EntityID) c
 	return BuiltinEntities.Find(EntityID);
 }
 
-int32 UCWTextAssembler::PickNonRepeatingVariant(FName RowID, int32 NumVariants, FNPCDialogueState& InOutState) const
+int32 UCWTextAssembler::PickNonRepeatingVariant(FName RowID, int32 NumVariants, FCWNPCDialogueState& InOutState) const
 {
 	if (NumVariants <= 1)
 	{
@@ -267,13 +267,13 @@ FString UCWTextAssembler::FormatTemplate(const FString& RawTemplate, FName Targe
 
 FString UCWTextAssembler::AssembleFromVerdict(
 	FName NPCID,
-	const FPostGateVerdict& Verdict,
+	const FCWPostGateVerdict& Verdict,
 	FName PrimaryChipID,
-	FNPCDialogueState& InOutState)
+	FCWNPCDialogueState& InOutState)
 {
 	EnsureBuiltinTablesInitialized();
 
-	const FSevenSlotOutput& S = Verdict.FinalSlots;
+	const FCWSevenSlotOutput& S = Verdict.FinalSlots;
 	const FName EName = EmotionToName(S.Emotion);
 	const FName FNameKey = FeedbackToName(S.Feedback);
 	const FName RName = RationaleToName(S.Rationale);
@@ -419,7 +419,7 @@ FString UCWTextAssembler::AssembleFromVerdict(
 
 	// 规则 3：两拍 Beat 1 前导祈使短句，Verb.None 时省略 C 段
 	FString SegCText;
-	if (S.Verb != EWorldVerb::None && Verdict.bRequiresTwoBeat)
+	if (S.Verb != ECWWorldVerb::None && Verdict.bRequiresTwoBeat)
 	{
 		for (const auto& Pair : BuiltinL2Rows)
 		{
@@ -452,7 +452,7 @@ FString UCWTextAssembler::AssembleBeat2Receipt(
 	FName NPCID,
 	FName ReceiptKey,
 	FName TargetID,
-	FNPCDialogueState& InOutState)
+	FCWNPCDialogueState& InOutState)
 {
 	EnsureBuiltinTablesInitialized();
 	InOutState.PendingVerb = NAME_None;

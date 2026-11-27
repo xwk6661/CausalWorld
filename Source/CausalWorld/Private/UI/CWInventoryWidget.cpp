@@ -6,9 +6,9 @@
 #include "Core/CWGameModeBase.h"
 #include "Core/CWHUD.h"
 #include "Core/CWLog.h"
-#include "Simulation/SpecialStatsComponent.h"
-#include "Simulation/WorldSimulation.h"
-#include "Simulation/WorldState.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldState.h"
 #include "Inventory/CWItemActor.h"
 
 UCWInventoryWidget::UCWInventoryWidget(const FObjectInitializer& ObjectInitializer)
@@ -58,13 +58,13 @@ void UCWInventoryWidget::BindToEvents()
 		return;
 	}
 
-	if (USpecialStatsComponent* Stats = GetOwningSpecialStats())
+	if (UCWSpecialStatsComponent* Stats = GetOwningSpecialStats())
 	{
 		Stats->OnSpecialStatsChanged.AddDynamic(this, &UCWInventoryWidget::HandleSpecialStatsChanged);
 		Stats->OnCarryWeightChanged.AddDynamic(this, &UCWInventoryWidget::HandleCarryWeightChanged);
 	}
 
-	if (UWorldSimulation* Sim = GetWorldSimulation())
+	if (UCWWorldSimulation* Sim = GetWorldSimulation())
 	{
 		Sim->OnWorldEventEmitted.AddDynamic(this, &UCWInventoryWidget::HandleWorldEventEmitted);
 	}
@@ -79,13 +79,13 @@ void UCWInventoryWidget::UnbindFromEvents()
 		return;
 	}
 
-	if (USpecialStatsComponent* Stats = GetOwningSpecialStats())
+	if (UCWSpecialStatsComponent* Stats = GetOwningSpecialStats())
 	{
 		Stats->OnSpecialStatsChanged.RemoveDynamic(this, &UCWInventoryWidget::HandleSpecialStatsChanged);
 		Stats->OnCarryWeightChanged.RemoveDynamic(this, &UCWInventoryWidget::HandleCarryWeightChanged);
 	}
 
-	if (UWorldSimulation* Sim = GetWorldSimulation())
+	if (UCWWorldSimulation* Sim = GetWorldSimulation())
 	{
 		Sim->OnWorldEventEmitted.RemoveDynamic(this, &UCWInventoryWidget::HandleWorldEventEmitted);
 	}
@@ -103,7 +103,7 @@ void UCWInventoryWidget::HandleCarryWeightChanged(float CurrentWeight, float Max
 	RefreshAllData();
 }
 
-void UCWInventoryWidget::HandleWorldEventEmitted(const FWorldEvent& EmittedEvent)
+void UCWInventoryWidget::HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent)
 {
 	RefreshAllData();
 }
@@ -120,14 +120,14 @@ void UCWInventoryWidget::GetInventoryItemsData(TArray<FCWInventoryItemUIData>& O
 {
 	OutItems.Reset();
 
-	UWorldState* WS = GetWorldState();
+	UCWWorldState* WS = GetWorldState();
 	if (!WS)
 	{
 		return;
 	}
 
 	const FName PlayerInvID(TEXT("Player_Inventory"));
-	const FItemStackContainer* Inv = WS->Containers.Find(PlayerInvID);
+	const FCWItemStackContainer* Inv = WS->Containers.Find(PlayerInvID);
 	if (!Inv)
 	{
 		return;
@@ -136,7 +136,7 @@ void UCWInventoryWidget::GetInventoryItemsData(TArray<FCWInventoryItemUIData>& O
 	OutItems.Reserve(Inv->Stacks.Num());
 	for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
 	{
-		const FItemStack& Stack = Inv->Stacks[i];
+		const FCWItemStack& Stack = Inv->Stacks[i];
 		FCWInventoryItemUIData Data;
 		Data.SlotIndex = i;
 		Data.ItemID = Stack.ItemID;
@@ -176,7 +176,7 @@ void UCWInventoryWidget::GetInventoryItemsData(TArray<FCWInventoryItemUIData>& O
 void UCWInventoryWidget::GetAttributesData(TArray<FCWAttributeUIData>& OutAttributes) const
 {
 	OutAttributes.Reset();
-	USpecialStatsComponent* Stats = GetOwningSpecialStats();
+	UCWSpecialStatsComponent* Stats = GetOwningSpecialStats();
 	if (!Stats)
 	{
 		return;
@@ -224,7 +224,7 @@ void UCWInventoryWidget::GetAttributesData(TArray<FCWAttributeUIData>& OutAttrib
 void UCWInventoryWidget::GetSkillsData(TArray<FCWSkillUIData>& OutSkills) const
 {
 	OutSkills.Reset();
-	USpecialStatsComponent* Stats = GetOwningSpecialStats();
+	UCWSpecialStatsComponent* Stats = GetOwningSpecialStats();
 	if (!Stats)
 	{
 		return;
@@ -261,7 +261,7 @@ void UCWInventoryWidget::GetSkillsData(TArray<FCWSkillUIData>& OutSkills) const
 
 void UCWInventoryWidget::GetProgressionData(FCWCharacterProgressionUIData& OutProgression) const
 {
-	USpecialStatsComponent* Stats = GetOwningSpecialStats();
+	UCWSpecialStatsComponent* Stats = GetOwningSpecialStats();
 	if (!Stats)
 	{
 		return;
@@ -282,7 +282,7 @@ void UCWInventoryWidget::GetProgressionData(FCWCharacterProgressionUIData& OutPr
 	OutProgression.MaxCarryWeight = Stats->GetMaxCarryWeight();
 	OutProgression.bIsOverencumbered = Stats->IsOverencumbered();
 
-	if (UWorldState* WS = GetWorldState())
+	if (UCWWorldState* WS = GetWorldState())
 	{
 		if (int32* FoundBounty = WS->BountyLedger.Find(FName(TEXT("Player"))))
 		{
@@ -293,7 +293,7 @@ void UCWInventoryWidget::GetProgressionData(FCWCharacterProgressionUIData& OutPr
 
 bool UCWInventoryWidget::RequestAllocateStat(FName StatName)
 {
-	USpecialStatsComponent* Stats = GetOwningSpecialStats();
+	UCWSpecialStatsComponent* Stats = GetOwningSpecialStats();
 	if (!Stats)
 	{
 		return false;
@@ -309,7 +309,7 @@ bool UCWInventoryWidget::RequestAllocateStat(FName StatName)
 
 bool UCWInventoryWidget::RequestAllocateSkill(FName SkillName)
 {
-	USpecialStatsComponent* Stats = GetOwningSpecialStats();
+	UCWSpecialStatsComponent* Stats = GetOwningSpecialStats();
 	if (!Stats)
 	{
 		return false;

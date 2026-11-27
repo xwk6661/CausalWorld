@@ -3,9 +3,9 @@
 #include "UI/CWOfferTrayWidget.h"
 #include "Character/CWNPCCharacter.h"
 #include "Core/CWGameModeBase.h"
-#include "Interaction/InteractionFlowDispatcher.h"
+#include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
-#include "Simulation/WorldState.h"
+#include "Simulation/CWWorldState.h"
 
 UCWOfferTrayWidget::UCWOfferTrayWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -15,14 +15,14 @@ UCWOfferTrayWidget::UCWOfferTrayWidget(const FObjectInitializer& ObjectInitializ
 void UCWOfferTrayWidget::InitializeForNPC(ACWNPCCharacter* InNPC)
 {
 	TargetNPC = InNPC;
-	SelectedIntent = ESocialIntent::PersuadeOrNegotiate;
+	SelectedIntent = ECWSocialIntent::PersuadeOrNegotiate;
 	SelectedChipIDs.Empty();
 	OptionalTargetID = FName(TEXT("None"));
 	bAwaitingSemanticResponse = false;
 	LatestControlledFeedback.Empty();
 }
 
-void UCWOfferTrayWidget::SelectIntent(ESocialIntent NewIntent)
+void UCWOfferTrayWidget::SelectIntent(ECWSocialIntent NewIntent)
 {
 	SelectedIntent = NewIntent;
 }
@@ -57,11 +57,11 @@ void UCWOfferTrayWidget::SelectOptionalTarget(FName NewTargetID)
 TArray<FName> UCWOfferTrayWidget::GetAvailableChipIDs() const
 {
 	TArray<FName> Chips;
-	if (const UWorldState* WS = GetWorldState())
+	if (const UCWWorldState* WS = GetWorldState())
 	{
-		if (const FItemStackContainer* PlayerInv = WS->Containers.Find(FName(TEXT("Player_Inventory"))))
+		if (const FCWItemStackContainer* PlayerInv = WS->Containers.Find(FName(TEXT("Player_Inventory"))))
 		{
-			for (const FItemStack& Stack : PlayerInv->Stacks)
+			for (const FCWItemStack& Stack : PlayerInv->Stacks)
 			{
 				if (Stack.Count > 0)
 				{
@@ -120,7 +120,7 @@ bool UCWOfferTrayWidget::SubmitOffer()
 		return false;
 	}
 
-	FSemanticQueryContext Ctx;
+	FCWSemanticQueryContext Ctx;
 	Ctx.TargetNPCID = NPC->NPCID;
 	Ctx.Intent = SelectedIntent;
 	Ctx.SelectedChipIDs = SelectedChipIDs;
@@ -132,7 +132,7 @@ bool UCWOfferTrayWidget::SubmitOffer()
 		GetWorld(),
 		NPC,
 		Ctx,
-		[WeakThis](const FPostGateVerdict& Verdict, const FString& DialogueLine)
+		[WeakThis](const FCWPostGateVerdict& Verdict, const FString& DialogueLine)
 		{
 			if (WeakThis.IsValid())
 			{

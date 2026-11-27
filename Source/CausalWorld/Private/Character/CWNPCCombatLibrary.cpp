@@ -1,0 +1,606 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#include "Character/CWNPCCombatLibrary.h"
+#include "Character/CWNPCCharacter.h"
+#include "Character/CWCharacter.h"
+#include "Combat/CWCombatComponent.h"
+#include "Combat/CWWeaponDataAsset.h"
+#include "Core/CWGameModeBase.h"
+#include "Core/CWHUD.h"
+#include "Core/CWLog.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldState.h"
+#include "Simulation/Quest/CWPreemptiveFactTracker.h"
+#include "Interaction/CWActionRuleSetDataAsset.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "AI/CWAIController.h"
+#include "AI/CWNPCAIDataAsset.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+void UCWNPCCombatLibrary::ReceiveDamage(ACWNPCCharacter* NPC, float DamageAmount, AActor* Attacker, float PoiseDamageOverride)
+{
+	if (!NPC)
+	{
+		return;
+	}
+
+	if (NPC->bIsDead || NPC->IsInvulnerable() || DamageAmount <= 0.0f)
+	{
+		return;
+	}
+
+	if (NPC->CombatComponent)
+	{
+		// 招式数据可显式提供削韧值；未提供时沿用旧口径（伤害 × 1.2）
+		NPC->CombatComponent->ApplyPoiseDamage(PoiseDamageOverride >= 0.0f ? PoiseDamageOverride : DamageAmount * 1.2f, Attacker);
+	}
+
+	FName AttackerID = Attacker ? Attacker->GetFName() : NAME_None;
+	if (Cast<ACWCharacter>(Attacker))
+	{
+		AttackerID = FName(TEXT("Player"));
+	}
+	else if (ACWNPCCharacter* AttackerNPC = Cast<ACWNPCCharacter>(Attacker))
+	{
+		AttackerID = AttackerNPC->NPCID;
+	}
+
+	bool bKilledInSim = false;
+	if (UWorld* World = NPC->GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation && GM->WorldState)
+			{
+				if (!GM->WorldState->EntityHealth.Contains(NPC->NPCID))
+				{
+					const float InitHP = NPC->SpecialStats ? NPC->SpecialStats->CurrentHealth : 100.0f;
+					GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, InitHP);
+				}
+				if (GM->WorldSimulation->ApplyDamage(
+					AttackerID,
+					NPC->NPCID,
+					DamageAmount,
+					FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
+					bKilledInSim))
+				{
+					if (NPC->SpecialStats)
+					{
+						NPC->SpecialStats->CurrentHealth = GM->WorldState->GetEntityHealth(NPC->NPCID, 0.0f);
+						NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
+					}
+				}
+			}
+			else if (NPC->SpecialStats)
+			{
+				NPC->SpecialStats->TakeDamage(DamageAmount);
+				NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
+			}
+		}
+		else if (NPC->SpecialStats)
+		{
+			NPC->SpecialStats->TakeDamage(DamageAmount);
+			NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
+		}
+	}
+	else if (NPC->SpecialStats)
+	{
+		NPC->SpecialStats->TakeDamage(DamageAmount);
+		NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
+	}
+
+	// 材质受创红闪
+	NPC->DamageFlashTimer = 0.20f;
+	if (NPC->AvatarMesh)
+	{
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(NPC->AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.12f, 0.12f));
+		}
+	}
+
+	// 骨骼动画受击反馈：非攻击中播放短促受击硬直
+	if (NPC->bUseSkeletalAnimation && !NPC->bIsNPCAttacking && NPC->GetMesh() && NPC->GetMesh()->GetAnimInstance() && NPC->HitReactAnimSequence)
+	{
+		NPC->GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
+			NPC->HitReactAnimSequence,
+			FName(TEXT("DefaultSlot")),
+			0.04f, 0.08f, 1.0f
+		);
+	}
+
+	// 被击中受挫微后仰
+	if (Attacker)
+	{
+		FVector BlowDir = (NPC->GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
+		if (!BlowDir.IsNearlyZero())
+		{
+			NPC->AddActorWorldOffset(BlowDir * 20.f, true);
+		}
+	}
+
+	// 触发守卫协同警戒警报
+	NPC->NotifyNearbyAlliesOfAttack(Attacker);
+
+	if (NPC->SpecialStats && NPC->SpecialStats->IsDead())
+	{
+		NPC->Die();
+		return;
+	}
+
+	// 若处于对话中，遭到攻击立刻中断对话
+	if (UWorld* World = NPC->GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
+			{
+				if (HUD->CurrentDialogueNPC == NPC)
+				{
+					HUD->CloseDialogue();
+				}
+			}
+		}
+	}
+
+	// 木桩受击傀儡模式：不触发逃跑或主动反击，仅原地吸收伤害与展示受击硬直
+	if (NPC->bIsTrainingDummy)
+	{
+		return;
+	}
+
+	// 决断受击反馈：优先由通用 AI 控制器根据阵营与特质决策 (勇敢者迎战 vs 胆怯者逃跑)
+	if (ACWAIController* CWAI = NPC->GetCWAIController())
+	{
+		if (CWAI->ShouldFleeFromThreat(Attacker))
+		{
+			CWAI->TriggerFlee(Attacker);
+		}
+		else
+		{
+			NPC->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Combat_Melee);
+			NPC->CombatTarget = Attacker;
+			CWAI->TriggerHostileCombat(Attacker);
+		}
+	}
+	else
+	{
+		// 无 AI 控制器挂载时的裸奔回退
+		NPC->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Combat_Melee);
+		NPC->CombatTarget = Attacker;
+	}
+
+	if (NPC->SpecialStats)
+	{
+		NPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Emotion.Rage"), false));
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] %s 受到受击反馈！目标: %s (剩余 HP: %.1f)"),
+		*NPC->NPCID.ToString(), Attacker ? *Attacker->GetName() : TEXT("None"), NPC->SpecialStats ? NPC->SpecialStats->CurrentHealth : 0.f);
+}
+
+bool UCWNPCCombatLibrary::TriggerMeleeAttack(ACWNPCCharacter* NPC, AActor* TargetActor)
+{
+	if (!NPC)
+	{
+		return false;
+	}
+
+	if (NPC->bIsDead || NPC->IsAttacking())
+	{
+		return false;
+	}
+
+	NPC->CombatTarget = TargetActor;
+
+	// 若已装配类魂战斗组件与武器资产，优先使用现代类魂连招系统（与玩家同款）
+	if (NPC->CombatComponent && NPC->CombatComponent->GetCurrentWeapon() && NPC->bUseSkeletalAnimation)
+	{
+		return NPC->CombatComponent->RequestLightAttack();
+	}
+
+	NPC->bIsNPCAttacking = true;
+	NPC->NPCAttackTimer = 0.0f;
+	NPC->bDamageDeliveredThisSwing = false;
+
+	// 骨骼动画模式：播放攻击蒙太奇指定段，并按段长安排伤害判定时刻
+	if (NPC->bUseSkeletalAnimation && NPC->AttackMontage && NPC->GetMesh() && NPC->GetMesh()->GetAnimInstance())
+	{
+		UAnimInstance* AnimInst = NPC->GetMesh()->GetAnimInstance();
+		const int32 SectionIndex = NPC->AttackMontage->GetSectionIndex(NPC->AttackSectionName);
+		const float SectionLength = (SectionIndex != INDEX_NONE) ? NPC->AttackMontage->GetSectionLength(SectionIndex) : 0.0f;
+
+		NPC->PlayAnimMontage(NPC->AttackMontage, 1.0f, NPC->AttackSectionName);
+		AnimInst->Montage_SetNextSection(NPC->AttackSectionName, NAME_None, NPC->AttackMontage);
+
+		NPC->NPCAttackDuration = (SectionLength > 0.05f) ? SectionLength : 0.6f;
+		NPC->NPCAttackDamageTime = NPC->NPCAttackDuration * 0.45f;
+	}
+	else
+	{
+		NPC->NPCAttackDuration = 0.42f;
+		NPC->NPCAttackDamageTime = 0.19f;
+	}
+
+	return true;
+}
+
+void UCWNPCCombatLibrary::Die(ACWNPCCharacter* NPC)
+{
+	if (!NPC)
+	{
+		return;
+	}
+
+	NPC->bIsDead = true;
+	NPC->bIsCombatActive = false;
+	NPC->bIsNPCAttacking = false;
+	NPC->NPCAttackTimer = 0.0f;
+	NPC->CurrentBehaviorPackage = ECWNPCBehaviorPackage::Dead_Ragdoll;
+	NPC->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+
+	// 骨骼动画模式：播放阵亡倒地动画并停止移动
+	if (NPC->bUseSkeletalAnimation)
+	{
+		if (NPC->GetMesh() && NPC->GetMesh()->GetAnimInstance() && NPC->DeathAnimSequence)
+		{
+			NPC->GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
+				NPC->DeathAnimSequence,
+				FName(TEXT("DefaultSlot")),
+				0.08f, 0.08f, 1.0f
+			);
+		}
+		if (UCharacterMovementComponent* MoveComp = NPC->GetCharacterMovement())
+		{
+			MoveComp->StopMovementImmediately();
+			MoveComp->DisableMovement();
+		}
+	}
+
+	// 表现层：倒卧于地并褪色成沉寂灰黑
+	if (NPC->AvatarMesh)
+	{
+		NPC->AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -75.f));
+		NPC->AvatarMesh->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(NPC->AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.25f, 0.25f, 0.25f));
+		}
+	}
+
+	if (NPC->MeleeWeaponMesh)
+	{
+		NPC->MeleeWeaponMesh->SetRelativeLocation(FVector(25.f, 30.f, -85.f));
+		NPC->MeleeWeaponMesh->SetRelativeRotation(FRotator(0.f, 35.f, 90.f));
+	}
+
+	// 在单真理源 WorldState 中初始化老滚式尸体掉落容器 (Corpse Container)
+	if (NPC->SpecialStats)
+	{
+		NPC->SpecialStats->CurrentHealth = 0.0f;
+		NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
+	}
+
+	if (UWorld* World = NPC->GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation)
+			{
+				GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, 0.0f);
+			}
+			else if (GM->WorldState)
+			{
+				GM->WorldState->MarkEntityDead(NPC->NPCID);
+			}
+			if (GM->WorldState)
+			{
+				FName CorpseContainerID = FName(*FString::Printf(TEXT("Corpse_%s"), *NPC->NPCID.ToString()));
+				if (!GM->WorldState->Containers.Contains(CorpseContainerID))
+				{
+					FCWItemStackContainer CorpseContainer;
+					FName PocketID = NPC->GetPocketContainerID();
+
+					// 若活体随身口袋存在剩余物品，直接无损继承转移至尸体战利品容器中（避免物品凭空克隆）
+					if (FCWItemStackContainer* PocketContainer = GM->WorldState->Containers.Find(PocketID))
+					{
+						CorpseContainer.Stacks = PocketContainer->Stacks;
+						PocketContainer->Stacks.Empty();
+						UE_LOG(LogCW, Log, TEXT("[NPC Combat] 尸体搜刮容器从随身口袋继承 %d 堆叠战利品"), CorpseContainer.Stacks.Num());
+					}
+					else
+					{
+						// 保底初始化基础战利品
+						// 1. 守卫铁剑
+						FCWItemStack SwordStack;
+						SwordStack.ItemID = FName(TEXT("Item_IronSword"));
+						SwordStack.Count = 1;
+						SwordStack.UnitWeight = 4.5f;
+						SwordStack.UnitValue = 45;
+						SwordStack.bIsStolen = false;
+						SwordStack.OriginalOwnerID = NPC->NPCID;
+						CorpseContainer.Stacks.Add(SwordStack);
+
+						// 2. 北门哨卡通行钥匙
+						FCWItemStack KeyStack;
+						KeyStack.ItemID = FName(TEXT("Item_GateKey"));
+						KeyStack.Count = 1;
+						KeyStack.UnitWeight = 0.2f;
+						KeyStack.UnitValue = 100;
+						KeyStack.bIsStolen = false;
+						KeyStack.OriginalOwnerID = NPC->NPCID;
+						CorpseContainer.Stacks.Add(KeyStack);
+
+						// 3. 金币
+						FCWItemStack GoldStack;
+						GoldStack.ItemID = FName(TEXT("Item_GoldCoin"));
+						GoldStack.Count = 35;
+						GoldStack.UnitWeight = 0.1f;
+						GoldStack.UnitValue = 35;
+						GoldStack.bIsStolen = false;
+						GoldStack.OriginalOwnerID = NPC->NPCID;
+						CorpseContainer.Stacks.Add(GoldStack);
+
+						// 4. 守卫野战干粮
+						FCWItemStack RationStack;
+						RationStack.ItemID = FName(TEXT("Item_Ration"));
+						RationStack.Count = 2;
+						RationStack.UnitWeight = 0.8f;
+						RationStack.UnitValue = 10;
+						RationStack.bIsStolen = false;
+						RationStack.OriginalOwnerID = NPC->NPCID;
+						CorpseContainer.Stacks.Add(RationStack);
+					}
+
+					GM->WorldState->Containers.Add(CorpseContainerID, CorpseContainer);
+					UE_LOG(LogCW, Log, TEXT("[NPC Combat] 成功初始化尸体搜刮容器 %s"), *CorpseContainerID.ToString());
+				}
+			}
+		}
+	}
+
+	// 物理阵亡事件与先置击杀事实同步至玩家感知链路
+	if (UWorld* World = NPC->GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn()))
+			{
+				if (PlayerChar->SpecialStats)
+				{
+					UCWPreemptiveFactTracker::CaptureEliminationFact(PlayerChar->SpecialStats, NPC->NPCID, NPC->DisplayName);
+					PlayerChar->SpecialStats->OnSpecialStatsChanged.Broadcast();
+				}
+			}
+		}
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[NPC Combat] NPC %s 已阵亡！"), *NPC->NPCID.ToString());
+}
+
+void UCWNPCCombatLibrary::InitializePocketContainer(ACWNPCCharacter* NPC)
+{
+	if (!NPC)
+	{
+		return;
+	}
+
+	UWorld* World = NPC->GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
+	if (!GM || !GM->WorldState)
+	{
+		return;
+	}
+
+	FName PocketID = NPC->GetPocketContainerID();
+	if (GM->WorldState->Containers.Contains(PocketID))
+	{
+		return; // 已经存在，保留现有进度
+	}
+
+	FCWItemStackContainer PocketContainer;
+	const FString IDStr = NPC->NPCID.ToString();
+
+	if (IDStr.Contains(TEXT("Greg")))
+	{
+		// 格雷格：关卡钥匙、军饷金币、精钢长剑与口粮
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GateKey")), 1, false, NPC->NPCID, 0.2f, 100));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 35, false, NPC->NPCID, 0.05f, 35));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_IronSword")), 1, false, NPC->NPCID, 4.5f, 45));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Ration")), 2, false, NPC->NPCID, 0.8f, 10));
+	}
+	else if (IDStr.Contains(TEXT("Hans")))
+	{
+		// 汉斯：协防长剑、金币与口粮
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 30, false, NPC->NPCID, 0.05f, 30));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_IronSword")), 1, false, NPC->NPCID, 4.5f, 45));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Ration")), 2, false, NPC->NPCID, 0.8f, 10));
+	}
+	else if (IDStr.Contains(TEXT("Radim")))
+	{
+		// 治安官拉迪姆：特别手谕、金币与公堂文书
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PassagePermit")), 1, false, NPC->NPCID, 0.1f, 80));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 60, false, NPC->NPCID, 0.05f, 60));
+	}
+	else if (IDStr.Contains(TEXT("Kunesh")))
+	{
+		// 木工库尼什：木箱钥匙、金币与伐木斧
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_ChestKey")), 1, false, NPC->NPCID, 0.2f, 50));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 25, false, NPC->NPCID, 0.05f, 25));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Woodcutter_Axe")), 1, false, NPC->NPCID, 3.2f, 25));
+	}
+	else if (IDStr.Contains(TEXT("Alena")))
+	{
+		// 杂货商阿廖娜：金创药水、草药与金币
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Potion_Health")), 2, false, NPC->NPCID, 0.5f, 30));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 45, false, NPC->NPCID, 0.05f, 45));
+	}
+	else if (IDStr.Contains(TEXT("Fritz")))
+	{
+		// 黑市弗里茨：开锁工具包与大量黑钱
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Lockpick_Kit")), 2, false, NPC->NPCID, 0.3f, 45));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 120, false, NPC->NPCID, 0.05f, 120));
+	}
+	else if (NPC->NPCID == FName(TEXT("NPC_InquisitorVael")))
+	{
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_RoyalPass")), 1, false, NPC->NPCID, 0.1f, 150));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_StudyKey")), 1, false, NPC->NPCID, 0.2f, 80));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 40, false, NPC->NPCID, 0.05f, 40));
+	}
+	else if (NPC->NPCID == FName(TEXT("NPC_AbbotCorvus")))
+	{
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_BellTowerKey")), 1, false, NPC->NPCID, 0.2f, 120));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 50, false, NPC->NPCID, 0.05f, 50));
+	}
+	else if (NPC->NPCID == FName(TEXT("NPC_ApothecaryNera")))
+	{
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_LockpickSet")), 2, false, NPC->NPCID, 0.3f, 25));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_ApothecaryNote")), 1, false, NPC->NPCID, 0.1f, 30));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 35, false, NPC->NPCID, 0.05f, 35));
+	}
+	else if (NPC->NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
+	{
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_StableKey")), 1, false, NPC->NPCID, 0.2f, 90));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_CaravanGold")), 1, false, NPC->NPCID, 0.8f, 100));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_AconiteResidue")), 1, false, NPC->NPCID, 0.2f, 60));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 75, false, NPC->NPCID, 0.05f, 75));
+	}
+	else
+	{
+		// 通用保底口袋
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 20, false, NPC->NPCID, 0.05f, 20));
+		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Ration")), 1, false, NPC->NPCID, 0.8f, 10));
+	}
+
+	GM->WorldState->Containers.Add(PocketID, PocketContainer);
+
+	// 计算随身口袋道具对 NPC 的负重累积并同步移动约束 (RPG 统一框架)
+	if (NPC->SpecialStats)
+	{
+		NPC->SpecialStats->RecalculateCarryWeight(PocketContainer.Stacks);
+		NPC->UpdateMovementConstraints();
+	}
+
+	UE_LOG(LogCW, Log, TEXT("[Pickpocket] 成功初始化 %s 的随身口袋容器 %s (包含 %d 堆叠道具, 初始负重: %.2f kg)"),
+		*NPC->NPCID.ToString(), *PocketID.ToString(), PocketContainer.Stacks.Num(),
+		NPC->SpecialStats ? NPC->SpecialStats->CurrentCarryWeight : 0.0f);
+}
+
+void UCWNPCCombatLibrary::Revive(ACWNPCCharacter* NPC)
+{
+	if (!NPC)
+	{
+		return;
+	}
+
+	NPC->bIsDead = false;
+	NPC->bIsCombatActive = false;
+	NPC->bIsNPCAttacking = false;
+	NPC->NPCAttackTimer = 0.0f;
+	NPC->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+
+	if (NPC->AvatarMesh)
+	{
+		NPC->AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
+		NPC->AvatarMesh->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
+		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(NPC->AvatarMesh->GetMaterial(0));
+		if (DynMat)
+		{
+			DynMat->SetVectorParameterValue(TEXT("Color"), NPC->AvatarBaseColor);
+		}
+	}
+
+	if (NPC->MeleeWeaponMesh)
+	{
+		NPC->MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 25.f, -10.f));
+		NPC->MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
+	}
+
+	if (NPC->SpecialStats)
+	{
+		NPC->SpecialStats->CurrentHealth = NPC->SpecialStats->GetMaxHealth();
+		NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
+	}
+
+	if (UWorld* World = NPC->GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			const float RevivedHP = NPC->SpecialStats ? NPC->SpecialStats->CurrentHealth : 100.0f;
+			if (GM->WorldSimulation)
+			{
+				GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, RevivedHP);
+			}
+			else if (GM->WorldState)
+			{
+				GM->WorldState->DeadEntities.Remove(NPC->NPCID);
+				GM->WorldState->SetEntityHealth(NPC->NPCID, RevivedHP);
+			}
+		}
+	}
+
+	NPC->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Sentry_Idle);
+	UE_LOG(LogCW, Display, TEXT("[NPC] %s 已复活并恢复哨卡站岗状态！"), *NPC->NPCID.ToString());
+}
+
+void UCWNPCCombatLibrary::EquipWeapon(ACWNPCCharacter* NPC, UCWWeaponDataAsset* WeaponData)
+{
+	if (!NPC)
+	{
+		return;
+	}
+
+	if (!WeaponData)
+	{
+		return;
+	}
+
+	if (NPC->CombatComponent)
+	{
+		NPC->CombatComponent->EquipWeapon(WeaponData);
+	}
+	else
+	{
+		NPC->HandleWeaponEquipped(WeaponData);
+	}
+}
+
+void UCWNPCCombatLibrary::HandleWeaponEquipped(ACWNPCCharacter* NPC, UCWWeaponDataAsset* WeaponData)
+{
+	if (!NPC)
+	{
+		return;
+	}
+
+	if (!WeaponData) return;
+
+	// 动作系统极简：物理武器网格体全部解耦移除，NPC 保持纯净 Manny 空手人体
+	if (NPC->EquippedWeaponMesh)
+	{
+		NPC->EquippedWeaponMesh->SetStaticMesh(nullptr);
+		NPC->EquippedWeaponMesh->SetVisibility(false);
+		NPC->EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	if (NPC->MeleeWeaponMesh)
+	{
+		NPC->MeleeWeaponMesh->SetVisibility(false);
+		NPC->MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	NPC->UpdateLocomotionAnimInstance();
+}
+

@@ -5,13 +5,13 @@
 #include "Inventory/CWItemActor.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
-#include "SpecialStatsComponent.h"
+#include "Simulation/CWSpecialStatsComponent.h"
 #include "Core/CWHUD.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWLog.h"
-#include "WorldSimulation.h"
-#include "Simulation/WorldState.h"
-#include "Simulation/Quest/PreemptiveFactTracker.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldState.h"
+#include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -419,7 +419,7 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 		return false;
 	}
 
-	UWorldSimulation* Sim = ResolveWorldSimulation();
+	UCWWorldSimulation* Sim = ResolveWorldSimulation();
 	if (Sim)
 	{
 		// 严密空间视线目击判定：遍历所有存活 NPC，仅当其实际具有无遮挡视线看到玩家时才判定为目击
@@ -487,11 +487,11 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 			{
 				if (bTransferred && (ItemActor->bIsStolen || ItemActor->OriginalOwnerID != FName(TEXT("Player"))))
 				{
-					UPreemptiveFactTracker::CaptureTheftFact(Char->SpecialStats, ItemActor->ItemUniqueId, ItemActor->OriginalOwnerID);
+					UCWPreemptiveFactTracker::CaptureTheftFact(Char->SpecialStats, ItemActor->ItemUniqueId, ItemActor->OriginalOwnerID);
 				}
 				if (Sim->AuthoritativeState)
 				{
-					if (FItemStackContainer* Inv = Sim->AuthoritativeState->Containers.Find(PlayerContainerID))
+					if (FCWItemStackContainer* Inv = Sim->AuthoritativeState->Containers.Find(PlayerContainerID))
 					{
 						Char->SpecialStats->RecalculateCarryWeight(Inv->Stacks);
 					}
@@ -582,7 +582,7 @@ bool UCWInteractionComponent::InteractWithNPC(ACWNPCCharacter* NPCActor)
 	return false;
 }
 
-UWorldSimulation* UCWInteractionComponent::ResolveWorldSimulation() const
+UCWWorldSimulation* UCWInteractionComponent::ResolveWorldSimulation() const
 {
 	if (UWorld* World = GetWorld())
 	{

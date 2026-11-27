@@ -6,17 +6,18 @@
 #include "GameFramework/Character.h"
 #include "Core/CWTypes.h"
 #include "Combat/ICWCombatEntityInterface.h"
-#include "Combat/CWWeaponDataAsset.h"
 #include "CWCharacter.generated.h"
 
 class USpringArmComponent;
 class UCameraComponent;
 class UCWInteractionComponent;
-class USpecialStatsComponent;
+class UCWSpecialStatsComponent;
 class UStaticMeshComponent;
 class UAnimMontage;
 class UCWCombatComponent;
 class UCWTargetingComponent;
+class UCWLocomotionComponent;
+class UCWWeaponDataAsset;
 
 /**
  * @class ACWCharacter
@@ -25,7 +26,7 @@ class UCWTargetingComponent;
  * 遵循《UE5_客户端架构与自动化测试规约》§2.2 标准：
  * 1. 视口控制：集成越肩弹簧臂 (CameraBoom) 与跟随摄像机 (FollowCamera)；
  * 2. 交互分流：挂载 UCWInteractionComponent 负责 400cm 射线探测、50cm 磁吸对齐与三通道交互分流；
- * 3. 属性与特质：挂载 USpecialStatsComponent 提供 7 维 SPECIAL 核心属性、动态负重、耐力 (AP) 消耗与战斗推导；
+ * 3. 属性与特质：挂载 UCWSpecialStatsComponent 提供 7 维 SPECIAL 核心属性、动态负重、耐力 (AP) 消耗与战斗推导；
  * 4. 表现层：胶囊体代理配合白盒圆柱武器网格 (MeleeWeaponMesh)，支持轻量化程序化挥击与动作蒙太奇插槽；
  * 5. 全要素闭环：响应世界里程碑、背包使用、快捷保存与感知调试开关；
  * 6. 类魂战斗底座：挂载 UCWCombatComponent 与 UCWTargetingComponent，实现精力/韧性、精准判定扫掠与目标锁定。
@@ -34,6 +35,9 @@ UCLASS()
 class CAUSALWORLD_API ACWCharacter : public ACharacter, public ICWCombatEntityInterface
 {
 	GENERATED_BODY()
+
+	friend class UCWLocomotionComponent;
+	friend class UCWCharacterDebugLibrary;
 
 public:
 	ACWCharacter();
@@ -46,13 +50,20 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
 
+	/** @brief 移动、潜行姿态与速度调控组件 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Movement")
+	TObjectPtr<UCWLocomotionComponent> LocomotionComponent;
+
+	/** @brief 获取移动与潜行组件（带组件类回查兜底） */
+	UCWLocomotionComponent* GetLocomotionComponent() const;
+
 	/** @brief 空间交互探测组件：执行视线射线探测、磁吸捕捉与交互通道分发 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Interaction")
 	TObjectPtr<UCWInteractionComponent> InteractionComponent;
 
 	/** @brief SPECIAL 核心属性与衍生状态组件：生命值、行动点(AP)、负重与技能点 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SPECIAL")
-	TObjectPtr<USpecialStatsComponent> SpecialStats;
+	TObjectPtr<UCWSpecialStatsComponent> SpecialStats;
 
 	/** @brief 白盒角色圆柱外观网格体 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
@@ -62,7 +73,6 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> MeleeWeaponMesh;
 
-	/** @brief 类魂战斗核心组件：精力/韧性、连招输入缓冲、精准扫掠判定与受创卡肉 */
 	/** @brief 独立解耦的武器网格体组件 (附着在角色右手手部骨骼插槽) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Combat")
 	TObjectPtr<UStaticMeshComponent> EquippedWeaponMesh;
@@ -220,7 +230,7 @@ public:
 
 	/** @brief 当前潜行感知警戒状态 (隐匿 Hidden / 警觉 Caution / 暴露 Detected) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
-	EStealthState CurrentStealthState = EStealthState::Hidden;
+	ECWStealthState CurrentStealthState = ECWStealthState::Hidden;
 
 	/** @brief 正在执行姿态过渡蒙太奇 (站立<->蹲伏)，期间锁定 WASD 移动输入杜绝漂移滑步 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
@@ -251,7 +261,7 @@ public:
 	 * @brief 获取当前潜行感知状态
 	 */
 	UFUNCTION(BlueprintPure, Category = "CW|Stealth")
-	EStealthState GetStealthState() const { return CurrentStealthState; }
+	ECWStealthState GetStealthState() const { return CurrentStealthState; }
 
 	/**
 	 * @brief 动态刷新当前移动与姿态动画蓝图 (Weapon AnimBP / Crouch AnimBP / Unarmed AnimBP)
@@ -432,8 +442,3 @@ protected:
 	void OnMouseScrollUp();
 	void OnMouseScrollDown();
 };
-
-// ==========================================
-// 向后兼容类型别名 (Deprecated Aliases)
-// ==========================================
-using AAIWorldCharacter = ACWCharacter;

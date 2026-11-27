@@ -1,21 +1,23 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWCharacter.h"
+#include "Character/CWLocomotionComponent.h"
+#include "Character/CWCharacterDebugLibrary.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
 #include "Core/CWSaveManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "EngineUtils.h"
-#include "Simulation/WorldSimulation.h"
+#include "Simulation/CWWorldSimulation.h"
 #include "Character/CWNPCCharacter.h"
 #include "Interaction/CWInteractionComponent.h"
 #include "Inventory/CWItemActor.h"
 #include "Core/CWHUD.h"
 #include "Core/CWGameModeBase.h"
-#include "WorldState.h"
+#include "Simulation/CWWorldState.h"
 #include "Core/CWLog.h"
-#include "SpecialStatsComponent.h"
+#include "Simulation/CWSpecialStatsComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -26,6 +28,8 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimInstance.h"
+#include "Combat/CWWeaponDataAsset.h"
+#include "Kismet/GameplayStatics.h"
 
 static FAutoConsoleCommand CCmdSetWalkSpeed(
 	TEXT("cw.SetWalkSpeed"),
@@ -138,7 +142,7 @@ static FAutoConsoleCommand CCmdToggleWalk(
 		}
 	})
 );
-#include "Kismet/GameplayStatics.h"
+
 
 ACWCharacter::ACWCharacter()
 {
@@ -181,7 +185,7 @@ ACWCharacter::ACWCharacter()
 	InteractionComponent->MagneticSnapMaxAngle = 15.0f; // 15度视锥对齐角
 
 	// 7. SPECIAL 核心属性组件 (SpecialStats)
-	SpecialStats = CreateDefaultSubobject<USpecialStatsComponent>(TEXT("SpecialStats"));
+	SpecialStats = CreateDefaultSubobject<UCWSpecialStatsComponent>(TEXT("SpecialStats"));
 	SpecialStats->NPCGuid = FGuid::NewGuid();
 	SpecialStats->RoleName = FName(TEXT("Player"));
 	SpecialStats->Strength = 6;
@@ -266,6 +270,9 @@ ACWCharacter::ACWCharacter()
 
 	// 11. 目标锁定镜头组件 (TargetingComponent)
 	TargetingComponent = CreateDefaultSubobject<UCWTargetingComponent>(TEXT("TargetingComponent"));
+
+	// 11.5 移动与潜行姿态组件 (LocomotionComponent)
+	LocomotionComponent = CreateDefaultSubobject<UCWLocomotionComponent>(TEXT("LocomotionComponent"));
 
 	// 12. 移动与姿态动画蓝图预加载 (Unarmed / Crouch)
 	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedBPFinder(
@@ -795,358 +802,146 @@ void ACWCharacter::OnToggleInventory()
 	}
 }
 
-void ACWCharacter::ToggleStealthMode()
-{
-	if (IsInputBlockedForUI()) return;
-	SetStealthMode(!bIsStealthMode);
-}
 
-void ACWCharacter::SetStealthMode(bool bEnable)
+void ACWCharacter::QuickSaveGame()
 {
-	if (bIsStealthMode == bEnable)
+	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
 	{
+		SaveMgr->QuickSave();
 		return;
 	}
 
-	bIsStealthMode = bEnable;
-
-	// 1. 触发姿态过渡：锁定 WASD 输入并清除即时速度，杜绝动作播放期间漂移滑步
-	bIsStanceTransitioning = true;
-	if (GetCharacterMovement())
-	{
-		GetCharacterMovement()->StopMovementImmediately();
-	}
-
-	// 2. 胶囊体与骨骼网格体严密贴地调校
-	// 标准 Manny 骨架站立半高 96cm 对应骨骼网格体 Z=-96cm (足底与胶囊体底面完全贴合地面)
-	// 蹲伏姿态半高 56cm 对应骨骼网格体 Z=-56cm (杜绝向上浮空与向下沉地)
-	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
-	{
-		if (bIsStealthMode)
-		{
-			// 潜行半蹲姿态：先收缩胶囊体再下移中心 40cm (bSweep=true 防止穿地)
-			Capsule->SetCapsuleHalfHeight(56.0f, true);
-			AddActorWorldOffset(FVector(0.f, 0.f, -40.f), true);
-			if (GetMesh())
-			{
-				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -56.f));
-			}
-			if (AvatarMesh)
-			{
-				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -40.f));
-				AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.12f));
-			}
-			if (MeleeWeaponMesh)
-			{
-				MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -25.f));
-			}
-		}
-		else
-		{
-			// 恢复站立姿态：先向上抬升 40cm 再还原 96cm 胶囊体半高，严防胶囊体向下捅穿地面产生物理反弹
-			AddActorWorldOffset(FVector(0.f, 0.f, 40.f), true);
-			Capsule->SetCapsuleHalfHeight(96.0f, true);
-			if (GetMesh())
-			{
-				GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
-			}
-			if (AvatarMesh)
-			{
-				AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
-				AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
-			}
-			if (MeleeWeaponMesh)
-			{
-				MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
-			}
-		}
-	}
-
-	UpdateMovementConstraints();
-	UpdateLocomotionAnimInstance();
-
-	// 3. 顺滑播放过渡动画：约 0.50s~0.52s 紧凑完成，过渡期间锁定全部 WASD 输入与水平速度杜绝漂移
-	if (USkeletalMeshComponent* MeshComp = GetMesh())
-	{
-		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
-		{
-			if (bIsStealthMode)
-			{
-				// 下蹲过渡：在 ABP_Crouch 的 DefaultSlot 中以 1.85x 速率播放 MM_Standing_To_Crouch (~0.50s)
-				const float PlayRate = 1.85f;
-				const TCHAR* CrouchSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch");
-				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, CrouchSeqPath))
-				{
-					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.06f, 0.14f, PlayRate);
-					const float TransDuration = FMath::Max(0.25f, (TransSeq->GetPlayLength() / PlayRate) - 0.02f);
-					GetWorldTimerManager().ClearTimer(StanceTransitionTimerHandle);
-					GetWorldTimerManager().SetTimer(StanceTransitionTimerHandle, [this]()
-					{
-						bIsStanceTransitioning = false;
-					}, TransDuration, false);
-				}
-				else
-				{
-					bIsStanceTransitioning = false;
-				}
-			}
-			else
-			{
-				// 起立过渡：跳过前段 0.34s 静默帧并在约 0.52s 内完整起身回稳，避免尾部冗余定格拖慢节奏
-				const float PlayRate = 2.15f;
-				const TCHAR* StandSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
-				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, StandSeqPath))
-				{
-					const float StartPos = 0.34f;
-					const float ActiveTransDuration = 0.52f;
-					AnimInst->PlaySlotAnimationAsDynamicMontage(
-						TransSeq,
-						FName(TEXT("DefaultSlot")),
-						0.06f,
-						0.18f,
-						PlayRate,
-						1,
-						-1.0f,
-						StartPos);
-					GetWorldTimerManager().ClearTimer(StanceTransitionTimerHandle);
-					GetWorldTimerManager().SetTimer(StanceTransitionTimerHandle, [this, ActiveTransDuration]()
-					{
-						bIsStanceTransitioning = false;
-					}, ActiveTransDuration, false);
-				}
-				else
-				{
-					bIsStanceTransitioning = false;
-				}
-			}
-		}
-		else
-		{
-			bIsStanceTransitioning = false;
-		}
-	}
-	else
-	{
-		bIsStanceTransitioning = false;
-	}
-
-	APlayerController* PC = Cast<APlayerController>(GetController());
-	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
-	if (AIHUD)
-	{
-		if (bIsStealthMode)
-		{
-			AIHUD->ShowNotification(TEXT("【姿态切换】进入潜行模式 (脚步无声，隐匿感知生效)"), FLinearColor(0.2f, 0.85f, 0.95f), 2.0f);
-		}
-		else
-		{
-			AIHUD->ShowNotification(TEXT("【姿态切换】恢复站立行走"), FLinearColor(0.8f, 0.8f, 0.8f), 1.5f);
-		}
-	}
-
-	UE_LOG(LogCW, Log, TEXT("[Player] 潜行状态变动: %s"), bIsStealthMode ? TEXT("ENABLED") : TEXT("DISABLED"));
-}
-
-void ACWCharacter::UpdateStealthState(float DeltaTime)
-{
 	UWorld* World = GetWorld();
-	if (!World)
+	if (!World) return;
+
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
+	if (!GM || !GM->WorldSimulation || !GM->WorldState)
 	{
+		UE_LOG(LogCW, Warning, TEXT("[QuickSave] WorldSimulation not ready"));
 		return;
 	}
 
-	EStealthState HighestState = EStealthState::Hidden;
-
-	// 遍历场景中所有存活 NPC，取最高感知警戒级别
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	// 降级回退序列化
+	FString DeltaJson;
+	if (GM->WorldSimulation->ExportDeltaSave(DeltaJson))
 	{
-		ACWNPCCharacter* NPC = *It;
-		if (!NPC || NPC->IsDead())
-		{
-			continue;
-		}
+		FString SaveFilePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/QuickSave.json");
+		FFileHelper::SaveStringToFile(DeltaJson, *SaveFilePath);
+	}
+}
 
-		// 判定是否有存活 NPC 能够直视玩家
-		if (NPC->CanSeeActor(this))
-		{
-			HighestState = EStealthState::Detected;
-			break;
-		}
+void ACWCharacter::QuickLoadGame()
+{
+	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
+	{
+		SaveMgr->QuickLoad();
+		return;
+	}
 
-		// 检查警戒状态：若有 NPC 处于战斗或警觉状态且在较近范围内
-		const float Dist = FVector::Dist(GetActorLocation(), NPC->GetActorLocation());
-		if (Dist < NPC->PerceptionHearingRadius * 1.6f)
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
+	if (!GM || !GM->WorldSimulation || !GM->WorldState)
+	{
+		UE_LOG(LogCW, Warning, TEXT("[QuickLoad] WorldSimulation not ready"));
+		return;
+	}
+
+	FString SaveFilePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/QuickSave.json");
+	FString DeltaJson;
+	if (FFileHelper::LoadFileToString(DeltaJson, *SaveFilePath))
+	{
+		GM->WorldSimulation->ImportDeltaSave(DeltaJson);
+	}
+}
+
+UCWLocomotionComponent* ACWCharacter::GetLocomotionComponent() const
+{
+	if (LocomotionComponent)
+	{
+		return LocomotionComponent;
+	}
+	return FindComponentByClass<UCWLocomotionComponent>();
+}
+
+// ==========================================
+// 移动与潜行姿态转发（由 UCWLocomotionComponent 承载）
+// ==========================================
+
+void ACWCharacter::ToggleStealthMode() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->ToggleStealthMode(); } }
+void ACWCharacter::SetStealthMode(bool bEnable) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->SetStealthMode(bEnable); } }
+void ACWCharacter::UpdateStealthState(float DeltaTime) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->UpdateStealthState(DeltaTime); } }
+void ACWCharacter::UpdateMovementConstraints() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->UpdateMovementConstraints(); } }
+void ACWCharacter::ToggleWalkRun() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->ToggleWalkRun(); } }
+void ACWCharacter::SetWalking(bool bEnable) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->SetWalking(bEnable); } }
+void ACWCharacter::AdjustCurrentMovementSpeed(float DeltaSpeed) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->AdjustCurrentMovementSpeed(DeltaSpeed); } }
+void ACWCharacter::OnSpeedDecreaseKey() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->OnSpeedDecreaseKey(); } }
+void ACWCharacter::OnSpeedIncreaseKey() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->OnSpeedIncreaseKey(); } }
+void ACWCharacter::SetWalkSpeed(float NewSpeed) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->SetWalkSpeed(NewSpeed); } }
+void ACWCharacter::SetJogSpeed(float NewSpeed) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->SetJogSpeed(NewSpeed); } }
+void ACWCharacter::SetCrouchSpeed(float NewSpeed) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->SetCrouchSpeed(NewSpeed); } }
+void ACWCharacter::SetSpeedMultiplier(float NewMultiplier) { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->SetSpeedMultiplier(NewMultiplier); } }
+void ACWCharacter::ApplyRootMotionMode() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->ApplyRootMotionMode(); } }
+void ACWCharacter::UpdateLocomotionAnimInstance() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->UpdateLocomotionAnimInstance(); } }
+
+// ==========================================
+// 调试热键、测试道具与 Tick/受击转发
+// ==========================================
+
+void ACWCharacter::DropTestItem() { UCWCharacterDebugLibrary::DropTestItem(this); }
+void ACWCharacter::OnTogglePerceptionDebug() { UCWCharacterDebugLibrary::TogglePerceptionDebug(this); }
+void ACWCharacter::OnToggleCombatDebug() { UCWCharacterDebugLibrary::ToggleCombatDebug(this); }
+void ACWCharacter::OnToggleSlomo() { UCWCharacterDebugLibrary::ToggleSlomo(this); }
+void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride)
+{
+	UCWCharacterDebugLibrary::ApplyCharacterDamage(this, DamageAmount, Attacker, PoiseDamageOverride);
+}
+
+void ACWCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	if (!bRootMotionModeApplied)
+	{
+		ApplyRootMotionMode();
+	}
+
+	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
+	{
+		SaveMgr->TickPlayTime(DeltaTime);
+	}
+
+	if (bIsStanceTransitioning && GetCharacterMovement())
+	{
+		GetCharacterMovement()->Velocity.X = 0.0f;
+		GetCharacterMovement()->Velocity.Y = 0.0f;
+		ConsumeMovementInputVector();
+	}
+
+	UCWCharacterDebugLibrary::TickFallbackMovement(this);
+	UCWCharacterDebugLibrary::TickNorthGateMilestone(this);
+
+	if (SpecialStats)
+	{
+		SpecialStats->RegenerateActionPoints(DeltaTime, 12.0f);
+	}
+
+	UpdateStealthState(DeltaTime);
+
+	if (DamageFlashTimer > 0.0f)
+	{
+		DamageFlashTimer -= DeltaTime;
+		if (DamageFlashTimer <= 0.0f && AvatarMesh)
 		{
-			if (NPC->CurrentBehaviorPackage == ENPCBehaviorPackage::Combat_Melee)
+			if (UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0)))
 			{
-				if (HighestState < EStealthState::Caution)
-				{
-					HighestState = EStealthState::Caution;
-				}
+				DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));
 			}
 		}
 	}
 
-	CurrentStealthState = HighestState;
-}
-
-void ACWCharacter::UpdateMovementConstraints()
-{
-	if (!SpecialStats || !GetCharacterMovement())
-	{
-		return;
-	}
-
-	float TargetBaseSpeed = -1.0f;
-	if (bIsStealthMode)
-	{
-		TargetBaseSpeed = SpecialStats->SneakWalkSpeed;
-	}
-	else if (bIsWalking)
-	{
-		TargetBaseSpeed = SpecialStats->WalkSpeed;
-	}
-	else
-	{
-		TargetBaseSpeed = SpecialStats->JogSpeed;
-	}
-
-	const float DerivedSpeed = SpecialStats->CalculateDerivedMovementSpeed(TargetBaseSpeed, bIsStealthMode);
-	GetCharacterMovement()->MaxWalkSpeed = DerivedSpeed;
-
-	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减，禁用跳跃；潜行时亦禁用跳跃以保隐匿
-	if (SpecialStats->IsOverencumbered())
-	{
-		GetCharacterMovement()->JumpZVelocity = 0.0f;
-		UE_LOG(LogCW, Warning, TEXT("[Player] OVERENCUMBERED! Current: %.1fkg / Max: %.1fkg (Walk Speed: %.1f cm/s, Jump disabled)"),
-			SpecialStats->CurrentCarryWeight, SpecialStats->GetMaxCarryWeight(), DerivedSpeed);
-	}
-	else
-	{
-		GetCharacterMovement()->JumpZVelocity = bIsStealthMode ? 0.0f : 500.0f;
-	}
-}
-
-void ACWCharacter::ToggleWalkRun()
-{
-	if (IsInputBlockedForUI()) return;
-	SetWalking(!bIsWalking);
-}
-
-void ACWCharacter::SetWalking(bool bEnable)
-{
-	bIsWalking = bEnable;
-	UpdateMovementConstraints();
-
-	APlayerController* PC = Cast<APlayerController>(GetController());
-	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
-	if (AIHUD)
-	{
-		const float CurrentSpeed = GetCharacterMovement() ? GetCharacterMovement()->MaxWalkSpeed : 0.0f;
-		if (bIsWalking)
-		{
-			AIHUD->ShowNotification(FString::Printf(TEXT("【移动模式】已切换为：沉稳步行 (Walk: %.0f cm/s)"), CurrentSpeed), FLinearColor(0.3f, 0.85f, 0.45f), 2.0f);
-		}
-		else
-		{
-			AIHUD->ShowNotification(FString::Printf(TEXT("【移动模式】已切换为：标准慢跑 (Jog: %.0f cm/s)"), CurrentSpeed), FLinearColor(0.9f, 0.75f, 0.3f), 2.0f);
-		}
-	}
-}
-
-void ACWCharacter::AdjustCurrentMovementSpeed(float DeltaSpeed)
-{
-	if (!SpecialStats) return;
-
-	FString ModeName;
-	float NewBase = 0.0f;
-
-	if (bIsStealthMode)
-	{
-		ModeName = TEXT("潜行 (Stealth)");
-		SpecialStats->SneakWalkSpeed = FMath::Clamp(SpecialStats->SneakWalkSpeed + DeltaSpeed, 40.0f, 220.0f);
-		NewBase = SpecialStats->SneakWalkSpeed;
-	}
-	else if (bIsWalking)
-	{
-		ModeName = TEXT("步行 (Walk)");
-		SpecialStats->WalkSpeed = FMath::Clamp(SpecialStats->WalkSpeed + DeltaSpeed, 40.0f, 400.0f);
-		NewBase = SpecialStats->WalkSpeed;
-	}
-	else
-	{
-		ModeName = TEXT("慢跑 (Jog)");
-		SpecialStats->JogSpeed = FMath::Clamp(SpecialStats->JogSpeed + DeltaSpeed, 100.0f, 1000.0f);
-		NewBase = SpecialStats->JogSpeed;
-	}
-
-	UpdateMovementConstraints();
-
-	const float Effective = GetCharacterMovement() ? GetCharacterMovement()->MaxWalkSpeed : NewBase;
-
-	APlayerController* PC = Cast<APlayerController>(GetController());
-	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
-	if (AIHUD)
-	{
-		AIHUD->ShowNotification(
-			FString::Printf(TEXT("【移速微调】模式: %s | 设定: %.0f cm/s (实际派生: %.0f cm/s)"), *ModeName, NewBase, Effective),
-			FLinearColor(0.25f, 0.85f, 1.0f), 
-			1.5f
-		);
-	}
-	UE_LOG(LogCW, Log, TEXT("[MovementSpeed] Mode: %s, Base: %.1f, Derived: %.1f"), *ModeName, NewBase, Effective);
-}
-
-void ACWCharacter::OnSpeedDecreaseKey()
-{
-	if (IsInputBlockedForUI()) return;
-	AdjustCurrentMovementSpeed(-20.0f);
-}
-
-void ACWCharacter::OnSpeedIncreaseKey()
-{
-	if (IsInputBlockedForUI()) return;
-	AdjustCurrentMovementSpeed(20.0f);
-}
-
-void ACWCharacter::SetWalkSpeed(float NewSpeed)
-{
-	if (SpecialStats && NewSpeed > 0.0f)
-	{
-		SpecialStats->WalkSpeed = NewSpeed;
-		UpdateMovementConstraints();
-		AdjustCurrentMovementSpeed(0.0f);
-	}
-}
-
-void ACWCharacter::SetJogSpeed(float NewSpeed)
-{
-	if (SpecialStats && NewSpeed > 0.0f)
-	{
-		SpecialStats->JogSpeed = NewSpeed;
-		UpdateMovementConstraints();
-		AdjustCurrentMovementSpeed(0.0f);
-	}
-}
-
-void ACWCharacter::SetCrouchSpeed(float NewSpeed)
-{
-	if (SpecialStats && NewSpeed > 0.0f)
-	{
-		SpecialStats->SneakWalkSpeed = FMath::Clamp(NewSpeed, 40.0f, 220.0f);
-		UpdateMovementConstraints();
-		AdjustCurrentMovementSpeed(0.0f);
-	}
-}
-
-void ACWCharacter::SetSpeedMultiplier(float NewMultiplier)
-{
-	if (SpecialStats && NewMultiplier > 0.0f)
-	{
-		SpecialStats->CustomSpeedMultiplier = NewMultiplier;
-		UpdateMovementConstraints();
-		AdjustCurrentMovementSpeed(0.0f);
-	}
+	UCWCharacterDebugLibrary::TickWhiteboxMeleeSweep(this, DeltaTime);
 }
 
 void ACWCharacter::OnLeftClick()
@@ -1320,7 +1115,7 @@ void ACWCharacter::OnDropItem()
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	if (GM && GM->WorldState)
 	{
-		if (FItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+		if (FCWItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
 		{
 			if (Inv->Stacks.Num() > 0)
 			{
@@ -1329,310 +1124,6 @@ void ACWCharacter::OnDropItem()
 					AIHUD->DropInventoryItem(0);
 					return;
 				}
-			}
-		}
-	}
-}
-
-void ACWCharacter::DropTestItem()
-{
-	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
-
-	const FVector SpawnLoc = GetActorLocation() + (GetActorForwardVector() * 90.0f) + FVector(0.f, 0.f, 30.0f);
-	const FVector LaunchVel = (GetActorForwardVector() * 350.0f) + FVector(0.f, 0.f, 180.0f);
-
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	ACWItemActor* DroppedItem = World->SpawnActor<ACWItemActor>(ACWItemActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SpawnParams);
-	if (DroppedItem)
-	{
-		DroppedItem->ItemUniqueId = FName(TEXT("Item_Woodcutter_Axe"));
-		DroppedItem->DisplayName = FText::FromString(TEXT("木工伐木斧"));
-		DroppedItem->OriginalOwnerID = FName(TEXT("Town"));
-		DroppedItem->bIsStolen = false;
-		DroppedItem->DropFrom(SpawnLoc, LaunchVel);
-
-		UE_LOG(LogCW, Log, TEXT("[Player] Dropped physics item %s with velocity %s"),
-			*DroppedItem->ItemUniqueId.ToString(), *LaunchVel.ToString());
-	}
-}
-
-void ACWCharacter::ApplyRootMotionMode()
-{
-	UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
-	if (!AnimInst)
-	{
-		return;
-	}
-
-	AnimInst->RootMotionMode = bAllowMontageRootMotion
-		? ERootMotionMode::RootMotionFromMontagesOnly
-		: ERootMotionMode::IgnoreRootMotion;
-	bRootMotionModeApplied = true;
-
-	UE_LOG(LogCW, Log, TEXT("[Combat] 根运动模式已同步: %s（关闭时动画不再驱动胶囊体，位移完全由代码控制）"),
-		bAllowMontageRootMotion ? TEXT("RootMotionFromMontagesOnly") : TEXT("IgnoreRootMotion"));
-}
-
-void ACWCharacter::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
-	// 0. 根运动模式惰性同步（动画实例创建时机晚于 BeginPlay）
-	if (!bRootMotionModeApplied)
-	{
-		ApplyRootMotionMode();
-	}
-
-	// 0. 更新存档系统的累计游戏时间统计
-	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
-	{
-		SaveMgr->TickPlayTime(DeltaTime);
-	}
-
-	// 0.04 姿态过渡期强硬锁定水平速度，杜绝惯性或任何输入源造成的滑动漂移
-	if (bIsStanceTransitioning && GetCharacterMovement())
-	{
-		GetCharacterMovement()->Velocity.X = 0.0f;
-		GetCharacterMovement()->Velocity.Y = 0.0f;
-		ConsumeMovementInputVector();
-	}
-
-	// 0.05 独立视口移动输入兜底自愈：若处于独立游戏视口 (-game) 或 Legacy 轴映射被过滤，
-	// 直接通过 PlayerController 查询物理按键（W/A/S/D）补发移动，确保 100% 具备最高鲁棒性
-	if (!IsInputBlockedForUI() && !bIsStanceTransitioning && Controller && Controller->IsPlayerController())
-	{
-		bool bBlockedByCombat = false;
-		if (CombatComponent)
-		{
-			const ECWCombatActionState State = CombatComponent->CurrentCombatState;
-			bBlockedByCombat = (State == ECWCombatActionState::Windup ||
-								State == ECWCombatActionState::ActiveDamage ||
-								State == ECWCombatActionState::Executing ||
-								State == ECWCombatActionState::Recovery ||
-								State == ECWCombatActionState::Parrying ||
-								State == ECWCombatActionState::Staggered ||
-								State == ECWCombatActionState::PoiseBroken);
-		}
-
-		if (!bBlockedByCombat)
-		{
-			APlayerController* PC = Cast<APlayerController>(Controller);
-			if (PC && GetPendingMovementInputVector().IsNearlyZero())
-			{
-				float ForwardVal = 0.0f;
-				if (PC->IsInputKeyDown(EKeys::W)) ForwardVal += 1.0f;
-				if (PC->IsInputKeyDown(EKeys::S)) ForwardVal -= 1.0f;
-
-				float RightVal = 0.0f;
-				if (PC->IsInputKeyDown(EKeys::D)) RightVal += 1.0f;
-				if (PC->IsInputKeyDown(EKeys::A)) RightVal -= 1.0f;
-
-				if (!FMath::IsNearlyZero(ForwardVal) || !FMath::IsNearlyZero(RightVal))
-				{
-					const FRotator Rotation = Controller->GetControlRotation();
-					const FRotator YawRotation(0, Rotation.Yaw, 0);
-
-					if (!FMath::IsNearlyZero(ForwardVal))
-					{
-						const FVector DirX = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
-						AddMovementInput(DirX, ForwardVal);
-					}
-					if (!FMath::IsNearlyZero(RightVal))
-					{
-						const FVector DirY = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
-						AddMovementInput(DirY, RightVal);
-					}
-				}
-			}
-		}
-	}
-
-	// 0.1 探索里程碑检测：仅在 L_Town 城镇地图中检测跨越北门哨卡分界线 (X > 550)
-	if (!bReachedNorthGateMilestone && GetActorLocation().X > 550.0f &&
-		GetWorld() && GetWorld()->GetMapName().Contains(TEXT("Town")))
-	{
-		bReachedNorthGateMilestone = true;
-		if (APlayerController* PC = Cast<APlayerController>(GetController()))
-		{
-			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-			{
-				AIHUD->ShowNotification(TEXT("★★★【探索里程碑达成】成功突破北门哨卡，进入北境荒原！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 7.0f);
-			}
-		}
-
-		if (UWorld* MyWorld = GetWorld())
-		{
-			if (ACWGameModeBase* GM = MyWorld->GetAuthGameMode<ACWGameModeBase>())
-			{
-				if (GM->WorldSimulation)
-				{
-					FSemanticEntry MilestoneFact;
-					MilestoneFact.EntryID = FName(TEXT("Fact.Milestone.NorthGatePassed"));
-					MilestoneFact.PayloadType = EPayloadType::WorldFact;
-					MilestoneFact.DisplayName = FText::FromString(TEXT("成功突破北门哨卡进入荒原"));
-					GM->WorldSimulation->AddGlobalFact(MilestoneFact);
-				}
-			}
-		}
-	}
-
-	// 1. 每帧自然回复行动点 (AP)，基准速率 12 点/秒
-	if (SpecialStats)
-	{
-		SpecialStats->RegenerateActionPoints(DeltaTime, 12.0f);
-	}
-
-	// 1.05 潜行感知警戒状态刷新 (驱动 HUD 潜行警戒准星)
-	UpdateStealthState(DeltaTime);
-
-	// 1.1 受创材质红闪恢复倒计时
-	if (DamageFlashTimer > 0.0f)
-	{
-		DamageFlashTimer -= DeltaTime;
-		if (DamageFlashTimer <= 0.0f)
-		{
-			if (AvatarMesh)
-			{
-				UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
-				if (DynMat)
-				{
-					DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.5f, 0.85f));
-				}
-			}
-		}
-	}
-
-	// 2. 近战挥砍轨迹程序化插值 (白盒圆柱动力学表现)
-	if (bIsAttacking)
-	{
-		AttackTimer += DeltaTime;
-		float Alpha = FMath::Clamp(AttackTimer / AttackDuration, 0.0f, 1.0f);
-
-		// 关键帧姿态：静止、蓄力抬刀、最大砍击峰值
-		const FVector RestLoc(20.f, 32.f, -10.f);
-		const FRotator RestRot(35.f, 15.f, -10.f);
-
-		const FVector WindupLoc(15.f, 45.f, 45.f);
-		const FRotator WindupRot(70.f, 40.f, -30.f);
-
-		const FVector SlashPeakLoc(95.f, -35.f, 10.f);
-		const FRotator SlashPeakRot(-40.f, -65.f, 75.f);
-
-		FVector CurrentLoc;
-		FRotator CurrentRot;
-		FVector CurrentScale = FVector(0.12f, 0.12f, 0.95f);
-
-		if (Alpha < 0.25f)
-		{
-			// [0.0 - 0.25] 蓄力扬起阶段
-			float SubAlpha = Alpha / 0.25f;
-			CurrentLoc = FMath::Lerp(RestLoc, WindupLoc, SubAlpha);
-			CurrentRot = FMath::Lerp(RestRot, WindupRot, SubAlpha);
-		}
-		else if (Alpha < 0.65f)
-		{
-			// [0.25 - 0.65] 极速劈砍阶段与动量拉伸
-			float SubAlpha = (Alpha - 0.25f) / 0.40f;
-			CurrentLoc = FMath::Lerp(WindupLoc, SlashPeakLoc, SubAlpha);
-			CurrentRot = FMath::Lerp(WindupRot, SlashPeakRot, SubAlpha);
-			CurrentScale = FVector(0.16f, 0.16f, 1.25f); // 动力学动量拉伸
-
-			// 在挥击判定活跃区间 (Alpha >= 0.30) 执行多点物理骨骼切削扫掠 (Precision Blade Sweep)
-			if (!bHitAppliedThisSwing && Alpha >= 0.30f)
-			{
-				bHitAppliedThisSwing = true;
-
-				UWorld* World = GetWorld();
-				if (World && MeleeWeaponMesh)
-				{
-					const FVector BladeBase = MeleeWeaponMesh->GetComponentLocation();
-					const FVector BladeTip = BladeBase + (MeleeWeaponMesh->GetForwardVector() * 85.0f);
-					const FVector BladeMid = (BladeBase + BladeTip) * 0.5f;
-
-					FCollisionShape SphereShape = FCollisionShape::MakeSphere(22.0f);
-					TArray<FHitResult> Hits;
-					FCollisionQueryParams TraceParams(TEXT("MeleePrecisionBladeSweep"), false, this);
-
-					// 沿刀刃中轴进行物理扫掠
-					if (World->SweepMultiByChannel(Hits, BladeBase, BladeTip, FQuat::Identity, ECC_Pawn, SphereShape, TraceParams))
-					{
-						for (const FHitResult& Hit : Hits)
-						{
-							if (ACWNPCCharacter* TargetNPC = Cast<ACWNPCCharacter>(Hit.GetActor()))
-							{
-								if (!TargetNPC->IsDead())
-								{
-									// 依据力量与幸运派生伤害与暴击
-									float BaseDMG = SpecialStats ? SpecialStats->GetMeleeDamage() : 25.0f;
-									bool bCrit = SpecialStats && (FMath::FRandRange(0.f, 100.f) < SpecialStats->GetCriticalChance());
-									float FinalDMG = bCrit ? (BaseDMG * 1.75f) : BaseDMG;
-									float PoiseDMG = 35.0f;
-
-									if (CombatComponent)
-									{
-										CombatComponent->ProcessPrecisionHit(Hit, GetActorForwardVector(), FinalDMG, PoiseDMG);
-									}
-									else
-									{
-										TargetNPC->ReceiveDamage(FinalDMG, this);
-									}
-
-									// 物理击退冲量
-									FVector KnockDir = (TargetNPC->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-									TargetNPC->LaunchCharacter(KnockDir * 320.0f + FVector(0.f, 0.f, 140.0f), true, true);
-
-									// HUD 打击反馈：命中准心 + 浮动伤害跳字
-									APlayerController* PC = Cast<APlayerController>(GetController());
-									if (PC)
-									{
-										if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-										{
-											AIHUD->ShowHitMarker();
-											AIHUD->AddFloatingDamage(FinalDMG, bCrit, Hit.ImpactPoint);
-										}
-									}
-
-									UE_LOG(LogCW, Log, TEXT("[Combat] Precision blade sweep hit %s for %.1f damage at %s (Crit=%s)"),
-										*TargetNPC->NPCID.ToString(), FinalDMG, *Hit.ImpactPoint.ToString(), bCrit ? TEXT("True") : TEXT("False"));
-									break;
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-		else
-		{
-			// [0.65 - 1.0] 收刀复位阶段
-			float SubAlpha = (Alpha - 0.65f) / 0.35f;
-			CurrentLoc = FMath::Lerp(SlashPeakLoc, RestLoc, SubAlpha);
-			CurrentRot = FMath::Lerp(SlashPeakRot, RestRot, SubAlpha);
-		}
-
-		if (MeleeWeaponMesh)
-		{
-			MeleeWeaponMesh->SetRelativeLocation(CurrentLoc);
-			MeleeWeaponMesh->SetRelativeRotation(CurrentRot);
-			MeleeWeaponMesh->SetRelativeScale3D(CurrentScale);
-		}
-
-		// 挥砍周期结束复位
-		if (Alpha >= 1.0f)
-		{
-			bIsAttacking = false;
-			bHitAppliedThisSwing = false;
-			if (MeleeWeaponMesh)
-			{
-				MeleeWeaponMesh->SetRelativeLocation(RestLoc);
-				MeleeWeaponMesh->SetRelativeRotation(RestRot);
-				MeleeWeaponMesh->SetRelativeScale3D(FVector(0.12f, 0.12f, 0.95f));
 			}
 		}
 	}
@@ -1663,167 +1154,6 @@ void ACWCharacter::StartMeleeAttack()
 	AttackTimer = 0.0f;
 	bHitAppliedThisSwing = false;
 	UE_LOG(LogCW, Log, TEXT("[Player] Started melee slash swing (Moving cylinder)"));
-}
-
-void ACWCharacter::ReceiveDamage(float DamageAmount, AActor* Attacker, float PoiseDamageOverride)
-{
-	// 1. 无敌帧闪避免疫 (I-Frames) 与无效伤害早退
-	if (IsInvulnerable())
-	{
-		UE_LOG(LogCW, Log, TEXT("[Player] Damage avoided via I-Frame!"));
-		return;
-	}
-	if (DamageAmount <= 0.0f)
-	{
-		return;
-	}
-
-	// 2. 先行完成削韧与防御减免裁决，再向单写者提交真实有效伤害
-	if (PoiseDamageOverride >= 0.0f)
-	{
-		if (CombatComponent)
-		{
-			CombatComponent->ApplyPoiseDamage(PoiseDamageOverride, Attacker);
-		}
-	}
-	else if (CombatComponent)
-	{
-		// 回退路径：外部直接调用 ReceiveDamage（如测试套件或原生近战）
-		if (CombatComponent->bIsParryWindowOpen)
-		{
-			OnParrySuccess(Attacker);
-			if (ICWCombatEntityInterface* Entity = Cast<ICWCombatEntityInterface>(Attacker))
-			{
-				Entity->OnDeflected(GetActorLocation(), GetActorForwardVector());
-				if (UCWCombatComponent* AtkCombat = Attacker->FindComponentByClass<UCWCombatComponent>())
-				{
-					AtkCombat->ApplyPoiseDamage(100.0f, this);
-				}
-			}
-			return;
-		}
-
-		if (CombatComponent->CurrentCombatState == ECWCombatActionState::Blocking)
-		{
-			const float StaminaCost = DamageAmount * 0.75f;
-			if (CombatComponent->ConsumeStamina(StaminaCost))
-			{
-				DamageAmount *= 0.15f; // 85% 伤害减免
-				CombatComponent->TriggerHitStop(0.06f, 0.08f);
-			}
-			else
-			{
-				// 防御精力打崩：架势破防！
-				CombatComponent->ApplyPoiseDamage(100.0f, Attacker);
-				OnPoiseBreak(Attacker);
-			}
-		}
-		else
-		{
-			CombatComponent->ApplyPoiseDamage(DamageAmount * 1.2f, Attacker);
-		}
-	}
-
-	// 3. 单写者权威生命扣减与本地表现层镜像同步
-	const FName PlayerID(TEXT("Player"));
-	FName AttackerID = Attacker ? Attacker->GetFName() : NAME_None;
-	if (ACWNPCCharacter* AttackerNPC = Cast<ACWNPCCharacter>(Attacker))
-	{
-		AttackerID = AttackerNPC->NPCID;
-	}
-
-	bool bKilledInSim = false;
-	if (UWorld* World = GetWorld())
-	{
-		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
-		{
-			if (GM->WorldSimulation && GM->WorldState)
-			{
-				if (!GM->WorldState->EntityHealth.Contains(PlayerID))
-				{
-					const float InitHP = SpecialStats ? SpecialStats->CurrentHealth : 200.0f;
-					GM->WorldSimulation->SyncEntityHealth(PlayerID, InitHP);
-				}
-				if (GM->WorldSimulation->ApplyDamage(
-					AttackerID,
-					PlayerID,
-					DamageAmount,
-					FGameplayTag::RequestGameplayTag(FName(TEXT("DamageType.Physical.Melee")), false),
-					bKilledInSim))
-				{
-					if (SpecialStats)
-					{
-						SpecialStats->CurrentHealth = GM->WorldState->GetEntityHealth(PlayerID, 0.0f);
-						SpecialStats->OnSpecialStatsChanged.Broadcast();
-					}
-				}
-			}
-			else if (SpecialStats)
-			{
-				SpecialStats->TakeDamage(DamageAmount);
-				SpecialStats->OnSpecialStatsChanged.Broadcast();
-			}
-		}
-		else if (SpecialStats)
-		{
-			SpecialStats->TakeDamage(DamageAmount);
-			SpecialStats->OnSpecialStatsChanged.Broadcast();
-		}
-	}
-	else if (SpecialStats)
-	{
-		SpecialStats->TakeDamage(DamageAmount);
-		SpecialStats->OnSpecialStatsChanged.Broadcast();
-	}
-
-	// 角色材质红闪反馈
-	DamageFlashTimer = 0.22f;
-	if (AvatarMesh)
-	{
-		UMaterialInstanceDynamic* DynMat = Cast<UMaterialInstanceDynamic>(AvatarMesh->GetMaterial(0));
-		if (DynMat)
-		{
-			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.15f, 0.15f));
-		}
-	}
-
-	// 被击退受击冲量
-	if (Attacker)
-	{
-		FVector KnockDir = (GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
-		if (!KnockDir.IsNearlyZero())
-		{
-			LaunchCharacter(KnockDir * 200.f + FVector(0.f, 0.f, 80.f), false, false);
-		}
-	}
-
-	// HUD 伤害通知
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
-	{
-		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
-		{
-			HUD->ShowNotification(FString::Printf(TEXT("【受创】遭到敌意近战打击，损失 %.1f 点生命值！"), DamageAmount), FLinearColor(1.0f, 0.25f, 0.25f));
-		}
-	}
-
-	// 玩家阵亡逻辑
-	if (SpecialStats && SpecialStats->IsDead())
-	{
-		UE_LOG(LogCW, Warning, TEXT("[Player] Player died from combat damage!"));
-		if (AvatarMesh)
-		{
-			AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -75.f));
-			AvatarMesh->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
-		}
-		GetCharacterMovement()->DisableMovement();
-		if (APlayerController* PC = Cast<APlayerController>(GetController()))
-		{
-			if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
-			{
-				HUD->ShowNotification(TEXT("【阵亡】生命值已耗尽！请按 [F9] 快速读取存档。"), FLinearColor(1.0f, 0.15f, 0.15f));
-			}
-		}
-	}
 }
 
 UCWCombatComponent* ACWCharacter::GetCombatComponent() const
@@ -1900,199 +1230,6 @@ FVector ACWCharacter::GetLockOnTargetLocation() const
 {
 	return GetActorLocation() + FVector(0.f, 0.f, 40.f);
 }
-
-void ACWCharacter::QuickSaveGame()
-{
-	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
-	{
-		SaveMgr->QuickSave();
-		return;
-	}
-
-	UWorld* World = GetWorld();
-	if (!World) return;
-
-	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
-	if (!GM || !GM->WorldSimulation || !GM->WorldState)
-	{
-		UE_LOG(LogCW, Warning, TEXT("[QuickSave] WorldSimulation not ready"));
-		return;
-	}
-
-	// 降级回退序列化
-	FString DeltaJson;
-	if (GM->WorldSimulation->ExportDeltaSave(DeltaJson))
-	{
-		FString SaveFilePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/QuickSave.json");
-		FFileHelper::SaveStringToFile(DeltaJson, *SaveFilePath);
-	}
-}
-
-void ACWCharacter::QuickLoadGame()
-{
-	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
-	{
-		SaveMgr->QuickLoad();
-		return;
-	}
-
-	UWorld* World = GetWorld();
-	if (!World) return;
-
-	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
-	if (!GM || !GM->WorldSimulation || !GM->WorldState)
-	{
-		UE_LOG(LogCW, Warning, TEXT("[QuickLoad] WorldSimulation not ready"));
-		return;
-	}
-
-	FString SaveFilePath = FPaths::ProjectSavedDir() / TEXT("SaveGames/QuickSave.json");
-	FString DeltaJson;
-	if (FFileHelper::LoadFileToString(DeltaJson, *SaveFilePath))
-	{
-		GM->WorldSimulation->ImportDeltaSave(DeltaJson);
-	}
-}
-
-void ACWCharacter::OnTogglePerceptionDebug()
-{
-	static double LastPerceptionToggleTime = 0.0;
-	const double Now = FPlatformTime::Seconds();
-	if (Now - LastPerceptionToggleTime < 0.10)
-	{
-		return;
-	}
-	LastPerceptionToggleTime = Now;
-
-	ACWNPCCharacter::ToggleGlobalPerceptionVisualizer();
-	const bool bEnabled = ACWNPCCharacter::IsGlobalPerceptionVisualizerEnabled();
-	UE_LOG(LogCW, Warning, TEXT("[Input] OnTogglePerceptionDebug [N] 触发! 当前NPC感知可视化=%s"), bEnabled ? TEXT("开启") : TEXT("关闭"));
-
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
-	{
-		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
-		{
-			if (bEnabled)
-			{
-				HUD->ShowNotification(
-					TEXT("【调试可视化】NPC 视野与感知范围已开启 (按 N 关闭 | 青色=135°视锥/黄色=3.5m听觉圈)"),
-					FLinearColor(0.2f, 0.9f, 1.0f),
-					4.0f
-				);
-			}
-			else
-			{
-				HUD->ShowNotification(
-					TEXT("【调试可视化】NPC 视野与感知范围已关闭 (按 N 开启)"),
-					FLinearColor(0.7f, 0.7f, 0.7f),
-					2.5f
-				);
-			}
-		}
-	}
-}
-
-void ACWCharacter::OnToggleCombatDebug()
-{
-	static double LastCombatDebugToggleTime = 0.0;
-	const double Now = FPlatformTime::Seconds();
-	if (Now - LastCombatDebugToggleTime < 0.10)
-	{
-		return;
-	}
-	LastCombatDebugToggleTime = Now;
-
-	UCWCombatComponent::ToggleGlobalCombatDebug();
-	const bool bEnabled = UCWCombatComponent::IsGlobalCombatDebugEnabled();
-	if (CombatComponent)
-	{
-		CombatComponent->bShowCombatDebug = bEnabled;
-	}
-	UE_LOG(LogCW, Warning, TEXT("[Input] OnToggleCombatDebug [B] 触发! 当前战斗碰撞箱可视化=%s"), bEnabled ? TEXT("开启") : TEXT("关闭"));
-
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
-	{
-		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
-		{
-			if (bEnabled)
-			{
-				HUD->ShowNotification(
-					TEXT("【调试可视化】战斗碰撞盒已开启 (按 B 关闭 | 青色=拳脚节点与立体扫掠框/黄色=敌人胶囊体/橙色=75cm躯干有效判定)"),
-					FLinearColor(0.2f, 1.0f, 0.4f),
-					4.0f
-				);
-			}
-			else
-			{
-				HUD->ShowNotification(
-					TEXT("【调试可视化】战斗碰撞盒已关闭 (按 B 开启)"),
-					FLinearColor(0.7f, 0.7f, 0.7f),
-					2.5f
-				);
-			}
-		}
-	}
-}
-
-void ACWCharacter::OnToggleSlomo()
-{
-	static double LastSlomoToggleTime = 0.0;
-	const double Now = FPlatformTime::Seconds();
-	if (Now - LastSlomoToggleTime < 0.10)
-	{
-		return;
-	}
-	LastSlomoToggleTime = Now;
-
-	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
-
-	// 循环切换全局时间流速：1.0 (正常) -> 0.20 (5倍慢放) -> 0.05 (20倍超慢放，逐帧观察出拳轨迹与扫掠盒) -> 1.0
-	if (CurrentTimeDilation >= 0.95f)
-	{
-		CurrentTimeDilation = 0.20f;
-	}
-	else if (CurrentTimeDilation >= 0.15f)
-	{
-		CurrentTimeDilation = 0.05f;
-	}
-	else
-	{
-		CurrentTimeDilation = 1.0f;
-	}
-
-	UGameplayStatics::SetGlobalTimeDilation(World, CurrentTimeDilation);
-	UE_LOG(LogCW, Warning, TEXT("[Input] OnToggleSlomo [G] 触发! 当前时间流速=%.2f"), CurrentTimeDilation);
-
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
-	{
-		if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
-		{
-			FString Msg;
-			FLinearColor Color;
-			if (FMath::IsNearlyEqual(CurrentTimeDilation, 1.0f))
-			{
-				Msg = TEXT("【时间流速】正常速度 (1.0x) | 按 G 切换慢放");
-				Color = FLinearColor(0.85f, 0.85f, 0.85f);
-			}
-			else if (CurrentTimeDilation > 0.10f)
-			{
-				Msg = TEXT("【时间流速】慢放模式 (0.2x 速度) | 按 G 切换超慢放 / 恢复正常");
-				Color = FLinearColor(0.3f, 0.9f, 1.0f);
-			}
-			else
-			{
-				Msg = TEXT("【时间流速】极度慢放 (0.05x 逐帧观察) | 出招扫掠与碰撞箱纤毫毕现 | 按 G 恢复正常");
-				Color = FLinearColor(1.0f, 0.85f, 0.2f);
-			}
-			HUD->ShowNotification(Msg, Color, 3.5f);
-		}
-	}
-}
-
 
 void ACWCharacter::OnWeaponArt()
 {
@@ -2177,52 +1314,4 @@ void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 	}
 
 	UpdateLocomotionAnimInstance();
-}
-
-void ACWCharacter::UpdateLocomotionAnimInstance()
-{
-	USkeletalMeshComponent* MeshComp = GetMesh();
-	if (!MeshComp)
-	{
-		return;
-	}
-
-	TSubclassOf<UAnimInstance> TargetClass = nullptr;
-
-	if (bIsStealthMode)
-	{
-		TargetClass = CrouchAnimBPClass;
-		if (!TargetClass)
-		{
-			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch.ABP_Crouch_C"));
-		}
-	}
-	else
-	{
-		TargetClass = UnarmedAnimBPClass;
-		if (!TargetClass)
-		{
-			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
-		}
-	}
-
-	if (!TargetClass)
-	{
-		TargetClass = UnarmedAnimBPClass;
-		if (!TargetClass)
-		{
-			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
-		}
-	}
-
-	if (TargetClass && TargetClass != CurrentAppliedAnimBPClass)
-	{
-		MeshComp->SetAnimInstanceClass(TargetClass);
-		CurrentAppliedAnimBPClass = TargetClass;
-		bRootMotionModeApplied = false;
-		ApplyRootMotionMode();
-		UE_LOG(LogCW, Log, TEXT("[Combat] 角色移动动画蓝图已更新: %s (潜行=%s, 纯徒手基座)"),
-			*TargetClass->GetName(),
-			bIsStealthMode ? TEXT("True") : TEXT("False"));
-	}
 }

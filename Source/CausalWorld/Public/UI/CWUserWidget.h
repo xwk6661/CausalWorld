@@ -9,9 +9,9 @@
 class ACWCharacter;
 class ACWGameModeBase;
 class ACWHUD;
-class USpecialStatsComponent;
-class UWorldSimulation;
-class UWorldState;
+class UCWSpecialStatsComponent;
+class UCWWorldSimulation;
+class UCWWorldState;
 
 /**
  * @class UCWUserWidget
@@ -54,7 +54,7 @@ public:
 
 	/** @brief 获取拥有此控件的角色 SPECIAL 属性组件 */
 	UFUNCTION(BlueprintPure, Category = "CW|UI")
-	USpecialStatsComponent* GetOwningSpecialStats() const;
+	UCWSpecialStatsComponent* GetOwningSpecialStats() const;
 
 	/** @brief 获取当前权威 GameModeBase */
 	UFUNCTION(BlueprintPure, Category = "CW|UI")
@@ -62,11 +62,11 @@ public:
 
 	/** @brief 获取单写者权威世界仿真器 */
 	UFUNCTION(BlueprintPure, Category = "CW|UI")
-	UWorldSimulation* GetWorldSimulation() const;
+	UCWWorldSimulation* GetWorldSimulation() const;
 
 	/** @brief 获取世界单一真理源状态实体 */
 	UFUNCTION(BlueprintPure, Category = "CW|UI")
-	UWorldState* GetWorldState() const;
+	UCWWorldState* GetWorldState() const;
 
 	/** @brief 获取所属的 ACWHUD 实例 */
 	UFUNCTION(BlueprintPure, Category = "CW|UI")

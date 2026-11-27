@@ -7,24 +7,24 @@
 #include "Core/CWTypes.h"
 #include "CWGameModeBase.generated.h"
 
-class UWorldState;
-class UWorldSimulation;
-class UTagMatcher;
-class UDeclarativeQuestSubsystem;
-class UAgentMind;
+class UCWWorldState;
+class UCWWorldSimulation;
+class UCWTagMatcher;
+class UCWDeclarativeQuestSubsystem;
+class UCWAgentMind;
 class UCWSaveManager;
 class UCWBenchmarkRunner;
 class UCWHttpSemanticProvider;
 class UCWTextAssembler;
-class UInteractionFlowDispatcher;
+class UCWInteractionFlowDispatcher;
 
 /**
  * @class ACWGameModeBase
  * @brief 因果世界主 GameMode 架构核心
  *
  * 承担因果世界生命周期初始化、单写真理源维护与自动化回归测试调度职责：
- * 1. 真理源与模拟器管理：初始化 UWorldState（SSOT 单一真理源）与 UWorldSimulation（权威单写者）；
- * 2. 子系统装配：实例化 UTagMatcher、UDeclarativeQuestSubsystem、UAgentMind 与 UCWSaveManager；
+ * 1. 真理源与模拟器管理：初始化 UCWWorldState（SSOT 单一真理源）与 UCWWorldSimulation（权威单写者）；
+ * 2. 子系统装配：实例化 UCWTagMatcher、UCWDeclarativeQuestSubsystem、UCWAgentMind 与 UCWSaveManager；
  * 3. 城镇生态与关卡实体动态生成 (SetupPlayableDemoScene)：生成 60m 领地棋盘、北门哨卡物理路障、守卫/商人/酒保 NPC 与掉落道具；
  * 4. 14 套端到端自动化无头基准测试调度（实现已拆分至 UCWBenchmarkRunner，GameMode 仅负责装配与转交）。
  */
@@ -41,23 +41,23 @@ public:
 
 	/** @brief 单一真理源只读状态仓库 (Single Source of Truth) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UWorldState* WorldState;
+	UCWWorldState* WorldState;
 
 	/** @brief 权威单写者因果世界模拟器 (Single-Writer Simulator) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UWorldSimulation* WorldSimulation;
+	UCWWorldSimulation* WorldSimulation;
 
 	/** @brief 语义标签闭包匹配器 (0 AI 成本快速门控) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UTagMatcher* TagMatcher;
+	UCWTagMatcher* TagMatcher;
 
 	/** @brief 声明式任务图谱与抢占式跳步子系统 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UDeclarativeQuestSubsystem* QuestSubsystem;
+	UCWDeclarativeQuestSubsystem* QuestSubsystem;
 
 	/** @brief 5-Slot 语义微图推理中枢 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UAgentMind* AgentMind;
+	UCWAgentMind* AgentMind;
 
 	/** @brief Step 2 异步语义路由供给器 (支持 Mock/HTTP 热切换与 CancelRequest) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
@@ -69,7 +69,7 @@ public:
 
 	/** @brief Step 2 通用交互与异步两拍仲裁调度器 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UInteractionFlowDispatcher* InteractionDispatcher;
+	UCWInteractionFlowDispatcher* InteractionDispatcher;
 
 	/** @brief 工业级存档与读档管理子系统 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SaveSystem")
@@ -124,10 +124,5 @@ public:
 	 * @brief 监听单写者广播的实时世界事件并自动推进声明式任务图谱（DeclarativeQuestSubsystem）
 	 */
 	UFUNCTION()
-	void HandleLiveWorldEvent(const FWorldEvent& EmittedEvent);
+	void HandleLiveWorldEvent(const FCWWorldEvent& EmittedEvent);
 };
-
-// ==========================================
-// 向后兼容类型别名 (Deprecated Aliases)
-// ==========================================
-using AAIWorldGameModeBase = ACWGameModeBase;

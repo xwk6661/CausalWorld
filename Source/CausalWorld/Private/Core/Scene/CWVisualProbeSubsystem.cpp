@@ -1,0 +1,590 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#include "Core/CWGameModeBase.h"
+#include "Core/CWBenchmarkRunner.h"
+#include "Combat/CWCombatComponent.h"
+#include "Combat/CWWeaponDataAsset.h"
+#include "Combat/CWTargetingComponent.h"
+#include "Combat/ICWCombatEntityInterface.h"
+#include "Simulation/CWWorldState.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWTagMatcher.h"
+#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
+#include "Dialogue/CWAgentMind.h"
+#include "Dialogue/CWSemanticProvider.h"
+#include "Dialogue/CWMockSemanticProvider.h"
+#include "Dialogue/CWHttpSemanticProvider.h"
+#include "Dialogue/CWTextAssembler.h"
+#include "Interaction/CWActionRuleSetDataAsset.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "Interaction/CWSmartObjectComponent.h"
+#include "Simulation/Quest/CWPreemptiveFactTracker.h"
+#include "Interaction/CWInteractionFlowDispatcher.h"
+#include "Dialogue/CWDialogueTypes.h"
+#include "Character/CWNPCCharacter.h"
+#include "Character/CWCharacter.h"
+#include "AI/CWAIController.h"
+#include "AI/CWNPCAIDataAsset.h"
+#include "Core/CWSaveManager.h"
+#include "Core/CWHUD.h"
+#include "Inventory/CWItemActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Interaction/CWInteractionComponent.h"
+#include "Interaction/CWInteractableActor.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMeshActor.h"
+#include "Camera/CameraActor.h"
+#include "Kismet/GameplayStatics.h"
+#include "UnrealClient.h"
+#include "GameFramework/PlayerStart.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
+#include "GameFramework/Pawn.h"
+#include "TimerManager.h"
+#include "EngineUtils.h"
+#include "Core/CWLog.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/App.h"
+
+#include "Core/Scene/CWVisualProbeSubsystem.h"
+
+void UCWVisualProbeSubsystem::RunCombatVisualProbe(ACWGameModeBase* GM)
+{
+	if (!GM) { return; }
+
+	UWorld* World = GM->GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PlayerChar)
+	{
+		UE_LOG(LogCW, Error, TEXT("[CombatProbe] 无法启动视觉探针：玩家角色缺失"));
+		return;
+	}
+
+	// 1. 传送到假人正前方 220cm 并正对假人，确保飞踢姿态完整入画
+	ACWNPCCharacter* Dummy = nullptr;
+	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	{
+		Dummy = *It;
+		break;
+	}
+	if (Dummy)
+	{
+		const FVector DummyLoc = Dummy->GetActorLocation();
+		FVector Dir = (DummyLoc - PlayerChar->GetActorLocation()).GetSafeNormal2D();
+		if (Dir.IsNearlyZero())
+		{
+			Dir = FVector::ForwardVector;
+		}
+		const FVector Target = DummyLoc - Dir * 220.0f;
+		PlayerChar->SetActorLocation(
+			FVector(Target.X, Target.Y, PlayerChar->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+		PlayerChar->SetActorRotation(FRotator(0.0f, Dir.Rotation().Yaw, 0.0f));
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[CombatProbe] 探针起点位置=%s 速度=%s"),
+		*PlayerChar->GetActorLocation().ToCompactString(), *PlayerChar->GetVelocity().ToCompactString());
+
+	// 侧视机位：把控制旋转偏转 90°，让镜头从侧面观察第三段飞踢，便于核验"腿是否真的踢出"
+	if (PC)
+	{
+		PC->SetControlRotation(FRotator(-10.0f, PlayerChar->GetActorRotation().Yaw + 90.0f, 0.0f));
+	}
+
+	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
+	TWeakObjectPtr<ACWGameModeBase> WeakThis(GM);
+
+	auto Snapshot = [WeakChar, WeakThis](const FString& Label)
+	{
+		if (!WeakChar.IsValid() || !WeakThis.IsValid())
+		{
+			return;
+		}
+		ACWCharacter* Char = WeakChar.Get();
+		UCWCombatComponent* Combat = Char->GetCombatComponent();
+		UE_LOG(LogCW, Warning, TEXT("[CombatProbe] %s | 位置=%s | 速度=%s | 状态=%d | 蒙太奇进度=%.2f"),
+			*Label,
+			*Char->GetActorLocation().ToCompactString(),
+			*Char->GetVelocity().ToCompactString(),
+			Combat ? (int32)Combat->CurrentCombatState : -1,
+			Combat ? Combat->GetActiveAttackProgress() : -1.0f);
+		FScreenshotRequest::RequestScreenshot(Label, false, false);
+	};
+
+	auto DoAttack = [WeakChar](const TCHAR* Tag)
+	{
+		if (!WeakChar.IsValid())
+		{
+			return;
+		}
+		UCWCombatComponent* Combat = WeakChar->GetCombatComponent();
+		const bool bOk = Combat ? Combat->RequestLightAttack() : false;
+		UE_LOG(LogCW, Warning, TEXT("[CombatProbe] %s 请求=轻击 结果=%s"), Tag, bOk ? TEXT("已出招") : TEXT("被拒绝"));
+	};
+
+	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
+	{
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
+	};
+
+	// 2. 自动三段连招时间轴（每段点击间隔 0.55s，模拟正常玩家节奏）
+	ScheduleAt(0.30f, [Snapshot]() { Snapshot(TEXT("Probe_00_Idle")); });
+	ScheduleAt(0.50f, [DoAttack]() { DoAttack(TEXT("[1段]")); });
+	ScheduleAt(0.80f, [Snapshot]() { Snapshot(TEXT("Probe_01_Light1_Mid")); });
+	ScheduleAt(1.05f, [DoAttack]() { DoAttack(TEXT("[2段]")); });
+	ScheduleAt(1.35f, [Snapshot]() { Snapshot(TEXT("Probe_02_Light2_Mid")); });
+	ScheduleAt(1.60f, [DoAttack]() { DoAttack(TEXT("[3段]")); });
+	ScheduleAt(1.85f, [Snapshot]() { Snapshot(TEXT("Probe_03_Kick_A")); });
+	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("Probe_04_Kick_B")); });
+	ScheduleAt(2.45f, [Snapshot]() { Snapshot(TEXT("Probe_05_Kick_C")); });
+	ScheduleAt(2.90f, [Snapshot]() { Snapshot(TEXT("Probe_06_After")); });
+
+	// 3. 输入链路去重验证：注入一次真实鼠标左键事件，日志中应当只出现一行 "[Input] OnLeftClick 派发"
+	ScheduleAt(3.40f, [WeakThis]()
+	{
+		if (!WeakThis.IsValid())
+		{
+			return;
+		}
+		UWorld* W = WeakThis->GetWorld();
+		APlayerController* ProbePC = W ? W->GetFirstPlayerController() : nullptr;
+		if (ProbePC)
+		{
+			UE_LOG(LogCW, Warning, TEXT("[CombatProbe] >>> 注入单次鼠标左键按下事件，请核对下方 OnLeftClick 派发次数（应为 1）"));
+			ProbePC->InputKey(FInputKeyParams(EKeys::LeftMouseButton, IE_Pressed, 1.0, false));
+			ProbePC->InputKey(FInputKeyParams(EKeys::LeftMouseButton, IE_Released, 0.0, false));
+		}
+	});
+}
+
+
+void UCWVisualProbeSubsystem::RunSandboxVisualProbe(ACWGameModeBase* GM)
+{
+	if (!GM) { return; }
+
+	UWorld* World = GM->GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PlayerChar || !PC)
+	{
+		UE_LOG(LogCW, Error, TEXT("[SandboxProbe] 无法启动沙盒视觉探针：玩家或世界缺失"));
+		return;
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] ================================================================"));
+	UE_LOG(LogCW, Warning, TEXT("   STARTING SANDBOX VISUAL & INTERACTION MULTI-ANGLE PROBE"));
+	UE_LOG(LogCW, Warning, TEXT("================================================================"));
+
+	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
+	TWeakObjectPtr<APlayerController> WeakPC(PC);
+	TWeakObjectPtr<ACWGameModeBase> WeakThis(GM);
+
+	auto Snapshot = [](const FString& Label)
+	{
+		UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] >>> 抓取视口渲染截图: %s"), *Label);
+		FScreenshotRequest::RequestScreenshot(Label, false, false);
+	};
+
+	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
+	{
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
+	};
+
+	// 0.8s: 场景全景初始视角 (从出生点眺望北门主街、哨卡与远景)
+	ScheduleAt(0.8f, [WeakChar, WeakPC, Snapshot]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakPC->SetControlRotation(FRotator(-4.0f, 90.0f, 0.0f));
+		Snapshot(TEXT("Sandbox_01_SpawnOverview"));
+	});
+
+	// 2.0s: 传送至北门哨卡前方，正面聚焦【北门戒严告示牌】与要塞大门 (激活菱形角标与准星)
+	ScheduleAt(2.0f, [WeakChar, WeakPC]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakChar->SetActorLocation(FVector(190.0f, -2270.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-6.0f, 70.0f, 0.0f));
+	});
+
+	// 2.3s: 抓取告示牌与要塞大门截图 (避开传送瞬态动态模糊)
+	ScheduleAt(2.3f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_02_NoticeBoard_And_Gate"));
+	});
+
+	// 3.2s: 与北门守卫格雷格触发交互 -> 激活 0.35s 过肩特写运镜
+	ScheduleAt(3.2f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		WeakChar->SetActorLocation(FVector(160.0f, -2040.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(0.0f, 90.0f, 0.0f));
+
+		for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
+		{
+			if (It->NPCID == FName(TEXT("Guard_Greg")))
+			{
+				if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+				{
+					HUD->OpenDialogue(*It);
+				}
+				break;
+			}
+		}
+	});
+
+	// 3.8s: 抓取过肩特写对话机位截图 (运镜 0.35s 完成稳定入画)
+	ScheduleAt(3.8f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_03_Dialogue_OverTheShoulder"));
+	});
+
+	// 4.6s: 关闭对话机位，传送至东部暗巷，正面聚焦【暗巷宝箱】与黑市掮客弗里茨 (激活宝箱金黄角标)
+	ScheduleAt(4.6f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseDialogue();
+		}
+		WeakChar->SetActorLocation(FVector(780.0f, -2560.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-8.0f, 40.0f, 0.0f));
+	});
+
+	// 4.95s: 抓取暗巷宝箱与弗里茨截图 (避开传送瞬态模糊)
+	ScheduleAt(4.95f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_04_AlleyChest_And_Fritz"));
+	});
+
+	// 5.8s: 打开行囊面板 [I] (UCWInventoryWidget 现代 UMG 界面，展示烛台与负重结算)
+	ScheduleAt(5.8f, [WeakPC, WeakThis, Snapshot]()
+	{
+		if (!WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->OpenInventory();
+		}
+		Snapshot(TEXT("Sandbox_05_Inventory_Widget"));
+	});
+
+	// 6.8s: 关闭行囊，传送至北门通道正前方，派发 Act.Gate.Open 广播，展示大门旋转开启因果响应
+	ScheduleAt(6.8f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseInventory();
+		}
+		WeakChar->SetActorLocation(FVector(0.0f, -2050.0f, 98.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(4.0f, 90.0f, 0.0f));
+
+		if (WeakThis->WorldSimulation)
+		{
+			FCWWorldEvent GateEvt;
+			GateEvt.EventTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Gate.Open"), false);
+			GateEvt.InstigatorID = FName(TEXT("Guard_Greg"));
+			WeakThis->WorldSimulation->OnWorldEventEmitted.Broadcast(GateEvt);
+		}
+
+		for (TActorIterator<ACWInteractableActor> It(WeakThis->GetWorld()); It; ++It)
+		{
+			if (It->InteractableType == ECWInteractableType::Gate)
+			{
+				It->TriggerOpenGate();
+				break;
+			}
+		}
+	});
+
+	// 8.2s: 抓取大门开启状态截图 (双扇铁皮大门向外旋转展开)
+	ScheduleAt(8.2f, [Snapshot]()
+	{
+		Snapshot(TEXT("Sandbox_06_Gate_Opened"));
+	});
+
+	// 8.7s: 传送至开阔主干道，机位侧后方聚焦玩家，触发进入潜行半蹲模式
+	ScheduleAt(8.7f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		FVector TargetLoc = FVector(0.0f, -1450.0f, 98.0f);
+		FHitResult GroundHit;
+		FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(ProbeCrouchTeleport), true);
+		if (WeakThis->GetWorld()->LineTraceSingleByChannel(GroundHit, TargetLoc + FVector(0.f, 0.f, 300.f), TargetLoc - FVector(0.f, 0.f, 800.f), ECC_WorldStatic, GroundParams))
+		{
+			TargetLoc.Z = GroundHit.ImpactPoint.Z + 96.0f;
+		}
+		WeakChar->SetActorLocation(TargetLoc, false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-8.0f, 70.0f, 0.0f));
+		WeakChar->SetStealthMode(true);
+	});
+
+	// 9.4s: 抓取玩家半蹲静止待机截图 (MM_Standing_To_Crouch 播毕，进入 MM_Crouch_Idle)
+	ScheduleAt(9.4f, [WeakChar, Snapshot]()
+	{
+		if (WeakChar.IsValid())
+		{
+			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
+			FVector FootL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_l"))) : FVector::ZeroVector;
+			FVector FootR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_r"))) : FVector::ZeroVector;
+			FVector BallL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_l"))) : FVector::ZeroVector;
+			FVector BallR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_r"))) : FVector::ZeroVector;
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(ProbeFootCheck), true);
+			Params.AddIgnoredActor(WeakChar.Get());
+			float FloorZ = 0.f;
+			if (WeakChar->GetWorld()->LineTraceSingleByChannel(Hit, WeakChar->GetActorLocation() + FVector(0,0,50), WeakChar->GetActorLocation() - FVector(0,0,200), ECC_WorldStatic, Params))
+			{
+				FloorZ = Hit.ImpactPoint.Z;
+			}
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][CrouchIdle] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | BallL=%.2f BallR=%.2f (DeltaL=%.2f DeltaR=%.2f) | FootL=%.2f FootR=%.2f | FloorZ=%.2f"),
+				WeakChar->GetActorLocation().Z, Mesh ? Mesh->GetRelativeLocation().Z : 0.f, Mesh ? Mesh->GetComponentLocation().Z : 0.f,
+				BallL.Z, BallR.Z, BallL.Z - FloorZ, BallR.Z - FloorZ, FootL.Z, FootR.Z, FloorZ);
+		}
+		Snapshot(TEXT("Sandbox_07_Player_Crouch_Idle"));
+	});
+
+	// 9.7s: 模拟按住 W 键潜行前进 (触发真实的 CWCharacter::Tick W 键每帧输入与 CharacterMovement 加速，驱动 BS_Crouch_Locomotion)
+	ScheduleAt(9.7f, [WeakPC]()
+	{
+		if (WeakPC.IsValid())
+		{
+			WeakPC->InputKey(FInputKeyParams(EKeys::W, IE_Pressed, 1.0, false));
+		}
+	});
+
+	// 10.35s: 抓取玩家潜行移动行走截图 + 记录骨盆相对胶囊体水平偏移、实时速度与加速度
+	ScheduleAt(10.35f, [WeakChar, Snapshot]()
+	{
+		if (WeakChar.IsValid() && WeakChar->GetMesh())
+		{
+			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
+			FVector Pelvis = Mesh->GetSocketLocation(FName(TEXT("pelvis")));
+			FVector ActorLoc = WeakChar->GetActorLocation();
+			FVector BallL = Mesh->GetSocketLocation(FName(TEXT("ball_l")));
+			FVector BallR = Mesh->GetSocketLocation(FName(TEXT("ball_r")));
+			float PelvisHorizDist = FVector::Dist2D(Pelvis, ActorLoc);
+			float Vel2D = WeakChar->GetVelocity().Size2D();
+			float Accel2D = WeakChar->GetCharacterMovement() ? WeakChar->GetCharacterMovement()->GetCurrentAcceleration().Size2D() : 0.0f;
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][CrouchWalk] Vel2D=%.1f Accel2D=%.1f | PelvisHorizOffset=%.2fcm | BallLZ=%.2f BallRZ=%.2f"),
+				Vel2D, Accel2D, PelvisHorizDist, BallL.Z, BallR.Z);
+		}
+		Snapshot(TEXT("Sandbox_08_Player_Crouch_Walking"));
+	});
+
+	// 10.6s: 松开 W 键并停止潜行推移
+	ScheduleAt(10.6f, [WeakChar, WeakPC]()
+	{
+		if (WeakPC.IsValid())
+		{
+			WeakPC->InputKey(FInputKeyParams(EKeys::W, IE_Released, 0.0, false));
+		}
+		if (WeakChar.IsValid() && WeakChar->GetCharacterMovement())
+		{
+			WeakChar->GetCharacterMovement()->StopMovementImmediately();
+		}
+	});
+
+	// 10.8s: 恢复站立行走模式 (触发 MM_Crouch_To_Stand 起立过渡，锁定 WASD 0.52s)
+	ScheduleAt(10.8f, [WeakChar]()
+	{
+		if (WeakChar.IsValid())
+		{
+			WeakChar->SetStealthMode(false);
+		}
+	});
+
+	// 11.55s: 抓取玩家起立完成站立待机截图 (起立过渡已于 ~11.32s 完全播毕，回归自然呼吸 MM_Idle)
+	ScheduleAt(11.55f, [WeakChar, Snapshot]()
+	{
+		if (WeakChar.IsValid())
+		{
+			USkeletalMeshComponent* Mesh = WeakChar->GetMesh();
+			FVector FootL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_l"))) : FVector::ZeroVector;
+			FVector FootR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("foot_r"))) : FVector::ZeroVector;
+			FVector BallL = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_l"))) : FVector::ZeroVector;
+			FVector BallR = Mesh ? Mesh->GetSocketLocation(FName(TEXT("ball_r"))) : FVector::ZeroVector;
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(ProbeFootCheckStand), true);
+			Params.AddIgnoredActor(WeakChar.Get());
+			float FloorZ = 0.f;
+			if (WeakChar->GetWorld()->LineTraceSingleByChannel(Hit, WeakChar->GetActorLocation() + FVector(0,0,50), WeakChar->GetActorLocation() - FVector(0,0,200), ECC_WorldStatic, Params))
+			{
+				FloorZ = Hit.ImpactPoint.Z;
+			}
+			UE_LOG(LogCW, Warning, TEXT("[FootProbe][Stand] ActorZ=%.2f | MeshRelZ=%.2f, MeshWorldZ=%.2f | BallL=%.2f BallR=%.2f (DeltaL=%.2f DeltaR=%.2f) | FootL=%.2f FootR=%.2f | FloorZ=%.2f"),
+				WeakChar->GetActorLocation().Z, Mesh ? Mesh->GetRelativeLocation().Z : 0.f, Mesh ? Mesh->GetComponentLocation().Z : 0.f,
+				BallL.Z, BallR.Z, BallL.Z - FloorZ, BallR.Z - FloorZ, FootL.Z, FootR.Z, FloorZ);
+		}
+		Snapshot(TEXT("Sandbox_09_Player_Stand_Up"));
+	});
+
+	// 12.0s: 结束探针
+	ScheduleAt(12.0f, []()
+	{
+		UE_LOG(LogCW, Warning, TEXT("[SandboxProbe] === 探针流程全部完成，全量 9 张关键机位截图已生成于 Saved/Screenshots/ ==="));
+		if (FParse::Param(FCommandLine::Get(), TEXT("cwsandboxprobeexit")))
+		{
+			FGenericPlatformMisc::RequestExit(false);
+		}
+	});
+}
+
+
+
+void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
+{
+	if (!GM) { return; }
+
+	UWorld* World = GM->GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PC || !PlayerChar)
+	{
+		return;
+	}
+
+	if (GEngine)
+	{
+		GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+	}
+
+	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
+	TWeakObjectPtr<APlayerController> WeakPC(PC);
+	TWeakObjectPtr<ACWGameModeBase> WeakThis(GM);
+
+	auto Snapshot = [](const FString& Label)
+	{
+		UE_LOG(LogCW, Warning, TEXT("[MirehavenProbe] >>> Capture: %s"), *Label);
+		FScreenshotRequest::RequestScreenshot(Label, false, false);
+	};
+
+	// 先预置演示用的线索/密匣样本于探针快照检查（确保筹码盘与栽赃栏清晰可检）
+	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
+	{
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
+	};
+
+	ACameraActor* AerialCam = World->SpawnActor<ACameraActor>(FVector(560.0f, 0.0f, 1650.0f), FRotator(-84.0f, 0.0f, 0.0f));
+	TWeakObjectPtr<ACameraActor> WeakCam(AerialCam);
+
+	// 01: 玩家出生默认运行视角（先静置稳定 0.8s 消除动态模糊）
+	ScheduleAt(0.8f, [WeakChar, WeakPC, Snapshot]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakPC->SetViewTarget(WeakChar.Get());
+		WeakChar->SetActorLocation(FVector(-120.0f, 0.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakChar->SetActorRotation(FRotator(0.0f, 0.0f, 0.0f));
+		WeakPC->SetControlRotation(FRotator(-6.0f, 0.0f, 0.0f));
+	});
+	ScheduleAt(1.35f, [Snapshot]() { Snapshot(TEXT("Mirehaven_01_PlayerView")); });
+
+	// 02: 独立航拍相机高空正俯视图（Bird-Eye Top-Down 验证全部墙体/三分区布局）
+	ScheduleAt(1.6f, [WeakPC, WeakCam]()
+	{
+		if (!WeakPC.IsValid() || !WeakCam.IsValid()) return;
+		WeakCam->SetActorLocationAndRotation(FVector(560.0f, 0.0f, 1750.0f), FRotator(-86.0f, 0.0f, 0.0f));
+		WeakPC->SetViewTarget(WeakCam.Get());
+	});
+	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("Mirehaven_02_TopDown_Overview")); });
+
+	// 03: 独立航拍相机侧向全景（Lateral 斜俯视三分区纵深、隔墙与门禁）
+	ScheduleAt(2.4f, [WeakPC, WeakCam]()
+	{
+		if (!WeakPC.IsValid() || !WeakCam.IsValid()) return;
+		WeakCam->SetActorLocationAndRotation(FVector(60.0f, -820.0f, 680.0f), FRotator(-28.0f, 44.0f, 0.0f));
+		WeakPC->SetViewTarget(WeakCam.Get());
+	});
+	ScheduleAt(2.95f, [Snapshot]() { Snapshot(TEXT("Mirehaven_03_Lateral_Overview")); });
+
+	// 04: 回到玩家视角：大堂前景近距（信使遗体 Corpse + 告示牌 + 维尔 + 科沃斯 + 钟楼门/壁炉）
+	ScheduleAt(3.2f, [WeakChar, WeakPC]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakPC->SetViewTarget(WeakChar.Get());
+		WeakChar->SetActorLocation(FVector(35.0f, -20.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-10.0f, 12.0f, 0.0f));
+	});
+	ScheduleAt(3.75f, [Snapshot]() { Snapshot(TEXT("Mirehaven_04_Hall_Corpse_Actors")); });
+
+	// 05: 地窖药商与铁栅通风口视角 (NPC_ApothecaryNera + 药桌酒桶 + VentHatch)
+	ScheduleAt(4.0f, [WeakChar, WeakPC]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakChar->SetActorLocation(FVector(690.0f, -260.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-6.0f, -22.0f, 0.0f));
+	});
+	ScheduleAt(4.55f, [Snapshot]() { Snapshot(TEXT("Mirehaven_05_Cellar_Nera_Vent")); });
+
+	// 06: 马厩偏院与书房门视角 (NPC_CaravanMasterDorn + 干草垛/拴马桩 + WoodDoor)
+	ScheduleAt(4.8f, [WeakChar, WeakPC]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
+		WeakChar->SetActorLocation(FVector(670.0f, 195.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetControlRotation(FRotator(-6.0f, 16.0f, 0.0f));
+	});
+	ScheduleAt(5.35f, [Snapshot]() { Snapshot(TEXT("Mirehaven_06_Stable_Dorn_StudyDoor")); });
+
+	// 07: 裁判官维尔通用筹码组合盘 UI 特写（注入 2 件示例线索以展示完整筹码网格）
+	ScheduleAt(5.6f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (WeakThis->WorldSimulation)
+		{
+			FCWItemStack Vial(FName(TEXT("Item_SedativeVial")), 1, false, FName(TEXT("Player")), 0.3f, 10, false, true);
+			FCWItemStack Cipher(FName(TEXT("Item_CipherBox")), 1, false, FName(TEXT("Player")), 0.5f, 100, false, true);
+			WeakThis->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Vial);
+			WeakThis->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Cipher);
+		}
+		WeakChar->SetActorLocation(FVector(150.0f, -110.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
+		{
+			if (It->NPCID == FName(TEXT("NPC_InquisitorVael")))
+			{
+				if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+				{
+					HUD->OpenDialogue(*It);
+				}
+				break;
+			}
+		}
+	});
+	ScheduleAt(6.25f, [Snapshot]() { Snapshot(TEXT("Mirehaven_07_OfferTray_UI")); });
+
+	// 08: 反向栽赃 (Plant) 双向扒窃面板展示 + 安全退出
+	ScheduleAt(6.5f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseDialogue();
+			for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
+			{
+				if (It->NPCID == FName(TEXT("NPC_AbbotCorvus")))
+				{
+					HUD->OpenPickpocketing(*It);
+					HUD->SetPickpocketPlantMode(true);
+					break;
+				}
+			}
+		}
+	});
+	ScheduleAt(7.05f, [Snapshot]() { Snapshot(TEXT("Mirehaven_08_PlantPickpocket_UI")); });
+
+	ScheduleAt(7.6f, [WeakCam]()
+	{
+		if (WeakCam.IsValid()) WeakCam->Destroy();
+		UE_LOG(LogCW, Warning, TEXT("[MirehavenProbe] 所有多机位校准截图抓取完毕，安全退出。"));
+		if (FParse::Param(FCommandLine::Get(), TEXT("cwmirehavenprobeexit")))
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+	});
+}
+

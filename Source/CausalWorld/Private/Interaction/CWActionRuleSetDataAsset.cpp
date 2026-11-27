@@ -2,9 +2,9 @@
 
 #include "Interaction/CWActionRuleSetDataAsset.h"
 
-bool UCWActionRuleSetDataAsset::IsVerbAllowed(EWorldVerb Verb) const
+bool UCWActionRuleSetDataAsset::IsVerbAllowed(ECWWorldVerb Verb) const
 {
-	if (Verb == EWorldVerb::None)
+	if (Verb == ECWWorldVerb::None)
 	{
 		return true;
 	}
@@ -15,17 +15,17 @@ UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateMirehavenDefaultRule
 {
 	UCWActionRuleSetDataAsset* Asset = NewObject<UCWActionRuleSetDataAsset>(Outer ? Outer : GetTransientPackage());
 	Asset->NPCID = InNPCID;
-	Asset->AllowedVerbs.Add(EWorldVerb::None);
+	Asset->AllowedVerbs.Add(ECWWorldVerb::None);
 
 	if (InNPCID == FName(TEXT("NPC_InquisitorVael")))
 	{
 		Asset->AllowedVerbs.Append({
-			EWorldVerb::GrantAccess,
-			EWorldVerb::TransferItem,
-			EWorldVerb::InspectTarget,
-			EWorldVerb::DispatchMove,
-			EWorldVerb::EngageHostile,
-			EWorldVerb::UpdateBelief
+			ECWWorldVerb::GrantAccess,
+			ECWWorldVerb::TransferItem,
+			ECWWorldVerb::InspectTarget,
+			ECWWorldVerb::DispatchMove,
+			ECWWorldVerb::EngageHostile,
+			ECWWorldVerb::UpdateBelief
 		});
 		Asset->ValidTargets = {
 			FName(TEXT("None")),
@@ -42,9 +42,9 @@ UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateMirehavenDefaultRule
 	else if (InNPCID == FName(TEXT("NPC_AbbotCorvus")))
 	{
 		Asset->AllowedVerbs.Append({
-			EWorldVerb::GrantAccess,
-			EWorldVerb::TransferItem,
-			EWorldVerb::UpdateBelief
+			ECWWorldVerb::GrantAccess,
+			ECWWorldVerb::TransferItem,
+			ECWWorldVerb::UpdateBelief
 		});
 		Asset->ValidTargets = {
 			FName(TEXT("None")),
@@ -57,10 +57,10 @@ UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateMirehavenDefaultRule
 	else if (InNPCID == FName(TEXT("NPC_ApothecaryNera")))
 	{
 		Asset->AllowedVerbs.Append({
-			EWorldVerb::TransferItem,
-			EWorldVerb::PerformService,
-			EWorldVerb::DispatchMove,
-			EWorldVerb::UpdateBelief
+			ECWWorldVerb::TransferItem,
+			ECWWorldVerb::PerformService,
+			ECWWorldVerb::DispatchMove,
+			ECWWorldVerb::UpdateBelief
 		});
 		Asset->ValidTargets = {
 			FName(TEXT("None")),
@@ -76,11 +76,11 @@ UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateMirehavenDefaultRule
 	else if (InNPCID == FName(TEXT("NPC_CaravanMasterDorn")))
 	{
 		Asset->AllowedVerbs.Append({
-			EWorldVerb::GrantAccess,
-			EWorldVerb::TransferItem,
-			EWorldVerb::ModifyRelation,
-			EWorldVerb::EngageHostile,
-			EWorldVerb::UpdateBelief
+			ECWWorldVerb::GrantAccess,
+			ECWWorldVerb::TransferItem,
+			ECWWorldVerb::ModifyRelation,
+			ECWWorldVerb::EngageHostile,
+			ECWWorldVerb::UpdateBelief
 		});
 		Asset->ValidTargets = {
 			FName(TEXT("None")),

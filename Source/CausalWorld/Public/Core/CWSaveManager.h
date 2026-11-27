@@ -14,11 +14,11 @@ class ACWNPCCharacter;
 class ACWItemActor;
 
 /**
- * @enum ESaveSlotType
+ * @enum ECWSaveSlotType
  * @brief 存档槽位类型分类（参考《上古卷轴5：天际》标准）
  */
 UENUM(BlueprintType)
-enum class ESaveSlotType : uint8
+enum class ECWSaveSlotType : uint8
 {
 	Manual UMETA(DisplayName = "手动存档 (Manual)"),
 	Quick  UMETA(DisplayName = "快速存档 (Quick)"),
@@ -46,7 +46,7 @@ struct CAUSALWORLD_API FCWSaveSlotMetadata
 
 	/** @brief 存档分类（手动/快速/自动） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")
-	ESaveSlotType SaveType = ESaveSlotType::Manual;
+	ECWSaveSlotType SaveType = ECWSaveSlotType::Manual;
 
 	/** @brief UI 展示的本地化自定义标题 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")
@@ -215,7 +215,7 @@ struct CAUSALWORLD_API FCWNPCSaveRecord
 
 	/** @brief 当前生效的行为包 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NPCSave")
-	ENPCBehaviorPackage BehaviorPackage = ENPCBehaviorPackage::Sentry_Idle;
+	ECWNPCBehaviorPackage BehaviorPackage = ECWNPCBehaviorPackage::Sentry_Idle;
 
 	/** @brief 活跃对话记忆节点 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NPCSave")
@@ -288,6 +288,8 @@ class CAUSALWORLD_API UCWSaveManager : public UObject
 {
 	GENERATED_BODY()
 
+	friend class UCWSaveSerializer;
+
 public:
 	UCWSaveManager();
 
@@ -326,7 +328,7 @@ public:
 	 * @param CustomDisplayName 自定义显示名
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SaveSystem")
-	bool SaveGame(const FString& SlotName, ESaveSlotType SaveType = ESaveSlotType::Manual, const FString& CustomDisplayName = TEXT(""));
+	bool SaveGame(const FString& SlotName, ECWSaveSlotType SaveType = ECWSaveSlotType::Manual, const FString& CustomDisplayName = TEXT(""));
 
 	/**
 	 * @brief 从指定槽位加载并恢复游戏状态
@@ -386,12 +388,3 @@ private:
 	static FString FormatTimestamp(int64 UnixTimestamp);
 	static uint32 ComputePayloadChecksum(const FString& PayloadJson);
 };
-
-// ==========================================
-// 向后兼容类型别名 (Deprecated Aliases)
-// ==========================================
-using FAISaveSlotMetadata = FCWSaveSlotMetadata;
-using FAIPlayerSaveRecord = FCWPlayerSaveRecord;
-using FAINPCSaveRecord = FCWNPCSaveRecord;
-using FAIWorldItemSaveRecord = FCWItemSaveRecord;
-using UAIWorldSaveManager = UCWSaveManager;

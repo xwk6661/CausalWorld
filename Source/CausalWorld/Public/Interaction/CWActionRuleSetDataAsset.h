@@ -26,7 +26,7 @@ public:
 
 	/** @brief 允许该 NPC 执行的通用世界原语白名单 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RuleSet")
-	TArray<EWorldVerb> AllowedVerbs;
+	TArray<ECWWorldVerb> AllowedVerbs;
 
 	/** @brief 该 NPC 可合法作用的目标实体白名单 (如 Gate_*, Zone_*, NPC_*, Item_*) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RuleSet")
@@ -38,7 +38,7 @@ public:
 
 	/** @brief 检查原语是否在授权白名单内 */
 	UFUNCTION(BlueprintPure, Category = "RuleSet")
-	bool IsVerbAllowed(EWorldVerb Verb) const;
+	bool IsVerbAllowed(ECWWorldVerb Verb) const;
 
 	/** @brief 为《黑盐修道院》4 名高反差原型 NPC 构建内建默认权限白名单 */
 	static UCWActionRuleSetDataAsset* CreateMirehavenDefaultRuleSet(UObject* Outer, FName InNPCID);

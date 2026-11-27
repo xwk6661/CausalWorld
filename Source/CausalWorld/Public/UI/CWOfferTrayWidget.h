@@ -9,7 +9,7 @@
 
 class ACWNPCCharacter;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnOfferTrayFeedbackReceived, const FPostGateVerdict&, Verdict, const FString&, DialogueLine);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnOfferTrayFeedbackReceived, const FCWPostGateVerdict&, Verdict, const FString&, DialogueLine);
 
 /**
  * @class UCWOfferTrayWidget
@@ -31,7 +31,7 @@ public:
 	TWeakObjectPtr<ACWNPCCharacter> TargetNPC;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|OfferTray")
-	ESocialIntent SelectedIntent = ESocialIntent::PersuadeOrNegotiate;
+	ECWSocialIntent SelectedIntent = ECWSocialIntent::PersuadeOrNegotiate;
 
 	/** @brief 当前点选的筹码 ID 列表 (上限 2 个) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
@@ -53,7 +53,7 @@ public:
 	void InitializeForNPC(ACWNPCCharacter* InNPC);
 
 	UFUNCTION(BlueprintCallable, Category = "CW|OfferTray")
-	void SelectIntent(ESocialIntent NewIntent);
+	void SelectIntent(ECWSocialIntent NewIntent);
 
 	/** @brief 切换点选筹码（最多允许同时挂载 2 个筹码） */
 	UFUNCTION(BlueprintCallable, Category = "CW|OfferTray")
@@ -70,7 +70,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|OfferTray")
 	TArray<FName> GetAvailableTargetIDs() const;
 
-	/** @brief 异步提交组合盘至 ISemanticProvider（自动进入 Beat 0 沉吟） */
+	/** @brief 异步提交组合盘至 ICWSemanticProvider（自动进入 Beat 0 沉吟） */
 	UFUNCTION(BlueprintCallable, Category = "CW|OfferTray")
 	bool SubmitOffer();
 

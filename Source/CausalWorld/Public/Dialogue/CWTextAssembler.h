@@ -91,11 +91,11 @@ struct CAUSALWORLD_API FCWDialogueL2MicroRow : public FTableRowBase
 };
 
 /**
- * @struct FNPCDialogueState
+ * @struct FCWNPCDialogueState
  * @brief NPC 对话反疲劳与两拍动词上下文状态（含深度 3 的 Ring Buffer 防复读）
  */
 USTRUCT(BlueprintType)
-struct CAUSALWORLD_API FNPCDialogueState
+struct CAUSALWORLD_API FCWNPCDialogueState
 {
 	GENERATED_BODY()
 
@@ -112,7 +112,7 @@ struct CAUSALWORLD_API FNPCDialogueState
 
 /**
  * @class UCWTextAssembler
- * @brief Step 2 门禁后置受控台词组装器 (严格消费 FPostGateVerdict 与 Beat-2 回执)
+ * @brief Step 2 门禁后置受控台词组装器 (严格消费 FCWPostGateVerdict 与 Beat-2 回执)
  *
  * 落实《04_Step2_黑盐修道院与7Slot规约.md》第六章：
  * 1. L1 精准高光表 -> L2 三段微模板拼接 -> L3 绝对兜底；
@@ -139,13 +139,13 @@ public:
 	/** @brief 初始化内建修道院三张回退表 */
 	void EnsureBuiltinTablesInitialized();
 
-	/** @brief 严格基于 FPostGateVerdict 组装 Beat-1 或即时台词 */
+	/** @brief 严格基于 FCWPostGateVerdict 组装 Beat-1 或即时台词 */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Assembler")
 	FString AssembleFromVerdict(
 		FName NPCID,
-		const FPostGateVerdict& Verdict,
+		const FCWPostGateVerdict& Verdict,
 		FName PrimaryChipID,
-		UPARAM(ref) FNPCDialogueState& InOutState);
+		UPARAM(ref) FCWNPCDialogueState& InOutState);
 
 	/** @brief 两拍物理抵达后（Beat-2）根据真相结算回执组装台词 */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Assembler")
@@ -153,13 +153,13 @@ public:
 		FName NPCID,
 		FName ReceiptKey,
 		FName TargetID,
-		UPARAM(ref) FNPCDialogueState& InOutState);
+		UPARAM(ref) FCWNPCDialogueState& InOutState);
 
 	/** @brief 枚举转标准字符串辅助 */
-	static FName EmotionToName(EEmotion Emotion);
-	static FName FeedbackToName(EFeedbackStance Feedback);
-	static FName RationaleToName(ERationaleCode Rationale);
-	static FName VerbToName(EWorldVerb Verb);
+	static FName EmotionToName(ECWEmotion Emotion);
+	static FName FeedbackToName(ECWFeedbackStance Feedback);
+	static FName RationaleToName(ECWRationaleCode Rationale);
+	static FName VerbToName(ECWWorldVerb Verb);
 
 private:
 	bool bTablesInitialized = false;
@@ -168,6 +168,6 @@ private:
 	TArray<TPair<FName, FCWDialogueL2MicroRow>> BuiltinL2Rows;
 
 	const FCWEntityDisplayNameRow* FindEntityRow(FName EntityID) const;
-	int32 PickNonRepeatingVariant(FName RowID, int32 NumVariants, FNPCDialogueState& InOutState) const;
+	int32 PickNonRepeatingVariant(FName RowID, int32 NumVariants, FCWNPCDialogueState& InOutState) const;
 	FString FormatTemplate(const FString& RawTemplate, FName TargetEntityID, FName ChipEntityID) const;
 };

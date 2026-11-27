@@ -9,7 +9,7 @@ UCWSmartObjectComponent::UCWSmartObjectComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 
 	AlertScore = 0.0f;
-	AlertState = EAlertState::Hidden;
+	AlertState = ECWAlertState::Hidden;
 	bIsSmartObjectEnabled = true;
 	bIsResolved = false;
 }
@@ -19,7 +19,7 @@ void UCWSmartObjectComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	// 处于警觉 (Caution) 状态且未受持续刺激时，自动以每秒 10 点平滑衰减
-	if (AlertState == EAlertState::Caution)
+	if (AlertState == ECWAlertState::Caution)
 	{
 		DecayAlert(DeltaTime, 10.0f);
 	}
@@ -51,7 +51,7 @@ bool UCWSmartObjectComponent::TryExecuteNativeTagInteraction(FName InstigatorID,
 void UCWSmartObjectComponent::AddAlertImpulse(float Impulse)
 {
 	// 已经处于交战危险状态时不再处理低级脉冲
-	if (AlertState == EAlertState::Danger)
+	if (AlertState == ECWAlertState::Danger)
 	{
 		return;
 	}
@@ -62,7 +62,7 @@ void UCWSmartObjectComponent::AddAlertImpulse(float Impulse)
 
 void UCWSmartObjectComponent::DecayAlert(float DeltaTime, float DecayRate)
 {
-	if (AlertState == EAlertState::Danger)
+	if (AlertState == ECWAlertState::Danger)
 	{
 		return;
 	}
@@ -77,9 +77,9 @@ void UCWSmartObjectComponent::DecayAlert(float DeltaTime, float DecayRate)
 void UCWSmartObjectComponent::TriggerDanger()
 {
 	AlertScore = 100.0f;
-	if (AlertState != EAlertState::Danger)
+	if (AlertState != ECWAlertState::Danger)
 	{
-		AlertState = EAlertState::Danger;
+		AlertState = ECWAlertState::Danger;
 		UE_LOG(LogCW, Warning, TEXT("[SmartObject] %s 强制切入 DANGER 危险交战状态！"), *SmartObjectID.ToString());
 		OnAlertStateChanged.Broadcast(AlertState, AlertScore);
 	}
@@ -88,25 +88,25 @@ void UCWSmartObjectComponent::TriggerDanger()
 void UCWSmartObjectComponent::ResetAlert()
 {
 	AlertScore = 0.0f;
-	AlertState = EAlertState::Hidden;
+	AlertState = ECWAlertState::Hidden;
 	OnAlertStateChanged.Broadcast(AlertState, AlertScore);
 }
 
 void UCWSmartObjectComponent::UpdateAlertStateFromScore()
 {
-	EAlertState OldState = AlertState;
+	ECWAlertState OldState = AlertState;
 
 	if (AlertScore >= 100.0f)
 	{
-		AlertState = EAlertState::Detected; // 满分 100: 察觉
+		AlertState = ECWAlertState::Detected; // 满分 100: 察觉
 	}
 	else if (AlertScore >= 1.0f)
 	{
-		AlertState = EAlertState::Caution;  // 1-99: 警觉怀疑
+		AlertState = ECWAlertState::Caution;  // 1-99: 警觉怀疑
 	}
 	else
 	{
-		AlertState = EAlertState::Hidden;   // 0: 完全隐蔽
+		AlertState = ECWAlertState::Hidden;   // 0: 完全隐蔽
 	}
 
 	if (OldState != AlertState)

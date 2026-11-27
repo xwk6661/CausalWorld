@@ -1,10 +1,10 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Dialogue/CWDialogueTypes.h"
-#include "SpecialStatsComponent.h"
-#include "WorldState.h"
-#include "WorldSimulation.h"
-#include "InteractionFlowDispatcher.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "Simulation/CWWorldState.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Character/CWNPCCharacter.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWHUD.h"
@@ -13,10 +13,10 @@
 #include "Core/CWLog.h"
 
 // ---------------------------------------------------------------------------
-// FDialogueNode (受控台词三段式 A+B+C 拼装实现)
+// FCWDialogueNode (受控台词三段式 A+B+C 拼装实现)
 // ---------------------------------------------------------------------------
 
-FString FDialogueNode::GetAttitudePrefixA() const
+FString FCWDialogueNode::GetAttitudePrefixA() const
 {
 	// 1. 若对白脚本或节点显式配置了自定义姿态前缀，直接优先采用
 	if (!CustomAttitudePrefix.IsEmpty())
@@ -32,7 +32,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 	{
 		switch (Emotion)
 		{
-		case EEmotion::Alert:
+		case ECWEmotion::Alert:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（砰地将生锈的伐木锯顿在木桩上，满脸不耐烦）"),
@@ -41,7 +41,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Suspicious:
+		case ECWEmotion::Suspicious:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（警惕地按住围裙口袋，眼神心虚地飘忽不定）"),
@@ -49,7 +49,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Rage:
+		case ECWEmotion::Rage:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（猛地抄起脚边的伐木大斧，脖颈青筋暴起）"),
@@ -57,7 +57,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Panic:
+		case ECWEmotion::Panic:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（双腿发软一屁股跌坐在烂木堆上，两手抱头连声告饶）"),
@@ -65,7 +65,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Greed:
+		case ECWEmotion::Greed:
 			return TEXT("（贪婪地盯着你手里的铜板，搓了搓粗糙的大手）");
 		default:
 		{
@@ -83,7 +83,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 	{
 		switch (Emotion)
 		{
-		case EEmotion::Alert:
+		case ECWEmotion::Alert:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（端坐在公案后，神色威严地抚平公文封蜡）"),
@@ -91,7 +91,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Suspicious:
+		case ECWEmotion::Suspicious:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（慢条斯理地摘下单片眼镜擦拭，眼神锐利深邃）"),
@@ -99,7 +99,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Rage:
+		case ECWEmotion::Rage:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（猛地一拍公案，案上的墨水瓶险些震翻）"),
@@ -107,7 +107,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Panic:
+		case ECWEmotion::Panic:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（仓惶遮掩桌上的秘密账册，额角冷汗直冒）"),
@@ -115,7 +115,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Greed:
+		case ECWEmotion::Greed:
 			return TEXT("（指尖轻摩着袖口中的贵金属印鉴，微扬起下巴）");
 		default:
 		{
@@ -133,7 +133,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 	{
 		switch (Emotion)
 		{
-		case EEmotion::Alert:
+		case ECWEmotion::Alert:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（警惕地护住摊位上的货匣，精明地上下打量着你）"),
@@ -141,7 +141,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Suspicious:
+		case ECWEmotion::Suspicious:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（狐疑地嗅了嗅空气，手指悄悄护住钱柜暗格）"),
@@ -149,11 +149,11 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Rage:
+		case ECWEmotion::Rage:
 			return TEXT("（尖叫着抓起手边的秤砣，破口大骂）");
-		case EEmotion::Panic:
+		case ECWEmotion::Panic:
 			return TEXT("（紧紧捂住腰间的钱袋，吓得面如土色连连摆手）");
-		case EEmotion::Greed:
+		case ECWEmotion::Greed:
 			return TEXT("（两眼放光，飞快地拨弄着算盘珠子）");
 		default:
 		{
@@ -171,7 +171,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 	{
 		switch (Emotion)
 		{
-		case EEmotion::Alert:
+		case ECWEmotion::Alert:
 		{
 			static const TCHAR* Variants[] = {
 				TEXT("（隐匿在阴影檐角下，袖中的短刃微微偏转）"),
@@ -179,13 +179,13 @@ FString FDialogueNode::GetAttitudePrefixA() const
 			};
 			return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 		}
-		case EEmotion::Suspicious:
+		case ECWEmotion::Suspicious:
 			return TEXT("（嘴角泛起一抹冷笑，指尖飞快把玩着细铁丝开锁器）");
-		case EEmotion::Rage:
+		case ECWEmotion::Rage:
 			return TEXT("（眼神凶光毕露，反手倒握剔骨匕首）");
-		case EEmotion::Panic:
+		case ECWEmotion::Panic:
 			return TEXT("（像受惊的耗子般紧缩在阴影深处，眼神慌乱）");
-		case EEmotion::Greed:
+		case ECWEmotion::Greed:
 			return TEXT("（贪婪地掂了掂手里的银币，发出轻微的撞击声）");
 		default:
 			return TEXT("（倚靠在潮湿砖墙边，慢条斯理地抛起一枚银币）");
@@ -195,7 +195,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 	// 6. 默认：哨卡守卫/军团正规军体系 (Guard / Sentry)
 	switch (Emotion)
 	{
-	case EEmotion::Alert:
+	case ECWEmotion::Alert:
 	{
 		static const TCHAR* Variants[] = {
 			TEXT("（手按在佩剑柄上，目光如鹰隼般警惕地扫视四周）"),
@@ -204,7 +204,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 		};
 		return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 	}
-	case EEmotion::Suspicious:
+	case ECWEmotion::Suspicious:
 	{
 		static const TCHAR* Variants[] = {
 			TEXT("（双眼微眯，目光在你的腰间与随身行囊间来回打量）"),
@@ -212,7 +212,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 		};
 		return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 	}
-	case EEmotion::Rage:
+	case ECWEmotion::Rage:
 	{
 		static const TCHAR* Variants[] = {
 			TEXT("（利刃出鞘半寸，寒光逼人，厉声发出最后警告）"),
@@ -220,7 +220,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 		};
 		return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 	}
-	case EEmotion::Panic:
+	case ECWEmotion::Panic:
 	{
 		static const TCHAR* Variants[] = {
 			TEXT("（倒吸一口凉气，仓皇按住头盔连连后退半步）"),
@@ -228,7 +228,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 		};
 		return Variants[Seed % UE_ARRAY_COUNT(Variants)];
 	}
-	case EEmotion::Greed:
+	case ECWEmotion::Greed:
 		return TEXT("（眼神微移，看似漫不经心地暗示着空瘪的钱袋）");
 	default:
 	{
@@ -241,7 +241,7 @@ FString FDialogueNode::GetAttitudePrefixA() const
 	}
 }
 
-FString FDialogueNode::GetFullDialogueText(bool bIncludeTail) const
+FString FCWDialogueNode::GetFullDialogueText(bool bIncludeTail) const
 {
 	// A 段：情绪姿态前缀
 	const FString A_Prefix = GetAttitudePrefixA();
@@ -258,546 +258,5 @@ FString FDialogueNode::GetFullDialogueText(bool bIncludeTail) const
 }
 
 // ---------------------------------------------------------------------------
-// UDialogueScriptAsset (类 SUDS DSL 语法解析器)
+// UCWDialogueScriptAsset (类 SUDS DSL 语法解析器)
 // ---------------------------------------------------------------------------
-
-bool UDialogueScriptAsset::LoadFromFile(const FString& FilePath)
-{
-	FString FullPath = FilePath;
-	if (FPaths::IsRelative(FullPath))
-	{
-		FullPath = FPaths::ProjectContentDir() / FilePath;
-	}
-
-	// 路径自适应重定向兼容：支持旧路径 Dialogue/ 自动重定向至 Narrative/Dialogues/
-	if (!FPaths::FileExists(FullPath))
-	{
-		if (FullPath.Contains(TEXT("/Dialogue/")))
-		{
-			FString RedirectedPath = FullPath.Replace(TEXT("/Dialogue/"), TEXT("/Narrative/Dialogues/"));
-			if (FPaths::FileExists(RedirectedPath))
-			{
-				FullPath = RedirectedPath;
-			}
-		}
-		else if (FullPath.Contains(TEXT("Dialogue/")))
-		{
-			FString RedirectedPath = FullPath.Replace(TEXT("Dialogue/"), TEXT("Narrative/Dialogues/"));
-			if (FPaths::FileExists(RedirectedPath))
-			{
-				FullPath = RedirectedPath;
-			}
-		}
-	}
-
-	FString FileContent;
-	if (!FFileHelper::LoadFileToString(FileContent, *FullPath))
-	{
-		UE_LOG(LogCW, Warning, TEXT("[Dialogue] 加载对白脚本失败，路径不存在: %s"), *FullPath);
-		return false;
-	}
-
-	ScriptID = FName(*FPaths::GetBaseFilename(FilePath));
-	return ParseScriptText(FileContent);
-}
-
-bool UDialogueScriptAsset::ParseScriptText(const FString& ScriptContent)
-{
-	Nodes.Empty();
-
-	TArray<FString> Lines;
-	ScriptContent.ParseIntoArrayLines(Lines, false);
-
-	FDialogueNode* CurrentNode = nullptr;
-	FDialogueChoice* CurrentChoice = nullptr;
-
-	for (int32 LineIdx = 0; LineIdx < Lines.Num(); ++LineIdx)
-	{
-		const FString RawLine = Lines[LineIdx];
-		const FString Trimmed = RawLine.TrimStartAndEnd();
-
-		// 忽略空行与注释行 (# 或 //)
-		if (Trimmed.IsEmpty() || Trimmed.StartsWith(TEXT("#")) || Trimmed.StartsWith(TEXT("//")))
-		{
-			continue;
-		}
-
-		// 1. 节点标签声明语法：以冒号开头 ":NodeID"
-		if (Trimmed.StartsWith(TEXT(":")))
-		{
-			FString NodeNameStr = Trimmed.Mid(1).TrimStartAndEnd();
-			FName NodeName(*NodeNameStr);
-
-			FDialogueNode NewNode;
-			NewNode.NodeID = NodeName;
-			Nodes.Add(NodeName, NewNode);
-			CurrentNode = Nodes.Find(NodeName);
-			CurrentChoice = nullptr;
-
-			if (DefaultStartNodeID.IsNone())
-			{
-				DefaultStartNodeID = NodeName;
-			}
-			continue;
-		}
-
-		if (!CurrentNode)
-		{
-			continue;
-		}
-
-		// 2. 分支选项列表项：以星号开头 "* Choice Text"
-		if (Trimmed.StartsWith(TEXT("*")))
-		{
-			FString ChoiceText = Trimmed.Mid(1).TrimStartAndEnd();
-
-			FDialogueChoice NewChoice;
-			NewChoice.ChoiceText = FText::FromString(ChoiceText);
-			NewChoice.ChoiceID = FName(*FString::Printf(TEXT("%s_Choice_%d"), *CurrentNode->NodeID.ToString(), CurrentNode->Choices.Num()));
-
-			int32 Index = CurrentNode->Choices.Add(NewChoice);
-			CurrentChoice = &CurrentNode->Choices[Index];
-			continue;
-		}
-
-		// 3. 语义指令修饰符：中括号语法 "[directive args...]"
-		if (Trimmed.StartsWith(TEXT("[")) && Trimmed.EndsWith(TEXT("]")))
-		{
-			FString Directive = Trimmed.Mid(1, Trimmed.Len() - 2).TrimStartAndEnd();
-
-			// 选项层级修饰指令
-			if (CurrentChoice)
-			{
-				if (Directive.StartsWith(TEXT("goto ")) || Directive.StartsWith(TEXT("target ")))
-				{
-					int32 SpaceIdx = INDEX_NONE;
-					Directive.FindChar(TEXT(' '), SpaceIdx);
-					FString TargetStr = (SpaceIdx != INDEX_NONE) ? Directive.Mid(SpaceIdx + 1).TrimStartAndEnd() : TEXT("");
-					if (TargetStr.Equals(TEXT("end"), ESearchCase::IgnoreCase))
-					{
-						CurrentChoice->bIsExit = true;
-						CurrentChoice->TargetNodeID = FName(TEXT("end"));
-					}
-					else
-					{
-						CurrentChoice->TargetNodeID = FName(*TargetStr);
-					}
-				}
-				else if (Directive.StartsWith(TEXT("channel ")))
-				{
-					int32 ChNum = FCString::Atoi(*Directive.Mid(8).TrimStartAndEnd());
-					if (ChNum == 2) CurrentChoice->Channel = EInteractionChannel::Channel2_AttributeCheck;
-					else if (ChNum == 3) CurrentChoice->Channel = EInteractionChannel::Channel3_EvidenceLeverage;
-					else CurrentChoice->Channel = EInteractionChannel::Channel1_NativeDirect;
-				}
-				else if (Directive.StartsWith(TEXT("require ")) || Directive.StartsWith(TEXT("item ")))
-				{
-					int32 SpaceIdx = INDEX_NONE;
-					Directive.FindChar(TEXT(' '), SpaceIdx);
-					FString ItemStr = (SpaceIdx != INDEX_NONE) ? Directive.Mid(SpaceIdx + 1).TrimStartAndEnd() : TEXT("");
-					CurrentChoice->RequiredItemID = FName(*ItemStr);
-				}
-				else if (Directive.StartsWith(TEXT("stat ")))
-				{
-					TArray<FString> Parts;
-					Directive.ParseIntoArrayWS(Parts);
-					if (Parts.Num() >= 3)
-					{
-						CurrentChoice->RequiredStatName = FName(*Parts[1]);
-						CurrentChoice->RequiredMinStatValue = FCString::Atoi(*Parts[2]);
-					}
-				}
-				else if (Directive.StartsWith(TEXT("event ")))
-				{
-					FString EvtStr = Directive.Mid(6).TrimStartAndEnd();
-					CurrentChoice->EventOnSelect = FName(*EvtStr);
-				}
-				else if (Directive.Equals(TEXT("oneshot"), ESearchCase::IgnoreCase))
-				{
-					CurrentChoice->bOneShot = true;
-				}
-				else if (Directive.Equals(TEXT("exit"), ESearchCase::IgnoreCase))
-				{
-					CurrentChoice->bIsExit = true;
-				}
-			}
-			else
-			{
-				// 节点全局修饰指令
-				if (Directive.StartsWith(TEXT("event ")))
-				{
-					CurrentNode->EventOnEnter = FName(*Directive.Mid(6).TrimStartAndEnd());
-				}
-				else if (Directive.Equals(TEXT("exit"), ESearchCase::IgnoreCase))
-				{
-					CurrentNode->bIsExitNode = true;
-				}
-			}
-			continue;
-		}
-
-		// 4. 节点属性键值对解析
-		if (Trimmed.StartsWith(TEXT("Speaker:")))
-		{
-			CurrentNode->SpeakerName = FText::FromString(Trimmed.Mid(8).TrimStartAndEnd());
-		}
-		else if (Trimmed.StartsWith(TEXT("Emotion:")))
-		{
-			FString EmoStr = Trimmed.Mid(8).TrimStartAndEnd().ToUpper();
-			if (EmoStr == TEXT("RAGE")) CurrentNode->Emotion = EEmotion::Rage;
-			else if (EmoStr == TEXT("ALERT")) CurrentNode->Emotion = EEmotion::Alert;
-			else if (EmoStr == TEXT("SUSPICIOUS")) CurrentNode->Emotion = EEmotion::Suspicious;
-			else if (EmoStr == TEXT("PANIC")) CurrentNode->Emotion = EEmotion::Panic;
-			else if (EmoStr == TEXT("GREED")) CurrentNode->Emotion = EEmotion::Greed;
-			else CurrentNode->Emotion = EEmotion::Calm;
-		}
-		else if (Trimmed.StartsWith(TEXT("AttitudePrefix:")))
-		{
-			CurrentNode->CustomAttitudePrefix = Trimmed.Mid(15).TrimStartAndEnd();
-		}
-		else if (Trimmed.StartsWith(TEXT("Prefix:")))
-		{
-			CurrentNode->CustomAttitudePrefix = Trimmed.Mid(7).TrimStartAndEnd();
-		}
-		else if (Trimmed.StartsWith(TEXT("Pose:")))
-		{
-			CurrentNode->CustomAttitudePrefix = Trimmed.Mid(5).TrimStartAndEnd();
-		}
-		else if (Trimmed.StartsWith(TEXT("Text:")))
-		{
-			CurrentNode->DialogueText = FText::FromString(Trimmed.Mid(5).TrimStartAndEnd());
-		}
-		else if (Trimmed.StartsWith(TEXT("Tail:")))
-		{
-			CurrentNode->TailText = FText::FromString(Trimmed.Mid(5).TrimStartAndEnd());
-		}
-	}
-
-	// 自动将没有后续选项的节点标记为退出节点
-	for (auto& Pair : Nodes)
-	{
-		if (Pair.Value.Choices.Num() == 0)
-		{
-			Pair.Value.bIsExitNode = true;
-		}
-	}
-
-	UE_LOG(LogCW, Log, TEXT("[Dialogue] 成功解析对白脚本 '%s'，共计 %d 个节点。"), *ScriptID.ToString(), Nodes.Num());
-	return Nodes.Num() > 0;
-}
-
-const FDialogueNode* UDialogueScriptAsset::FindNode(FName NodeID) const
-{
-	return Nodes.Find(NodeID);
-}
-
-// ---------------------------------------------------------------------------
-// UDialogueSession (对话运行时状态机)
-// ---------------------------------------------------------------------------
-
-UDialogueSession::UDialogueSession()
-{
-	CurrentNodeID = NAME_None;
-	bIsEnded = true;
-	bPlayedTailInSession = false;
-	LastPlayedTailText.Empty();
-	TailCooldownTurns = 0;
-}
-
-void UDialogueSession::StartSession(
-	UDialogueScriptAsset* InScript,
-	FName EntryNodeID,
-	ACWNPCCharacter* InNPC,
-	APawn* InPlayer)
-{
-	ActiveScript = InScript;
-	CachedNPC = InNPC;
-	CachedPlayer = InPlayer;
-	bIsEnded = false;
-	bPlayedTailInSession = false;
-
-	if (!ActiveScript || ActiveScript->Nodes.Num() == 0)
-	{
-		UE_LOG(LogCW, Warning, TEXT("[DialogueSession] 启动失败：对白脚本资源无效或为空。"));
-		bIsEnded = true;
-		return;
-	}
-
-	FName TargetStart = EntryNodeID.IsNone() ? ActiveScript->DefaultStartNodeID : EntryNodeID;
-	if (!ActiveScript->FindNode(TargetStart))
-	{
-		TargetStart = ActiveScript->DefaultStartNodeID;
-	}
-
-	AdvanceToNode(TargetStart);
-}
-
-const FDialogueNode* UDialogueSession::GetCurrentNode() const
-{
-	if (!ActiveScript || CurrentNodeID.IsNone())
-	{
-		return nullptr;
-	}
-	return ActiveScript->FindNode(CurrentNodeID);
-}
-
-TArray<FDialogueChoice> UDialogueSession::GetAvailableChoices() const
-{
-	TArray<FDialogueChoice> Result;
-	const FDialogueNode* Node = GetCurrentNode();
-	if (!Node)
-	{
-		return Result;
-	}
-
-	for (const FDialogueChoice& Choice : Node->Choices)
-	{
-		// 过滤已被执行过的一次性选项 (OneShot)
-		if (Choice.bOneShot && ChoicesTaken.Contains(Choice.ChoiceID))
-		{
-			continue;
-		}
-		Result.Add(Choice);
-	}
-	return Result;
-}
-
-bool UDialogueSession::CanChooseOption(const FDialogueChoice& Choice, FString& OutDisabledReason) const
-{
-	OutDisabledReason.Empty();
-
-	// 1. 一次性选项校验
-	if (Choice.bOneShot && ChoicesTaken.Contains(Choice.ChoiceID))
-	{
-		OutDisabledReason = TEXT("该事项已办结");
-		return false;
-	}
-
-	// 2. 玩家背包关键道具持有校验 (Player_Inventory)
-	if (!Choice.RequiredItemID.IsNone())
-	{
-		bool bHasItem = false;
-		if (APawn* Player = CachedPlayer.Get())
-		{
-			if (UWorld* World = Player->GetWorld())
-			{
-				if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
-				{
-					if (GM->WorldState)
-					{
-						bHasItem = GM->WorldState->GetItemCount(FName(TEXT("Player_Inventory")), Choice.RequiredItemID) > 0;
-					}
-				}
-			}
-		}
-
-		if (!bHasItem)
-		{
-			const FString FriendlyItemName = FCWItemUtils::GetItemDisplayName(Choice.RequiredItemID).ToString();
-			OutDisabledReason = FString::Printf(TEXT("缺少必要信物: 【%s】"), *FriendlyItemName);
-			return false;
-		}
-	}
-
-	// 3. SPECIAL 核心属性与口才技能门槛检定
-	if (Choice.RequiredMinStatValue > 0 && !Choice.RequiredStatName.IsNone())
-	{
-		int32 CurrentVal = 0;
-		if (APawn* Player = CachedPlayer.Get())
-		{
-			if (USpecialStatsComponent* Stats = Player->FindComponentByClass<USpecialStatsComponent>())
-			{
-				if (Choice.RequiredStatName == FName(TEXT("Strength"))) CurrentVal = Stats->Strength;
-				else if (Choice.RequiredStatName == FName(TEXT("Perception"))) CurrentVal = Stats->Perception;
-				else if (Choice.RequiredStatName == FName(TEXT("Endurance"))) CurrentVal = Stats->Endurance;
-				else if (Choice.RequiredStatName == FName(TEXT("Charisma"))) CurrentVal = Stats->Charisma;
-				else if (Choice.RequiredStatName == FName(TEXT("Intelligence"))) CurrentVal = Stats->Intelligence;
-				else if (Choice.RequiredStatName == FName(TEXT("Agility"))) CurrentVal = Stats->Agility;
-				else if (Choice.RequiredStatName == FName(TEXT("Luck"))) CurrentVal = Stats->Luck;
-				else if (Choice.RequiredStatName == FName(TEXT("Speech"))) CurrentVal = Stats->GetSpeech();
-			}
-		}
-
-		if (CurrentVal < Choice.RequiredMinStatValue)
-		{
-			OutDisabledReason = FString::Printf(TEXT("%s不足 (需 %d, 当前 %d)"), *Choice.RequiredStatName.ToString(), Choice.RequiredMinStatValue, CurrentVal);
-			return false;
-		}
-	}
-
-	return true;
-}
-
-bool UDialogueSession::ChooseOption(int32 OptionIndex)
-{
-	TArray<FDialogueChoice> Available = GetAvailableChoices();
-	if (!Available.IsValidIndex(OptionIndex))
-	{
-		return false;
-	}
-
-	const FDialogueChoice& Choice = Available[OptionIndex];
-	FString Reason;
-	if (!CanChooseOption(Choice, Reason))
-	{
-		UE_LOG(LogCW, Display, TEXT("[DialogueSession] 选项不可用，被拦截: %s"), *Reason);
-		return false;
-	}
-
-	// 记录一次性选项
-	if (Choice.bOneShot)
-	{
-		ChoicesTaken.Add(Choice.ChoiceID);
-	}
-
-	// 派发选项伴生因果事件
-	if (!Choice.EventOnSelect.IsNone())
-	{
-		DispatchEvent(Choice.EventOnSelect);
-	}
-
-	// 退出判定
-	if (Choice.bIsExit || Choice.TargetNodeID.IsNone() || Choice.TargetNodeID == FName(TEXT("end")))
-	{
-		EndSession();
-		return true;
-	}
-
-	// 推进状态机至目标节点
-	AdvanceToNode(Choice.TargetNodeID);
-	return true;
-}
-
-FString UDialogueSession::GetCurrentDialogueFullText() const
-{
-	const FDialogueNode* Node = GetCurrentNode();
-	if (!Node)
-	{
-		return TEXT("");
-	}
-
-	// C 段语尾抑制机制：若处于连续对话冷却中，不重复追加语尾口癖
-	bool bIncludeTail = false;
-	if (!Node->TailText.IsEmpty())
-	{
-		bIncludeTail = (TailCooldownTurns == 0);
-	}
-	return Node->GetFullDialogueText(bIncludeTail);
-}
-
-void UDialogueSession::AdvanceToNode(FName NextNodeID)
-{
-	if (!ActiveScript)
-	{
-		EndSession();
-		return;
-	}
-
-	const FDialogueNode* Node = ActiveScript->FindNode(NextNodeID);
-	if (!Node)
-	{
-		UE_LOG(LogCW, Warning, TEXT("[DialogueSession] 找不到节点 '%s'！会话提前终止。"), *NextNodeID.ToString());
-		EndSession();
-		return;
-	}
-
-	CurrentNodeID = NextNodeID;
-
-	// C 段语尾防重复冷却管理
-	const FString CurrentTail = Node->TailText.ToString();
-	if (!CurrentTail.IsEmpty())
-	{
-		if (!LastPlayedTailText.IsEmpty() && CurrentTail == LastPlayedTailText)
-		{
-			TailCooldownTurns = 1;
-		}
-		else
-		{
-			TailCooldownTurns = 0;
-		}
-		LastPlayedTailText = CurrentTail;
-		bPlayedTailInSession = true;
-	}
-	else if (TailCooldownTurns > 0)
-	{
-		TailCooldownTurns--;
-	}
-
-	// 进入节点时若配置了伴生事件则自动派发
-	if (!Node->EventOnEnter.IsNone())
-	{
-		DispatchEvent(Node->EventOnEnter);
-	}
-
-	UE_LOG(LogCW, Log, TEXT("[DialogueSession] 状态机跳转至节点: %s"), *CurrentNodeID.ToString());
-	OnNodeChanged.Broadcast(*Node);
-}
-
-void UDialogueSession::DispatchEvent(FName EventTag)
-{
-	if (EventTag.IsNone())
-	{
-		return;
-	}
-
-	UWorld* World = nullptr;
-	if (ACWNPCCharacter* NPC = CachedNPC.Get())
-	{
-		World = NPC->GetWorld();
-	}
-	else if (APawn* Player = CachedPlayer.Get())
-	{
-		World = Player->GetWorld();
-	}
-
-	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	ACWHUD* AIHUD = nullptr;
-	if (World)
-	{
-		if (APlayerController* PC = World->GetFirstPlayerController())
-		{
-			AIHUD = Cast<ACWHUD>(PC->GetHUD());
-		}
-	}
-
-	// 向唯一写出口 UWorldSimulation 发送事务事件
-	if (GM && GM->WorldSimulation)
-	{
-		FName InstigatorID = CachedPlayer.IsValid() ? FName(TEXT("Player")) : FName(TEXT("System"));
-		FName TargetID = CachedNPC.IsValid() ? CachedNPC->NPCID : FName(TEXT("Target"));
-
-		GM->WorldSimulation->EmitEvent(
-			FGameplayTag::RequestGameplayTag(EventTag, false),
-			InstigatorID,
-			TargetID,
-			FString::Printf(TEXT("{\"TriggeredByDialogueNode\":\"%s\"}"), *CurrentNodeID.ToString())
-		);
-	}
-
-	// 所有涉及世界账本、库存、悬赏与 NPC 状态的业务突变均下沉至 UInteractionFlowDispatcher 统一处理
-	FString NotificationMsg;
-	FLinearColor NotificationColor = FLinearColor::White;
-	float NotificationDuration = 4.5f;
-	UInteractionFlowDispatcher::HandleDialogueWorldEvent(
-		World,
-		EventTag,
-		CachedNPC.Get(),
-		CachedPlayer.Get(),
-		CurrentNodeID,
-		NotificationMsg,
-		NotificationColor,
-		NotificationDuration
-	);
-
-	if (AIHUD && !NotificationMsg.IsEmpty())
-	{
-		AIHUD->ShowNotification(NotificationMsg, NotificationColor, NotificationDuration);
-	}
-}
-
-void UDialogueSession::EndSession()
-{
-	bIsEnded = true;
-	UE_LOG(LogCW, Log, TEXT("[DialogueSession] 对话会话结束，停留节点: %s"), *CurrentNodeID.ToString());
-	OnSessionEnded.Broadcast();
-}

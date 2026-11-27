@@ -24,6 +24,9 @@ class CAUSALWORLD_API UCWCombatComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
+	friend class UCWCombatTraceSolver;
+	friend class UCWCombatAnimationLibrary;
+
 public:
 	UCWCombatComponent();
 

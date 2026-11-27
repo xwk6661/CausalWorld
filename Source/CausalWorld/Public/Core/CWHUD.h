@@ -13,11 +13,11 @@ class ACWNPCCharacter;
 class UCWInventoryWidget;
 
 /**
- * @enum EPauseSubMenuMode
+ * @enum ECWPauseSubMenuMode
  * @brief 暂停菜单二级导航页面状态
  */
 UENUM(BlueprintType)
-enum class EPauseSubMenuMode : uint8
+enum class ECWPauseSubMenuMode : uint8
 {
 	Main            UMETA(DisplayName = "主菜单 (Main)"),
 	SaveGameBrowser UMETA(DisplayName = "储存游戏 (Save Game)"),
@@ -25,11 +25,11 @@ enum class EPauseSubMenuMode : uint8
 };
 
 /**
- * @struct FFloatingDamage
+ * @struct FCWFloatingDamage
  * @brief 战斗伤害/治疗浮动跳字
  */
 USTRUCT(BlueprintType)
-struct FFloatingDamage
+struct FCWFloatingDamage
 {
 	GENERATED_BODY()
 
@@ -51,11 +51,11 @@ struct FFloatingDamage
 };
 
 /**
- * @struct FCompassPOI
+ * @struct FCWCompassPOI
  * @brief 顶部罗盘地标兴趣点追踪数据
  */
 USTRUCT(BlueprintType)
-struct FCompassPOI
+struct FCWCompassPOI
 {
 	GENERATED_BODY()
 
@@ -116,6 +116,13 @@ class CAUSALWORLD_API ACWHUD : public AHUD
 {
 	GENERATED_BODY()
 
+	friend class UCWHUDCompassRenderer;
+	friend class UCWHUDDialogueOverlay;
+	friend class UCWHUDOfferTrayOverlay;
+	friend class UCWHUDInventoryOverlay;
+	friend class UCWHUDLootingOverlay;
+	friend class UCWHUDPauseOverlay;
+
 public:
 	ACWHUD();
 
@@ -143,7 +150,7 @@ public:
 
 	/** @brief 罗盘追踪的地标兴趣点集合 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Compass")
-	TArray<FCompassPOI> TrackedPOIs;
+	TArray<FCWCompassPOI> TrackedPOIs;
 
 	// ==========================================
 	// 对话与交涉模态状态
@@ -167,7 +174,7 @@ public:
 
 	/** @brief 最近一次博弈回合仲裁结果 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
-	FNegotiationTurnResult LatestNegotiationResult;
+	FCWNegotiationTurnResult LatestNegotiationResult;
 
 	/** @brief 是否持有有效的博弈仲裁结果用于渲染 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
@@ -359,7 +366,7 @@ public:
 	bool bOfferTrayTabActive = false;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
-	ESocialIntent OfferTrayIntent = ESocialIntent::PersuadeOrNegotiate;
+	ECWSocialIntent OfferTrayIntent = ECWSocialIntent::PersuadeOrNegotiate;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
 	TArray<FName> OfferTraySelectedChips;
@@ -383,7 +390,7 @@ public:
 
 	/** @brief 暂停菜单当前子页面模式 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|PauseMenu")
-	EPauseSubMenuMode PauseSubMenuMode = EPauseSubMenuMode::Main;
+	ECWPauseSubMenuMode PauseSubMenuMode = ECWPauseSubMenuMode::Main;
 
 	/** @brief 打开暂停主菜单 */
 	UFUNCTION(BlueprintCallable, Category = "CW|PauseMenu")
@@ -477,7 +484,7 @@ private:
 	void DrawNotifications(float CenterX, float TopY);
 
 	float HitMarkerTimer = 0.0f;
-	TArray<FFloatingDamage> ActiveFloatingDamages;
+	TArray<FCWFloatingDamage> ActiveFloatingDamages;
 
 	// 顺手牵羊交互命中包围盒 (含双向潜行塞入 Plant 标签页)
 	TArray<FBox2D> PickpocketStealButtonRects;
@@ -558,9 +565,3 @@ private:
 	int32 HoveredSaveSlotIndex = -1;
 	int32 HoveredSaveAction = -1;
 };
-
-// ==========================================
-// 向后兼容类型别名 (Deprecated Aliases)
-// ==========================================
-using AAIWorldHUD = ACWHUD;
-using FHUDNotification = FCWHUDNotification;

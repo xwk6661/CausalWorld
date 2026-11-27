@@ -4,9 +4,9 @@
 #include "Character/CWCharacter.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWHUD.h"
-#include "Simulation/SpecialStatsComponent.h"
-#include "Simulation/WorldSimulation.h"
-#include "Simulation/WorldState.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldState.h"
 #include "GameFramework/PlayerController.h"
 
 UCWUserWidget::UCWUserWidget(const FObjectInitializer& ObjectInitializer)
@@ -30,10 +30,10 @@ ACWCharacter* UCWUserWidget::GetOwningCWCharacter() const
 	return PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
 }
 
-USpecialStatsComponent* UCWUserWidget::GetOwningSpecialStats() const
+UCWSpecialStatsComponent* UCWUserWidget::GetOwningSpecialStats() const
 {
 	ACWCharacter* CWChar = GetOwningCWCharacter();
-	return CWChar ? CWChar->FindComponentByClass<USpecialStatsComponent>() : nullptr;
+	return CWChar ? CWChar->FindComponentByClass<UCWSpecialStatsComponent>() : nullptr;
 }
 
 ACWGameModeBase* UCWUserWidget::GetCWGameMode() const
@@ -42,13 +42,13 @@ ACWGameModeBase* UCWUserWidget::GetCWGameMode() const
 	return World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 }
 
-UWorldSimulation* UCWUserWidget::GetWorldSimulation() const
+UCWWorldSimulation* UCWUserWidget::GetWorldSimulation() const
 {
 	ACWGameModeBase* GM = GetCWGameMode();
 	return GM ? GM->WorldSimulation : nullptr;
 }
 
-UWorldState* UCWUserWidget::GetWorldState() const
+UCWWorldState* UCWUserWidget::GetWorldState() const
 {
 	ACWGameModeBase* GM = GetCWGameMode();
 	return GM ? GM->WorldState : nullptr;

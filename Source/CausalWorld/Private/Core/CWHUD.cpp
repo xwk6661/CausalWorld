@@ -1,6 +1,12 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/CWHUD.h"
+#include "Core/HUD/CWHUDCompassRenderer.h"
+#include "Core/HUD/CWHUDDialogueOverlay.h"
+#include "Core/HUD/CWHUDOfferTrayOverlay.h"
+#include "Core/HUD/CWHUDInventoryOverlay.h"
+#include "Core/HUD/CWHUDLootingOverlay.h"
+#include "Core/HUD/CWHUDPauseOverlay.h"
 #include "UI/CWInventoryWidget.h"
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
@@ -11,10 +17,10 @@
 #include "AI/CWAIController.h"
 #include "Interaction/CWInteractionComponent.h"
 #include "Core/CWGameModeBase.h"
-#include "SpecialStatsComponent.h"
-#include "InteractionFlowDispatcher.h"
-#include "WorldSimulation.h"
-#include "WorldState.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "Interaction/CWInteractionFlowDispatcher.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldState.h"
 #include "Engine/Canvas.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -65,7 +71,7 @@ void ACWHUD::CloseAllModalStates()
 void ACWHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color)
 {
 	// 若已存在同名地标，更新其坐标与着色
-	for (FCompassPOI& POI : TrackedPOIs)
+	for (FCWCompassPOI& POI : TrackedPOIs)
 	{
 		if (POI.Name == Name)
 		{
@@ -76,7 +82,7 @@ void ACWHUD::RegisterPOI(FName Name, const FVector& Location, FLinearColor Color
 	}
 
 	// 否则注册新地标
-	FCompassPOI NewPOI;
+	FCWCompassPOI NewPOI;
 	NewPOI.Name = Name;
 	NewPOI.WorldLocation = Location;
 	NewPOI.MarkerColor = Color;
@@ -192,7 +198,7 @@ void ACWHUD::DrawHUD()
 		{
 			const FVector2D MousePos(MouseX, MouseY);
 
-			if (PauseSubMenuMode == EPauseSubMenuMode::Main)
+			if (PauseSubMenuMode == ECWPauseSubMenuMode::Main)
 			{
 				HoveredPauseMenuItem = -1;
 				for (int32 i = 0; i < PauseMenuButtonRects.Num(); ++i)
@@ -204,7 +210,7 @@ void ACWHUD::DrawHUD()
 					}
 				}
 			}
-			else if (PauseSubMenuMode == EPauseSubMenuMode::SaveGameBrowser)
+			else if (PauseSubMenuMode == ECWPauseSubMenuMode::SaveGameBrowser)
 			{
 				bSaveCreateNewHovered = SaveCreateNewButtonRect.bIsValid && SaveCreateNewButtonRect.IsInside(MousePos);
 				bSaveBackToMenuHovered = SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos);
@@ -218,7 +224,7 @@ void ACWHUD::DrawHUD()
 					}
 				}
 			}
-			else if (PauseSubMenuMode == EPauseSubMenuMode::LoadGameBrowser)
+			else if (PauseSubMenuMode == ECWPauseSubMenuMode::LoadGameBrowser)
 			{
 				bSaveBackToMenuHovered = SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos);
 				HoveredSaveSlotIndex = -1;
@@ -247,15 +253,15 @@ void ACWHUD::DrawHUD()
 			}
 		}
 
-		if (PauseSubMenuMode == EPauseSubMenuMode::Main)
+		if (PauseSubMenuMode == ECWPauseSubMenuMode::Main)
 		{
 			DrawPauseMenuModal(ScreenWidth, ScreenHeight);
 		}
-		else if (PauseSubMenuMode == EPauseSubMenuMode::SaveGameBrowser)
+		else if (PauseSubMenuMode == ECWPauseSubMenuMode::SaveGameBrowser)
 		{
 			DrawSaveGameBrowserModal(ScreenWidth, ScreenHeight);
 		}
-		else if (PauseSubMenuMode == EPauseSubMenuMode::LoadGameBrowser)
+		else if (PauseSubMenuMode == ECWPauseSubMenuMode::LoadGameBrowser)
 		{
 			DrawLoadGameBrowserModal(ScreenWidth, ScreenHeight);
 		}
@@ -461,7 +467,7 @@ void ACWHUD::HandleMouseClick()
 		UCWSaveManager* SaveMgr = UCWSaveManager::Get(this);
 		ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
 
-		if (PauseSubMenuMode == EPauseSubMenuMode::Main)
+		if (PauseSubMenuMode == ECWPauseSubMenuMode::Main)
 		{
 			int32 ClickedItem = HoveredPauseMenuItem;
 			if (ClickedItem < 0)
@@ -523,7 +529,7 @@ void ACWHUD::HandleMouseClick()
 			}
 			return;
 		}
-		else if (PauseSubMenuMode == EPauseSubMenuMode::SaveGameBrowser)
+		else if (PauseSubMenuMode == ECWPauseSubMenuMode::SaveGameBrowser)
 		{
 			if (bSaveBackToMenuHovered || (SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos)))
 			{
@@ -535,7 +541,7 @@ void ACWHUD::HandleMouseClick()
 				if (SaveMgr)
 				{
 					FString NewSlot = SaveMgr->GenerateNewManualSlotName();
-					SaveMgr->SaveGame(NewSlot, ESaveSlotType::Manual);
+					SaveMgr->SaveGame(NewSlot, ECWSaveSlotType::Manual);
 					RefreshSaveSlotList();
 				}
 				return;
@@ -554,7 +560,7 @@ void ACWHUD::HandleMouseClick()
 			}
 			return;
 		}
-		else if (PauseSubMenuMode == EPauseSubMenuMode::LoadGameBrowser)
+		else if (PauseSubMenuMode == ECWPauseSubMenuMode::LoadGameBrowser)
 		{
 			if (bSaveBackToMenuHovered || (SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos)))
 			{
@@ -711,7 +717,7 @@ void ACWHUD::HandleMouseClick()
 			{
 				if (APawn* Pawn = PC ? PC->GetPawn() : nullptr)
 				{
-					if (USpecialStatsComponent* Stats = Pawn->FindComponentByClass<USpecialStatsComponent>())
+					if (UCWSpecialStatsComponent* Stats = Pawn->FindComponentByClass<UCWSpecialStatsComponent>())
 					{
 						if (Stats->AllocateStatPoint(Pair.Key))
 						{
@@ -732,7 +738,7 @@ void ACWHUD::HandleMouseClick()
 			{
 				if (APawn* Pawn = PC ? PC->GetPawn() : nullptr)
 				{
-					if (USpecialStatsComponent* Stats = Pawn->FindComponentByClass<USpecialStatsComponent>())
+					if (UCWSpecialStatsComponent* Stats = Pawn->FindComponentByClass<UCWSpecialStatsComponent>())
 					{
 						if (Stats->AllocateSkillPoint(Pair.Key))
 						{
@@ -802,7 +808,7 @@ void ACWHUD::HandleMouseClick()
 			{
 				if (OfferTrayIntentRects[i].bIsValid && OfferTrayIntentRects[i].IsInside(MousePos))
 				{
-					OfferTrayIntent = static_cast<ESocialIntent>(i);
+					OfferTrayIntent = static_cast<ECWSocialIntent>(i);
 					return;
 				}
 			}
@@ -891,4 +897,231 @@ void ACWHUD::HandleMouseClick()
 		}
 		return;
 	}
+}
+
+// HUD 子渲染器与模态覆层薄转发
+
+void ACWHUD::DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc)
+{
+	UCWHUDCompassRenderer::DrawCompassBar(this, CenterX, TopY, CameraYaw, PawnLoc);
+}
+
+void ACWHUD::DrawCrosshair(float CenterX, float CenterY)
+{
+	UCWHUDCompassRenderer::DrawCrosshair(this, CenterX, CenterY);
+}
+
+void ACWHUD::DrawInteractionPrompt(float CenterX, float CenterY)
+{
+	UCWHUDCompassRenderer::DrawInteractionPrompt(this, CenterX, CenterY);
+}
+
+void ACWHUD::DrawControlsHelp(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDCompassRenderer::DrawControlsHelp(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::DrawSituationWidget(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDCompassRenderer::DrawSituationWidget(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::AddFloatingDamage(float InDamage, bool bInCrit, const FVector& InWorldLoc)
+{
+	UCWHUDCompassRenderer::AddFloatingDamage(this, InDamage, bInCrit, InWorldLoc);
+}
+
+void ACWHUD::DrawCombatHUD(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDCompassRenderer::DrawCombatHUD(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::ShowNotification(const FString& Message, FLinearColor Color, float Duration)
+{
+	UCWHUDCompassRenderer::ShowNotification(this, Message, Color, Duration);
+}
+
+void ACWHUD::DrawNotifications(float CenterX, float TopY)
+{
+	UCWHUDCompassRenderer::DrawNotifications(this, CenterX, TopY);
+}
+
+void ACWHUD::DrawStealthReticle(float CenterX, float CenterY)
+{
+	UCWHUDCompassRenderer::DrawStealthReticle(this, CenterX, CenterY);
+}
+
+void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
+{
+	UCWHUDDialogueOverlay::OpenDialogue(this, InNPC);
+}
+
+void ACWHUD::CloseDialogue()
+{
+	UCWHUDDialogueOverlay::CloseDialogue(this);
+}
+
+void ACWHUD::ScrollDialogueOptions(int32 Delta)
+{
+	UCWHUDDialogueOverlay::ScrollDialogueOptions(this, Delta);
+}
+
+void ACWHUD::ExecuteChannelOption(int32 OptionIndex)
+{
+	UCWHUDDialogueOverlay::ExecuteChannelOption(this, OptionIndex);
+}
+
+void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::OpenPickpocketing(ACWNPCCharacter* InNPC)
+{
+	UCWHUDOfferTrayOverlay::OpenPickpocketing(this, InNPC);
+}
+
+void ACWHUD::ClosePickpocketing()
+{
+	UCWHUDOfferTrayOverlay::ClosePickpocketing(this);
+}
+
+void ACWHUD::StealItem(int32 ItemIndex)
+{
+	UCWHUDOfferTrayOverlay::StealItem(this, ItemIndex);
+}
+
+void ACWHUD::PlantItem(int32 PlayerInvIndex)
+{
+	UCWHUDOfferTrayOverlay::PlantItem(this, PlayerInvIndex);
+}
+
+void ACWHUD::SubmitOfferTray()
+{
+	UCWHUDOfferTrayOverlay::SubmitOfferTray(this);
+}
+
+void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDOfferTrayOverlay::DrawPickpocketingModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::ToggleInventory()
+{
+	UCWHUDInventoryOverlay::ToggleInventory(this);
+}
+
+void ACWHUD::OpenInventory()
+{
+	UCWHUDInventoryOverlay::OpenInventory(this);
+}
+
+void ACWHUD::DropInventoryItem(int32 ItemIndex)
+{
+	UCWHUDInventoryOverlay::DropInventoryItem(this, ItemIndex);
+}
+
+void ACWHUD::UseInventoryItem(int32 ItemIndex)
+{
+	UCWHUDInventoryOverlay::UseInventoryItem(this, ItemIndex);
+}
+
+void ACWHUD::CloseInventory()
+{
+	UCWHUDInventoryOverlay::CloseInventory(this);
+}
+
+void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDInventoryOverlay::DrawCharacterInventoryModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::OpenDocumentReader(const FText& InTitle, const FText& InBody)
+{
+	UCWHUDInventoryOverlay::OpenDocumentReader(this, InTitle, InBody);
+}
+
+void ACWHUD::CloseDocumentReader()
+{
+	UCWHUDInventoryOverlay::CloseDocumentReader(this);
+}
+
+void ACWHUD::DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDInventoryOverlay::DrawDocumentReaderModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::OpenLooting(ACWNPCCharacter* InNPC)
+{
+	UCWHUDLootingOverlay::OpenLooting(this, InNPC);
+}
+
+void ACWHUD::CloseLooting()
+{
+	UCWHUDLootingOverlay::CloseLooting(this);
+}
+
+void ACWHUD::LootItem(int32 ItemIndex)
+{
+	UCWHUDLootingOverlay::LootItem(this, ItemIndex);
+}
+
+void ACWHUD::LootAllItems()
+{
+	UCWHUDLootingOverlay::LootAllItems(this);
+}
+
+void ACWHUD::DrawLootingModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDLootingOverlay::DrawLootingModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::OpenPauseMenu()
+{
+	UCWHUDPauseOverlay::OpenPauseMenu(this);
+}
+
+void ACWHUD::ClosePauseMenu()
+{
+	UCWHUDPauseOverlay::ClosePauseMenu(this);
+}
+
+void ACWHUD::TogglePauseMenu()
+{
+	UCWHUDPauseOverlay::TogglePauseMenu(this);
+}
+
+void ACWHUD::OpenSaveGameBrowser()
+{
+	UCWHUDPauseOverlay::OpenSaveGameBrowser(this);
+}
+
+void ACWHUD::OpenLoadGameBrowser()
+{
+	UCWHUDPauseOverlay::OpenLoadGameBrowser(this);
+}
+
+void ACWHUD::BackToPauseMainMenu()
+{
+	UCWHUDPauseOverlay::BackToPauseMainMenu(this);
+}
+
+void ACWHUD::RefreshSaveSlotList()
+{
+	UCWHUDPauseOverlay::RefreshSaveSlotList(this);
+}
+
+void ACWHUD::DrawPauseMenuModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDPauseOverlay::DrawPauseMenuModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDPauseOverlay::DrawSaveGameBrowserModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDPauseOverlay::DrawLoadGameBrowserModal(this, ScreenWidth, ScreenHeight);
 }

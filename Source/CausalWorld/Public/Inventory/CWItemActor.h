@@ -115,8 +115,3 @@ private:
 	float RestAccumulatedTime = 0.0f;
 	bool bHasAppliedStyle = false;
 };
-
-// ==========================================
-// 向后兼容类型别名 (Deprecated Aliases)
-// ==========================================
-using AAIWorldItemActor = ACWItemActor;

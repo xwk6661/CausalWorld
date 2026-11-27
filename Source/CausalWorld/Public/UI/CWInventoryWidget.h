@@ -286,7 +286,7 @@ protected:
 
 	/** @brief 世界单写者事件广播回调 */
 	UFUNCTION()
-	void HandleWorldEventEmitted(const FWorldEvent& EmittedEvent);
+	void HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent);
 
 private:
 	void BindToEvents();

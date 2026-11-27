@@ -52,6 +52,9 @@ class CAUSALWORLD_API ACWAIController : public AAIController
 {
 	GENERATED_BODY()
 
+	friend class UCWAIPackageExecutor;
+	friend class UCWAICombatTactics;
+
 public:
 	ACWAIController();
 
@@ -358,7 +361,7 @@ public:
 	bool bTwoBeatActive = false;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
-	EWorldVerb TwoBeatVerb = EWorldVerb::None;
+	ECWWorldVerb TwoBeatVerb = ECWWorldVerb::None;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
 	FName TwoBeatTargetID = NAME_None;
@@ -376,7 +379,7 @@ public:
 
 	/** @brief 启动两拍行动：Beat 1 物理走向目标点，抵达后触发 Beat 2 真相结算 */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
-	void StartTwoBeatAction(EWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds = 30.0f);
+	void StartTwoBeatAction(ECWWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds = 30.0f);
 
 	/** @brief 立即完成两拍行动抵达判定与 Beat-2 真相结算（用于无头验证或瞬时抵达边界） */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")

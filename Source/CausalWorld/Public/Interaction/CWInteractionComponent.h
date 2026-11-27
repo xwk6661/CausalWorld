@@ -9,7 +9,7 @@
 class ACWItemActor;
 class ACWNPCCharacter;
 class ACWInteractableActor;
-class UWorldSimulation;
+class UCWWorldSimulation;
 
 /**
  * UCWInteractionComponent
@@ -122,14 +122,9 @@ public:
 	bool IsBehindActor(const AActor* TargetActor) const;
 
 	/** 获取单写者仿真器指针 */
-	UWorldSimulation* ResolveWorldSimulation() const;
+	UCWWorldSimulation* ResolveWorldSimulation() const;
 
 private:
 	/** 周期性更新准星当前聚焦的目标 */
 	void UpdateFocusedTargets();
 };
-
-// ==========================================
-// 向后兼容类型别名 (Deprecated Aliases)
-// ==========================================
-using UAIWorldInteractionComponent = UCWInteractionComponent;
