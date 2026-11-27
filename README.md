@@ -9,8 +9,9 @@
 | 阶段 | 核心内容 | 当前状态 |
 | :--- | :--- | :--- |
 | **M1 城镇沙盒与战斗基座** | `L_Town` 6 大 NPC 生态、守卫视线联防、潜行背身扒窃、尸体搜刮、过肩特写运镜、多槽位存档、以及 `L_CombatArena` 纯徒手类魂格斗引擎 | ✅ 已完成 |
-| **Step 1 基座清偿与实机接线** | 单写者血量权威同步、HUD/对白业务下沉 `UInteractionFlowDispatcher`、AI 行为树与 `Tick` 互斥、北门钥匙解锁与拒马碰撞收起、双设备编译隔离 | ✅ 已完成并双闭环验真（14/14 无头测试 + 9 机位视口截图） |
+| **Step 1 基座清偿与实机接线** | 单写者血量权威同步、HUD/对白业务下沉 `UCWInteractionFlowDispatcher`、AI 行为树与 `Tick` 互斥、北门钥匙解锁与拒马碰撞收起、双设备编译隔离 | ✅ 已完成并双闭环验真（14/14 无头测试 + 9 机位视口截图） |
 | **Step 2 通用 7-Slot 与《黑盐修道院》** | 通用筹码组合盘（禁自由打字）、通用 7-Slot 协议 `[T][M][E][F][R][A][X]`、标准异步第三方 LLM API + 本地 Mock、两拍演出制、双层认知隔离及 4 NPC《黑盐修道院》（`L_MirehavenAbbey`） | ✅ 已完成并双闭环验真（`step2_mirehaven` TC-01~TC-15 PASS + 8 机位修道院视口探针） |
+| **UE C++ 架构级重构** | 遵循 Epic C++ / Lyra 规范，严格一类一对同名 `.h/.cpp`、原生组件/子系统下沉及纯 PascalCase + 全模块 `CW` 前缀与 `CoreRedirects` 护栏（155 `.h/.cpp` + 3 `.cs`） | ✅ 已完成并双回归验真（0 错误 + 14/14 & `step2_mirehaven` PASS） |
 | **Step 3 Telemetry HUD 与验收成片** | 动静分离因果监视看板（`CWCausalTelemetryWidget` + `UInvalidationBox`）、Suite 15~17 回归扩容、Unreal Insights 抓帧与 2 分钟实机演示成片 | ⬜ 待开工 |
 | **离线 0.5B 语义路由器 POC** | Qwen2.5-0.5B 蒸馏、22,489 条教师标注与 W0~W6 门禁评测 | 🔒 已永久封存（不集成进客户端） |
 
@@ -25,7 +26,7 @@ Run_Mirehaven_Abbey.bat
 ```
 * **紧凑三区沙盒**：围绕“毒酒谜案、王室密匣与破雾脱身”展开 4 名高反差原型 NPC（裁判官维尔、院长科沃斯、草药商涅拉、商队领队多恩）、1 具开场信使遗体 `Corpse_Messenger`、9 件一物多用道具与 10 处交互实体的多路径博弈。
 * **核心体验亮点**：
-  * **通用筹码组合盘（禁自由打字）**：面向 NPC 按 `[E]` 自由点选 `[通用意图] + [0~2 物品/事实筹码] + [可选目标]`，经 `ISemanticProvider`（`cw.Semantic.UseMock 0/1` 切换第三方异步 HTTP API / 本地 Mock）输出通用 7-Slot `[T][M][E][F][R][A][X]`，并严格后置于 `ActionValidator` 硬/软门禁。
+  * **通用筹码组合盘（禁自由打字）**：面向 NPC 按 `[E]` 自由点选 `[通用意图] + [0~2 物品/事实筹码] + [可选目标]`，经 `ICWSemanticProvider`（`cw.Semantic.UseMock 0/1` 切换第三方异步 HTTP API / 本地 Mock）输出通用 7-Slot `[T][M][E][F][R][A][X]`，并严格后置于 `UCWActionValidator` 硬/软门禁。
   * **两拍演出制与双层认知**：涉及搜身/离岗/追捕的动作先播 Beat 0 沉思再走近核查真相并结算 Beat 2 回执；支持背身 `[Ctrl+E]` 切换 **扒窃 / 反向塞入栽赃（`Plant`）**、壁炉焚毁密匣与跨 NPC 离间火并。
 
 ### 2. 城镇因果探索沙盒（`L_Town`，Step 1 基座切片）

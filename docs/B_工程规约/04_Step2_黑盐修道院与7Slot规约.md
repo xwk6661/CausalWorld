@@ -33,7 +33,7 @@
   - [5.2 极端破坏与乱序防软锁自愈验证表](#52-极端破坏与乱序防软锁自愈验证表)
   - [5.3 6 条差异化涌现通关路径（0 AI 与 AI 裁决剥离）](#53-6-条差异化涌现通关路径0-ai-与-ai-裁决剥离)
 - [第六章：门禁后置受控台词工程与两拍短祈使装配](#第六章门禁后置受控台词工程与两拍短祈使装配)
-  - [6.1 管线位置：严格消费 `FPostGateVerdict` 与 Beat-2 事件回执](#61-管线位置严格消费-fpostgateverdict-与-beat-2-事件回执)
+  - [6.1 管线位置：严格消费 `FCWPostGateVerdict` 与 Beat-2 事件回执](#61-管线位置严格消费-fcwpostgateverdict-与-beat-2-事件回执)
   - [6.2 三级查表体系与 4 条反疲劳动态裁剪规则](#62-三级查表体系与-4-条反疲劳动态裁剪规则)
   - [6.3 UE 5.6 数据结构与三张静态 DataTable Schema](#63-ue-56-数据结构与三张静态-datatable-schema)
   - [6.4 离线批量生产流程与 Python CI Linter 强校验](#64-离线批量生产流程与-python-ci-linter-强校验)
@@ -68,10 +68,10 @@
 
 | 能力域 | Step 1 源码基线（`L_Town` 兼容保留） | Step 2 已落地实现（`L_MirehavenAbbey` ✅）与 Step 3 待办（⬜） |
 |---|---|---|
-| **语义协议与提供器** | `CWTypes.h` 为 5-Slot `FRouterOutput`；`AgentMind` 接通 `L_Town` 规则路由 | ✅ 已扩展为**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**（`FSevenSlotOutput`）；✅ 已落地 `ISemanticProvider`（`UCWHttpSemanticProvider` + `CancelRequest()` + `UCWMockSemanticProvider`） |
+| **语义协议与提供器** | `CWTypes.h` 为 5-Slot `FCWRouterOutput`；`CWAgentMind` 接通 `L_Town` 规则路由 | ✅ 已扩展为**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**（`FCWSevenSlotOutput`）；✅ 已落地 `ICWSemanticProvider`（`UCWHttpSemanticProvider` + `CancelRequest()` + `UCWMockSemanticProvider`） |
 | **世界状态与认知** | 单写者血量、事实捕获与任务图谱已接线实机 | ✅ 已新增 `WorldTruth` / `NPCBeliefs` 双层隔离、$4 \times 4$ `RelationMatrix` 与 `Truth.DecoyTimer.*` |
-| **扒窃与反向塞物** | `MoveItem` 已下沉 `UInteractionFlowDispatcher`，仅单向扒窃 | ✅ 已开放背身 $\ge 78.5^\circ$ **双向转移 UI（`[Steal / Plant]`）**、`PlantItem` 与 `FItemStack::bIsPlanted` |
-| **动作门禁与两拍 BT** | `ActionValidator` 仅校验交易/盗窃；BT 与 `Tick` 已做互斥 | ✅ 已落地 `UCWActionRuleSetDataAsset`、`ValidateSemanticAction`、`EWorldVerb` 通用原语、两拍 `InspectTarget`/`DispatchMove`/`EngageHostile` 与 NPC 火并 |
+| **扒窃与反向塞物** | `MoveItem` 已下沉 `UCWInteractionFlowDispatcher`，仅单向扒窃 | ✅ 已开放背身 $\ge 78.5^\circ$ **双向转移 UI（`[Steal / Plant]`）**、`PlantItem` 与 `FCWItemStack::bIsPlanted` |
+| **动作门禁与两拍 BT** | `UCWActionValidator` 仅校验交易/盗窃；BT 与 `Tick` 已做互斥 | ✅ 已落地 `UCWActionRuleSetDataAsset`、`ValidateSemanticAction`、`ECWWorldVerb` 通用原语、两拍 `InspectTarget`/`DispatchMove`/`EngageHostile` 与 NPC 火并 |
 | **组合盘 UI 与台词** | Canvas / UMG 行囊已落地，对话为 `.dialogue` 与旧 Ch3 入口 | ✅ 已落地三张 CSV（`Content/Narrative/DataTables/DT_*.csv` + `UCWTextAssembler`）、**通用筹码组合盘（`UCWOfferTrayWidget` + `ACWHUD` 原生面板）**、Beat 0 沉思遮掩；⬜ **Step 3 待建**：`CWCausalTelemetryWidget` |
 | **场景实体与地图** | 存在 `L_Town` 与 `L_CombatArena` | ✅ 已烘焙 `L_MirehavenAbbey.umap`（3 物理密封区 + `MI_Abbey_*`）；✅ 已实装 `Fireplace` / `Corpse` / `WoodDoor` / `VentHatch` 专用交互与 45s 掉包拆穿；可直接用 `Run_Mirehaven_Abbey.bat` / `Run_Mirehaven_Probe.bat` 游走验证 |
 
@@ -86,7 +86,7 @@
 2. **携带筹码槽 `[Payload 1..2]`**：玩家从当前背包真实物品（`Player_Inventory`）或已解锁核心世界事实（`GlobalFacts` 中玩家已知线索）中点选 0~2 项作为筹码/依据。
 3. **可选目标槽 `[OptionalTarget]`**：可留空（指代当前对话 NPC 或自身需求），或点选场景中玩家已接触的其他 NPC / 区域 / 门禁（例如针对维尔指控科沃斯或报告地窖）。
 
-每次提交后，系统向 `ISemanticProvider` 请求返回单帧紧凑通用 **7-Slot** 协议串：
+每次提交后，系统向 `ICWSemanticProvider` 请求返回单帧紧凑通用 **7-Slot** 协议串：
 ```text
 [T:<OutcomeTier>][M:<TopicOrNode>][E:<Emotion>][F:<FeedbackStance>][R:<RationaleCode>][A:<WorldVerb>][X:<TargetID>]
 ```
@@ -104,7 +104,7 @@
 | **`[F]` FeedbackStance**（7 档） | `FB_01` ~ `FB_05`, `FB_WRONG_NPC` | `F_GRANT_ACCESS`, `F_ASK_GAP`, `F_BLACKMAIL_YIELD`, `F_EXPOSE_LIE`, `F_DENY_RULE`, `F_REDIRECT_ALT`, `F_WRONG_NPC` | `FB_01` $\to$ `F_GRANT_ACCESS`；`FB_02/04` $\to$ `F_ASK_GAP`；`FB_03` $\to$ `F_BLACKMAIL_YIELD`；`FB_05` $\to$ `F_EXPOSE_LIE`；新增 `F_DENY_RULE`（权限拒绝）与 `F_REDIRECT_ALT`（失效路径改道引导） |
 | **`[R]` RationaleCode**（13 档，兼容 `[G]`） | `None`, `MissIdentityLink`, `MissLethalState`, `MissAuthSeal`, `ReasonRankFear`, `ReasonSelfGuilt`, `ReasonNoJurisdiction` | **通用 6 码**：`R_NONE`, `R_MISSING_EVIDENCE_OR_ITEM`, `R_UNMET_PREREQUISITE`, `R_LOW_DISPOSITION`, `R_CONTRADICTS_BELIEF`, `R_INSUFFICIENT_RESOURCES`, `R_UNAUTHORIZED_ACTION`<br>**保留 M1 兼容码 6 码**：`G_MISS_IDENTITY_LINK`, `G_MISS_LETHAL_STATE`, `G_MISS_AUTH_SEAL`, `G_REASON_RANK_FEAR`, `G_REASON_SELF_GUILT`, `G_REASON_NO_JURISDICTION` | 既支持黑盐修道院中“缺物品/缺凭据 (`R_MISSING_EVIDENCE_OR_ITEM`)”“金币不足 (`R_INSUFFICIENT_RESOURCES`)”“认知冲突 (`R_CONTRADICTS_BELIEF`)”“关系太差 (`R_LOW_DISPOSITION`)”“无权限 (`R_UNAUTHORIZED_ACTION`)”，也直接迁移服务商人欠款、势力声望不足、前置任务未达等通用开放世界场景；文本格式优先 `[R:...]`，解析器同时兼容 `[G:...]` |
 | **`[A]` WorldVerb**（9 档通用世界原语） | 无（由节点静态绑定） | `Verb.None`、`Verb.GrantAccess`、`Verb.TransferItem`、`Verb.InspectTarget`、`Verb.DispatchMove`、`Verb.ModifyRelation`、`Verb.EngageHostile`、`Verb.PerformService`、`Verb.UpdateBelief` | **`Verb.GrantAccess`**：开门/解封区域；<br>**`Verb.TransferItem`**：发钥匙/交货/扣费/收缴；<br>**`Verb.InspectTarget`**：**两拍动作**——走近目标查验口袋或容器；<br>**`Verb.DispatchMove`**：**两拍动作**——离岗巡查/传话/护送；<br>**`Verb.ModifyRelation`**：增减阵营与双向好恶矩阵；<br>**`Verb.EngageHostile`**：**两拍动作**——抓捕拔拳追击；<br>**`Verb.PerformService`**：执行鉴定/伪造/诊疗/开锁服务；<br>**`Verb.UpdateBelief`**：改写局部 `NPCBeliefs` |
-| **`[X]` Target**（实体白名单） | 无 | `None` $\cup$ 场景注册合法 ID：`NPC_*`（4 人）、`Gate_*`、`Zone_*`、`Item_*`、`Container_*` | 严禁越出当前白名单；`ActionValidator` 校验 `[A]` 与 `[X]` 类型配对（例如 `InspectTarget` 仅限活体 `NPC_*`/`Container_*`，`GrantAccess` 仅限 `Gate_*`/`Zone_*`） |
+| **`[X]` Target**（实体白名单） | 无 | `None` $\cup$ 场景注册合法 ID：`NPC_*`（4 人）、`Gate_*`、`Zone_*`、`Item_*`、`Container_*` | 严禁越出当前白名单；`UCWActionValidator` 校验 `[A]` 与 `[X]` 类型配对（例如 `InspectTarget` 仅限活体 `NPC_*`/`Container_*`，`GrantAccess` 仅限 `Gate_*`/`Zone_*`） |
 
 ## 2.3 标准异步 HTTP、双层 Action Gate 与两拍演出制（Two-Beat Execution）
 
@@ -115,9 +115,9 @@ sequenceDiagram
     autonumber
     actor Player as 玩家 (通用筹码组合盘)
     participant UI as Offer Tray / 对话框
-    participant Provider as ISemanticProvider (Async HTTP / Mock)
-    participant Gate as ActionValidator (硬/软门禁)
-    participant Sim as UWorldSimulation (单写者)
+    participant Provider as ICWSemanticProvider (Async HTTP / Mock)
+    participant Gate as UCWActionValidator (硬/软门禁)
+    participant Sim as UCWWorldSimulation (单写者)
     participant BT as 两拍 BT 执行器 (NPC)
     participant Text as CWTextAssembler (L1/L2/L3)
 
@@ -128,7 +128,7 @@ sequenceDiagram
     Gate->>Gate: 1. 枚举/白名单/NPC 能力与权限校验
     Gate->>Gate: 2. 硬物理校验(WorldTruth/背包) + 软认知校验(NPCBeliefs)
     alt 越权 / 幻觉 / 硬物理不满足
-        Gate->>Gate: 强制覆写为安全拒答 FPostGateVerdict ([A:Verb.None])
+        Gate->>Gate: 强制覆写为安全拒答 FCWPostGateVerdict ([A:Verb.None])
         Gate->>Text: 立刻输出揭穿/拒答文本，世界零污染
     else 合法放行
         alt 即时原语 (GrantAccess / TransferItem / PerformService / UpdateBelief / ModifyRelation)
@@ -221,7 +221,7 @@ sequenceDiagram
 
 ## 4.2 双层状态库隔离：`WorldTruth` vs `NPCBeliefs`
 
-在 `UWorldState` 中将 `GlobalFacts` 严格拆分为互不越权的**客观真值层**与**局部认知层**：
+在 `UCWWorldState` 中将 `GlobalFacts` 严格拆分为互不越权的**客观真值层**与**局部认知层**：
 
 | 层级 | 状态键规范 | 初始值 | 读写权限与隔离规则 |
 |---|---|---|---|
@@ -289,9 +289,9 @@ sequenceDiagram
 
 # 第六章：门禁后置受控台词工程与两拍短祈使装配
 
-## 6.1 管线位置：严格消费 `FPostGateVerdict` 与 Beat-2 事件回执
+## 6.1 管线位置：严格消费 `FCWPostGateVerdict` 与 Beat-2 事件回执
 
-客户端文本组装器（`CWTextAssembler`）绝不消费未经门禁的 AI 原文，必须挂载在 Action Gate 之后；对于两拍延迟动作（`InspectTarget` / `DispatchMove` / `EngageHostile`），**Beat 1** 仅组装前导短祈使句（如 `"站住，我过去搜搜。"`），**Beat 2** 抵达现场完成物理查验后，由 `UWorldSimulation` 广播终局真相事件再度驱动 L1/L2 台词反馈（如 `"果然藏着乌头毒瓶！拿下！"` 或 `"袋子是空的……你敢消遣本官？"`），彻底杜绝“站着不动提前说出搜身结果”的演出穿帮。
+客户端文本组装器（`CWTextAssembler`）绝不消费未经门禁的 AI 原文，必须挂载在 Action Gate 之后；对于两拍延迟动作（`InspectTarget` / `DispatchMove` / `EngageHostile`），**Beat 1** 仅组装前导短祈使句（如 `"站住，我过去搜搜。"`），**Beat 2** 抵达现场完成物理查验后，由 `UCWWorldSimulation` 广播终局真相事件再度驱动 L1/L2 台词反馈（如 `"果然藏着乌头毒瓶！拿下！"` 或 `"袋子是空的……你敢消遣本官？"`），彻底杜绝“站着不动提前说出搜身结果”的演出穿帮。
 
 ## 6.2 三级查表体系与 4 条反疲劳动态裁剪规则
 
@@ -307,7 +307,7 @@ sequenceDiagram
 
 ```cpp
 USTRUCT(BlueprintType)
-struct FNPCDialogueState
+struct FCWNPCDialogueState
 {
     GENERATED_BODY()
 
@@ -338,11 +338,11 @@ struct FNPCDialogueState
 
 | 任务项 | 涉及模块 | 完成状态与交付说明 |
 |---|---|---|
-| **1. 通用 7-Slot 与异步 API** | `CWTypes`, `AgentMind`, `SemanticProvider` | ✅ 已落地 `FSevenSlotOutput`（`[T][M][E][F][R][A][X]` + 9 档 `EWorldVerb`）、`ISemanticProvider`（`UCWHttpSemanticProvider` + `CancelRequest()` + `UCWMockSemanticProvider` `cw.Semantic.UseMock`） |
-| **2. 双层状态与关系矩阵** | `WorldState`, `WorldSimulation`, `ActionValidator`, `CWActionRuleSetDataAsset` | ✅ 已落地 `WorldTruth`、`NPCBeliefs`、$4 \times 4$ `RelationMatrix`、`PlantItem`、`DestroyItemWithTruth`、`UCWActionRuleSetDataAsset` 与硬/软 `ValidateSemanticAction` |
-| **3. 反向塞物与交互扩展** | `InteractionFlowDispatcher`, `CWHUD_Dialogue`, `CWInteractableActor` | ✅ 已落地 `[Steal / Plant]` 双向扒窃 UI、`FItemStack::bIsPlanted`、`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch` 专用交互与多恩 45s 掉包拆穿定时器 |
-| **4. 两拍 BT 演出与火并** | `CWAIController`, `CWNPCCharacter`, `BTTask_*` | ✅ 已落地 Beat 0（`0.6s~0.8s` 沉思）及 `InspectTarget`、`DispatchMove`、`EngageHostile` 两拍执行；`RelationMatrix <= -50` 触发 NPC 火并 |
-| **5. 组合盘 UI 与三表台词** | `UI/`, `CWHUD_Dialogue`, `CWTextAssembler`, `Content/Narrative/DataTables/` | ✅ 已落地 `UCWOfferTrayWidget` + `ACWHUD` 原生组合盘与三表台词组装（`Scripts/lint_mirehaven_dialogue.py`）；⬜ **Step 3 待建**：`CWCausalTelemetryWidget` |
+| **1. 通用 7-Slot 与异步 API** | `CWTypes`, `CWAgentMind`, `CWSemanticProvider` | ✅ 已落地 `FCWSevenSlotOutput`（`[T][M][E][F][R][A][X]` + 9 档 `ECWWorldVerb`）、`ICWSemanticProvider`（`UCWHttpSemanticProvider` + `CancelRequest()` + `UCWMockSemanticProvider` `cw.Semantic.UseMock`） |
+| **2. 双层状态与关系矩阵** | `CWWorldState`, `CWWorldSimulation`, `CWActionValidator`, `CWActionRuleSetDataAsset` | ✅ 已落地 `WorldTruth`、`NPCBeliefs`、$4 \times 4$ `RelationMatrix`、`PlantItem`、`DestroyItemWithTruth`、`UCWActionRuleSetDataAsset` 与硬/软 `ValidateSemanticAction` |
+| **3. 反向塞物与交互扩展** | `CWInteractionFlowDispatcher`, `CWHUDDialogueOverlay`, `CWInteractableActor` | ✅ 已落地 `[Steal / Plant]` 双向扒窃 UI、`FCWItemStack::bIsPlanted`、`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch` 专用交互与多恩 45s 掉包拆穿定时器 |
+| **4. 两拍 BT 演出与火并** | `CWAIController`, `CWNPCCharacter`, `CWBTTask*` | ✅ 已落地 Beat 0（`0.6s~0.8s` 沉思）及 `InspectTarget`、`DispatchMove`、`EngageHostile` 两拍执行；`RelationMatrix <= -50` 触发 NPC 火并 |
+| **5. 组合盘 UI 与三表台词** | `UI/`, `CWHUDOfferTrayOverlay`, `CWTextAssembler`, `Content/Narrative/DataTables/` | ✅ 已落地 `UCWOfferTrayWidget` + `ACWHUD` 原生组合盘与三表台词组装（`Scripts/lint_mirehaven_dialogue.py`）；⬜ **Step 3 待建**：`CWCausalTelemetryWidget` |
 | **6. 静态入图与双回归验真** | `CWGameModeBase`, `CWBenchmarkRunner`, `L_MirehavenAbbey`, `Run_*.bat` | ✅ 已烘焙 `L_MirehavenAbbey.umap`（`Scripts/bake_mirehaven_abbey.py`），落地 `-aiwscenario=step2_mirehaven`（TC-01~15）与 `-cwmirehavenprobe`（8 机位截图）；⬜ **Step 3 待建**：合编 Suite 15~17 |
 
 ## 7.2 15 组 AI 专项回归测试用例矩阵（TC-01 ~ TC-15）
