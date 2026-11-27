@@ -1,0 +1,82 @@
+# ==============================================================================
+# Mirehaven_Corvus.dialogue
+# 修道院长·科沃斯 (NPC_AbbotCorvus) 情景感知 RPG 对白流
+# ==============================================================================
+
+:Greeting
+Speaker: 修道院长·科沃斯
+Emotion: SUSPICIOUS
+AttitudePrefix: （紧了紧身上的灰褐修士袍，目光不安地在大堂与礼拜堂木门之间游移）
+Text: 愿圣光佑护这位施主……裁判官维尔把整个院子变成了一座牢笼。礼拜堂东侧确实有一道通往山谷外的【钟楼暗道】，可若不先弄清那只失踪的【王室加密铁匣】落在谁手里，我怎敢贸然开启密门惹火烧身？
+Tail: 圣座耳目众多，老衲也是身不由己啊……
+  * 「我已经寻回了那只【王室加密铁匣】，我们来谈谈钟楼暗道吧。」
+    [channel 1]
+    [require Item_CipherBox]
+    [goto HaveBox]
+  * 「我在地窖里翻到了这本藏酒账本，上面可全记着你的名讳呢，院长。」
+    [channel 1]
+    [require Item_CellarLedger]
+    [goto MentionLedger]
+  * 「顺便告诉你一声，那只铁匣已经被我扔进壁炉彻底烧毁了。」
+    [channel 1]
+    [require_truth Truth.CipherBox.Destroyed]
+    [goto BoxDestroyed]
+  * 追问院里暗道的来历，以及院长与地窖账本之间的隐情
+    [channel 1]
+    [goto AskBoxAndRumor]
+  * 【出示物品 / 凭证交涉】提出铁匣交易或凭证以换取暗道放行……
+    [channel 3]
+    [goto OpenAccessTray]
+  * 【暗中施压 / 勒索】拿出抓到的把柄逼院长让步……
+    [channel 3]
+    [goto OpenExtortTray]
+
+:AskBoxAndRumor
+Speaker: 修道院长·科沃斯
+Emotion: CALM
+AttitudePrefix: （压低声音凑近些，小心翼翼避开维尔的视线方向）
+Text: 这修道院表面清修，实则地窖里常年走私陈酿补贴开销——千万别让维尔翻到账本！至于那只王室铁匣，我其实……咳，总之若你能帮我解决掉铁匣带来的麻烦，无论是原物奉还，还是干脆拿个假货稳住外面那个贪心的商队多恩，钟楼暗道都为你留一扇窗。
+Tail: 不过千万记住，钟楼铜门锁扣极严，撬锁是打不开的。
+  * 【出示物品 / 凭证交涉】向院长交付物件或提议……
+    [channel 3]
+    [goto OpenOfferTray]
+  * 回到刚才的话题
+    [goto Greeting]
+  * 告辞，我再四处转转
+    [goto end]
+
+:HaveBox
+Speaker: 修道院长·科沃斯
+Emotion: PANIC
+AttitudePrefix: （看见铁匣的一瞬呼吸猛地一滞，飞快朝四周瞥了一眼）
+Text: 你居然真的弄到手了？！快收好，别被裁判官瞧见！只要你现在愿意通过交涉将它妥善交给我处置，我立刻为你解开【钟楼暗道木门】，送你悄无声息离开黑盐山谷！
+Tail: 动作快些，这东西多留一刻就多一分祸端！
+  * 【出示物品 / 凭证交涉】交付密匣并开启钟楼暗道……
+    [channel 3]
+    [goto OpenAccessTray]
+  * 我先留着这东西，待会儿再说
+    [goto Greeting]
+
+:MentionLedger
+Speaker: 修道院长·科沃斯
+Emotion: PANIC
+AttitudePrefix: （脸上的血色瞬间褪尽，嘴唇哆嗦着攥紧了胸前木圣徽）
+Text: 嘘……嘘！！你、你怎么把地窖那本私酒账本翻出来了？！这事要是捅到维尔面前，我半辈子的体面就全毁了……有话好商量，你究竟想让我交出什么？
+Tail: 别在堂前大声喧哗，求你……
+  * 【暗中施压 / 勒索】直接拿账本要挟他交出【钟楼暗道铜匙】……
+    [channel 3]
+    [goto OpenExtortTray]
+  * 先放你一马，换个话题吧
+    [goto Greeting]
+
+:BoxDestroyed
+Speaker: 修道院长·科沃斯
+Emotion: SUSPICIOUS
+AttitudePrefix: （先是一怔，旋即如释重负又略带懊恼地叹了口气）
+Text: 扔进壁炉烧成灰了？！唉……也罢，死无对证虽省去大麻烦，可我原先指望靠它压住各方势力开启钟楼暗道，如今铁匣已毁，这条线索算是断了——你若急着脱身，或许只能另找门路，比如去地窖看看通风口，或者想想别的法子对付多恩与维尔了。
+Tail: 愿圣座别追查得太深吧。
+  * 【出示物品 / 凭证交涉】试试其他脱身条件或交涉方案……
+    [channel 3]
+    [goto OpenOfferTray]
+  * 明白了，回见
+    [goto Greeting]

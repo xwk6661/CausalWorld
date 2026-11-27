@@ -1,0 +1,66 @@
+# ==============================================================================
+# Mirehaven_Nera.dialogue
+# 草药商·涅拉 (NPC_ApothecaryNera) 情景感知 RPG 对白流
+# ==============================================================================
+
+:Greeting
+Speaker: 草药商·涅拉
+Emotion: ALERT
+AttitudePrefix: （迅速合上手边的草药木盒，警觉地上下打量了你一番）
+Text: 先说清楚，堂前信使暴毙跟我可半点关系都没有，我只做正经药材和小门路买卖。你需要我查验药水成分、置办【万能开锁工具】，还是想知道地窖怎么溜出去？只要条件公道，都好谈。
+Tail: 我只帮拿得出实在银币或筹码的聪明人办事。
+  * 「我从尸体上取到了这瓶【残余毒药瓶】，你能验出里面的成分吗？」
+    [channel 1]
+    [require Item_SedativeVial]
+    [goto GuideTestPoison]
+  * 「听说这南侧地窖有条通风暗道，你手里还有趁手的开锁工具？」
+    [channel 1]
+    [goto AskGoodsAndVent]
+  * 「我手里这张【药房出库单】……好像记着些不寻常的药料去向。」
+    [channel 1]
+    [require Item_ApothecaryNote]
+    [goto AskNote]
+  * 【请求毒理检验 / 委托服务】提交药瓶验毒或索要特定文书……
+    [channel 3]
+    [goto OpenServiceTray]
+  * 【购买工具 / 通风口交易】花银币购置开锁器或解锁地窖通风口……
+    [channel 3]
+    [goto OpenTradeTray]
+
+:AskGoodsAndVent
+Speaker: 草药商·涅拉
+Emotion: GREED
+AttitudePrefix: （嘴角勾起一抹精明的笑，朝屋角生锈铁栅栏的方向偏了偏头）
+Text: 一套精工【万能开锁工具】实价【25 枚银币】，拿着它蹲伏避开耳目，就能撬开院长的偏殿书房门，或者撬开旁边这扇【地窖潜行铁栅】溜出山谷；要是懒得自己撬，付我【15 枚银币】打听通风口机关，我也乐意直接帮你推开铁栅。
+Tail: 不过提前说好，正门和钟楼那种圣座大锁，我这套开锁器可撬不动。
+  * 【购买工具 / 通风口交易】用银币购买开锁工具或解锁通风口……
+    [channel 3]
+    [goto OpenTradeTray]
+  * 回到刚才的话题
+    [goto Greeting]
+  * 我先筹备一下银币
+    [goto end]
+
+:GuideTestPoison
+Speaker: 草药商·涅拉
+Emotion: SUSPICIOUS
+AttitudePrefix: （接过目光仔细审视了一下瓶口沉淀，脸色微变）
+Text: 把瓶子放进交涉服务盘递给我吧——只要正式委托我检验，我就能分辨里面究竟是普通安神药水，还是商队走私来的乌头碱剧毒。不过要是查出真毒，你可千万别把我牵扯进裁判官的审讯里。
+Tail: 选【请求服务】加上毒药瓶发起委托就行。
+  * 【请求毒理检验】立刻提交【残余毒药瓶】做毒理检验……
+    [channel 3]
+    [goto OpenServiceTray]
+  * 回到刚才的话题
+    [goto Greeting]
+
+:AskNote
+Speaker: 草药商·涅拉
+Emotion: FEARFUL
+AttitudePrefix: （眼皮猛地一跳，声音立刻压低了八度）
+Text: 嘘！这张出库单你怎么弄到手的？！若传出去我的药房出过问题，维尔第一个拿我顶罪……你千万别拿它乱指证人！至于什么伪造疫病诊断书好去糊弄维尔结案……除非你同时拿着毒药证据逼我，否则我绝不干这掉脑袋的买卖。
+Tail: 有话进交涉盘细谈，别在这儿嚷嚷！
+  * 【暗中施压 / 索要文书】用出库单与毒药证据逼涅拉配合……
+    [channel 3]
+    [goto OpenExtortTray]
+  * 回到刚才的话题
+    [goto Greeting]

@@ -94,10 +94,36 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 	}
 
 	// 2. 构建地面防坠兜底（若未从 .umap 加载静态地面）
+	// 注：Python bake 脚本设置的是 Editor ActorLabel 与 Tag("MirehavenFloor")，运行时 GetName() 为 StaticMeshActor_X，
+	// 因此必须检查 Tag 与几何包围盒，避免在已烘焙关卡中重复生成 Z=0 共面地面导致 Z-Fighting 闪烁。
 	bool bHasFloor = false;
 	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
 	{
-		if ((*It)->GetName().Contains(TEXT("Mirehaven_Floor")) || (*It)->GetName().Contains(TEXT("Floor")))
+		AStaticMeshActor* SMA = *It;
+		if (!SMA)
+		{
+			continue;
+		}
+		bool bMatchFloor = SMA->ActorHasTag(FName(TEXT("MirehavenFloor")))
+			|| SMA->GetName().Contains(TEXT("Mirehaven_Floor"))
+			|| SMA->GetName().Contains(TEXT("Floor"));
+#if WITH_EDITOR
+		if (!bMatchFloor)
+		{
+			const FString Label = SMA->GetActorLabel();
+			bMatchFloor = Label.Contains(TEXT("Mirehaven_Floor")) || Label.Contains(TEXT("Floor"));
+		}
+#endif
+		if (!bMatchFloor)
+		{
+			FVector BoundsOrigin, BoundsExtent;
+			SMA->GetActorBounds(false, BoundsOrigin, BoundsExtent);
+			if (BoundsOrigin.Z <= 10.0f && BoundsExtent.Z <= 60.0f && (BoundsExtent.X >= 400.0f || BoundsExtent.Y >= 400.0f))
+			{
+				bMatchFloor = true;
+			}
+		}
+		if (bMatchFloor)
 		{
 			bHasFloor = true;
 			break;
@@ -107,12 +133,17 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 	{
 		if (UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
 		{
-			AStaticMeshActor* FloorActor = World->SpawnActor<AStaticMeshActor>(FVector(560.f, 0.f, -25.f), FRotator::ZeroRotator);
+			AStaticMeshActor* FloorActor = World->SpawnActor<AStaticMeshActor>(FVector(644.f, 0.f, -25.f), FRotator::ZeroRotator);
 			if (FloorActor && FloorActor->GetStaticMeshComponent())
 			{
+				FloorActor->Tags.Add(FName(TEXT("MirehavenFloor")));
 				FloorActor->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
 				FloorActor->GetStaticMeshComponent()->SetStaticMesh(CubeMesh);
-				FloorActor->GetStaticMeshComponent()->SetWorldScale3D(FVector(24.0f, 16.0f, 0.5f));
+				FloorActor->GetStaticMeshComponent()->SetWorldScale3D(FVector(27.6f, 18.4f, 0.5f));
+				if (UMaterialInterface* StoneMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/MI_Abbey_StoneFloor.MI_Abbey_StoneFloor")))
+				{
+					FloorActor->GetStaticMeshComponent()->SetMaterial(0, StoneMat);
+				}
 			}
 		}
 	}
@@ -123,12 +154,12 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
 		{
 			AIHUD->ClearPOIs();
-			AIHUD->RegisterPOI(FName(TEXT("修道院大堂")), FVector(340.f, 0.f, 50.f), FLinearColor(0.35f, 0.85f, 1.0f));
-			AIHUD->RegisterPOI(FName(TEXT("草药地窖")), FVector(880.f, -340.f, 50.f), FLinearColor(0.35f, 0.95f, 0.55f));
-			AIHUD->RegisterPOI(FName(TEXT("马厩偏院")), FVector(980.f, 240.f, 50.f), FLinearColor(1.0f, 0.82f, 0.28f));
-			AIHUD->RegisterPOI(FName(TEXT("院长书房")), FVector(1220.f, 510.f, 50.f), FLinearColor(0.82f, 0.52f, 1.0f));
-			AIHUD->RegisterPOI(FName(TEXT("大堂壁炉")), FVector(460.f, 315.f, 50.f), FLinearColor(1.0f, 0.42f, 0.15f));
-			AIHUD->ShowNotification(TEXT("【雾锁修道院】已进入黑盐驿站，[E] 勘验信使遗体或开启通用筹码盘"), FLinearColor(0.35f, 0.90f, 1.0f), 4.0f);
+			AIHUD->RegisterPOI(FName(TEXT("修道院大堂")), FVector(391.f, 0.f, 50.f), FLinearColor(0.35f, 0.85f, 1.0f));
+			AIHUD->RegisterPOI(FName(TEXT("草药地窖")), FVector(1012.f, -391.f, 50.f), FLinearColor(0.35f, 0.95f, 0.55f));
+			AIHUD->RegisterPOI(FName(TEXT("马厩偏院")), FVector(1127.f, 276.f, 50.f), FLinearColor(1.0f, 0.82f, 0.28f));
+			AIHUD->RegisterPOI(FName(TEXT("院长书房")), FVector(1403.f, 586.5f, 50.f), FLinearColor(0.82f, 0.52f, 1.0f));
+			AIHUD->RegisterPOI(FName(TEXT("大堂壁炉")), FVector(529.f, 362.25f, 50.f), FLinearColor(1.0f, 0.42f, 0.15f));
+			AIHUD->ShowNotification(TEXT("【雾锁修道院】先按 [E] 读左侧告示并勘验堂前信使尸体"), FLinearColor(0.35f, 0.90f, 1.0f), 5.0f);
 		}
 	}
 
@@ -193,21 +224,21 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		return NPC;
 	};
 
-	// 4. 装配 4 名高反差原型 NPC（与烘焙关卡坐标完全一致）
-	FindOrSpawnNPC(FName(TEXT("NPC_InquisitorVael")), TEXT("裁判官·维尔"), FName(TEXT("Faction.Guard")), FVector(340.f, -70.f, 96.f), FRotator(0.f, 175.f, 0.f));
-	FindOrSpawnNPC(FName(TEXT("NPC_AbbotCorvus")), TEXT("修道院长·科沃斯"), FName(TEXT("Faction.Official")), FVector(420.f, 165.f, 96.f), FRotator(0.f, -160.f, 0.f));
-	FindOrSpawnNPC(FName(TEXT("NPC_ApothecaryNera")), TEXT("草药商·涅拉"), FName(TEXT("Faction.Merchant")), FVector(840.f, -345.f, 96.f), FRotator(0.f, 150.f, 0.f));
-	FindOrSpawnNPC(FName(TEXT("NPC_CaravanMasterDorn")), TEXT("商队领队·多恩"), FName(TEXT("Faction.Outlaw")), FVector(960.f, 240.f, 96.f), FRotator(0.f, -145.f, 0.f));
+	// 4. 装配 4 名高反差原型 NPC（与烘焙关卡 1.15x 坐标完全一致）
+	FindOrSpawnNPC(FName(TEXT("NPC_InquisitorVael")), TEXT("裁判官·维尔"), FName(TEXT("Faction.Guard")), FVector(391.f, -80.5f, 96.f), FRotator(0.f, 175.f, 0.f));
+	FindOrSpawnNPC(FName(TEXT("NPC_AbbotCorvus")), TEXT("修道院长·科沃斯"), FName(TEXT("Faction.Official")), FVector(440.f, 145.f, 96.f), FRotator(0.f, -160.f, 0.f));
+	FindOrSpawnNPC(FName(TEXT("NPC_ApothecaryNera")), TEXT("草药商·涅拉"), FName(TEXT("Faction.Merchant")), FVector(966.f, -396.75f, 96.f), FRotator(0.f, 150.f, 0.f));
+	FindOrSpawnNPC(FName(TEXT("NPC_CaravanMasterDorn")), TEXT("商队领队·多恩"), FName(TEXT("Faction.Outlaw")), FVector(1104.f, 276.f, 96.f), FRotator(0.f, -145.f, 0.f));
 
 	// 5. 装配三大分区可交互道具、遗体线索、壁炉销毁点与门禁暗道（严格使用专属性别与尺寸）
-	if (ACWInteractableActor* Board = FindOrSpawnProp(FName(TEXT("Board_QuarantineDecree")), ECWInteractableType::NoticeBoard, FVector(75.f, -145.f, 0.f), FRotator(0.f, -145.f, 0.f)))
+	if (ACWInteractableActor* Board = FindOrSpawnProp(FName(TEXT("Board_QuarantineDecree")), ECWInteractableType::NoticeBoard, FVector(92.f, -145.f, 0.f), FRotator(0.f, -145.f, 0.f)))
 	{
 		Board->DisplayName = FText::FromString(TEXT("修道院疫病封锁告示"));
 		Board->InteractVerb = FText::FromString(TEXT("阅读"));
-		Board->DocumentContent = FText::FromString(TEXT("【圣座封锁令】过境信使暴毙于修道院堂前。裁判官维尔下令全面封锁大门，在查明死因与王室密匣下落前，任何人不得擅离！"));
+		Board->DocumentContent = FText::FromString(TEXT("【圣座封锁令】过境信使暴毙于修道院堂前，王室加密铁匣失踪。裁判官维尔全面封锁修道院，未获许可任何人不得离开！\n【脱身线索】\n1. 堂前信使遗体留有可疑药水；南侧【草药地窖】药商涅拉可辨识毒理、出售开锁器。\n2. 北侧【马厩偏院】商队领队多恩急于携货离开；【修道院长科沃斯】掌管钟楼暗道。\n3. 脱身出口：东侧【马厩后院木门】、【钟楼暗道木门】或地窖【潜行铁栅】。"));
 	}
 
-	if (ACWInteractableActor* Corpse = FindOrSpawnProp(FName(TEXT("Corpse_Messenger")), ECWInteractableType::Corpse, FVector(195.f, 45.f, 0.f), FRotator(0.f, 18.f, 0.f)))
+	if (ACWInteractableActor* Corpse = FindOrSpawnProp(FName(TEXT("Corpse_Messenger")), ECWInteractableType::Corpse, FVector(224.25f, 51.75f, 0.f), FRotator(0.f, 18.f, 0.f)))
 	{
 		Corpse->DisplayName = FText::FromString(TEXT("暴毙信使的尸体"));
 		Corpse->InteractVerb = FText::FromString(TEXT("勘验"));
@@ -219,13 +250,13 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		Corpse->ContainedItemOwnerID = FName(TEXT("Corpse_Messenger"));
 	}
 
-	if (ACWInteractableActor* Hearth = FindOrSpawnProp(FName(TEXT("Prop_HearthFireplace")), ECWInteractableType::Fireplace, FVector(460.f, 315.f, 0.f), FRotator(0.f, -90.f, 0.f)))
+	if (ACWInteractableActor* Hearth = FindOrSpawnProp(FName(TEXT("Prop_HearthFireplace")), ECWInteractableType::Fireplace, FVector(529.f, 362.25f, 0.f), FRotator(0.f, -90.f, 0.f)))
 	{
 		Hearth->DisplayName = FText::FromString(TEXT("修道院大堂壁炉"));
 		Hearth->InteractVerb = FText::FromString(TEXT("投入销毁"));
 	}
 
-	if (ACWInteractableActor* DecoyCrate = FindOrSpawnProp(FName(TEXT("Chest_DecoyCrate")), ECWInteractableType::Chest, FVector(-180.f, 260.f, 0.f), FRotator(0.f, -30.f, 0.f)))
+	if (ACWInteractableActor* DecoyCrate = FindOrSpawnProp(FName(TEXT("Chest_DecoyCrate")), ECWInteractableType::Chest, FVector(-207.f, 299.f, 0.f), FRotator(0.f, -30.f, 0.f)))
 	{
 		DecoyCrate->DisplayName = FText::FromString(TEXT("杂物贮藏木箱"));
 		DecoyCrate->InteractVerb = FText::FromString(TEXT("搜寻"));
@@ -235,7 +266,7 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		DecoyCrate->ContainedItemOwnerID = FName(TEXT("Player"));
 	}
 
-	if (ACWInteractableActor* CellarLedgerChest = FindOrSpawnProp(FName(TEXT("Chest_CellarLedger")), ECWInteractableType::Chest, FVector(1030.f, -490.f, 0.f), FRotator(0.f, 90.f, 0.f)))
+	if (ACWInteractableActor* CellarLedgerChest = FindOrSpawnProp(FName(TEXT("Chest_CellarLedger")), ECWInteractableType::Chest, FVector(1184.5f, -563.5f, 0.f), FRotator(0.f, 90.f, 0.f)))
 	{
 		CellarLedgerChest->DisplayName = FText::FromString(TEXT("地窖藏酒暗箱"));
 		CellarLedgerChest->ContainedItemID = FName(TEXT("Item_CellarLedger"));
@@ -244,7 +275,7 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		CellarLedgerChest->ContainedItemOwnerID = FName(TEXT("NPC_AbbotCorvus"));
 	}
 
-	if (ACWInteractableActor* DornCrate = FindOrSpawnProp(FName(TEXT("Chest_DornSupplyCrate")), ECWInteractableType::Chest, FVector(1110.f, 195.f, 0.f), FRotator(0.f, -110.f, 0.f)))
+	if (ACWInteractableActor* DornCrate = FindOrSpawnProp(FName(TEXT("Chest_DornSupplyCrate")), ECWInteractableType::Chest, FVector(1276.5f, 224.25f, 0.f), FRotator(0.f, -110.f, 0.f)))
 	{
 		DornCrate->DisplayName = FText::FromString(TEXT("商队货车药箱"));
 		DornCrate->ContainedItemID = FName(TEXT("Item_AconiteResidue"));
@@ -253,7 +284,7 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		DornCrate->ContainedItemOwnerID = FName(TEXT("NPC_CaravanMasterDorn"));
 	}
 
-	if (ACWInteractableActor* StudyBox = FindOrSpawnProp(FName(TEXT("Chest_AbbotStudyBox")), ECWInteractableType::Chest, FVector(1265.f, 475.f, 0.f), FRotator(0.f, -90.f, 0.f)))
+	if (ACWInteractableActor* StudyBox = FindOrSpawnProp(FName(TEXT("Chest_AbbotStudyBox")), ECWInteractableType::Chest, FVector(1454.75f, 546.25f, 0.f), FRotator(0.f, -90.f, 0.f)))
 	{
 		StudyBox->DisplayName = FText::FromString(TEXT("院长书房保险铁柜"));
 		StudyBox->bIsLocked = true;
@@ -264,29 +295,33 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		StudyBox->ContainedItemOwnerID = FName(TEXT("NPC_AbbotCorvus"));
 	}
 
-	if (ACWInteractableActor* BellGate = FindOrSpawnProp(FName(TEXT("Gate_BellTowerSecret")), ECWInteractableType::WoodDoor, FVector(600.f, 160.f, 0.f), FRotator::ZeroRotator))
+	if (ACWInteractableActor* BellGate = FindOrSpawnProp(FName(TEXT("Gate_BellTowerSecret")), ECWInteractableType::WoodDoor, FVector(690.f, 184.f, 0.f), FRotator::ZeroRotator))
 	{
 		BellGate->DisplayName = FText::FromString(TEXT("钟楼暗道木门"));
 		BellGate->bIsLocked = true;
+		BellGate->bAllowLockpickItem = false;
 		BellGate->RequiredKeyID = FName(TEXT("Item_BellTowerKey"));
 	}
-	if (ACWInteractableActor* StudyDoor = FindOrSpawnProp(FName(TEXT("Gate_StudyDoor")), ECWInteractableType::WoodDoor, FVector(1040.f, 510.f, 0.f), FRotator::ZeroRotator))
+	if (ACWInteractableActor* StudyDoor = FindOrSpawnProp(FName(TEXT("Gate_StudyDoor")), ECWInteractableType::WoodDoor, FVector(1196.f, 586.5f, 0.f), FRotator::ZeroRotator))
 	{
 		StudyDoor->DisplayName = FText::FromString(TEXT("院长书房门"));
 		StudyDoor->bIsLocked = true;
+		StudyDoor->bAllowLockpickItem = true;
 		StudyDoor->RequiredKeyID = FName(TEXT("Item_StudyKey"));
 	}
-	if (ACWInteractableActor* VentGate = FindOrSpawnProp(FName(TEXT("Gate_CellarVent")), ECWInteractableType::VentHatch, FVector(1180.f, -440.f, 0.f), FRotator::ZeroRotator))
+	if (ACWInteractableActor* VentGate = FindOrSpawnProp(FName(TEXT("Gate_CellarVent")), ECWInteractableType::VentHatch, FVector(1357.f, -506.f, 0.f), FRotator::ZeroRotator))
 	{
 		VentGate->DisplayName = FText::FromString(TEXT("地窖潜行铁栅"));
 		VentGate->bIsLocked = true;
 		VentGate->bRequireStealthCrouch = true;
+		VentGate->bAllowLockpickItem = true;
 		VentGate->RequiredKeyID = FName(TEXT("Item_LockpickSet"));
 	}
-	if (ACWInteractableActor* StableGate = FindOrSpawnProp(FName(TEXT("Gate_StableExit")), ECWInteractableType::WoodDoor, FVector(1380.f, 260.f, 0.f), FRotator::ZeroRotator))
+	if (ACWInteractableActor* StableGate = FindOrSpawnProp(FName(TEXT("Gate_StableExit")), ECWInteractableType::WoodDoor, FVector(1587.f, 299.f, 0.f), FRotator::ZeroRotator))
 	{
 		StableGate->DisplayName = FText::FromString(TEXT("马厩后院木门"));
 		StableGate->bIsLocked = true;
+		StableGate->bAllowLockpickItem = false;
 		StableGate->RequiredKeyID = FName(TEXT("Item_StableKey"));
 	}
 

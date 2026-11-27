@@ -10,6 +10,7 @@
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Core/CWGameModeBase.h"
@@ -305,7 +306,16 @@ bool ACWInteractableActor::HasRequiredKey(const UCWWorldSimulation* Sim) const
 	{
 		for (const FCWItemStack& Stack : PlayerInv->Stacks)
 		{
-			if (Stack.ItemID == RequiredKeyID && Stack.Count > 0)
+			if (Stack.Count <= 0)
+			{
+				continue;
+			}
+			if (Stack.ItemID == RequiredKeyID)
+			{
+				return true;
+			}
+			// 马厩后院出口门同时接受“裁判官皇家通行手谕”合法放行
+			if (InteractableID == FName(TEXT("Gate_StableExit")) && Stack.ItemID == FName(TEXT("Item_RoyalPass")))
 			{
 				return true;
 			}
@@ -324,13 +334,11 @@ bool ACWInteractableActor::CanStealthBypass(const ACWCharacter* Interactor, cons
 	const bool bHasLockpickItem = bAllowLockpickItem && Sim && Sim->AuthoritativeState &&
 		(Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_LockpickSet")), 1) ||
 		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_Lockpick_Kit")), 1));
-	const bool bHasLockpickSkill = (Interactor->SpecialStats && Interactor->SpecialStats->GetLockpick() >= 30) || bHasLockpickItem;
-	const bool bHasGateBypassClue = Sim && Sim->AuthoritativeState &&
+	const bool bHasGateBypassClue = bAllowLockpickItem && Sim && Sim->AuthoritativeState &&
 		(Sim->AuthoritativeState->HasGlobalFact(FName(TEXT("Clue_Secret_Ledger"))) ||
 		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Clue_Secret_Ledger"))) ||
-		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("item_chest_key"))) ||
-		 bHasLockpickItem);
-	if (!bHasLockpickSkill && !bHasGateBypassClue)
+		 Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("item_chest_key"))));
+	if (!bHasLockpickItem && !bHasGateBypassClue)
 	{
 		return false;
 	}
@@ -393,7 +401,9 @@ bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFai
 			}
 		}
 
-		OutFailReason = TEXT("门禁紧闭，需持有对应钥匙、NPC 授权放行，或潜行持开锁器撬锁！");
+		OutFailReason = bAllowLockpickItem
+			? TEXT("门禁紧闭，需持有对应钥匙、NPC 授权放行，或潜行持【万能开锁工具】避开视线撬锁！")
+			: TEXT("门锁严密加封无法撬开，需持有对应钥匙、通行手谕或由相关 NPC 授权放行！");
 		return false;
 	}
 
@@ -632,7 +642,14 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 		bool bUnlockedByStealth = false;
 		if (bIsLocked && Sim && !HasRequiredFact(Sim))
 		{
-			if (HasRequiredKey(Sim) && Sim->RemoveItemStack(FName(TEXT("Player_Inventory")), RequiredKeyID, 1))
+			const bool bHasRoyalPassForStable = (InteractableID == FName(TEXT("Gate_StableExit"))) &&
+				Sim->AuthoritativeState &&
+				Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_RoyalPass")), 1);
+			if (bHasRoyalPassForStable)
+			{
+				bUnlockedByKey = true;
+			}
+			else if (HasRequiredKey(Sim) && Sim->RemoveItemStack(FName(TEXT("Player_Inventory")), RequiredKeyID, 1))
 			{
 				bUnlockedByKey = true;
 				if (Sim->AuthoritativeState)
@@ -665,6 +682,38 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 		}
 
 		TriggerOpenGate();
+
+		// 若开启《黑盐修道院》三条脱身出口之一，自动点亮通关里程碑并提示玩家逃出生天
+		const bool bIsMirehavenExit =
+			InteractableID == FName(TEXT("Gate_StableExit")) ||
+			InteractableID == FName(TEXT("Gate_BellTowerSecret")) ||
+			InteractableID == FName(TEXT("Gate_CellarVent"));
+		if (bIsMirehavenExit && Sim && Sim->AuthoritativeState && !Sim->AuthoritativeState->HasGlobalFact(FName(TEXT("Fact.Milestone.MirehavenEscaped"))))
+		{
+			FCWSemanticEntry EscapedFact;
+			EscapedFact.EntryID = FName(TEXT("Fact.Milestone.MirehavenEscaped"));
+			EscapedFact.PayloadType = ECWPayloadType::WorldFact;
+			EscapedFact.DisplayName = FText::FromString(TEXT("成功突破封锁逃离黑盐修道院"));
+			Sim->AddGlobalFact(EscapedFact);
+			if (UWorld* W = GetWorld())
+			{
+				if (ACWGameModeBase* GM = W->GetAuthGameMode<ACWGameModeBase>())
+				{
+					if (GM->QuestSubsystem)
+					{
+						GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q3_EscapeAbbey")), ECWQuestNodeState::Completed);
+					}
+				}
+			}
+			if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+			{
+				if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
+				{
+					AIHUD->ShowNotification(TEXT("★★★【破雾脱身】已开启逃生通道，成功逃离黑盐修道院！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 6.0f);
+				}
+			}
+		}
+
 		if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
 		{
 			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
@@ -737,13 +786,13 @@ FVector ACWInteractableActor::GetOverheadPromptLocation() const
 	case ECWInteractableType::Fireplace:
 		return GetActorLocation() + FVector(0.0f, 0.0f, 150.0f);
 	case ECWInteractableType::NoticeBoard:
-		return GetActorLocation() + FVector(0.0f, 0.0f, 220.0f);
+		return GetActorLocation() + FVector(0.0f, 0.0f, 175.0f);
 	case ECWInteractableType::VentHatch:
-		return GetActorLocation() + FVector(0.0f, 0.0f, 130.0f);
+		return GetActorLocation() + FVector(0.0f, 0.0f, 105.0f);
 	case ECWInteractableType::WoodDoor:
-		return GetActorLocation() + FVector(0.0f, 0.0f, 240.0f);
+		return GetActorLocation() + FVector(0.0f, 0.0f, 165.0f);
 	case ECWInteractableType::Gate:
-		return GetActorLocation() + FVector(0.0f, 0.0f, 280.0f);
+		return GetActorLocation() + FVector(0.0f, 0.0f, 210.0f);
 	default:
 		return GetActorLocation() + FVector(0.0f, 0.0f, 50.0f);
 	}

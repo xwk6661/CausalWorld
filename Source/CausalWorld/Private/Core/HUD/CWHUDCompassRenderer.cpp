@@ -172,14 +172,44 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 	UCWInteractionComponent* InteractComp = Pawn->FindComponentByClass<UCWInteractionComponent>();
 	if (!InteractComp) { return; }
 
+	const float ViewW = FMath::Max(CenterX * 2.0f, 640.0f);
+	const float ViewH = FMath::Max(CenterY * 2.0f, 360.0f);
+
+	auto DrawFloatingPromptAbove = [&](const FVector& WorldAnchor, const FString& Prompt, const FLinearColor& TextCol, const FLinearColor& BorderCol, float DiaSize)
+	{
+		FVector2D ScreenPos(CenterX, CenterY - 60.0f);
+		const bool bProjected = PC->ProjectWorldLocationToScreen(WorldAnchor, ScreenPos, true);
+
+		const float BadgeW = FMath::Clamp(static_cast<float>(Prompt.Len()) * 14.5f + 44.0f, 190.0f, 400.0f);
+		const float BadgeH = 28.0f;
+
+		float AnchorX = bProjected ? ScreenPos.X : CenterX;
+		float AnchorY = bProjected ? ScreenPos.Y : (CenterY - 40.0f);
+
+		AnchorX = FMath::Clamp(AnchorX, 28.0f + BadgeW * 0.5f, ViewW - 28.0f - BadgeW * 0.5f);
+		AnchorY = FMath::Clamp(AnchorY, 58.0f + BadgeH + 14.0f, ViewH - 28.0f);
+
+		if (bProjected)
+		{
+			HUD->DrawLine(AnchorX, AnchorY - DiaSize, AnchorX + DiaSize, AnchorY, BorderCol, 1.8f);
+			HUD->DrawLine(AnchorX + DiaSize, AnchorY, AnchorX, AnchorY + DiaSize, BorderCol, 1.8f);
+			HUD->DrawLine(AnchorX, AnchorY + DiaSize, AnchorX - DiaSize, AnchorY, BorderCol, 1.8f);
+			HUD->DrawLine(AnchorX - DiaSize, AnchorY, AnchorX, AnchorY - DiaSize, BorderCol, 1.8f);
+		}
+
+		const float BoxX = AnchorX - (BadgeW * 0.5f);
+		const float BoxY = AnchorY - BadgeH - DiaSize - 8.0f;
+		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BoxX, BoxY, BadgeW, BadgeH);
+		HUD->DrawLine(BoxX, BoxY + BadgeH, BoxX + BadgeW, BoxY + BadgeH, BorderCol, 1.4f);
+		HUD->DrawText(Prompt, TextCol, BoxX + 14.0f, BoxY + 5.0f, nullptr, 0.98f);
+	};
+
 	// 1. Focus on NPC
 	if (InteractComp->FocusedNPC)
 	{
 		ACWNPCCharacter* NPC = InteractComp->FocusedNPC;
-		FVector2D ScreenPos = FVector2D::ZeroVector;
 		const bool bDead = NPC->IsDead();
 
-		// Query remaining corpse loot items if dead
 		int32 CorpseItemCount = 0;
 		if (bDead)
 		{
@@ -205,21 +235,6 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 			}
 		}
 
-		if (PC->ProjectWorldLocationToScreen(NPC->GetOverheadPromptLocation(), ScreenPos))
-		{
-			const float DiaSize = 8.0f;
-			FLinearColor DiamondCol = FLinearColor(0.2f, 0.85f, 1.0f, 0.95f);
-			if (bDead)
-			{
-				DiamondCol = (CorpseItemCount > 0) ? FLinearColor(1.0f, 0.82f, 0.2f, 0.95f) : FLinearColor(0.5f, 0.5f, 0.5f, 0.6f);
-			}
-
-			HUD->DrawLine(ScreenPos.X, ScreenPos.Y - DiaSize, ScreenPos.X + DiaSize, ScreenPos.Y, DiamondCol, 2.0f);
-			HUD->DrawLine(ScreenPos.X + DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + DiaSize, DiamondCol, 2.0f);
-			HUD->DrawLine(ScreenPos.X, ScreenPos.Y + DiaSize, ScreenPos.X - DiaSize, ScreenPos.Y, DiamondCol, 2.0f);
-			HUD->DrawLine(ScreenPos.X - DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - DiaSize, DiamondCol, 2.0f);
-		}
-
 		FString Prompt;
 		FLinearColor TextCol;
 		FLinearColor BorderCol;
@@ -228,9 +243,9 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 		{
 			if (CorpseItemCount > 0)
 			{
-				Prompt = FString::Printf(TEXT("[E] 搜刮战利品 【%s】 (%d件物品)"), *NPC->DisplayName.ToString(), CorpseItemCount);
+				Prompt = FString::Printf(TEXT("[E] 搜刮 【%s】 (%d件)"), *NPC->DisplayName.ToString(), CorpseItemCount);
 				TextCol = FLinearColor(1.0f, 0.88f, 0.35f, 1.0f);
-				BorderCol = FLinearColor(1.0f, 0.82f, 0.2f, 0.85f);
+				BorderCol = FLinearColor(1.0f, 0.82f, 0.2f, 0.88f);
 			}
 			else
 			{
@@ -245,23 +260,19 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 			const bool bStealthBehind = (PlayerChar && PlayerChar->IsInStealthMode() && InteractComp->IsBehindActor(NPC));
 			if (bStealthBehind)
 			{
-				Prompt = FString::Printf(TEXT("[E] 顺手牵羊 · 窃取 【%s】 (潜行搜扒)"), *NPC->DisplayName.ToString());
+				Prompt = FString::Printf(TEXT("[E] 潜行搜扒 【%s】"), *NPC->DisplayName.ToString());
 				TextCol = FLinearColor(1.0f, 0.75f, 0.2f, 1.0f);
-				BorderCol = FLinearColor(1.0f, 0.65f, 0.1f, 0.9f);
+				BorderCol = FLinearColor(1.0f, 0.65f, 0.1f, 0.92f);
 			}
 			else
 			{
 				Prompt = FString::Printf(TEXT("[E] 对话 【%s】"), *NPC->DisplayName.ToString());
 				TextCol = FLinearColor(0.35f, 0.95f, 1.0f, 1.0f);
-				BorderCol = FLinearColor(0.2f, 0.8f, 1.0f, 0.8f);
+				BorderCol = FLinearColor(0.2f, 0.8f, 1.0f, 0.85f);
 			}
 		}
 
-		// Badge background for clean readability
-		const float BadgeW = 350.0f;
-		HUD->DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.88f), CenterX - (BadgeW * 0.5f), CenterY + 24.0f, BadgeW, 26.0f);
-		HUD->DrawLine(CenterX - (BadgeW * 0.5f), CenterY + 50.0f, CenterX + (BadgeW * 0.5f), CenterY + 50.0f, BorderCol, 1.2f);
-		HUD->DrawText(Prompt, TextCol, CenterX - (BadgeW * 0.5f) + 16.0f, CenterY + 28.0f, nullptr, 1.0f);
+		DrawFloatingPromptAbove(NPC->GetOverheadPromptLocation(), Prompt, TextCol, BorderCol, 7.0f);
 		return;
 	}
 
@@ -269,30 +280,17 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 	if (InteractComp->FocusedItem)
 	{
 		ACWItemActor* Item = InteractComp->FocusedItem;
-		FVector2D ScreenPos = FVector2D::ZeroVector;
-		if (PC->ProjectWorldLocationToScreen(Item->GetOverheadPromptLocation(), ScreenPos))
-		{
-			const float DiaSize = 6.0f;
-			const FLinearColor DiamondCol(0.3f, 1.0f, 0.4f, 0.9f);
-			HUD->DrawLine(ScreenPos.X, ScreenPos.Y - DiaSize, ScreenPos.X + DiaSize, ScreenPos.Y, DiamondCol, 1.5f);
-			HUD->DrawLine(ScreenPos.X + DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + DiaSize, DiamondCol, 1.5f);
-			HUD->DrawLine(ScreenPos.X, ScreenPos.Y + DiaSize, ScreenPos.X - DiaSize, ScreenPos.Y, DiamondCol, 1.5f);
-			HUD->DrawLine(ScreenPos.X - DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - DiaSize, DiamondCol, 1.5f);
-		}
-
 		FString NameStr = Item->DisplayName.IsEmpty() ? Item->ItemUniqueId.ToString() : Item->DisplayName.ToString();
 		FString Prompt = FString::Printf(TEXT("[E] 拾取 %s"), *NameStr);
 		FLinearColor TextCol(0.3f, 1.0f, 0.4f, 1.0f);
 
 		if (Item->bIsStolen)
 		{
-			Prompt += TEXT("  [!] 盗窃 (私有财产)");
-			TextCol = FLinearColor(1.0f, 0.25f, 0.25f, 1.0f);
+			Prompt += TEXT(" [盗窃]");
+			TextCol = FLinearColor(1.0f, 0.30f, 0.30f, 1.0f);
 		}
 
-		HUD->DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.85f), CenterX - 120.0f, CenterY + 24.0f, 240.0f, 26.0f);
-		HUD->DrawLine(CenterX - 120.0f, CenterY + 50.0f, CenterX + 120.0f, CenterY + 50.0f, TextCol, 1.0f);
-		HUD->DrawText(Prompt, TextCol, CenterX - 100.0f, CenterY + 28.0f, nullptr, 1.0f);
+		DrawFloatingPromptAbove(Item->GetOverheadPromptLocation(), Prompt, TextCol, TextCol, 6.0f);
 		return;
 	}
 
@@ -300,32 +298,17 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 	if (InteractComp->FocusedInteractable)
 	{
 		ACWInteractableActor* Interactable = InteractComp->FocusedInteractable;
-		FVector2D ScreenPos = FVector2D::ZeroVector;
-
-		FLinearColor MainCol(0.35f, 0.95f, 1.0f, 1.0f); // Default Cyan for NoticeBoard
-		if (Interactable->InteractableType == ECWInteractableType::Chest)
+		FLinearColor MainCol(0.35f, 0.95f, 1.0f, 1.0f);
+		if (Interactable->InteractableType == ECWInteractableType::Chest || Interactable->InteractableType == ECWInteractableType::Corpse)
 		{
-			MainCol = FLinearColor(1.0f, 0.85f, 0.25f, 1.0f); // Amber gold for Chest
+			MainCol = FLinearColor(1.0f, 0.85f, 0.25f, 1.0f);
 		}
-		else if (Interactable->InteractableType == ECWInteractableType::Gate)
+		else if (Interactable->IsGateLikeType())
 		{
-			MainCol = FLinearColor(0.35f, 1.0f, 0.55f, 1.0f); // Emerald green for Gate
+			MainCol = FLinearColor(0.35f, 1.0f, 0.55f, 1.0f);
 		}
 
-		if (PC->ProjectWorldLocationToScreen(Interactable->GetOverheadPromptLocation(), ScreenPos))
-		{
-			const float DiaSize = 7.0f;
-			HUD->DrawLine(ScreenPos.X, ScreenPos.Y - DiaSize, ScreenPos.X + DiaSize, ScreenPos.Y, MainCol, 1.8f);
-			HUD->DrawLine(ScreenPos.X + DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + DiaSize, MainCol, 1.8f);
-			HUD->DrawLine(ScreenPos.X, ScreenPos.Y + DiaSize, ScreenPos.X - DiaSize, ScreenPos.Y, MainCol, 1.8f);
-			HUD->DrawLine(ScreenPos.X - DiaSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - DiaSize, MainCol, 1.8f);
-		}
-
-		FString Prompt = Interactable->GetFormattedPromptText();
-		const float BadgeW = 360.0f;
-		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.92f), CenterX - (BadgeW * 0.5f), CenterY + 24.0f, BadgeW, 30.0f);
-		HUD->DrawLine(CenterX - (BadgeW * 0.5f), CenterY + 54.0f, CenterX + (BadgeW * 0.5f), CenterY + 54.0f, FLinearColor(0.85f, 0.68f, 0.28f, 0.9f), 1.4f);
-		HUD->DrawText(Prompt, MainCol, CenterX - (BadgeW * 0.5f) + 18.0f, CenterY + 29.0f, nullptr, 1.06f);
+		DrawFloatingPromptAbove(Interactable->GetOverheadPromptLocation(), Interactable->GetFormattedPromptText(), MainCol, MainCol, 7.0f);
 	}
 }
 
@@ -368,8 +351,19 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 {
 	if (!HUD) { return; }
 
-	const float CardW = 356.0f;
-	const float CardH = 148.0f;
+	UWorld* World = HUD->GetWorld();
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	FString MapName = World ? World->GetMapName() : TEXT("");
+	if (World)
+	{
+		MapName.RemoveFromStart(World->StreamingLevelsPrefix);
+	}
+	const bool bIsMirehaven = MapName.Contains(TEXT("Mirehaven")) ||
+		(GM && GM->QuestSubsystem && GM->QuestSubsystem->RegisteredNodes.Contains(FName(TEXT("Q3_EscapeAbbey"))));
+	const bool bIsArena = MapName.Contains(TEXT("CombatArena"));
+
+	const float CardW = bIsMirehaven ? 364.0f : 356.0f;
+	const float CardH = bIsMirehaven ? 168.0f : 148.0f;
 	const float CardX = ScreenWidth - CardW - 24.0f;
 	const float CardY = 64.0f;
 
@@ -383,71 +377,105 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 
 	float CurrentY = CardY + 12.0f;
 
-	UWorld* World = HUD->GetWorld();
-	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	FString MapName = World ? World->GetMapName() : TEXT("");
-	if (World)
-	{
-		MapName.RemoveFromStart(World->StreamingLevelsPrefix);
-	}
-	const bool bIsMirehaven = MapName.Contains(TEXT("Mirehaven")) ||
-		(GM && GM->QuestSubsystem && GM->QuestSubsystem->RegisteredNodes.Contains(FName(TEXT("Q3_EscapeAbbey"))));
-	const bool bIsArena = MapName.Contains(TEXT("CombatArena"));
-
 	if (bIsMirehaven)
 	{
-		HUD->DrawText(TEXT("黑盐修道院 · 雾锁驿站"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
-		CurrentY += 26.0f;
+		HUD->DrawText(TEXT("黑盐修道院 · 雾锁驿站"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.05f);
+		CurrentY += 24.0f;
 		HUD->DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
-		CurrentY += 10.0f;
+		CurrentY += 8.0f;
 
-		FString StatusLine = TEXT("修道院封锁：信使暴毙于堂前，密匣下落不明");
-		FString ClueLine = TEXT("行囊筹码：暂未查明毒因与通行凭据");
+		FString GoalLine = TEXT("目标：逃出修道院 (马厩门/钟楼/地窖栅)");
+		FString StepLine = TEXT("指引：按[E]读左侧告示并勘验堂前尸体");
+		FString ClueLine = TEXT("筹码：60银币 · 暂未查明毒因与凭据");
+		FLinearColor StepColor(0.95f, 0.96f, 0.98f, 1.0f);
 		FLinearColor ClueColor(0.68f, 0.74f, 0.82f);
 
 		if (GM && GM->WorldState)
 		{
-			if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated"))))
+			const FName PlayerInv(TEXT("Player_Inventory"));
+			const bool bEscaped = GM->WorldState->HasGlobalFact(FName(TEXT("Fact.Milestone.MirehavenEscaped")));
+			const bool bReadBoard = GM->WorldState->HasGlobalFact(FName(TEXT("Fact_Board_QuarantineDecree_Read")));
+			const bool bHasVial = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_SedativeVial")), 1);
+			const bool bHasPass = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_RoyalPass")), 1);
+			const bool bHasStableKey = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_StableKey")), 1);
+			const bool bHasBellKey = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_BellTowerKey")), 1);
+			const bool bHasLockpick = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_LockpickSet")), 1);
+			const bool bAnyDoorUnlocked =
+				GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.GateUnlocked.Gate_StableExit"))) ||
+				GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.GateUnlocked.Gate_BellTowerSecret"))) ||
+				GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.Vent.Unlocked")));
+			const bool bKnowsPoison = GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite")));
+
+			if (bEscaped)
 			{
-				StatusLine = TEXT("沉冤洗清：已揭破内鬼，可凭证离开修道院");
+				GoalLine = TEXT("★ 已破雾脱身！成功逃离黑盐修道院");
+				StepLine = TEXT("可继续自由探索，或按 [Esc] 重新开始");
+				StepColor = FLinearColor(0.42f, 0.96f, 0.58f, 1.0f);
 			}
-			else if (GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Vael.SuspectsPoison"))))
+			else if (bHasPass || bHasStableKey || bHasBellKey || bAnyDoorUnlocked)
 			{
-				StatusLine = TEXT("案情骤变：裁判官维尔已怀疑信使遭下毒谋害");
+				StepLine = TEXT("指引：前往东侧【马厩门/钟楼暗道】脱身！");
+				StepColor = FLinearColor(0.42f, 0.96f, 0.58f, 1.0f);
 			}
-			else if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
+			else if (!bReadBoard && !bHasVial && !bKnowsPoison)
 			{
-				StatusLine = TEXT("密匣已焚：正途受阻，另寻地窖暗道或实告");
+				StepLine = TEXT("指引：按[E]读左侧告示并勘验堂前尸体");
+			}
+			else if (bHasVial && !bKnowsPoison)
+			{
+				StepLine = TEXT("指引：去南侧地窖找涅拉鉴毒 / 买开锁器");
+				StepColor = FLinearColor(0.45f, 0.88f, 1.0f, 1.0f);
+			}
+			else if (bHasLockpick && !bAnyDoorUnlocked)
+			{
+				StepLine = TEXT("指引：[E]组合盘换路条，或潜行撬地窖栅");
+				StepColor = GoldTitle;
+			}
+			else
+			{
+				StepLine = TEXT("指引：[E]找4名NPC交涉/交易/栽赃/离间");
+				StepColor = GoldTitle;
 			}
 
-			const FName PlayerInv(TEXT("Player_Inventory"));
-			if (GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_RoyalPass")), 1))
+			if (bHasPass)
 			{
-				ClueLine = TEXT("通关凭据：圣座裁判官通行手谕");
+				ClueLine = TEXT("凭据：裁判官通行手谕 (可开马厩门)");
+				ClueColor = FLinearColor(0.42f, 0.92f, 0.58f);
+			}
+			else if (bHasStableKey || bHasBellKey)
+			{
+				ClueLine = TEXT("钥匙：已持有修道院出口门钥");
 				ClueColor = FLinearColor(0.42f, 0.92f, 0.58f);
 			}
 			else if (GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_CipherBox")), 1))
 			{
-				ClueLine = TEXT("核心物证：王室加密铁匣 (可交易/栽赃/焚毁)");
+				ClueLine = TEXT("物证：王室加密铁匣 (交/卖/栽赃/焚毁)");
 				ClueColor = GoldTitle;
 			}
-			else if (GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
+			else if (bKnowsPoison)
 			{
-				ClueLine = TEXT("已掌认知：信使死于致命乌头碱毒液");
+				ClueLine = TEXT("线索：信使死于致命乌头碱毒液");
 				ClueColor = FLinearColor(0.45f, 0.85f, 1.0f);
 			}
-			else if (GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_SedativeVial")), 1))
+			else if (bHasVial)
 			{
-				ClueLine = TEXT("现场线索：半瓶可疑安神药水 (可找涅拉鉴毒)");
+				ClueLine = TEXT("线索：可疑安神药水 (去地窖找涅拉鉴毒)");
 				ClueColor = FLinearColor(0.45f, 0.85f, 1.0f);
+			}
+			else if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
+			{
+				ClueLine = TEXT("密匣已焚：请找院长改道或另觅出口");
+				ClueColor = FLinearColor(1.0f, 0.65f, 0.35f);
 			}
 		}
 
-		HUD->DrawText(StatusLine, FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		HUD->DrawText(GoalLine, GoldTitle, CardX + 14.0f, CurrentY, nullptr, 0.85f);
 		CurrentY += 22.0f;
-		HUD->DrawText(ClueLine, ClueColor, CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		HUD->DrawText(StepLine, StepColor, CardX + 14.0f, CurrentY, nullptr, 0.85f);
 		CurrentY += 22.0f;
-		HUD->DrawText(TEXT("[E] 筹码组合盘 / [Ctrl+E] 扒窃栽赃 / [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.84f);
+		HUD->DrawText(ClueLine, ClueColor, CardX + 14.0f, CurrentY, nullptr, 0.83f);
+		CurrentY += 22.0f;
+		HUD->DrawText(TEXT("[E]组合盘 · [C]潜行 · [Ctrl+E]栽赃 · [Tab]行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.78f);
 	}
 	else if (bIsArena)
 	{
@@ -796,7 +824,7 @@ void UCWHUDCompassRenderer::DrawNotifications(ACWHUD* HUD, float CenterX, float 
 		}
 
 		float Alpha = FMath::Clamp(Notif.RemainingTime / 0.4f, 0.0f, 1.0f);
-		float Width = 490.0f;
+		float Width = 460.0f;
 		float Height = 32.0f;
 		float BoxX = CenterX - (Width * 0.5f);
 

@@ -215,28 +215,32 @@ void ACWNPCCharacter::BeginPlay()
 		}
 	}
 
-	// Step 2: 黑盐修道院 NPC 禁用 Step 1 北门守卫默认对白脚本，防止串戏至传统分支；同时配置差异化外观识别色
+	// Step 2: 黑盐修道院 NPC 绑定专属传统 RPG 问询对白（Plan A 单一对话流 + 上下文一键进入出示/指证抽屉），并配置差异化外观识别色
 	const FString NPCIDString = NPCID.ToString();
 	if (NPCIDString.Contains(TEXT("Vael")) || NPCIDString.Contains(TEXT("Corvus")) ||
 		NPCIDString.Contains(TEXT("Nera")) || NPCIDString.Contains(TEXT("Dorn")))
 	{
-		DialogueScriptRelativePath.Empty();
 		if (NPCID == FName(TEXT("NPC_InquisitorVael")))
 		{
+			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Vael.dialogue");
 			AvatarBaseColor = FLinearColor(0.65f, 0.14f, 0.18f, 1.0f);
 		}
 		else if (NPCID == FName(TEXT("NPC_AbbotCorvus")))
 		{
+			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Corvus.dialogue");
 			AvatarBaseColor = FLinearColor(0.26f, 0.16f, 0.42f, 1.0f);
 		}
 		else if (NPCID == FName(TEXT("NPC_ApothecaryNera")))
 		{
+			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Nera.dialogue");
 			AvatarBaseColor = FLinearColor(0.16f, 0.48f, 0.30f, 1.0f);
 		}
 		else if (NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
 		{
+			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Dorn.dialogue");
 			AvatarBaseColor = FLinearColor(0.68f, 0.45f, 0.16f, 1.0f);
 		}
+		InitializeDialogue();
 		if (UMaterialInstanceDynamic* SkelMat = GetMesh() ? GetMesh()->CreateAndSetMaterialInstanceDynamic(0) : nullptr)
 		{
 			SkelMat->SetVectorParameterValue(TEXT("Tint"), AvatarBaseColor);

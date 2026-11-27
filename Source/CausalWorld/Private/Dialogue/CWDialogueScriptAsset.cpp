@@ -134,6 +134,22 @@ bool UCWDialogueScriptAsset::ParseScriptText(const FString& ScriptContent)
 					else if (ChNum == 3) CurrentChoice->Channel = ECWInteractionChannel::Channel3_EvidenceLeverage;
 					else CurrentChoice->Channel = ECWInteractionChannel::Channel1_NativeDirect;
 				}
+				else if (Directive.StartsWith(TEXT("require_truth ")))
+				{
+					CurrentChoice->RequiredTruthKey = FName(*Directive.Mid(14).TrimStartAndEnd());
+				}
+				else if (Directive.StartsWith(TEXT("require_not_truth ")))
+				{
+					CurrentChoice->ForbiddenTruthKey = FName(*Directive.Mid(18).TrimStartAndEnd());
+				}
+				else if (Directive.StartsWith(TEXT("require_belief ")))
+				{
+					CurrentChoice->RequiredBeliefKey = FName(*Directive.Mid(15).TrimStartAndEnd());
+				}
+				else if (Directive.StartsWith(TEXT("require_fact ")))
+				{
+					CurrentChoice->RequiredFactID = FName(*Directive.Mid(13).TrimStartAndEnd());
+				}
 				else if (Directive.StartsWith(TEXT("require ")) || Directive.StartsWith(TEXT("item ")))
 				{
 					int32 SpaceIdx = INDEX_NONE;

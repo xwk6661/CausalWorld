@@ -471,7 +471,7 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
 	};
 
-	ACameraActor* AerialCam = World->SpawnActor<ACameraActor>(FVector(560.0f, 0.0f, 1650.0f), FRotator(-84.0f, 0.0f, 0.0f));
+	ACameraActor* AerialCam = World->SpawnActor<ACameraActor>(FVector(644.0f, 0.0f, 1950.0f), FRotator(-84.0f, 0.0f, 0.0f));
 	TWeakObjectPtr<ACameraActor> WeakCam(AerialCam);
 
 	// 01: 玩家出生默认运行视角（先静置稳定 0.8s 消除动态模糊）
@@ -479,7 +479,7 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
 		WeakPC->SetViewTarget(WeakChar.Get());
-		WeakChar->SetActorLocation(FVector(-120.0f, 0.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakChar->SetActorLocation(FVector(-138.0f, 0.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
 		WeakChar->SetActorRotation(FRotator(0.0f, 0.0f, 0.0f));
 		WeakPC->SetControlRotation(FRotator(-6.0f, 0.0f, 0.0f));
 	});
@@ -489,7 +489,7 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 	ScheduleAt(1.6f, [WeakPC, WeakCam]()
 	{
 		if (!WeakPC.IsValid() || !WeakCam.IsValid()) return;
-		WeakCam->SetActorLocationAndRotation(FVector(560.0f, 0.0f, 1750.0f), FRotator(-86.0f, 0.0f, 0.0f));
+		WeakCam->SetActorLocationAndRotation(FVector(644.0f, 0.0f, 2000.0f), FRotator(-86.0f, 0.0f, 0.0f));
 		WeakPC->SetViewTarget(WeakCam.Get());
 	});
 	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("Mirehaven_02_TopDown_Overview")); });
@@ -498,7 +498,7 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 	ScheduleAt(2.4f, [WeakPC, WeakCam]()
 	{
 		if (!WeakPC.IsValid() || !WeakCam.IsValid()) return;
-		WeakCam->SetActorLocationAndRotation(FVector(60.0f, -820.0f, 680.0f), FRotator(-28.0f, 44.0f, 0.0f));
+		WeakCam->SetActorLocationAndRotation(FVector(69.0f, -943.0f, 760.0f), FRotator(-28.0f, 44.0f, 0.0f));
 		WeakPC->SetViewTarget(WeakCam.Get());
 	});
 	ScheduleAt(2.95f, [Snapshot]() { Snapshot(TEXT("Mirehaven_03_Lateral_Overview")); });
@@ -508,7 +508,7 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
 		WeakPC->SetViewTarget(WeakChar.Get());
-		WeakChar->SetActorLocation(FVector(35.0f, -20.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakChar->SetActorLocation(FVector(40.0f, -23.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
 		WeakPC->SetControlRotation(FRotator(-10.0f, 12.0f, 0.0f));
 	});
 	ScheduleAt(3.75f, [Snapshot]() { Snapshot(TEXT("Mirehaven_04_Hall_Corpse_Actors")); });
@@ -517,7 +517,7 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 	ScheduleAt(4.0f, [WeakChar, WeakPC]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
-		WeakChar->SetActorLocation(FVector(690.0f, -260.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakChar->SetActorLocation(FVector(793.5f, -299.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
 		WeakPC->SetControlRotation(FRotator(-6.0f, -22.0f, 0.0f));
 	});
 	ScheduleAt(4.55f, [Snapshot]() { Snapshot(TEXT("Mirehaven_05_Cellar_Nera_Vent")); });
@@ -526,12 +526,12 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 	ScheduleAt(4.8f, [WeakChar, WeakPC]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
-		WeakChar->SetActorLocation(FVector(670.0f, 195.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakChar->SetActorLocation(FVector(770.5f, 224.25f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
 		WeakPC->SetControlRotation(FRotator(-6.0f, 16.0f, 0.0f));
 	});
 	ScheduleAt(5.35f, [Snapshot]() { Snapshot(TEXT("Mirehaven_06_Stable_Dorn_StudyDoor")); });
 
-	// 07: 裁判官维尔通用筹码组合盘 UI 特写（注入 2 件示例线索以展示完整筹码网格）
+	// 07: 裁判官维尔 Plan A 常规 RPG 对话 + 通用筹码组合盘 UI 特写（注入 2 件示例线索以展示完整筹码网格）
 	ScheduleAt(5.6f, [WeakChar, WeakPC, WeakThis]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
@@ -542,7 +542,7 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 			WeakThis->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Vial);
 			WeakThis->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Cipher);
 		}
-		WeakChar->SetActorLocation(FVector(150.0f, -110.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakChar->SetActorLocation(FVector(172.5f, -126.5f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
 		for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
 		{
 			if (It->NPCID == FName(TEXT("NPC_InquisitorVael")))
@@ -555,10 +555,21 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 			}
 		}
 	});
-	ScheduleAt(6.25f, [Snapshot]() { Snapshot(TEXT("Mirehaven_07_OfferTray_UI")); });
+	ScheduleAt(6.05f, [Snapshot]() { Snapshot(TEXT("Mirehaven_06b_RPG_Dialogue")); });
+	ScheduleAt(6.2f, [WeakPC]()
+	{
+		if (WeakPC.IsValid())
+		{
+			if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+			{
+				HUD->bOfferTrayTabActive = true;
+			}
+		}
+	});
+	ScheduleAt(6.55f, [Snapshot]() { Snapshot(TEXT("Mirehaven_07_OfferTray_UI")); });
 
 	// 08: 反向栽赃 (Plant) 双向扒窃面板展示 + 安全退出
-	ScheduleAt(6.5f, [WeakChar, WeakPC, WeakThis]()
+	ScheduleAt(6.8f, [WeakChar, WeakPC, WeakThis]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
 		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
@@ -575,9 +586,9 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 			}
 		}
 	});
-	ScheduleAt(7.05f, [Snapshot]() { Snapshot(TEXT("Mirehaven_08_PlantPickpocket_UI")); });
+	ScheduleAt(7.35f, [Snapshot]() { Snapshot(TEXT("Mirehaven_08_PlantPickpocket_UI")); });
 
-	ScheduleAt(7.6f, [WeakCam]()
+	ScheduleAt(7.9f, [WeakCam]()
 	{
 		if (WeakCam.IsValid()) WeakCam->Destroy();
 		UE_LOG(LogCW, Warning, TEXT("[MirehavenProbe] 所有多机位校准截图抓取完毕，安全退出。"));

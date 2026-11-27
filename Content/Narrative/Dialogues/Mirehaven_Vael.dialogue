@@ -1,0 +1,99 @@
+# ==============================================================================
+# Mirehaven_Vael.dialogue
+# 裁判官·维尔 (NPC_InquisitorVael) 情景感知 RPG 对白流
+# ==============================================================================
+
+:Greeting
+Speaker: 裁判官·维尔
+Emotion: ALERT
+AttitudePrefix: （手按佩剑站立于大堂石柱旁，锐利的目光从你的指尖扫向门外）
+Text: 黑盐修道院已按圣座密令彻底封锁。昨夜王室信使横死堂前，随身携带的加密铁匣亦不知所踪——查出死因真相、或者将铁匣追回之前，谁也别想从我手里拿到通行路条。
+Tail: 在真相水落石出前，少在本官眼皮底下玩花样。
+  * 「我在信使尸体旁取到了这瓶残余药水，你看出什么端倪了吗？」
+    [channel 1]
+    [require Item_SedativeVial]
+    [goto FoundVial]
+  * 「药商涅拉已经亲口验证——信使绝非病死，而是死于乌头碱剧毒！」
+    [channel 1]
+    [require_belief Belief.Player.PoisonIsAconite]
+    [goto PoisonConfirmed]
+  * 「如果我手里正好拿到了那只王室加密铁匣呢？」
+    [channel 1]
+    [require Item_CipherBox]
+    [goto MentionCipherBox]
+  * 打听昨夜凶案经过，以及修道院内其他人的可疑动静
+    [channel 1]
+    [goto AskCase]
+  * 【出示物品 / 凭证交涉】正式呈交密匣、诊断书或凭证换取路条……
+    [channel 3]
+    [goto OpenAccessTray]
+  * 【指证嫌疑人】向维尔检举科沃斯、多恩或通报违禁藏匿点……
+    [channel 3]
+    [goto OpenAccuseTray]
+
+:AskCase
+Speaker: 裁判官·维尔
+Emotion: SUSPICIOUS
+AttitudePrefix: （微微侧首望向礼拜堂与南北两侧院落，声线冷硬）
+Text: 尸体还摆在堂前，口唇发青却无外伤。我不懂草药毒理——南边地窖那个草药商涅拉最熟药性；至于修道院长科沃斯整天鬼鬼祟祟守着他的书房与地窖酒账，北边马厩那支商队领队多恩更是急着连夜破门逃窜。
+Tail: 无论谁是主谋，本官只要拿得上台面的实锤证据。
+  * 「那些线索分别在什么地方？正门和暗道你怎么看守的？」
+    [channel 1]
+    [goto AskRoutes]
+  * 【指证嫌疑人】向维尔提交证据举报某人……
+    [channel 3]
+    [goto OpenAccuseTray]
+  * 回到刚才的话题
+    [goto Greeting]
+  * 我先去四周仔细查访
+    [goto end]
+
+:AskRoutes
+Speaker: 裁判官·维尔
+Emotion: CALM
+AttitudePrefix: （冷哼一声，手指敲了敲腰间的火漆印章）
+Text: 东侧马厩木门与正门没有我的【王室特许路条】休想放行；科沃斯老儿手里攥着钟楼暗道的铜钥匙，可只要我还盯在堂前，谁敢公然放人？至于你——若查到有人私藏违禁物或私酒账本，不妨直接向我揭发。
+Tail: 记住，别拿空口白话浪费裁判所的时间。
+  * 【出示物品 / 凭证交涉】提交现有线索或文书……
+    [channel 3]
+    [goto OpenOfferTray]
+  * 回到刚才的话题
+    [goto Greeting]
+  * 告辞
+    [goto end]
+
+:FoundVial
+Speaker: 裁判官·维尔
+Emotion: SUSPICIOUS
+AttitudePrefix: （俯身接近半步，眯起眼打量着你掌心的玻璃药瓶）
+Text: 从信使怀里搜出来的？看瓶身像是修道院药房的形制，里面还剩半口浑浊药液。本官只断刑律不识百草——拿去南侧【草药地窖】逼问药商涅拉，让她当面验明这是安神药还是索命毒！
+Tail: 验明毒理后，若再找到药粉出处或赃物，立刻回来禀报。
+  * 【出示物品 / 凭证交涉】先把手头的物证呈给你看看……
+    [channel 3]
+    [goto OpenOfferTray]
+  * 明白了，我现在去找涅拉检验这瓶药水
+    [goto Greeting]
+
+:PoisonConfirmed
+Speaker: 裁判官·维尔
+Emotion: ALERT
+AttitudePrefix: （眼神骤然一凛，握剑的指节泛白）
+Text: 乌头碱？！竟真是蓄意投毒刺杀王室信使！既然已经坐实是谋杀重案，本官绝不再信什么疫病急症的鬼话——快去查清究竟是谁接触过乌头碱毒粉，或者把私藏王室密匣的人指认出来，我亲自前去搜查缉拿！
+Tail: 这下案子性质全变了，谁敢拿假疫病单糊弄我，休怪本官无情。
+  * 【指证嫌疑人】当面向维尔指出真凶或要求搜查某人……
+    [channel 3]
+    [goto OpenAccuseTray]
+  * 回到刚才的话题
+    [goto Greeting]
+
+:MentionCipherBox
+Speaker: 裁判官·维尔
+Emotion: CALM
+AttitudePrefix: （目光一下子钉在你手中的乌铁密匣上，神情明显缓和了几分）
+Text: 上面的王室火漆印竟然完好无损！你从何处寻回这只铁匣的？若你愿意正式将【王室加密铁匣】归还圣座裁判所，本官不仅洗清你的嫌疑，还会立刻签发通行路条。
+Tail: 打开下方出示面板正式呈交吧，手续须得合规。
+  * 【出示物品 / 凭证交涉】正式归还王室密匣并申请通行路条……
+    [channel 3]
+    [goto OpenAccessTray]
+  * 我再考虑一下怎么处置这只铁匣
+    [goto Greeting]

@@ -89,28 +89,62 @@ bool UCWDialogueSession::CanChooseOption(const FCWDialogueChoice& Choice, FStrin
 		return false;
 	}
 
-	// 2. 玩家背包关键道具持有校验 (Player_Inventory)
-	if (!Choice.RequiredItemID.IsNone())
+	// 2. 玩家背包关键道具与世界事实/认知门槛校验
+	UCWWorldState* WS = nullptr;
+	if (APawn* Player = CachedPlayer.Get())
 	{
-		bool bHasItem = false;
-		if (APawn* Player = CachedPlayer.Get())
+		if (UWorld* World = Player->GetWorld())
 		{
-			if (UWorld* World = Player->GetWorld())
+			if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 			{
-				if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
-				{
-					if (GM->WorldState)
-					{
-						bHasItem = GM->WorldState->GetItemCount(FName(TEXT("Player_Inventory")), Choice.RequiredItemID) > 0;
-					}
-				}
+				WS = GM->WorldState;
 			}
 		}
+	}
 
+	if (!Choice.RequiredItemID.IsNone())
+	{
+		const bool bHasItem = WS && (WS->GetItemCount(FName(TEXT("Player_Inventory")), Choice.RequiredItemID) > 0);
 		if (!bHasItem)
 		{
 			const FString FriendlyItemName = FCWItemUtils::GetItemDisplayName(Choice.RequiredItemID).ToString();
 			OutDisabledReason = FString::Printf(TEXT("缺少必要信物: 【%s】"), *FriendlyItemName);
+			return false;
+		}
+	}
+
+	if (!Choice.RequiredFactID.IsNone())
+	{
+		if (!WS || !WS->HasGlobalFact(Choice.RequiredFactID))
+		{
+			OutDisabledReason = TEXT("尚未掌握对应线索事实");
+			return false;
+		}
+	}
+
+	if (!Choice.RequiredTruthKey.IsNone())
+	{
+		if (!WS || !WS->IsWorldTruthTrue(Choice.RequiredTruthKey))
+		{
+			OutDisabledReason = TEXT("世界状态尚未达成");
+			return false;
+		}
+	}
+
+	if (!Choice.ForbiddenTruthKey.IsNone())
+	{
+		if (WS && WS->IsWorldTruthTrue(Choice.ForbiddenTruthKey))
+		{
+			OutDisabledReason = TEXT("当前情境下不再适用");
+			return false;
+		}
+	}
+
+	if (!Choice.RequiredBeliefKey.IsNone())
+	{
+		if (!WS || !WS->IsNPCBeliefTrue(Choice.RequiredBeliefKey))
+		{
+			OutDisabledReason = TEXT("尚未印证对应认知");
 			return false;
 		}
 	}

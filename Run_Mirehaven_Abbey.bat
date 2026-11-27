@@ -15,7 +15,7 @@ echo   [W/A/S/D] 移动   [CapsLock] 步行/慢跑   [C / Ctrl] 潜行蹲伏 (�
 echo   [E]       交互/勘验/阅读/对话 (面向NPC进入 通用筹码组合盘：意图 + 0~2筹码 + 目标)
 echo   [Ctrl+E]  潜行绕背接近 NPC 扒窃或切换 [潜行塞入/栽赃 (Plant)] 标签页
 echo   [Tab/I]   查看背包筹码与属性   [Esc] 取消异步沉吟或打开暂停菜单
-echo   [~ 控制台] cw.Semantic.UseMock 0/1 切换第三方 HTTP 大模型或本地确定性路由
+echo   [~ 控制台] cw.Semantic.UseMock 0/1 切换远端大模型 API (Config/aiworld_llm.json) 或本地 Mock
 echo ================================================================
 
 if not defined UE_ENGINE_ROOT (

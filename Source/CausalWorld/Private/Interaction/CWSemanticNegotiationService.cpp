@@ -28,6 +28,10 @@
 #include "Dialogue/CWSemanticProvider.h"
 #include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
+#include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "Misc/DateTime.h"
+#include "Core/CWTypes.h"
 #include "Engine/EngineTypes.h"
 
 
@@ -122,11 +126,56 @@ namespace
 			{
 				Ctx.VisibleNPCBeliefs.Add(FName(TEXT("Truth.CipherBox.Destroyed")), TEXT("true"));
 			}
+			if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.Vael.InCellar"))))
+			{
+				Ctx.VisibleNPCBeliefs.Add(FName(TEXT("Truth.Vael.InCellar")), TEXT("true"));
+			}
+
+			// 组装玩家已掌握的事实与背包持有摘要（便于 AI 与门禁理解当前语境）
+			TArray<FString> KnownParts;
+			for (const auto& FP : GM->WorldState->GlobalFacts)
+			{
+				KnownParts.Add(FString::Printf(TEXT("Fact:%s(%s)"), *FP.Key.ToString(), *FCWItemUtils::GetItemDisplayName(FP.Key).ToString()));
+			}
+			if (const FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+			{
+				TArray<FString> InvNames;
+				for (const FCWItemStack& Stk : PlayerInv->Stacks)
+				{
+					if (Stk.Count > 0 && Stk.ItemID != FName(TEXT("Item_PlayerCoins")))
+					{
+						InvNames.Add(FString::Printf(TEXT("%s x%d"), *Stk.ItemID.ToString(), Stk.Count));
+					}
+				}
+				if (InvNames.Num() > 0)
+				{
+					KnownParts.Add(FString::Printf(TEXT("HeldItems:[%s]"), *FString::Join(InvNames, TEXT(", "))));
+				}
+			}
+			const int32 PlayerBounty = GM->WorldState->BountyLedger.FindRef(FName(TEXT("Player")));
+			if (PlayerBounty > 0)
+			{
+				KnownParts.Add(FString::Printf(TEXT("PlayerBounty:%d"), PlayerBounty));
+			}
+			Ctx.PlayerKnownSummary = KnownParts.Num() > 0 ? FString::Join(KnownParts, TEXT(" | ")) : TEXT("None");
 		}
 
-		if (TargetNPC && TargetNPC->ActionRuleSet)
+		if (TargetNPC)
 		{
-			Ctx.AllowedVerbs = TargetNPC->ActionRuleSet->AllowedVerbs;
+			FString AlertStr = TEXT("Normal");
+			if (ACWAIController* AI = TargetNPC->GetCWAIController())
+			{
+				if (AI->GetAlertLevel() == ECWAlertLevel::Hostile) AlertStr = TEXT("Hostile");
+				else if (AI->GetAlertLevel() == ECWAlertLevel::Suspicious) AlertStr = TEXT("Suspicious");
+			}
+			const FName RoleName = TargetNPC->SpecialStats ? TargetNPC->SpecialStats->RoleName : NAME_None;
+			Ctx.NPCSituationSummary = FString::Printf(TEXT("DisplayName=%s; Role=%s; Alert=%s"),
+				*TargetNPC->DisplayName.ToString(), *RoleName.ToString(), *AlertStr);
+
+			if (TargetNPC->ActionRuleSet)
+			{
+				Ctx.AllowedVerbs = TargetNPC->ActionRuleSet->AllowedVerbs;
+			}
 		}
 		if (GM && GM->QuestSubsystem)
 		{
@@ -252,17 +301,47 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 		return Verdict;
 	}
 
-	// 1. 优先初始化 TextAssembler 并按 4 条反疲劳原则生成受控台词
+	// 1. 优先初始化 TextAssembler；若远端 LLM 提案未触发门禁拦截且给出情景对白 [D:...]，优先采信该对白
 	if (!GM->TextAssembler)
 	{
 		GM->TextAssembler = NewObject<UCWTextAssembler>(GM);
 	}
 	const FName PrimaryChip = Context.SelectedChipIDs.Num() > 0 ? Context.SelectedChipIDs[0] : NAME_None;
-	OutControlledDialogue = GM->TextAssembler->AssembleFromVerdict(
+	const FString AssembledDialogue = GM->TextAssembler->AssembleFromVerdict(
 		TargetNPC->NPCID,
 		Verdict,
 		PrimaryChip,
 		TargetNPC->DialogueState);
+	if (!Verdict.bInterceptedByGate && Verdict.FinalSlots.SuggestedDialogue.Len() >= 4)
+	{
+		OutControlledDialogue = Verdict.FinalSlots.SuggestedDialogue;
+	}
+	else
+	{
+		OutControlledDialogue = AssembledDialogue;
+	}
+
+	// 记录门禁裁决与最终输出对白日志 (CausalWorld.log + AI_Interactions.log)
+	{
+		const FString GateLine = FString::Printf(
+			TEXT("[AI-GATE] NPC=%s | Allowed=%s | Intercepted=%s(%s) | FinalVerb=%d Target=%s Tier=%d | FinalDialogue=%s"),
+			*TargetNPC->NPCID.ToString(),
+			Verdict.bAllowed ? TEXT("true") : TEXT("false"),
+			Verdict.bInterceptedByGate ? TEXT("true") : TEXT("false"),
+			*Verdict.InterceptReason,
+			static_cast<int32>(Verdict.FinalSlots.Verb),
+			*Verdict.FinalSlots.TargetID.ToString(),
+			static_cast<int32>(Verdict.FinalSlots.Tier),
+			*OutControlledDialogue);
+		UE_LOG(LogCW, Display, TEXT("%s"), *GateLine);
+		const FString TracePath = FPaths::ProjectSavedDir() / TEXT("Logs/AI_Interactions.log");
+		FFileHelper::SaveStringToFile(
+			FString::Printf(TEXT("[%s] %s\n"), *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S")), *GateLine),
+			*TracePath,
+			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+			&IFileManager::Get(),
+			FILEWRITE_Append);
+	}
 
 	// 2. 写回局部认知更新 (NPCBeliefs)
 	for (const auto& Pair : Verdict.BeliefUpdates)

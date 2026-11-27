@@ -565,5 +565,28 @@ bool UCWAgentMind::Parse7SlotString(const FString& InStr, FCWSevenSlotOutput& Ou
 
 	// 7. [X] TargetID
 	OutResult.TargetID = XVal.IsEmpty() ? FName(TEXT("None")) : FName(*XVal);
+
+	// 8. 可选 [D:...] 实时情景化角色对白（兼容尾行省略右括号情况）
+	OutResult.SuggestedDialogue.Empty();
+	const int32 DStart = InStr.Find(TEXT("[D:"));
+	if (DStart != INDEX_NONE)
+	{
+		FString DVal = ExtractValue(DStart, TEXT("[D:"));
+		if (DVal.IsEmpty())
+		{
+			DVal = InStr.Mid(DStart + 3);
+		}
+		DVal.TrimStartAndEndInline();
+		if (DVal.EndsWith(TEXT("]")))
+		{
+			DVal.LeftChopInline(1);
+		}
+		DVal.TrimStartAndEndInline();
+		// 清洗意外夹带的系统标签碎片
+		if (!DVal.IsEmpty() && !DVal.Contains(TEXT("[T:")) && !DVal.Contains(TEXT("[A:")))
+		{
+			OutResult.SuggestedDialogue = DVal;
+		}
+	}
 	return true;
 }

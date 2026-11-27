@@ -29,13 +29,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
 	FString ModelName = TEXT("gpt-4o-mini");
 
-	/** @brief 请求超时秒数 */
+	/** @brief 请求超时秒数（兼容推理模型思考耗时） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
-	float TimeoutSeconds = 6.0f;
+	float TimeoutSeconds = 35.0f;
 
-	/** @brief 可选显式 API Key（为空时自动读取环境变量 CW_LLM_API_KEY / OPENAI_API_KEY） */
+	/** @brief 单次请求最大输出 Token */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
+	int32 MaxTokens = 256;
+
+	/** @brief 是否通过 chat_template_kwargs.enable_thinking=false 关闭推理思维链，实现毫秒级非推理响应 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
+	bool bDisableThinking = true;
+
+	/** @brief 可选显式 API Key（为空时自动读取 Config/aiworld_llm.json 或环境变量 CW_LLM_API_KEY / OPENAI_API_KEY） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
 	FString ApiKeyOverride;
+
+	/** @brief 按需加载本地 Config/aiworld_llm.json 与环境变量覆盖 */
+	void EnsureConfigLoaded();
 
 	virtual FGuid RequestSemanticRouteAsync(const FCWSemanticQueryContext& Context, FOnSemanticRouteCompleted Callback) override;
 	virtual void CancelRequest(const FGuid& RequestId) override;

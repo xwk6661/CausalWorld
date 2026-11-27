@@ -548,6 +548,10 @@ struct CAUSALWORLD_API FCWSevenSlotOutput
 	/** 原始 7-Slot 紧凑字符串 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
 	FString Raw7SlotString;
+
+	/** 可选的实时 AI 情景化角色对白回复 ([D:...])，仅在门禁放行或立场未被改写时采信 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "7Slot")
+	FString SuggestedDialogue;
 };
 
 /**
@@ -589,6 +593,14 @@ struct CAUSALWORLD_API FCWSemanticQueryContext
 	/** 玩家随身持有的银币数量（只读快照） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
 	int32 PlayerCoins = 0;
+
+	/** 玩家已探索/持有的实体与公开事实摘要（严格隔离未公开 WorldTruth） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	FString PlayerKnownSummary;
+
+	/** 目标 NPC 身份、当前情绪、双层关系及在场位置情境摘要 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")
+	FString NPCSituationSummary;
 
 	/** 是否来自 Mock 开关或指定场景 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SemanticQuery")

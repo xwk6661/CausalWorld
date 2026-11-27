@@ -112,6 +112,26 @@ FText FCWItemUtils::GetItemDisplayName(FName ItemID)
 	{
 		return FText::FromString(TEXT("马厩撤离门钥匙"));
 	}
+	if (ItemID == FName(TEXT("Currency_Coin")))
+	{
+		return FText::FromString(TEXT("随身银币"));
+	}
+	if (ItemID == FName(TEXT("Fact_Board_QuarantineDecree_Read")))
+	{
+		return FText::FromString(TEXT("疫病封锁令情报"));
+	}
+	if (ItemID == FName(TEXT("Fact_Notice_Read")))
+	{
+		return FText::FromString(TEXT("修道院告示情报"));
+	}
+	if (ItemID == FName(TEXT("Belief.Player.PoisonIsAconite")))
+	{
+		return FText::FromString(TEXT("乌头碱毒理实锤"));
+	}
+	if (ItemID == FName(TEXT("Truth.CipherBox.Destroyed")))
+	{
+		return FText::FromString(TEXT("密匣已销毁实情"));
+	}
 
 	// Fallback to cleaned readable name
 	FString Cleaned = IDStr;

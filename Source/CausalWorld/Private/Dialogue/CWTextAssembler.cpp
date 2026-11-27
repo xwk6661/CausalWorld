@@ -127,25 +127,56 @@ void UCWTextAssembler::EnsureBuiltinTablesInitialized()
 		BuiltinL1Rows.Add(TPair<FName, FCWDialogueL1HeroRow>(FName(RowId), Row));
 	};
 
-	// L1 高光精准命中池 (每句 <= 65 字)
+	// L1 高光精准命中池 (每句 <= 65 字，情景化覆盖全部核心 NPC 路由)
 	AddL1(TEXT("L1_Nera_PoisonTest"), 120, TEXT("NPC_ApothecaryNera"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Item_SedativeVial"),
-		TEXT("这气味错不了，是致命乌头碱！||这是极烈的乌头碱残液，信使绝非病死！"));
+		TEXT("这气味错不了，是致命乌头碱！信使绝非病死，你快拿着实锤去禀报维尔吧！||瓶底残液确是乌头碱剧毒！真凶用安神药瓶作掩护下了死手，千万别供出我。"));
 	AddL1(TEXT("L1_Nera_ForgeNote"), 120, TEXT("NPC_ApothecaryNera"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Item_FakePlagueNote"),
-		TEXT("别声张！疫病诊断书拿去，切勿供出我！||拿着这份诊断书快走，出事别提我的名字！"));
+		TEXT("别声张！伪造疫病诊断书给你开好了，拿去糊弄维尔切勿供出我！||出库单和毒瓶的事算你抓住了把柄……这份诊断书拿去，出事别提我。"));
+	AddL1(TEXT("L1_Nera_BuyLockpick"), 120, TEXT("NPC_ApothecaryNera"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Item_LockpickSet"),
+		TEXT("二十五枚银币点清了，这套【万能开锁工具】归你！记住正门大锁撬不开，去试试书房门或地窖铁栅吧。||银币收妥，【万能开锁工具】给你备好了。潜行避开耳目再动手撬锁，别惹裁判官盯上。"));
+	AddL1(TEXT("L1_Nera_UnlockVent"), 120, TEXT("NPC_ApothecaryNera"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Gate_CellarVent"),
+		TEXT("十五枚银币收下了！地窖东角【潜行铁栅】的暗栓我已经松开，蹲下身钻出去就是山谷外！||按规矩办事——地窖通风铁栅的卡扣已经帮你挑开，潜行过去就能摸出修道院。"));
+	AddL1(TEXT("L1_Nera_NoCoinsLockpick"), 115, TEXT("NPC_ApothecaryNera"), TEXT("F_ASK_GAP"), TEXT("R_INSUFFICIENT_RESOURCES"), TEXT("Item_LockpickSet"),
+		TEXT("这套精工开锁工具实价二十五枚银币，少一个子儿都不卖，凑齐了再来找我。||你手头银币不够二十五枚，先去别处凑凑盘缠再来购置吧。"));
+	AddL1(TEXT("L1_Nera_NoCoinsVent"), 115, TEXT("NPC_ApothecaryNera"), TEXT("F_ASK_GAP"), TEXT("R_INSUFFICIENT_RESOURCES"), TEXT("Gate_CellarVent"),
+		TEXT("通风铁栅的门路费要十五枚银币，手头拮据就先去搜搜箱子吧，恕不赊欠。||十五枚银币才能打点开通地窖通风口，凑齐再来开口。"));
+	AddL1(TEXT("L1_Nera_NoAuth"), 125, TEXT("NPC_ApothecaryNera"), TEXT("F_DENY_RULE"), TEXT("R_UNAUTHORIZED_ACTION"), TEXT("*"),
+		TEXT("我只是个配药商贩，哪来的权力拿人办案？要指证或抓凶，找大堂里佩剑的裁判官维尔去！||别把裁判所的拿人差事推给我！我无权抓捕任何人，找维尔裁判官禀报才对。"));
+	AddL1(TEXT("L1_Nera_AskGap"), 105, TEXT("NPC_ApothecaryNera"), TEXT("F_ASK_GAP"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT("*"),
+		TEXT("想鉴毒就把从尸体找到的【残余毒药瓶】递进交涉盘；要买开锁器或问通风口，备好银币再点目标就行！||我这儿不接空口白话——验毒交药瓶，买工具或借道拿银币来换。"));
+
 	AddL1(TEXT("L1_Vael_FakePass"), 115, TEXT("NPC_InquisitorVael"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Item_RoyalPass"),
-		TEXT("原是急症瘟疫，拿着路条速离修道院。||既如此便按疫病结案，持路条通行吧。"));
+		TEXT("原是急症瘟疫……既已出具药理诊断，本官便签发【王室特许路条】，速从马厩或正门离开吧！||既然确系突发疫病而非谋杀，手续齐全，拿着【王室特许路条】尽快离院。"));
 	AddL1(TEXT("L1_Vael_ExposeLie"), 130, TEXT("NPC_InquisitorVael"), TEXT("F_EXPOSE_LIE"), TEXT("R_CONTRADICTS_BELIEF"), TEXT("Item_FakePlagueNote"),
-		TEXT("前面还说毒杀，现在又递疫病书？当场没收！||谎话连篇！伪造诊断书也敢呈堂，记罪加赏！"));
+		TEXT("先前已证实是乌头碱剧毒，现在竟拿伪造疫病诊断书糊弄本官？！当场没收，加计悬赏！||谎话连篇！信使明明中了乌头碱毒，你竟敢呈递伪造诊断书，即刻缉拿记罪！"));
 	AddL1(TEXT("L1_Vael_InspectAbbot"), 120, TEXT("NPC_InquisitorVael"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("NPC_AbbotCorvus"),
-		TEXT("站着别动，我亲自过去搜搜{RefPhrase}！||敢在本官眼皮下生事？站住让我搜他口袋！"));
+		TEXT("站着别动！既有物证线索指向，本官这便亲自过去搜查{RefPhrase}！||敢在本官眼皮下私藏东西？待着别走，我去搜一搜{RefPhrase}的随身口袋！"));
+	AddL1(TEXT("L1_Vael_InspectAbbotGap"), 115, TEXT("NPC_InquisitorVael"), TEXT("F_ASK_GAP"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT("NPC_AbbotCorvus"),
+		TEXT("你想让我当众搜查{RefPhrase}？虽说疑点重重，至少拿出一条实在线索或物证再来指认！||空口无凭难服众——先去取些实质证据，本官再去查验{RefPhrase}。"));
 	AddL1(TEXT("L1_Vael_DispatchCellar"), 120, TEXT("NPC_InquisitorVael"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Zone_ApothecaryCellar"),
-		TEXT("私酒藏匿地窖？我这就下去彻查！||好大的胆子，等我亲赴地窖清点账本！"));
+		TEXT("私酒账本竟牵扯南侧地窖？好大的胆子！我这就亲赴【草药地窖】彻查一遍！||竟敢在修道院地窖私酿牟利？且等本官下去清点账目，大堂暂且你自己小心！"));
 	AddL1(TEXT("L1_Vael_ArrestDorn"), 125, TEXT("NPC_InquisitorVael"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("NPC_CaravanMasterDorn"),
-		TEXT("毒粉铁匣人赃并获！立刻拿下{RefPhrase}！||真凶就是{RefPhrase}！随我前去缉拿！"));
+		TEXT("毒粉铁匣人赃并获！真凶正是{RefPhrase}，随我即刻前去拿下这名贼首！||证据确凿！{RefPhrase}毒杀信使、图谋密匣，容不得他再逃，跟我去缉拿！"));
+	AddL1(TEXT("L1_Vael_DornGap"), 115, TEXT("NPC_InquisitorVael"), TEXT("F_ASK_GAP"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT("NPC_CaravanMasterDorn"),
+		TEXT("仅靠零星物证还不足以当堂定{RefPhrase}的死罪！须有【乌头碱残粉】再配密匣或毒理实锤，才好拿人！||证据链尚缺关键一环，再深入搜一搜马厩商队药箱或礼拜堂线索，再来定罪！"));
+	AddL1(TEXT("L1_Vael_AskGap"), 105, TEXT("NPC_InquisitorVael"), TEXT("F_ASK_GAP"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT("*"),
+		TEXT("空口讨要通行路条绝无可能。要么归还【王室加密铁匣】或诊断文书，要么呈上指证真凶的铁证再来。||本官奉命封锁修道院，不收虚言——拿得出实打实的证物或定罪证据再开口。"));
+
 	AddL1(TEXT("L1_Dorn_ProvokeVael"), 125, TEXT("NPC_CaravanMasterDorn"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("NPC_InquisitorVael"),
-		TEXT("维尔已经知情？老子先宰了那条鹰犬！||既然走漏风声，就先拿{RefPhrase}开刀！"));
+		TEXT("维尔那条老狗已经查到我头上了？！既然撕破脸皮，老子先下手宰了{RefPhrase}！||风声已经漏给{RefPhrase}了？别废话，趁还没被围住，老子先冲去解决那条鹰犬！"));
+	AddL1(TEXT("L1_Dorn_OpenStable"), 120, TEXT("NPC_CaravanMasterDorn"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Gate_StableExit"),
+		TEXT("哈哈，爽快！东西我收下了，【马厩后院木门】现在为你大开，沿着后巷赶紧出山吧！||够意思！马厩撤离木门已经抽栓放行——动作快点，趁维尔还在前厅赶紧溜！"));
+	AddL1(TEXT("L1_Dorn_ExposeLie"), 115, TEXT("NPC_CaravanMasterDorn"), TEXT("F_EXPOSE_LIE"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT("*"),
+		TEXT("连匣子的影子都没见着，拿什么跟我换【马厩后院木门】？把铁匣或维尔的风声掏出来再谈！||别想空手套白狼！没拿着铁匣或者能掀翻维尔的实情，休想从老子这门走！"));
+
 	AddL1(TEXT("L1_Abbot_LedgerYield"), 120, TEXT("NPC_AbbotCorvus"), TEXT("F_BLACKMAIL_YIELD"), TEXT("G_REASON_SELF_GUILT"), TEXT("Item_BellTowerKey"),
-		TEXT("住口！私酒账本千万收好，钟楼铜匙给你！||别让维尔看见，拿了铜匙从钟楼走吧！"));
+		TEXT("住口！私酒账本千万收紧了，【钟楼暗道铜匙】这就交给你——从礼拜堂东门偷偷走吧！||别、别让维尔瞧见那本账！铜匙拿好，自己去开钟楼暗道木门，千万替我遮掩！"));
+	AddL1(TEXT("L1_Abbot_OpenBellGate"), 120, TEXT("NPC_AbbotCorvus"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Gate_BellTowerSecret"),
+		TEXT("阿弥陀佛……既有你把那匣中之患妥善了结，【钟楼暗道木门】已为你开启，施主请自东侧离开！||老衲这就为你解开钟楼暗道门闩！动作轻些，别惊动了大堂那位裁判官。"));
+	AddL1(TEXT("L1_Abbot_Redirect"), 120, TEXT("NPC_AbbotCorvus"), TEXT("F_REDIRECT_ALT"), TEXT("*"), TEXT("*"),
+		TEXT("加密铁匣既已在壁炉化为灰烬，我再开钟楼暗道恐惹维尔疑心……施主去南侧地窖另寻通风门路，或找多恩周旋吧！||既已焚毁密匣，钟楼这条路便走不通了——听说药商涅拉熟知地窖出口，不妨去问问她。"));
+	AddL1(TEXT("L1_Abbot_AskGap"), 105, TEXT("NPC_AbbotCorvus"), TEXT("F_ASK_GAP"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT("*"),
+		TEXT("施主空着手让老衲开启钟楼暗道，教我如何向圣座交代？若寻到了密匣或足够分量之物，咱们再细谈。||钟楼暗道干系重大，没有实凭实据，老衲实在不敢擅动门锁。"));
 
 	// Beat-2 物理结算专用高光池
 	AddL1(TEXT("Beat2_InspectFound"), 140, TEXT("NPC_InquisitorVael"), TEXT("Beat2_Found"), TEXT("*"), TEXT("*"),
@@ -181,11 +212,15 @@ void UCWTextAssembler::EnsureBuiltinTablesInitialized()
 	AddL2(TEXT("L2_A_Hostile"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("HOSTILE"), TEXT("*"), TEXT(""),
 		{ TEXT("（双目圆睁，杀意陡然暴涨）"), TEXT("（冷笑一声，厉声喝斥）") });
 
-	// L2 Segment B: 裁决立场与理由码 (内聚量词称谓)
+	// L2 Segment B: 裁决立场与理由码 (自然中文表达，杜绝代词词法叠加)
 	AddL2(TEXT("L2_B_Grant"), TEXT("*"), TEXT("Seg_B_Verdict"), TEXT("F_GRANT_ACCESS"), TEXT("*"), TEXT(""),
-		{ TEXT("条件妥当，{RefPhrase}之事就此准行。"), TEXT("既已核实，便依你所请办理。") });
+		{ TEXT("条件妥当，这事我这就替你办妥。"), TEXT("既已核实无误，便依你所请放行。") });
 	AddL2(TEXT("L2_B_AskGap"), TEXT("*"), TEXT("Seg_B_Verdict"), TEXT("F_ASK_GAP"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT(""),
 		{ TEXT("空口无凭，拿来实在的物证再说。"), TEXT("单凭这点线索远远不够定案，再去查清楚。") });
+	AddL2(TEXT("L2_B_AskCoins"), TEXT("*"), TEXT("Seg_B_Verdict"), TEXT("F_ASK_GAP"), TEXT("R_INSUFFICIENT_RESOURCES"), TEXT(""),
+		{ TEXT("你口袋里的银币还不够数，先凑齐了再来开口。"), TEXT("筹码分量太轻，银币凑够数了再谈这桩交易。") });
+	AddL2(TEXT("L2_B_DenyMissingItem"), TEXT("*"), TEXT("Seg_B_Verdict"), TEXT("F_DENY_RULE"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT(""),
+		{ TEXT("你随身根本没带着这件东西，别拿虚话消遣我！"), TEXT("摊开手给我瞧清楚——你手里根本没有那样物件！") });
 	AddL2(TEXT("L2_B_DenyAuth"), TEXT("*"), TEXT("Seg_B_Verdict"), TEXT("F_DENY_RULE"), TEXT("R_UNAUTHORIZED_ACTION"), TEXT(""),
 		{ TEXT("这超出了我的职权范围，休得强人所难。"), TEXT("我无权替你办这种差事，请另寻他处。") });
 	AddL2(TEXT("L2_B_DenyCoins"), TEXT("*"), TEXT("Seg_B_Verdict"), TEXT("F_DENY_RULE"), TEXT("R_INSUFFICIENT_RESOURCES"), TEXT(""),
@@ -359,6 +394,18 @@ FString UCWTextAssembler::AssembleFromVerdict(
 
 	if (BestL1 && !BestL1->Text_Pool.IsEmpty())
 	{
+		// 细粒度情景覆盖：若裁判官因归还真密匣签发王室路条，区分真密匣功劳与伪造疫病诊断书
+		if (BestL1RowID == FName(TEXT("L1_Vael_FakePass")) && PrimaryChipID == FName(TEXT("Item_CipherBox")))
+		{
+			const FString CipherPassText = TEXT("王室火漆竟然完好无损！你为圣座立了大功——【王室特许路条】归你了，马厩与正门即刻放行！");
+			return SegAText.IsEmpty() ? CipherPassText : FString::Printf(TEXT("%s %s"), *SegAText, *CipherPassText);
+		}
+		if (BestL1RowID == FName(TEXT("L1_Dorn_OpenStable")) && PrimaryChipID == FName(TEXT("Item_BlankDecoyBox")))
+		{
+			const FString DecoyText = TEXT("嘿，看这铜扣手艺十有八九没错了！我先收下，【马厩后院木门】给你敞开——等老子过会儿验货可别出岔子！");
+			return SegAText.IsEmpty() ? DecoyText : FString::Printf(TEXT("%s %s"), *SegAText, *DecoyText);
+		}
+
 		TArray<FString> Pool;
 		BestL1->Text_Pool.ParseIntoArray(Pool, TEXT("||"), true);
 		if (Pool.Num() > 0)

@@ -45,6 +45,22 @@ struct CAUSALWORLD_API FCWDialogueChoice
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	FName RequiredItemID = NAME_None;
 
+	/** @brief 可选的前置世界事实要求（须 GlobalFacts 中已登记） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	FName RequiredFactID = NAME_None;
+
+	/** @brief 可选的前置真相键为 true 时才可见（如 Truth.CipherBox.Destroyed） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	FName RequiredTruthKey = NAME_None;
+
+	/** @brief 可选的前置真相键不得为 true（为 true 时隐藏，如门已开启后隐藏旧询问） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	FName ForbiddenTruthKey = NAME_None;
+
+	/** @brief 可选的前置认知键为 true 时才可见（如 Belief.Player.PoisonIsAconite） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	FName RequiredBeliefKey = NAME_None;
+
 	/** @brief 可选的前置属性阈值（如力量 Strength >= 6） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	int32 RequiredMinStatValue = 0;

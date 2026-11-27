@@ -44,15 +44,13 @@ void UCWHUDDialogueOverlay::OpenDialogue(ACWHUD* HUD, ACWNPCCharacter* InNPC)
 	HUD->bCloseButtonHovered = false;
 	HUD->DialogueScrollOffset = 0;
 
-	// Step 2: 初始化筹码组合盘状态（修道院 NPC 默认优先展示通用筹码盘）
+	// Plan A 单一对话流：默认优先进入传统 RPG 问询对白（0 AI 延迟），再由选项或顶部标签切入出示证物/指证盘
 	HUD->OfferTrayIntent = ECWSocialIntent::PersuadeOrNegotiate;
 	HUD->OfferTraySelectedChips.Empty();
 	HUD->OfferTrayOptionalTarget = FName(TEXT("None"));
 	HUD->bOfferTrayAwaitingResponse = false;
 	HUD->LatestOfferTrayDialogue.Empty();
-	const FString NPCIDStr = InNPC ? InNPC->NPCID.ToString() : FString();
-	HUD->bOfferTrayTabActive = NPCIDStr.Contains(TEXT("Vael")) || NPCIDStr.Contains(TEXT("Corvus")) ||
-		NPCIDStr.Contains(TEXT("Nera")) || NPCIDStr.Contains(TEXT("Dorn"));
+	HUD->bOfferTrayTabActive = false;
 
 	APlayerController* PC = HUD->GetOwningPlayerController();
 	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
@@ -256,6 +254,39 @@ void UCWHUDDialogueOverlay::ExecuteChannelOption(ACWHUD* HUD, int32 OptionIndex)
 			return;
 		}
 		const int32 ChoiceIdx = ExecutableIndices[VisibleIdx];
+		const FName RedirectTarget = RawChoices[ChoiceIdx].TargetNodeID;
+		const FString RedirectStr = RedirectTarget.ToString();
+		if (RedirectStr.StartsWith(TEXT("Open")) && RedirectStr.EndsWith(TEXT("Tray")))
+		{
+			if (RedirectTarget == FName(TEXT("OpenAccuseTray")))
+			{
+				HUD->OfferTrayIntent = ECWSocialIntent::ExposeOrAccuse;
+			}
+			else if (RedirectTarget == FName(TEXT("OpenTradeTray")))
+			{
+				HUD->OfferTrayIntent = ECWSocialIntent::TradeOrOffer;
+			}
+			else if (RedirectTarget == FName(TEXT("OpenServiceTray")))
+			{
+				HUD->OfferTrayIntent = ECWSocialIntent::RequestService;
+			}
+			else if (RedirectTarget == FName(TEXT("OpenExtortTray")))
+			{
+				HUD->OfferTrayIntent = ECWSocialIntent::IntimidateOrExtort;
+			}
+			else if (RedirectTarget == FName(TEXT("OpenAccessTray")))
+			{
+				HUD->OfferTrayIntent = ECWSocialIntent::RequestAccess;
+			}
+			else
+			{
+				HUD->OfferTrayIntent = ECWSocialIntent::PersuadeOrNegotiate;
+			}
+			HUD->LatestOfferTrayDialogue.Empty();
+			HUD->bOfferTrayTabActive = true;
+			HUD->HoveredOptionIndex = -1;
+			return;
+		}
 		bool bOk = HUD->CurrentDialogueNPC->DialogueSession->ChooseOption(ChoiceIdx);
 		if (bOk)
 		{
@@ -527,7 +558,7 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 	HUD->DrawRect(HUD->bOfferTrayTabActive ? FLinearColor(0.55f, 0.42f, 0.14f, 0.95f) : FLinearColor(0.10f, 0.15f, 0.24f, 0.92f), TabX, TabY, TabW, TabH);
 	HUD->DrawLine(TabX, TabY, TabX + TabW, TabY, GoldBorder, 1.0f);
 	HUD->DrawLine(TabX, TabY + TabH, TabX + TabW, TabY + TabH, GoldBorder, 1.0f);
-	HUD->DrawText(HUD->bOfferTrayTabActive ? TEXT("模式: 通用筹码盘") : TEXT("切换: 通用筹码盘"), FLinearColor::White, TabX + 14.0f, TabY + 4.0f, nullptr, 0.88f);
+	HUD->DrawText(HUD->bOfferTrayTabActive ? TEXT("← 返回常规对话") : TEXT("切换: 出示物证"), FLinearColor::White, TabX + 14.0f, TabY + 4.0f, nullptr, 0.88f);
 
 	// Interactive Close Button [✕ 离开 (Esc)]
 	const float CloseW = 104.0f;
@@ -575,7 +606,27 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		}
 		else
 		{
-			BodyText = TEXT("（请从下方组合 [意图] + [0~2 枚实体/认知筹码] + [可选指向目标] 发起交涉，严禁自由输入。）");
+			const FName TargetID = HUD->CurrentDialogueNPC->NPCID;
+			if (TargetID == FName(TEXT("NPC_InquisitorVael")))
+			{
+				BodyText = TEXT("「本官已奉命封锁驿站。信使暴毙、王室密匣失踪——把真凶铁证（毒理实锤/密匣/搜出赃物）或合理诊断摆上台面，本官就签发【通行手谕】。」");
+			}
+			else if (TargetID == FName(TEXT("NPC_AbbotCorvus")))
+			{
+				BodyText = TEXT("「愿圣光庇佑……我掌管【钟楼暗道】与书房钥匙。若你能找回或妥善处置王室加密铁匣，暗道的去路好商量；切莫拿地窖账本生事……」");
+			}
+			else if (TargetID == FName(TEXT("NPC_ApothecaryNera")))
+			{
+				BodyText = TEXT("「别把凶案扯到我头上！要买【万能开锁器】（25银币），或是请我鉴别药水毒理，请用下方筹码盘按规矩提议。」");
+			}
+			else if (TargetID == FName(TEXT("NPC_CaravanMasterDorn")))
+			{
+				BodyText = TEXT("「我的商队急着出【马厩后院木门】。搞到那只铁匣卖给我，或者告诉我裁判官维尔掌握了多少内情，咱们立刻做笔交易！」");
+			}
+			else
+			{
+				BodyText = TEXT("（请从下方组合 [意图] + [0~2 枚实体/认知筹码] + [可选指向目标] 发起交涉，严禁自由输入。）");
+			}
 		}
 	}
 	else if (HUD->CurrentDialogueNPC->DialogueSession && !HUD->CurrentDialogueNPC->DialogueSession->bIsEnded)
@@ -853,8 +904,22 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		}
 		else if (Choice.Channel == ECWInteractionChannel::Channel3_EvidenceLeverage)
 		{
-			TagStr = TEXT("出示信物");
-			TagCol = FLinearColor(0.42f, 0.88f, 0.62f);
+			const FString NextStr = Choice.TargetNodeID.ToString();
+			if (Choice.TargetNodeID == FName(TEXT("OpenAccuseTray")) || Choice.TargetNodeID == FName(TEXT("OpenExtortTray")))
+			{
+				TagStr = TEXT("指证/施压");
+				TagCol = FLinearColor(0.95f, 0.56f, 0.34f);
+			}
+			else if (NextStr.StartsWith(TEXT("Open")) && NextStr.EndsWith(TEXT("Tray")))
+			{
+				TagStr = TEXT("出示/交涉");
+				TagCol = FLinearColor(0.42f, 0.88f, 0.62f);
+			}
+			else
+			{
+				TagStr = TEXT("出示信物");
+				TagCol = FLinearColor(0.42f, 0.88f, 0.62f);
+			}
 		}
 
 		if (!TagStr.IsEmpty())
@@ -905,9 +970,5 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 			HUD->DrawRect(GoldBorder, TrackX + 3.0f, ThumbY, TrackW - 6.0f, ThumbH);
 		}
 	}
-
-	// 5. Clean Footer Hint
-	HUD->DrawText(TEXT("按数字键 [1-4] 或点击选项对话  ·  [Esc] 结束交谈"),
-		FLinearColor(0.68f, 0.74f, 0.82f, 0.95f), ContentX, ModalY + ModalH - 24.0f, nullptr, 0.90f);
 }
 
