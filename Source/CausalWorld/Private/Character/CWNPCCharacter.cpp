@@ -3,6 +3,7 @@
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWNPCPerceptionComponent.h"
 #include "Character/CWNPCCombatLibrary.h"
+#include "AI/CWTerritoryEscalationComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
@@ -112,6 +113,7 @@ ACWNPCCharacter::ACWNPCCharacter()
 	// 6. 类魂战斗组件 (CombatComponent)
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 	PerceptionComponent = CreateDefaultSubobject<UCWNPCPerceptionComponent>(TEXT("PerceptionComponent"));
+	TerritoryEscalation = CreateDefaultSubobject<UCWTerritoryEscalationComponent>(TEXT("TerritoryEscalation"));
 
 	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
@@ -839,7 +841,7 @@ void ACWNPCCharacter::UpdateLocomotionAnimInstance()
 	}
 }
 
-bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate)
+bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate, bool bUpperBodyOnly)
 {
 	if (!GetMesh() || !GetMesh()->GetAnimInstance() || bIsDead)
 	{
@@ -848,6 +850,7 @@ bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate)
 
 	FString AnimPath;
 	const FString NameStr = GestureName.ToString().ToLower();
+	bool bDefaultFullBody = false;
 	if (NameStr.Contains(TEXT("talk")))
 	{
 		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Talking.MM_Talking");
@@ -872,6 +875,38 @@ bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate)
 	{
 		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Quick_Formal_Bow.MM_Quick_Formal_Bow");
 	}
+	else if (NameStr.Contains(TEXT("work")) || NameStr.Contains(TEXT("device")) || NameStr.Contains(TEXT("brew")) || NameStr.Contains(TEXT("craft")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Working_On_Device.MM_Working_On_Device");
+		bDefaultFullBody = true;
+	}
+	else if (NameStr.Contains(TEXT("kneel")) || NameStr.Contains(TEXT("inspect")) || NameStr.Contains(TEXT("examine")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Kneeling_Inspecting.MM_Kneeling_Inspecting");
+		bDefaultFullBody = true;
+	}
+	else if (NameStr.Contains(TEXT("pray")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Praying.MM_Praying");
+		bDefaultFullBody = true;
+	}
+	else if (NameStr.Contains(TEXT("think")) || NameStr.Contains(TEXT("study")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Thinking.MM_Thinking");
+	}
+	else if (NameStr.Contains(TEXT("look")) || NameStr.Contains(TEXT("search")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Looking_Around.MM_Looking_Around");
+	}
+	else if (NameStr.Contains(TEXT("argu")) || NameStr.Contains(TEXT("warn")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Standing_Arguing.MM_Standing_Arguing");
+	}
+	else if (NameStr.Contains(TEXT("place")) || NameStr.Contains(TEXT("tend")) || NameStr.Contains(TEXT("warm")))
+	{
+		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Tender_Placement.MM_Tender_Placement");
+		bDefaultFullBody = true;
+	}
 	else
 	{
 		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Talking.MM_Talking");
@@ -879,10 +914,11 @@ bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate)
 
 	if (UAnimSequence* AnimSeq = LoadObject<UAnimSequence>(nullptr, *AnimPath))
 	{
+		const FName TargetSlot = (bUpperBodyOnly && !bDefaultFullBody) ? FName(TEXT("UpperBody")) : FName(TEXT("DefaultSlot"));
 		GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
-			AnimSeq, FName(TEXT("DefaultSlot")), 0.15f, 0.20f, PlayRate);
-		UE_LOG(LogCW, Log, TEXT("[NPC Gesture] %s 成功播放表演动画: %s (速率: %.2f)"),
-			*NPCID.ToString(), *AnimPath, PlayRate);
+			AnimSeq, TargetSlot, 0.15f, 0.20f, PlayRate);
+		UE_LOG(LogCW, Log, TEXT("[NPC Gesture] %s 播放动作 %s (Slot=%s, Rate=%.2f)"),
+			*NPCID.ToString(), *AnimPath, *TargetSlot.ToString(), PlayRate);
 		return true;
 	}
 	return false;
@@ -1074,6 +1110,10 @@ bool ACWNPCCharacter::TriggerMeleeAttack(AActor* TargetActor)
 
 void ACWNPCCharacter::Die()
 {
+	if (ACWAIController* AI = GetCWAIController())
+	{
+		AI->ReleaseActiveSmartObjectSlot();
+	}
 	UCWNPCCombatLibrary::Die(this);
 }
 

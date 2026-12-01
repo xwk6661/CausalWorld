@@ -25,6 +25,7 @@
 #include "Character/CWCharacter.h"
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
+#include "AI/CWTerritoryEscalationComponent.h"
 #include "Core/CWSaveManager.h"
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
@@ -641,6 +642,19 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 		if (ACWAIController* CWAI = GuardHans->GetCWAIController())
 		{
 			CWAI->RegisterPackages(GuardHans->InlineAIPackages);
+		}
+		if (GuardHans->TerritoryEscalation)
+		{
+			FCWTerritoryZoneRule NorthGateRule;
+			NorthGateRule.ZoneID = FName(TEXT("Zone_NorthGateRestricted"));
+			NorthGateRule.ZoneCenter = FVector(0.0f, -2180.0f, 98.0f);
+			NorthGateRule.ZoneRadius = 220.0f;
+			NorthGateRule.GuardHomeAnchor = GuardHans->GetActorLocation();
+			NorthGateRule.LeashDistance = 850.0f;
+			NorthGateRule.RequiredPassFactTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Fact.Guard.Yielded")), false);
+			NorthGateRule.RequiredInventoryPassItemID = FName(TEXT("Item_PassagePermit"));
+			NorthGateRule.WarningGraceSeconds = 7.0f;
+			GuardHans->TerritoryEscalation->ConfigureTerritoryRule(NorthGateRule);
 		}
 	}
 

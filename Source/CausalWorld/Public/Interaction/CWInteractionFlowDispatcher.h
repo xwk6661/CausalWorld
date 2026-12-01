@@ -209,7 +209,8 @@ public:
 		ACWNPCCharacter* TargetNPC,
 		const FCWSemanticQueryContext& Context,
 		const FCWPostGateVerdict& Verdict,
-		FString& OutControlledDialogue);
+		FString& OutControlledDialogue,
+		const FString& InPolishedDialogueOverride = FString());
 
 	/** @brief 异步提交通用筹码组合盘请求（含 Beat 0 沉吟与 Esc 中途取消保护） */
 	FGuid SubmitOfferTrayAsync(

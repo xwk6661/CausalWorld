@@ -17,6 +17,7 @@
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
+#include "Interaction/CWSmartObjectRegistrySubsystem.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -59,6 +60,15 @@ void UCWAIPackageExecutor::ExecuteCurrentPackage(ACWAIController* AI, float Delt
 		break;
 	case ECWAIPackageType::Yield:
 		AI->ExecuteYieldPackage(DeltaTime);
+		break;
+	case ECWAIPackageType::WorkStation:
+		AI->ExecuteWorkStationPackage(DeltaTime);
+		break;
+	case ECWAIPackageType::ReportEvent:
+		AI->ExecuteReportEventPackage(DeltaTime);
+		break;
+	case ECWAIPackageType::TerritoryEscort:
+		AI->ExecuteTerritoryEscortPackage(DeltaTime);
 		break;
 	default:
 		break;
@@ -349,6 +359,266 @@ void UCWAIPackageExecutor::ExecuteYieldPackage(ACWAIController* AI, float DeltaT
 		FRotator TargetRot = Dir.Rotation();
 		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), TargetRot, DeltaTime, 8.0f));
 		AI->DriveMovementTowards(YieldTarget, 20.0f, 0.5f, true);
+	}
+}
+
+void UCWAIPackageExecutor::ExecuteWorkStationPackage(ACWAIController* AI, float DeltaTime)
+{
+	if (!AI) { return; }
+	ACWNPCCharacter* NPC = AI->GetControlledNPC();
+	UWorld* World = AI->GetWorld();
+	if (!NPC || NPC->IsDead() || !World)
+	{
+		return;
+	}
+
+	UCWSmartObjectRegistrySubsystem* Registry = World->GetSubsystem<UCWSmartObjectRegistrySubsystem>();
+	if (!AI->ActiveSmartObjectReservation.IsValid() && Registry)
+	{
+		const FVector SearchOrigin = AI->CurrentPackage.AnchorLocation.IsNearlyZero()
+			? NPC->GetActorLocation()
+			: AI->CurrentPackage.AnchorLocation;
+		FCWSmartObjectReservation NewRes;
+		if (Registry->TryAcquireBestSlot(
+			NPC->NPCID,
+			SearchOrigin,
+			AI->CurrentPackage.SmartObjectSearchRadius,
+			AI->CurrentPackage.SmartObjectSlotQuery,
+			AI->CurrentPackage.DesiredSlotActionTag,
+			NewRes,
+			22.0f))
+		{
+			AI->ActiveSmartObjectReservation = NewRes;
+			FVector SlotLoc;
+			FRotator SlotRot;
+			if (Registry->GetReservationWorldTransform(NewRes, SlotLoc, SlotRot))
+			{
+				AI->CurrentDestination = SlotLoc;
+				AI->DesiredStationRotation = SlotRot;
+				AI->bHasDesiredStationRotation = true;
+			}
+		}
+	}
+
+	const FVector PawnLoc = NPC->GetActorLocation();
+	const float Dist2D = FVector::Dist2D(PawnLoc, AI->CurrentDestination);
+	const float EffectiveAccept = FMath::Max(55.0f, AI->CurrentPackage.AcceptanceRadius);
+
+	if (Dist2D > EffectiveAccept)
+	{
+		AI->SetActionState(ECWAIActionState::Moving);
+		const FVector MoveDir = (AI->CurrentDestination - PawnLoc).GetSafeNormal2D();
+		if (!MoveDir.IsNearlyZero())
+		{
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), MoveDir.Rotation(), DeltaTime, 7.0f));
+			AI->DriveMovementTowards(AI->CurrentDestination, EffectiveAccept, 0.75f, true);
+		}
+		return;
+	}
+
+	// 抵达工位：停止移动并平滑对齐交互面朝向
+	AI->StopMovement();
+	AI->SetActionState(ECWAIActionState::Dwelling);
+	if (AI->bHasDesiredStationRotation)
+	{
+		NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), AI->DesiredStationRotation, DeltaTime, 6.0f));
+	}
+
+	if (Registry && AI->ActiveSmartObjectReservation.IsValid())
+	{
+		Registry->RenewReservation(AI->ActiveSmartObjectReservation, 22.0f);
+	}
+
+	const FName DesiredGesture = !AI->CurrentPackage.WorkGestureOverride.IsNone()
+		? AI->CurrentPackage.WorkGestureOverride
+		: (AI->ActiveSmartObjectReservation.IsValid() ? AI->ActiveSmartObjectReservation.GestureName : FName(TEXT("Working_On_Device")));
+	const bool bUseUpper = AI->ActiveSmartObjectReservation.IsValid() ? AI->ActiveSmartObjectReservation.bUseUpperBodySlot : false;
+
+	if (!AI->bIsDwelling)
+	{
+		AI->bIsDwelling = true;
+		AI->CurrentDwellTimer = 0.0f;
+		AI->CurrentDwellDuration = AI->CurrentPackage.GetRandomDwellTime();
+		AI->WorkGestureRepeatTimer = 0.0f;
+		NPC->PlayGesture(DesiredGesture, 0.95f, bUseUpper);
+	}
+	else
+	{
+		AI->CurrentDwellTimer += DeltaTime;
+		AI->WorkGestureRepeatTimer += DeltaTime;
+		if (AI->CurrentPackage.bLoopWorkGesture && AI->WorkGestureRepeatTimer >= 4.2f)
+		{
+			AI->WorkGestureRepeatTimer = 0.0f;
+			NPC->PlayGesture(DesiredGesture, 0.95f, bUseUpper);
+			if (AI->CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 30)
+			{
+				const int32 BarkIdx = FMath::RandRange(0, AI->CurrentPackage.IdleBarks.Num() - 1);
+				AI->EmitBark(AI->CurrentPackage.IdleBarks[BarkIdx]);
+			}
+		}
+
+		if (AI->CurrentDwellTimer >= AI->CurrentDwellDuration)
+		{
+			AI->bIsDwelling = false;
+			AI->CurrentDwellTimer = 0.0f;
+			AI->ReleaseActiveSmartObjectSlot();
+		}
+	}
+}
+
+void UCWAIPackageExecutor::ExecuteReportEventPackage(ACWAIController* AI, float DeltaTime)
+{
+	if (!AI) { return; }
+	ACWNPCCharacter* NPC = AI->GetControlledNPC();
+	UWorld* World = AI->GetWorld();
+	if (!NPC || NPC->IsDead() || !World)
+	{
+		return;
+	}
+
+	ACWNPCCharacter* TargetAuthority = nullptr;
+	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	{
+		if (ACWNPCCharacter* Candidate = *It)
+		{
+			if (Candidate != NPC && !Candidate->IsDead() && Candidate->NPCID == AI->CurrentPackage.TargetEntityID)
+			{
+				TargetAuthority = Candidate;
+				break;
+			}
+		}
+	}
+
+	const FVector TargetLoc = TargetAuthority ? TargetAuthority->GetActorLocation() : AI->CurrentDestination;
+	const FVector PawnLoc = NPC->GetActorLocation();
+	const float Dist2D = FVector::Dist2D(PawnLoc, TargetLoc);
+
+	if (!AI->bReportDelivered && Dist2D > 185.0f)
+	{
+		AI->SetActionState(ECWAIActionState::Moving);
+		const FVector MoveDir = (TargetLoc - PawnLoc).GetSafeNormal2D();
+		if (!MoveDir.IsNearlyZero())
+		{
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), MoveDir.Rotation(), DeltaTime, 9.0f));
+			AI->DriveMovementTowards(TargetLoc, 165.0f, 1.0f, true);
+		}
+		return;
+	}
+
+	AI->StopMovement();
+	AI->SetActionState(ECWAIActionState::Interacting);
+
+	if (TargetAuthority)
+	{
+		const FVector FaceDir = (TargetAuthority->GetActorLocation() - PawnLoc).GetSafeNormal2D();
+		if (!FaceDir.IsNearlyZero())
+		{
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), FaceDir.Rotation(), DeltaTime, 8.0f));
+		}
+	}
+
+	if (!AI->bReportDelivered)
+	{
+		AI->bReportDelivered = true;
+		AI->CurrentDwellTimer = 0.0f;
+		NPC->PlayGesture(FName(TEXT("Talking")), 1.05f, true);
+		AI->EmitBark(FText::FromString(TEXT("出事了！刚有人在附近鬼鬼祟祟行窃闯入，快过去查看！")));
+
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation && !AI->CurrentPackage.ReportBeliefKey.IsNone())
+			{
+				GM->WorldSimulation->SetNPCBelief(AI->CurrentPackage.ReportBeliefKey, AI->CurrentPackage.ReportBeliefValue);
+			}
+		}
+
+		if (TargetAuthority)
+		{
+			if (ACWAIController* AuthAI = TargetAuthority->GetCWAIController())
+			{
+				const FVector CrimeSpot = AI->CurrentPackage.AnchorLocation.IsNearlyZero()
+					? PawnLoc
+					: AI->CurrentPackage.AnchorLocation;
+				AuthAI->TriggerSuspiciousInvestigation(CrimeSpot, FText::FromString(TEXT("竟有此事？！带我去那片区域看看！")));
+			}
+		}
+		return;
+	}
+
+	AI->CurrentDwellTimer += DeltaTime;
+	if (AI->CurrentDwellTimer >= 2.2f)
+	{
+		const FName CompletedName = AI->CurrentPackage.PackageName;
+		AI->RemoveRegisteredPackageByName(CompletedName);
+		AI->EvaluateActivePackage();
+	}
+}
+
+void UCWAIPackageExecutor::ExecuteTerritoryEscortPackage(ACWAIController* AI, float DeltaTime)
+{
+	if (!AI) { return; }
+	ACWNPCCharacter* NPC = AI->GetControlledNPC();
+	UWorld* World = AI->GetWorld();
+	if (!NPC || NPC->IsDead() || !World)
+	{
+		return;
+	}
+
+	APlayerController* PC = World->GetFirstPlayerController();
+	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
+	if (!PlayerPawn)
+	{
+		return;
+	}
+
+	const FVector Anchor = AI->CurrentPackage.AnchorLocation.IsNearlyZero()
+		? NPC->InitialSpawnLocation
+		: AI->CurrentPackage.AnchorLocation;
+	const float LeashRadius = AI->CurrentPackage.WanderRadius > 100.0f ? AI->CurrentPackage.WanderRadius : 900.0f;
+	const FVector PlayerLoc = PlayerPawn->GetActorLocation();
+	const FVector PawnLoc = NPC->GetActorLocation();
+
+	// 沿着从领地核心指向入侵者的方向抵近拦阻，同时严格约束在警戒牵引半径内
+	FVector InterceptPoint = PlayerLoc;
+	const float AnchorToPlayer = FVector::Dist2D(Anchor, PlayerLoc);
+	if (AnchorToPlayer > LeashRadius)
+	{
+		const FVector ClampedDir = (PlayerLoc - Anchor).GetSafeNormal2D();
+		InterceptPoint = Anchor + ClampedDir * LeashRadius;
+	}
+
+	const float DistToPlayer = FVector::Dist2D(PawnLoc, PlayerLoc);
+	const float DesiredStandOff = FMath::Max(140.0f, AI->CurrentPackage.AcceptanceRadius);
+
+	if (DistToPlayer > DesiredStandOff && FVector::Dist2D(PawnLoc, InterceptPoint) > 90.0f)
+	{
+		AI->SetActionState(ECWAIActionState::Moving);
+		const FVector MoveDir = (InterceptPoint - PawnLoc).GetSafeNormal2D();
+		if (!MoveDir.IsNearlyZero())
+		{
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), MoveDir.Rotation(), DeltaTime, 8.0f));
+			AI->DriveMovementTowards(InterceptPoint, DesiredStandOff, 0.85f, true);
+		}
+	}
+	else
+	{
+		AI->StopMovement();
+		AI->SetActionState(ECWAIActionState::Dwelling);
+		const FVector FaceDir = (PlayerLoc - PawnLoc).GetSafeNormal2D();
+		if (!FaceDir.IsNearlyZero())
+		{
+			NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), FaceDir.Rotation(), DeltaTime, 9.0f));
+		}
+	}
+
+	AI->EscortGestureCooldownTimer -= DeltaTime;
+	if (AI->EscortGestureCooldownTimer <= 0.0f)
+	{
+		AI->EscortGestureCooldownTimer = 2.6f;
+		const FName WarningAnim = !AI->CurrentPackage.WorkGestureOverride.IsNone()
+			? AI->CurrentPackage.WorkGestureOverride
+			: FName(TEXT("Dismissing_Gesture"));
+		NPC->PlayGesture(WarningAnim, 1.05f, true);
 	}
 }
 

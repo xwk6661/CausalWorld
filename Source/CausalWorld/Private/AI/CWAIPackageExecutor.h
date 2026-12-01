@@ -27,6 +27,9 @@ public:
 	static void ExecuteFleePackage(ACWAIController* AI, float DeltaTime);
 	static void ExecuteDialoguePackage(ACWAIController* AI, float DeltaTime);
 	static void ExecuteYieldPackage(ACWAIController* AI, float DeltaTime);
+	static void ExecuteWorkStationPackage(ACWAIController* AI, float DeltaTime);
+	static void ExecuteReportEventPackage(ACWAIController* AI, float DeltaTime);
+	static void ExecuteTerritoryEscortPackage(ACWAIController* AI, float DeltaTime);
 	static void TickPerceptionFeedback(ACWAIController* AI, float DeltaTime);
 	static void AdvancePatrolWaypoint(ACWAIController* AI);
 	static void PickNextWanderDestination(ACWAIController* AI);

@@ -27,6 +27,7 @@
 #include "Character/CWCharacter.h"
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
+#include "AI/CWKnowledgePropagationSubsystem.h"
 #include "Core/CWSaveManager.h"
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
@@ -104,6 +105,13 @@ void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, F
 	WorldSimulation = NewObject<UCWWorldSimulation>(this, TEXT("WorldSimulation"));
 	WorldSimulation->Initialize(WorldState);
 	WorldSimulation->OnWorldEventEmitted.AddDynamic(this, &ACWGameModeBase::HandleLiveWorldEvent);
+	if (UWorld* World = GetWorld())
+	{
+		if (UCWKnowledgePropagationSubsystem* KnowledgeBus = World->GetSubsystem<UCWKnowledgePropagationSubsystem>())
+		{
+			KnowledgeBus->BindToWorldSimulation(WorldSimulation);
+		}
+	}
 
 	// 3. 初始化语义等价标签匹配器并加载默认同义闭包规则
 	TagMatcher = NewObject<UCWTagMatcher>(this, TEXT("TagMatcher"));

@@ -17,6 +17,7 @@ class CAUSALWORLD_API UCWMockSemanticProvider : public UObject, public ICWSemant
 
 public:
 	virtual FGuid RequestSemanticRouteAsync(const FCWSemanticQueryContext& Context, FOnSemanticRouteCompleted Callback) override;
+	virtual FGuid RequestPostGatePolishAsync(const FCWPostGatePolishContext& Context, FOnPostGatePolishCompleted Callback) override;
 	virtual void CancelRequest(const FGuid& RequestId) override;
 	virtual void CancelAllRequests() override;
 

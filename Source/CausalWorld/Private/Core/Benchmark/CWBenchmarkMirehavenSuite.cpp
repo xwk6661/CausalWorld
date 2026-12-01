@@ -31,6 +31,10 @@
 #include "Character/CWCharacter.h"
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
+#include "AI/CWKnowledgePropagationSubsystem.h"
+#include "AI/CWTerritoryEscalationComponent.h"
+#include "Simulation/CWWorldClockSubsystem.h"
+#include "Interaction/CWSmartObjectRegistrySubsystem.h"
 #include "Core/CWSaveManager.h"
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
@@ -534,6 +538,152 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 			UE_LOG(LogCW, Error, TEXT("[Step2] OfferTrayWidget 筹码数量上限 2 拦截失败!"));
 			return false;
 		}
+	}
+
+	// =========================================================================
+	// 方向二 (Post-Gate Polish 防泄露校验) & 泛用 4 层 NPC 生态闭环验收
+	// =========================================================================
+	{
+		// 1. Stage-2 润色开关在无头基准下自动绕过 & 防泄露清洗器严格拦截内部协议符号与 ID
+		if (UCWHttpSemanticProvider::ShouldUsePostGatePolish())
+		{
+			UE_LOG(LogCW, Error, TEXT("[PolishGate] 无头测试模式 (-aiwbench) 下 ShouldUsePostGatePolish 必须为 false!"));
+			return false;
+		}
+		FString SanitizedOut;
+		const bool bBlockedRawId = UCWHttpSemanticProvider::SanitizePolishedDialogue(TEXT("你把 Item_CipherBox 拿过来给我看看。"), SanitizedOut);
+		const bool bBlockedBracket = UCWHttpSemanticProvider::SanitizePolishedDialogue(TEXT("[T:DECISIVE] 可以，这事我答应了。"), SanitizedOut);
+		const bool bAcceptedClean = UCWHttpSemanticProvider::SanitizePolishedDialogue(TEXT("（冷静）这东西我认得，但你得先把来龙去脉交代清楚。"), SanitizedOut);
+		if (bBlockedRawId || bBlockedBracket || !bAcceptedClean || SanitizedOut.StartsWith(TEXT("（")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[PolishGate] Stage-2 安全清洗器未能准确拦截协议/ID 泄露或剥除前缀括号!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ Direction 2 Post-Gate 润色防泄露与前缀清洗 PASS"));
+
+		// 2. Layer 1 WorldClock 跨午夜作息窗口与 TagQuery/TraitUtility 差异化评分
+		if (UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
+		{
+			Clock->SetTimeOfDay(22.5f, 1);
+			if (!UCWWorldClockSubsystem::IsHourWithinWindow(Clock->GetCurrentHour(), 20.0f, 6.0f) ||
+				UCWWorldClockSubsystem::IsHourWithinWindow(Clock->GetCurrentHour(), 8.0f, 18.0f))
+			{
+				UE_LOG(LogCW, Error, TEXT("[Layer1] WorldClock 跨午夜作息窗口判断失败!"));
+				return false;
+			}
+			Clock->AdvanceHours(4.0f);
+			if (Clock->GetCurrentDay() != 2 || !FMath::IsNearlyEqual(Clock->GetCurrentHour(), 2.5f, 0.05f))
+			{
+				UE_LOG(LogCW, Error, TEXT("[Layer1] WorldClock AdvanceHours 跨日进位异常!"));
+				return false;
+			}
+			Clock->SetTimeOfDay(14.0f, 1);
+		}
+		if (ACWAIController* CorvusAI = Corvus->GetCWAIController())
+		{
+			FCWAIPackage DevoutPkg;
+			DevoutPkg.PackageName = FName(TEXT("Test_DevoutUtility"));
+			DevoutPkg.PackageType = ECWAIPackageType::WorkStation;
+			DevoutPkg.Priority = 12;
+			DevoutPkg.bUseScheduleWindow = true;
+			DevoutPkg.ScheduleStartHour = 6.0f;
+			DevoutPkg.ScheduleEndHour = 22.0f;
+			DevoutPkg.TraitUtilityModifiers.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Devout")), false), 15);
+			const int32 UtilityScore = CorvusAI->ComputePackageUtilityScore(DevoutPkg, CorvusAI->BuildEvaluationTagContainer());
+			if (UtilityScore != 27)
+			{
+				UE_LOG(LogCW, Error, TEXT("[Layer1] TraitUtility 效用加权计算不符合预期! Score=%d"), UtilityScore);
+				return false;
+			}
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ Layer 1 WorldClock + TagQuery Utility 调度 PASS"));
+
+		// 3. Layer 2 SmartObject 多槽位并发预约互斥与自动释放
+		if (UCWSmartObjectRegistrySubsystem* Registry = World->GetSubsystem<UCWSmartObjectRegistrySubsystem>())
+		{
+			FCWSmartObjectReservation ResNera, ResDornConflict, ResDornAfterRelease;
+			FGameplayTagQuery EmptyQuery;
+			const FGameplayTag BrewTag = FGameplayTag::RequestGameplayTag(FName(TEXT("SO.Work.Brew")), false);
+			const bool bAcquiredNera = Registry->TryAcquireBestSlot(FName(TEXT("NPC_TestA")), FVector(1184.f, -563.f, 0.f), 2000.f, EmptyQuery, BrewTag, ResNera, 15.f);
+			const bool bConflictDorn = Registry->TryAcquireBestSlot(FName(TEXT("NPC_TestB")), FVector(1184.f, -563.f, 0.f), 2000.f, EmptyQuery, BrewTag, ResDornConflict, 15.f);
+			Registry->ReleaseAllSlotsForNPC(FName(TEXT("NPC_TestA")));
+			const bool bAcquiredAfter = Registry->TryAcquireBestSlot(FName(TEXT("NPC_TestB")), FVector(1184.f, -563.f, 0.f), 2000.f, EmptyQuery, BrewTag, ResDornAfterRelease, 15.f);
+			Registry->ReleaseAllSlotsForNPC(FName(TEXT("NPC_TestB")));
+			if (!bAcquiredNera || bConflictDorn || !bAcquiredAfter)
+			{
+				UE_LOG(LogCW, Error, TEXT("[Layer2] SmartObjectRegistry 并发排他锁或释放校验失败! A=%d Conflict=%d After=%d"), bAcquiredNera, bConflictDorn, bAcquiredAfter);
+				return false;
+			}
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ Layer 2 SmartObject 多槽位排他预约与释放 PASS"));
+
+		// 4. Layer 3 KnowledgePropagation 事件传播总线：目击记忆 -> 线人通报包 -> Single-Writer 写入 NPCBeliefs
+		if (UCWKnowledgePropagationSubsystem* KnowledgeBus = World->GetSubsystem<UCWKnowledgePropagationSubsystem>())
+		{
+			Vael->Revive();
+			Nera->Revive();
+			Vael->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+			Nera->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+			const FName BusBeliefKey(TEXT("Belief.Vael.ReportedTestCrime"));
+			const bool bRecorded = KnowledgeBus->RecordWitnessedStimulus(
+				Nera->NPCID,
+				FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Theft")), false),
+				FName(TEXT("Player")),
+				FName(TEXT("Chest_CellarLedger")),
+				Nera->GetActorLocation(),
+				BusBeliefKey,
+				TEXT("true"),
+				Vael->NPCID);
+			if (!bRecorded || Nera->GetCWAIController()->GetCurrentPackageType() != ECWAIPackageType::ReportEvent)
+			{
+				UE_LOG(LogCW, Error, TEXT("[Layer3] KnowledgePropagation 未能向目击线人派发 ReportEvent 行为包!"));
+				return false;
+			}
+			// 将 Nera 置于 Vael 旁执行一次 ReportEvent 抵达交付
+			Nera->SetActorLocation(Vael->GetActorLocation() + FVector(90.f, 0.f, 0.f));
+			Nera->GetCWAIController()->ExecuteCurrentPackage(0.05f);
+			if (!WS->IsNPCBeliefTrue(BusBeliefKey))
+			{
+				UE_LOG(LogCW, Error, TEXT("[Layer3] ReportEvent 抵达后未能通过单写者写回 NPCBelief!"));
+				return false;
+			}
+			Nera->GetCWAIController()->ExecuteCurrentPackage(2.3f);
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ Layer 3 Witness->Informant->Authority 事件传播总线 PASS"));
+
+		// 5. Layer 4 TerritoryEscalation 四阶段非语言驱离与撤离后自愈降级
+		if (Vael && Vael->TerritoryEscalation && PlayerChar)
+		{
+			Vael->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+			Sim->DestroyItemWithTruth(PlayerInv, FName(TEXT("Item_RoyalPass")), 1, FName(TEXT("Truth.TempResetPass")));
+			Sim->SetWorldTruth(FName(TEXT("Truth.GateUnlocked.Gate_StudyDoor")), TEXT("false"));
+			Vael->SetActorLocation(FVector(1220.f, 540.f, 96.f));
+			Vael->SetActorRotation(FRotator(0.f, 0.f, 0.f));
+			PlayerChar->bIsStealthMode = false;
+
+			// 先踏入禁区外缘 -> CautionWatch，随后踏入禁区中心累计滞留 -> Warning -> Escort -> 退回 -> None
+			PlayerChar->SetActorLocation(FVector(1454.75f, 546.25f, 96.f));
+			Vael->TerritoryEscalation->ConfigureTerritoryRule(Vael->TerritoryEscalation->TerritoryRule);
+			Vael->TerritoryEscalation->EvaluateTerritory(1.0f);
+			const ECWTerritoryEscalationStage WarnStage = Vael->TerritoryEscalation->CurrentStage;
+			Vael->TerritoryEscalation->EvaluateTerritory(4.0f);
+			const ECWTerritoryEscalationStage EscortStage = Vael->TerritoryEscalation->CurrentStage;
+
+			// 在最终逮捕前退回安全外围 -> 自动降级回 None
+			PlayerChar->SetActorLocation(FVector(0.f, 0.f, 96.f));
+			Vael->TerritoryEscalation->EvaluateTerritory(0.5f);
+			const ECWTerritoryEscalationStage DeescalatedStage = Vael->TerritoryEscalation->CurrentStage;
+
+			if (WarnStage != ECWTerritoryEscalationStage::VerbalAndGestureWarning ||
+				EscortStage != ECWTerritoryEscalationStage::EscortIntercept ||
+				DeescalatedStage != ECWTerritoryEscalationStage::None)
+			{
+				UE_LOG(LogCW, Error, TEXT("[Layer4] TerritoryEscalation 逐级驱离/退回降级失败! Warn=%d Escort=%d Deesc=%d"),
+					static_cast<int32>(WarnStage), static_cast<int32>(EscortStage), static_cast<int32>(DeescalatedStage));
+				return false;
+			}
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ Layer 4 TerritoryEscalation 非语言四级驱离与自愈降级 PASS"));
 	}
 
 	if (bSpawnedTempPlayer && PlayerChar)

@@ -8,6 +8,9 @@
 #include "Inventory/CWItemActor.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWWorldClockSubsystem.h"
+#include "Interaction/CWSmartObjectRegistrySubsystem.h"
+#include "AI/CWAIController.h"
 #include "Core/CWHUD.h"
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
@@ -232,6 +235,11 @@ bool UCWSaveSerializer::SaveGame(UCWSaveManager* Manager, const FString& SlotNam
 	PayloadObj->SetArrayField(TEXT("NPCs"), NPCArray);
 	PayloadObj->SetArrayField(TEXT("WorldItems"), ItemArray);
 	PayloadObj->SetObjectField(TEXT("WorldProps"), WorldPropsObj);
+	if (const UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
+	{
+		PayloadObj->SetNumberField(TEXT("WorldClockHour"), Clock->GetCurrentHour());
+		PayloadObj->SetNumberField(TEXT("WorldClockDay"), Clock->GetCurrentDay());
+	}
 
 	FString PayloadString;
 	TSharedRef<TJsonWriter<>> PayloadWriter = TJsonWriterFactory<>::Create(&PayloadString);
@@ -468,10 +476,31 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 			FJsonSerializer::Serialize((*DeltaObj).ToSharedRef(), DeltaWriter);
 			bWorldRestored = GM->WorldSimulation->ImportDeltaSave(DeltaJson);
 		}
+		if (UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
+		{
+			double SavedHour = 14.0;
+			int32 SavedDay = 1;
+			if ((*PayloadObj)->TryGetNumberField(TEXT("WorldClockHour"), SavedHour))
+			{
+				(*PayloadObj)->TryGetNumberField(TEXT("WorldClockDay"), SavedDay);
+				Clock->SetTimeOfDay(static_cast<float>(SavedHour), SavedDay);
+			}
+		}
 	}
 	else
 	{
 		bWorldRestored = GM->WorldSimulation->ImportDeltaSave(JsonContent);
+	}
+
+	if (UCWSmartObjectRegistrySubsystem* Registry = World->GetSubsystem<UCWSmartObjectRegistrySubsystem>())
+	{
+		for (TActorIterator<ACWNPCCharacter> ResetSOIt(World); ResetSOIt; ++ResetSOIt)
+		{
+			if (ACWAIController* AI = (*ResetSOIt)->GetCWAIController())
+			{
+				AI->ReleaseActiveSmartObjectSlot();
+			}
+		}
 	}
 
 	if (!bWorldRestored)

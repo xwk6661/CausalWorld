@@ -58,7 +58,7 @@ void UCWCharacterDebugLibrary::TickFallbackMovement(ACWCharacter* Character)
 	// 0.05 独立视口移动输入兜底自愈：若处于独立游戏视口 (-game) 或 Legacy 轴映射被过滤，
 	// 直接通过 PlayerController 查询物理按键（W/A/S/D）补发移动，确保 100% 具备最高鲁棒性
 	AController* CharController = Character->GetController();
-	if (!Character->IsInputBlockedForUI() && !Character->bIsStanceTransitioning && CharController && CharController->IsPlayerController())
+	if (!Character->IsInputBlockedForUI() && CharController && CharController->IsPlayerController())
 	{
 		bool bBlockedByCombat = false;
 		if (Character->CombatComponent)

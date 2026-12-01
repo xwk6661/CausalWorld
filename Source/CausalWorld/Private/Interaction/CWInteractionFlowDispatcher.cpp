@@ -364,9 +364,9 @@ FCWPickpocketAttemptResult UCWInteractionFlowDispatcher::ExecutePlantItemAttempt
 	return UCWSemanticNegotiationService::ExecutePlantItemAttempt(World, TargetNPC, PlayerInvIndex);
 }
 
-FCWPostGateVerdict UCWInteractionFlowDispatcher::ApplyPostGateVerdict(UWorld* World, ACWNPCCharacter* TargetNPC, const FCWSemanticQueryContext& Context, const FCWPostGateVerdict& InVerdict, FString& OutControlledDialogue)
+FCWPostGateVerdict UCWInteractionFlowDispatcher::ApplyPostGateVerdict(UWorld* World, ACWNPCCharacter* TargetNPC, const FCWSemanticQueryContext& Context, const FCWPostGateVerdict& InVerdict, FString& OutControlledDialogue, const FString& InPolishedDialogueOverride)
 {
-	return UCWSemanticNegotiationService::ApplyPostGateVerdict(World, TargetNPC, Context, InVerdict, OutControlledDialogue);
+	return UCWSemanticNegotiationService::ApplyPostGateVerdict(World, TargetNPC, Context, InVerdict, OutControlledDialogue, InPolishedDialogueOverride);
 }
 
 FCWPostGateVerdict UCWInteractionFlowDispatcher::ExecuteOfferTraySync(UWorld* World, ACWNPCCharacter* TargetNPC, const FCWSemanticQueryContext& RawContext, FString& OutControlledDialogue)

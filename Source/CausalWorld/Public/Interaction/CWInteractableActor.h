@@ -11,6 +11,7 @@
 class UStaticMeshComponent;
 class ACWCharacter;
 class UCWWorldSimulation;
+class UCWSmartObjectComponent;
 
 /**
  * @enum ECWInteractableType
@@ -55,6 +56,10 @@ public:
 	/** @brief 静态网格体组件 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> MeshComponent;
+
+	/** @brief 智能对象多工位组件（允许 NPC 预约、对齐工位并执行交互动作） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UCWSmartObjectComponent> SmartObjectComponent;
 
 	/** @brief 交互物唯一标识名 (如 "Container_AlleyChest", "Interactable_NoticeBoard", "Actor_NorthGate") */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")

@@ -7,6 +7,7 @@
 #include "Core/CWTypes.h"
 #include "AI/CWAIPackageTypes.h"
 #include "Combat/CWCombatTypes.h"
+#include "Interaction/CWSmartObjectRegistrySubsystem.h"
 #include "CWAIController.generated.h"
 
 class ACWNPCCharacter;
@@ -249,12 +250,49 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|AI")
 	void RegisterPackages(const TArray<FCWAIPackage>& InPackages);
 
-	/**
-	 * @brief 评估并抢占行为包堆栈 (Package Priority Evaluator)
-	 * 根据当前环境标签、生命值、警觉层级选择优先级最高且满足前置条件的 Package
+	/** @brief 评估并抢占行为包堆栈 (Package Priority Evaluator)
+	 * 根据当前环境标签、生命值、警觉层级、昼夜时钟与 Trait Utility 效用分值选择最优 Package
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI")
 	void EvaluateActivePackage();
+
+	/** @brief 汇总用于 TagQuery 评估的上下文标签容器（特质、阵营、时段、警觉度） */
+	UFUNCTION(BlueprintPure, Category = "CW|AI")
+	FGameplayTagContainer BuildEvaluationTagContainer() const;
+
+	/** @brief 评估候选行为包是否满足条件并返回综合效用分值（不可用返回 INDEX_NONE） */
+	int32 ComputePackageUtilityScore(const FCWAIPackage& CandidatePackage, const FGameplayTagContainer& ContextTags) const;
+
+	/** @brief 动态注入或替换临时行为包（供事件通报与领地警戒使用） */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI")
+	void EnqueueDynamicPackage(const FCWAIPackage& DynamicPackage);
+
+	/** @brief 按行为包名移除动态派发包 */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI")
+	void RemoveRegisteredPackageByName(FName PackageName);
+
+	/** @brief 释放当前占据的 SmartObject 工位预约 */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI|SmartObject")
+	void ReleaseActiveSmartObjectSlot();
+
+	/** @brief 当前占用的工位预约凭据 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|SmartObject")
+	FCWSmartObjectReservation ActiveSmartObjectReservation;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|SmartObject")
+	FRotator DesiredStationRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|SmartObject")
+	bool bHasDesiredStationRotation = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|SmartObject")
+	float WorkGestureRepeatTimer = 0.0f;
+
+	/** @brief 非语言驱离阶段的当前手势冷却计时 */
+	float EscortGestureCooldownTimer = 0.0f;
+
+	/** @brief 情报通报抵达后的停留计时与完成标记 */
+	bool bReportDelivered = false;
 
 	/**
 	 * @brief 驱动当前行为包位移与逻辑步进 (调度至独立细分处理器)
@@ -455,6 +493,15 @@ protected:
 
 	/** @brief 妥协让路/求饶包执行 */
 	void ExecuteYieldPackage(float DeltaTime);
+
+	/** @brief 智能对象工位作息包执行 (Layer 2) */
+	void ExecuteWorkStationPackage(float DeltaTime);
+
+	/** @brief 证人目击情报通报执行 (Layer 3) */
+	void ExecuteReportEventPackage(float DeltaTime);
+
+	/** @brief 非语言领地威慑与驱离包执行 (Layer 4) */
+	void ExecuteTerritoryEscortPackage(float DeltaTime);
 
 	/**
 	 * @brief 单通道目标移动驱动：优先尝试 NavMesh MoveToLocation 寻路；

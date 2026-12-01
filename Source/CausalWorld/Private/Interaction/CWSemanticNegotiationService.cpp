@@ -287,7 +287,8 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 	ACWNPCCharacter* TargetNPC,
 	const FCWSemanticQueryContext& Context,
 	const FCWPostGateVerdict& InVerdict,
-	FString& OutControlledDialogue)
+	FString& OutControlledDialogue,
+	const FString& InPolishedDialogueOverride)
 {
 	FCWPostGateVerdict Verdict = InVerdict;
 	if (!World || !TargetNPC)
@@ -301,7 +302,8 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 		return Verdict;
 	}
 
-	// 1. 优先初始化 TextAssembler；若远端 LLM 提案未触发门禁拦截且给出情景对白 [D:...]，优先采信该对白
+	// 1. 始终先由 TextAssembler 生成门禁后置确定性基准台词（方向一），再按需采纳二段式后置润色结果（方向二）
+	// 严格忽略 Stage 1 任何未授权前门控 [D:...] 输出，彻底根绝预泄与分裂幻觉
 	if (!GM->TextAssembler)
 	{
 		GM->TextAssembler = NewObject<UCWTextAssembler>(GM);
@@ -312,19 +314,12 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 		Verdict,
 		PrimaryChip,
 		TargetNPC->DialogueState);
-	if (!Verdict.bInterceptedByGate && Verdict.FinalSlots.SuggestedDialogue.Len() >= 4)
-	{
-		OutControlledDialogue = Verdict.FinalSlots.SuggestedDialogue;
-	}
-	else
-	{
-		OutControlledDialogue = AssembledDialogue;
-	}
+	OutControlledDialogue = !InPolishedDialogueOverride.IsEmpty() ? InPolishedDialogueOverride : AssembledDialogue;
 
 	// 记录门禁裁决与最终输出对白日志 (CausalWorld.log + AI_Interactions.log)
 	{
 		const FString GateLine = FString::Printf(
-			TEXT("[AI-GATE] NPC=%s | Allowed=%s | Intercepted=%s(%s) | FinalVerb=%d Target=%s Tier=%d | FinalDialogue=%s"),
+			TEXT("[AI-GATE] NPC=%s | Allowed=%s | Intercepted=%s(%s) | FinalVerb=%d Target=%s Tier=%d | Draft=%s | FinalDialogue=%s"),
 			*TargetNPC->NPCID.ToString(),
 			Verdict.bAllowed ? TEXT("true") : TEXT("false"),
 			Verdict.bInterceptedByGate ? TEXT("true") : TEXT("false"),
@@ -332,6 +327,7 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 			static_cast<int32>(Verdict.FinalSlots.Verb),
 			*Verdict.FinalSlots.TargetID.ToString(),
 			static_cast<int32>(Verdict.FinalSlots.Tier),
+			*AssembledDialogue,
 			*OutControlledDialogue);
 		UE_LOG(LogCW, Display, TEXT("%s"), *GateLine);
 		const FString TracePath = FPaths::ProjectSavedDir() / TEXT("Logs/AI_Interactions.log");
@@ -673,17 +669,16 @@ FGuid UCWSemanticNegotiationService::SubmitOfferTrayAsync(
 			{
 				return;
 			}
-			WeakSelf->PendingSemanticRequestId.Invalidate();
 
 			ACWNPCCharacter* NPC = WeakNPC.Get();
-			if (ACWAIController* AI = NPC->GetCWAIController())
-			{
-				AI->StopContemplation();
-			}
-
 			ACWGameModeBase* InnerGM = WeakWorld->GetAuthGameMode<ACWGameModeBase>();
 			if (!InnerGM)
 			{
+				WeakSelf->PendingSemanticRequestId.Invalidate();
+				if (ACWAIController* AI = NPC->GetCWAIController())
+				{
+					AI->StopContemplation();
+				}
 				return;
 			}
 
@@ -693,13 +688,103 @@ FGuid UCWSemanticNegotiationService::SubmitOfferTrayAsync(
 				FullCtx,
 				Proposed);
 
-			FString FinalDialogue;
-			Verdict = ApplyPostGateVerdict(WeakWorld.Get(), NPC, FullCtx, Verdict, FinalDialogue);
-
-			if (OnResolved)
+			if (!InnerGM->TextAssembler)
 			{
-				OnResolved(Verdict, FinalDialogue);
+				InnerGM->TextAssembler = NewObject<UCWTextAssembler>(InnerGM);
 			}
+			const FName PrimaryChip = FullCtx.SelectedChipIDs.Num() > 0 ? FullCtx.SelectedChipIDs[0] : NAME_None;
+			const FString DraftDialogue = InnerGM->TextAssembler->AssembleFromVerdict(
+				NPC->NPCID,
+				Verdict,
+				PrimaryChip,
+				NPC->DialogueState);
+
+			const bool bRunStage2Polish = InnerGM->SemanticProvider && UCWHttpSemanticProvider::ShouldUsePostGatePolish();
+			if (!bRunStage2Polish)
+			{
+				WeakSelf->PendingSemanticRequestId.Invalidate();
+				if (ACWAIController* AI = NPC->GetCWAIController())
+				{
+					AI->StopContemplation();
+				}
+				FString FinalDialogue;
+				Verdict = ApplyPostGateVerdict(WeakWorld.Get(), NPC, FullCtx, Verdict, FinalDialogue, DraftDialogue);
+				if (OnResolved)
+				{
+					OnResolved(Verdict, FinalDialogue);
+				}
+				return;
+			}
+
+			// Stage 2: 二段式门禁后置润色（保持 Beat-0 思索沉吟，且允许玩家随时 Esc 取消）
+			if (ACWAIController* AI = NPC->GetCWAIController())
+			{
+				AI->StartContemplation(1.8f);
+			}
+
+			FCWPostGatePolishContext PolishCtx;
+			PolishCtx.TargetNPCID = NPC->NPCID;
+			PolishCtx.SpeakerDisplayName = NPC->DisplayName.IsEmpty()
+				? InnerGM->TextAssembler->ResolveEntityDisplayName(NPC->NPCID)
+				: NPC->DisplayName.ToString();
+			PolishCtx.NPCPersonaSummary = FString::Printf(
+				TEXT("身份=%s; 性格倾向=%s"),
+				NPC->SpecialStats ? *NPC->SpecialStats->RoleName.ToString() : TEXT("Civilian"),
+				NPC->SpecialStats ? *NPC->SpecialStats->Traits.ToStringSimple() : TEXT("Default"));
+			PolishCtx.Intent = FullCtx.Intent;
+			PolishCtx.AuthoritativeVerdict = Verdict;
+			PolishCtx.DraftDialogue = DraftDialogue;
+			PolishCtx.ScenarioTag = FullCtx.ScenarioTag;
+			PolishCtx.TargetDisplayName = InnerGM->TextAssembler->ResolveEntityDisplayName(Verdict.FinalSlots.TargetID);
+			for (const FName& ChipID : FullCtx.SelectedChipIDs)
+			{
+				FString ChipLabel = InnerGM->TextAssembler->ResolveEntityDisplayName(ChipID);
+				if (ChipLabel.IsEmpty())
+				{
+					ChipLabel = FCWItemUtils::GetItemDisplayName(ChipID).ToString();
+				}
+				if (!ChipLabel.IsEmpty() && !ChipLabel.StartsWith(TEXT("Item_")) && !ChipLabel.StartsWith(TEXT("Fact_")))
+				{
+					PolishCtx.AllowedChipDisplayNames.Add(ChipLabel);
+				}
+			}
+
+			WeakSelf->PendingSemanticRequestId = InnerGM->SemanticProvider->RequestPostGatePolishAsync(
+				PolishCtx,
+				FOnPostGatePolishCompleted::CreateLambda(
+				[WeakSelf, WeakWorld, WeakNPC, FullCtx, Verdict, DraftDialogue, OnResolved](const FGuid& Stage2Id, bool /*bPolishOk*/, const FString& PolishedLine)
+				{
+					if (!WeakSelf.IsValid() || !WeakWorld.IsValid() || !WeakNPC.IsValid())
+					{
+						return;
+					}
+					if (WeakSelf->PendingSemanticRequestId != Stage2Id)
+					{
+						return;
+					}
+					WeakSelf->PendingSemanticRequestId.Invalidate();
+
+					ACWNPCCharacter* Stage2NPC = WeakNPC.Get();
+					if (ACWAIController* AI = Stage2NPC->GetCWAIController())
+					{
+						AI->StopContemplation();
+					}
+
+					FString FinalDialogue;
+					const FString EffectiveOverride = PolishedLine.IsEmpty() ? DraftDialogue : PolishedLine;
+					const FCWPostGateVerdict SettledVerdict = ApplyPostGateVerdict(
+						WeakWorld.Get(),
+						Stage2NPC,
+						FullCtx,
+						Verdict,
+						FinalDialogue,
+						EffectiveOverride);
+
+					if (OnResolved)
+					{
+						OnResolved(SettledVerdict, FinalDialogue);
+					}
+				}));
 		}));
 
 	return Dispatcher->PendingSemanticRequestId;

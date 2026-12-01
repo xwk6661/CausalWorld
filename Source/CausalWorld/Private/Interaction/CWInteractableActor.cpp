@@ -2,6 +2,7 @@
 
 #include "Interaction/CWInteractableActor.h"
 #include "Interaction/CWInteractableVisualLibrary.h"
+#include "Interaction/CWSmartObjectComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimInstance.h"
@@ -101,6 +102,8 @@ ACWInteractableActor::ACWInteractableActor()
 		VisualDetailPlacard->SetStaticMesh(CubeFinder.Object);
 	}
 
+	SmartObjectComponent = CreateDefaultSubobject<UCWSmartObjectComponent>(TEXT("SmartObjectComponent"));
+
 	DisplayName = FText::FromString(TEXT("交互实体"));
 	InteractVerb = FText::FromString(TEXT("交互"));
 	ContainedItemDisplayName = FText::FromString(TEXT("失窃的纯银烛台"));
@@ -190,6 +193,11 @@ void ACWInteractableActor::BeginPlay()
 	}
 
 	ApplyVisualStyling();
+
+	if (SmartObjectComponent && SmartObjectComponent->SmartObjectID.IsNone())
+	{
+		SmartObjectComponent->SmartObjectID = InteractableID;
+	}
 
 	// 仅门禁类交互物需要监听单写者全局世界事件广播
 	if (IsGateLikeType())

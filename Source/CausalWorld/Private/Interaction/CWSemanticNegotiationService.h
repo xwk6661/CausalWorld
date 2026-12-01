@@ -25,7 +25,8 @@ public:
 	ACWNPCCharacter* TargetNPC,
 	const FCWSemanticQueryContext& Context,
 	const FCWPostGateVerdict& InVerdict,
-	FString& OutControlledDialogue);
+	FString& OutControlledDialogue,
+	const FString& InPolishedDialogueOverride = FString());
 	static FCWPostGateVerdict ExecuteOfferTraySync(UWorld* World,
 	ACWNPCCharacter* TargetNPC,
 	const FCWSemanticQueryContext& RawContext,

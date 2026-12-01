@@ -212,6 +212,8 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void PostLoad() override;
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 	/**
 	 * @brief 将 bAllowMontageRootMotion 同步到当前动画实例的 RootMotionMode
@@ -232,15 +234,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
 	ECWStealthState CurrentStealthState = ECWStealthState::Hidden;
 
-	/** @brief 正在执行姿态过渡蒙太奇 (站立<->蹲伏)，期间锁定 WASD 移动输入杜绝漂移滑步 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Stealth")
-	bool bIsStanceTransitioning = false;
-
-	FTimerHandle StanceTransitionTimerHandle;
-
-	/**
-	 * @brief 切换潜行与正常站立姿态模式 (按 [C] 或 [Left Control] 触发)
-	 */
+	/** @brief 切换潜行与正常站立姿态模式 (按 [C] 或 [Left Control] 触发，走原生 Crouch()/UnCrouch() 与分层混合) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Stealth")
 	void ToggleStealthMode();
 

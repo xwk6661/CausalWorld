@@ -164,6 +164,8 @@ ACWCharacter::ACWCharacter()
 	GetCharacterMovement()->AirControl = 0.2f;
 	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
 	GetCharacterMovement()->SetCrouchedHalfHeight(56.0f);
+	GetCharacterMovement()->bCrouchMaintainsBaseLocation = true;
+	GetCharacterMovement()->MaxWalkSpeedCrouched = 180.0f;
 
 	// 4. 越肩弹簧臂 (CameraBoom)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -535,7 +537,7 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 
 void ACWCharacter::MoveForward(float Value)
 {
-	if (IsInputBlockedForUI() || bIsStanceTransitioning) return;
+	if (IsInputBlockedForUI()) return;
 
 	// 攻击招式执行中锁定移动输入，杜绝攻击动画与收招硬直期间滑步、人物漂移
 	if (CombatComponent)
@@ -564,7 +566,7 @@ void ACWCharacter::MoveForward(float Value)
 
 void ACWCharacter::MoveRight(float Value)
 {
-	if (IsInputBlockedForUI() || bIsStanceTransitioning) return;
+	if (IsInputBlockedForUI()) return;
 
 	// 攻击招式执行中锁定移动输入，杜绝攻击动画与收招硬直期间滑步、人物漂移
 	if (CombatComponent)
@@ -885,6 +887,24 @@ void ACWCharacter::SetSpeedMultiplier(float NewMultiplier) { if (UCWLocomotionCo
 void ACWCharacter::ApplyRootMotionMode() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->ApplyRootMotionMode(); } }
 void ACWCharacter::UpdateLocomotionAnimInstance() { if (UCWLocomotionComponent* L = GetLocomotionComponent()) { L->UpdateLocomotionAnimInstance(); } }
 
+void ACWCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	if (UCWLocomotionComponent* L = GetLocomotionComponent())
+	{
+		L->HandleCrouchStateChanged(true);
+	}
+}
+
+void ACWCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	if (UCWLocomotionComponent* L = GetLocomotionComponent())
+	{
+		L->HandleCrouchStateChanged(false);
+	}
+}
+
 // ==========================================
 // 调试热键、测试道具与 Tick/受击转发
 // ==========================================
@@ -910,13 +930,6 @@ void ACWCharacter::Tick(float DeltaTime)
 	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(this))
 	{
 		SaveMgr->TickPlayTime(DeltaTime);
-	}
-
-	if (bIsStanceTransitioning && GetCharacterMovement())
-	{
-		GetCharacterMovement()->Velocity.X = 0.0f;
-		GetCharacterMovement()->Velocity.Y = 0.0f;
-		ConsumeMovementInputVector();
 	}
 
 	UCWCharacterDebugLibrary::TickFallbackMovement(this);

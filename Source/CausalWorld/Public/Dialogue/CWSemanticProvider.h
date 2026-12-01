@@ -8,6 +8,7 @@
 #include "CWSemanticProvider.generated.h"
 
 DECLARE_DELEGATE_ThreeParams(FOnSemanticRouteCompleted, const FGuid& /*RequestId*/, bool /*bSuccess*/, const FCWSevenSlotOutput& /*Output*/);
+DECLARE_DELEGATE_ThreeParams(FOnPostGatePolishCompleted, const FGuid& /*RequestId*/, bool /*bSuccess*/, const FString& /*PolishedDialogue*/);
 
 UINTERFACE(BlueprintType)
 class CAUSALWORLD_API UCWSemanticProvider : public UInterface
@@ -28,8 +29,11 @@ class CAUSALWORLD_API ICWSemanticProvider
 	GENERATED_BODY()
 
 public:
-	/** @brief 异步发起通用 7-Slot 语义路由请求 */
+	/** @brief 异步发起通用 7-Slot 语义路由请求 (Stage 1) */
 	virtual FGuid RequestSemanticRouteAsync(const FCWSemanticQueryContext& Context, FOnSemanticRouteCompleted Callback) = 0;
+
+	/** @brief 异步发起门禁后置台词润色请求 (Stage 2 Post-Gate Realization) */
+	virtual FGuid RequestPostGatePolishAsync(const FCWPostGatePolishContext& Context, FOnPostGatePolishCompleted Callback) = 0;
 
 	/** @brief 取消指定异步请求（玩家按 Esc 或超时撤回） */
 	virtual void CancelRequest(const FGuid& RequestId) = 0;

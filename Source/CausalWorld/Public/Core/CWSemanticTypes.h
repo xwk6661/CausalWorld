@@ -651,3 +651,40 @@ struct CAUSALWORLD_API FCWPostGateVerdict
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGate")
 	TMap<FName, FString> BeliefUpdates;
 };
+
+/**
+ * 门禁后置二段式台词润色上下文 (Stage 2 Post-Gate Realization Input)
+ * 严格仅包含 PostGate 已批准的裁决、合法显示名与受控草稿，严禁携带内部 ID 或未授权真相。
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWPostGatePolishContext
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	FName TargetNPCID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	FString SpeakerDisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	FString NPCPersonaSummary;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	ECWSocialIntent Intent = ECWSocialIntent::PersuadeOrNegotiate;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	FCWPostGateVerdict AuthoritativeVerdict;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	FString TargetDisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	TArray<FString> AllowedChipDisplayNames;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	FString DraftDialogue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PostGatePolish")
+	FName ScenarioTag = FName(TEXT("MirehavenAbbey"));
+};

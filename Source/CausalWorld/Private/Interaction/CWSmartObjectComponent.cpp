@@ -1,7 +1,9 @@
 ﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Interaction/CWSmartObjectComponent.h"
+#include "Interaction/CWSmartObjectRegistrySubsystem.h"
 #include "Core/CWLog.h"
+#include "Engine/World.h"
 
 UCWSmartObjectComponent::UCWSmartObjectComponent()
 {
@@ -90,6 +92,135 @@ void UCWSmartObjectComponent::ResetAlert()
 	AlertScore = 0.0f;
 	AlertState = ECWAlertState::Hidden;
 	OnAlertStateChanged.Broadcast(AlertState, AlertScore);
+}
+
+void UCWSmartObjectComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UWorld* World = GetWorld())
+	{
+		if (UCWSmartObjectRegistrySubsystem* Registry = World->GetSubsystem<UCWSmartObjectRegistrySubsystem>())
+		{
+			Registry->RegisterSmartObject(this);
+		}
+	}
+}
+
+void UCWSmartObjectComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UCWSmartObjectRegistrySubsystem* Registry = World->GetSubsystem<UCWSmartObjectRegistrySubsystem>())
+		{
+			Registry->UnregisterSmartObject(this);
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void UCWSmartObjectComponent::AddWorkSlot(
+	FName InSlotID,
+	FGameplayTag InActionTag,
+	const FVector& InLocalOffset,
+	const FRotator& InLocalRotation,
+	FName InGestureName,
+	bool bInUseUpperBodySlot)
+{
+	FCWSmartObjectSlot& Slot = WorkSlots.AddDefaulted_GetRef();
+	Slot.SlotID = InSlotID.IsNone() ? FName(*FString::Printf(TEXT("Slot_%d"), WorkSlots.Num() - 1)) : InSlotID;
+	Slot.ActionTag = InActionTag;
+	Slot.LocalOffset = InLocalOffset;
+	Slot.LocalRotation = InLocalRotation;
+	Slot.GestureName = InGestureName;
+	Slot.bUseUpperBodySlot = bInUseUpperBodySlot;
+	Slot.bEnabled = true;
+
+	if (InActionTag.IsValid())
+	{
+		SupportedActionTags.AddTag(InActionTag);
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (UCWSmartObjectRegistrySubsystem* Registry = World->GetSubsystem<UCWSmartObjectRegistrySubsystem>())
+		{
+			Registry->RegisterSmartObject(this);
+		}
+	}
+}
+
+bool UCWSmartObjectComponent::GetSlotWorldTransform(int32 SlotIndex, FVector& OutLocation, FRotator& OutRotation) const
+{
+	if (!WorkSlots.IsValidIndex(SlotIndex) || !GetOwner())
+	{
+		return false;
+	}
+	const FCWSmartObjectSlot& Slot = WorkSlots[SlotIndex];
+	const FTransform OwnerTransform = GetOwner()->GetActorTransform();
+	OutLocation = OwnerTransform.TransformPosition(Slot.LocalOffset);
+	OutRotation = (OwnerTransform.GetRotation() * Slot.LocalRotation.Quaternion()).Rotator();
+	return true;
+}
+
+bool UCWSmartObjectComponent::TryReserveSlot(int32 SlotIndex, FName ClaimerNPCID, float LeaseSeconds, float CurrentWorldTime)
+{
+	if (!WorkSlots.IsValidIndex(SlotIndex) || ClaimerNPCID.IsNone())
+	{
+		return false;
+	}
+	FCWSmartObjectSlot& Slot = WorkSlots[SlotIndex];
+	if (!Slot.bEnabled)
+	{
+		return false;
+	}
+	if (!Slot.ClaimedByNPCID.IsNone() && Slot.ClaimedByNPCID != ClaimerNPCID && Slot.ReservationExpiryWorldTime > CurrentWorldTime)
+	{
+		return false;
+	}
+	Slot.ClaimedByNPCID = ClaimerNPCID;
+	Slot.ReservationExpiryWorldTime = CurrentWorldTime + FMath::Max(1.0f, LeaseSeconds);
+	return true;
+}
+
+void UCWSmartObjectComponent::ReleaseSlot(int32 SlotIndex, FName ClaimerNPCID)
+{
+	if (!WorkSlots.IsValidIndex(SlotIndex))
+	{
+		return;
+	}
+	FCWSmartObjectSlot& Slot = WorkSlots[SlotIndex];
+	if (ClaimerNPCID.IsNone() || Slot.ClaimedByNPCID == ClaimerNPCID)
+	{
+		Slot.ClaimedByNPCID = NAME_None;
+		Slot.ReservationExpiryWorldTime = 0.0f;
+	}
+}
+
+void UCWSmartObjectComponent::ReleaseAllSlotsByClaimer(FName ClaimerNPCID)
+{
+	if (ClaimerNPCID.IsNone())
+	{
+		return;
+	}
+	for (FCWSmartObjectSlot& Slot : WorkSlots)
+	{
+		if (Slot.ClaimedByNPCID == ClaimerNPCID)
+		{
+			Slot.ClaimedByNPCID = NAME_None;
+			Slot.ReservationExpiryWorldTime = 0.0f;
+		}
+	}
+}
+
+void UCWSmartObjectComponent::ExpireStaleSlotReservations(float CurrentWorldTime)
+{
+	for (FCWSmartObjectSlot& Slot : WorkSlots)
+	{
+		if (!Slot.ClaimedByNPCID.IsNone() && Slot.ReservationExpiryWorldTime > 0.0f && CurrentWorldTime > Slot.ReservationExpiryWorldTime)
+		{
+			Slot.ClaimedByNPCID = NAME_None;
+			Slot.ReservationExpiryWorldTime = 0.0f;
+		}
+	}
 }
 
 void UCWSmartObjectComponent::UpdateAlertStateFromScore()

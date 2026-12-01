@@ -20,6 +20,7 @@
 #include "Combat/CWWeaponDataAsset.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldClockSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 
 ACWAIController::ACWAIController()
@@ -75,16 +76,157 @@ void ACWAIController::OnPossess(APawn* InPawn)
 
 void ACWAIController::OnUnPossess()
 {
+	ReleaseActiveSmartObjectSlot();
 	Super::OnUnPossess();
 	bHasActivePackage = false;
 	ThreatActor.Reset();
 	CurrentDialoguePartner.Reset();
 }
 
+void ACWAIController::ReleaseActiveSmartObjectSlot()
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UCWSmartObjectRegistrySubsystem* Registry = World->GetSubsystem<UCWSmartObjectRegistrySubsystem>())
+		{
+			if (ActiveSmartObjectReservation.IsValid())
+			{
+				Registry->ReleaseReservation(ActiveSmartObjectReservation);
+			}
+			else if (ACWNPCCharacter* NPC = GetControlledNPC())
+			{
+				Registry->ReleaseAllSlotsForNPC(NPC->NPCID);
+			}
+		}
+	}
+	ActiveSmartObjectReservation.Reset();
+	bHasDesiredStationRotation = false;
+}
+
 void ACWAIController::RegisterPackages(const TArray<FCWAIPackage>& InPackages)
 {
 	RegisteredPackages = InPackages;
 	EvaluateActivePackage();
+}
+
+void ACWAIController::EnqueueDynamicPackage(const FCWAIPackage& DynamicPackage)
+{
+	RemoveRegisteredPackageByName(DynamicPackage.PackageName);
+	RegisteredPackages.Add(DynamicPackage);
+	EvaluateActivePackage();
+}
+
+void ACWAIController::RemoveRegisteredPackageByName(FName PackageName)
+{
+	if (PackageName.IsNone())
+	{
+		return;
+	}
+	RegisteredPackages.RemoveAll([PackageName](const FCWAIPackage& Pkg)
+	{
+		return Pkg.PackageName == PackageName;
+	});
+}
+
+FGameplayTagContainer ACWAIController::BuildEvaluationTagContainer() const
+{
+	FGameplayTagContainer EvalTags;
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (NPC && NPC->SpecialStats)
+	{
+		EvalTags.AppendTags(NPC->SpecialStats->Traits);
+		if (NPC->SpecialStats->FactionTag.IsValid())
+		{
+			EvalTags.AddTag(NPC->SpecialStats->FactionTag);
+		}
+		if (!NPC->SpecialStats->RoleName.IsNone())
+		{
+			const FGameplayTag RoleTag = FGameplayTag::RequestGameplayTag(NPC->SpecialStats->RoleName, false);
+			if (RoleTag.IsValid())
+			{
+				EvalTags.AddTag(RoleTag);
+			}
+		}
+	}
+	if (const UWorld* World = GetWorld())
+	{
+		if (const UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
+		{
+			const FGameplayTag PhaseTag = Clock->GetTimePhaseTag();
+			if (PhaseTag.IsValid())
+			{
+				EvalTags.AddTag(PhaseTag);
+			}
+		}
+	}
+	return EvalTags;
+}
+
+int32 ACWAIController::ComputePackageUtilityScore(const FCWAIPackage& CandidatePackage, const FGameplayTagContainer& ContextTags) const
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	if (!NPC)
+	{
+		return INDEX_NONE;
+	}
+
+	const UWorld* World = GetWorld();
+	if (CandidatePackage.DirectiveExpiryWorldTime > 0.0f && World && World->GetTimeSeconds() > CandidatePackage.DirectiveExpiryWorldTime)
+	{
+		return INDEX_NONE;
+	}
+
+	const float CurrentHPPercent = NPC->SpecialStats ?
+		(NPC->SpecialStats->CurrentHealth / FMath::Max(1.0f, NPC->SpecialStats->GetMaxHealth()) * 100.0f) : 100.0f;
+	if (CurrentHPPercent > CandidatePackage.MaxHealthPercent)
+	{
+		return INDEX_NONE;
+	}
+
+	if (CandidatePackage.bUseScheduleWindow && World)
+	{
+		if (const UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
+		{
+			if (!UCWWorldClockSubsystem::IsHourWithinWindow(Clock->GetCurrentHour(), CandidatePackage.ScheduleStartHour, CandidatePackage.ScheduleEndHour))
+			{
+				return INDEX_NONE;
+			}
+		}
+	}
+
+	if (CandidatePackage.RequiredStateTag.IsValid())
+	{
+		if (!ContextTags.HasTag(CandidatePackage.RequiredStateTag))
+		{
+			return INDEX_NONE;
+		}
+	}
+
+	if (!CandidatePackage.RequiredTraits.IsEmpty())
+	{
+		if (!ContextTags.HasAll(CandidatePackage.RequiredTraits))
+		{
+			return INDEX_NONE;
+		}
+	}
+
+	if (!CandidatePackage.ActivationTagQuery.IsEmpty())
+	{
+		if (!CandidatePackage.ActivationTagQuery.Matches(ContextTags))
+		{
+			return INDEX_NONE;
+		}
+	}
+
+	int32 Score = CandidatePackage.Priority;
+	for (const TPair<FGameplayTag, int32>& Mod : CandidatePackage.TraitUtilityModifiers)
+	{
+		if (Mod.Key.IsValid() && ContextTags.HasTag(Mod.Key))
+		{
+			Score += Mod.Value;
+		}
+	}
+	return Score;
 }
 
 ACWNPCCharacter* ACWAIController::GetControlledNPC() const
@@ -293,40 +435,57 @@ void ACWAIController::EvaluateActivePackage()
 		bFoundValidPackage = true;
 		HighestPriority = BestPackage.Priority;
 	}
-	// 分支 D: 常态日常作息 (Wander / Patrol / Sentry / Yield)
+	// 分支 D: 常态日常作息、工位、情报通报与非语言驱离 (Wander / Patrol / Sentry / Yield / WorkStation / ReportEvent / TerritoryEscort)
 	else
 	{
-		const float CurrentHPPercent = NPC->SpecialStats ?
-			(NPC->SpecialStats->CurrentHealth / FMath::Max(1.0f, NPC->SpecialStats->GetMaxHealth()) * 100.0f) : 100.0f;
-
-		for (const FCWAIPackage& Pkg : RegisteredPackages)
+		// 清理已过期的动态指令包，避免无效包长期占用列表
+		if (const UWorld* World = GetWorld())
 		{
-			if (Pkg.PackageType == ECWAIPackageType::Combat ||
-				Pkg.PackageType == ECWAIPackageType::Flee ||
-				Pkg.PackageType == ECWAIPackageType::Investigate ||
-				Pkg.PackageType == ECWAIPackageType::Dialogue)
+			const float NowTime = World->GetTimeSeconds();
+			RegisteredPackages.RemoveAll([NowTime](const FCWAIPackage& Pkg)
 			{
-				continue;
-			}
+				return Pkg.DirectiveExpiryWorldTime > 0.0f && NowTime > Pkg.DirectiveExpiryWorldTime;
+			});
+		}
 
-			if (CurrentHPPercent > Pkg.MaxHealthPercent)
-			{
-				continue;
-			}
+		// 若当前包处于锁定期且并非被高优先级的战斗/对话抢占，保持执行直至完成或过期
+		const bool bLockedInRoutine = bHasActivePackage &&
+			(CurrentPackage.InterruptPolicy == ECWPackageInterruptPolicy::LockUntilComplete ||
+			 CurrentPackage.InterruptPolicy == ECWPackageInterruptPolicy::CombatOrDialogueOnly) &&
+			(CurrentPackage.DirectiveExpiryWorldTime <= 0.0f || (GetWorld() && GetWorld()->GetTimeSeconds() <= CurrentPackage.DirectiveExpiryWorldTime)) &&
+			RegisteredPackages.ContainsByPredicate([this](const FCWAIPackage& Pkg) { return Pkg.PackageName == CurrentPackage.PackageName; });
 
-			if (Pkg.RequiredStateTag.IsValid())
+		if (bLockedInRoutine)
+		{
+			BestPackage = CurrentPackage;
+			bFoundValidPackage = true;
+			HighestPriority = CurrentPackage.Priority;
+		}
+		else
+		{
+			const FGameplayTagContainer EvalTags = BuildEvaluationTagContainer();
+			for (const FCWAIPackage& Pkg : RegisteredPackages)
 			{
-				if (!NPC->SpecialStats || !NPC->SpecialStats->Traits.HasTag(Pkg.RequiredStateTag))
+				if (Pkg.PackageType == ECWAIPackageType::Combat ||
+					Pkg.PackageType == ECWAIPackageType::Flee ||
+					Pkg.PackageType == ECWAIPackageType::Investigate ||
+					Pkg.PackageType == ECWAIPackageType::Dialogue)
 				{
 					continue;
 				}
-			}
 
-			if (Pkg.Priority > HighestPriority)
-			{
-				HighestPriority = Pkg.Priority;
-				BestPackage = Pkg;
-				bFoundValidPackage = true;
+				const int32 UtilityScore = ComputePackageUtilityScore(Pkg, EvalTags);
+				if (UtilityScore == INDEX_NONE)
+				{
+					continue;
+				}
+
+				if (UtilityScore > HighestPriority)
+				{
+					HighestPriority = UtilityScore;
+					BestPackage = Pkg;
+					bFoundValidPackage = true;
+				}
 			}
 		}
 	}
@@ -343,8 +502,15 @@ void ACWAIController::EvaluateActivePackage()
 
 		if (bPackageChanged)
 		{
+			if (OldPackage.PackageType == ECWAIPackageType::WorkStation && CurrentPackage.PackageType != ECWAIPackageType::WorkStation)
+			{
+				ReleaseActiveSmartObjectSlot();
+			}
 			bIsDwelling = false;
 			CurrentDwellTimer = 0.0f;
+			WorkGestureRepeatTimer = 0.0f;
+			bReportDelivered = false;
+			EscortGestureCooldownTimer = 0.0f;
 
 			if (!CurrentPackage.ActivationBark.IsEmpty())
 			{
@@ -423,6 +589,18 @@ void ACWAIController::EvaluateActivePackage()
 			case ECWAIPackageType::Yield:
 			{
 				CurrentDestination = NPC->InitialSpawnLocation + FVector(0.f, 220.f, 0.f);
+				break;
+			}
+			case ECWAIPackageType::WorkStation:
+			{
+				ReleaseActiveSmartObjectSlot();
+				CurrentDestination = CurrentPackage.AnchorLocation.IsNearlyZero() ? NPC->GetActorLocation() : CurrentPackage.AnchorLocation;
+				break;
+			}
+			case ECWAIPackageType::ReportEvent:
+			case ECWAIPackageType::TerritoryEscort:
+			{
+				CurrentDestination = CurrentPackage.AnchorLocation.IsNearlyZero() ? NPC->GetActorLocation() : CurrentPackage.AnchorLocation;
 				break;
 			}
 			default:
@@ -577,6 +755,21 @@ void ACWAIController::ExecuteDialoguePackage(float DeltaTime)
 void ACWAIController::ExecuteYieldPackage(float DeltaTime)
 {
 	UCWAIPackageExecutor::ExecuteYieldPackage(this, DeltaTime);
+}
+
+void ACWAIController::ExecuteWorkStationPackage(float DeltaTime)
+{
+	UCWAIPackageExecutor::ExecuteWorkStationPackage(this, DeltaTime);
+}
+
+void ACWAIController::ExecuteReportEventPackage(float DeltaTime)
+{
+	UCWAIPackageExecutor::ExecuteReportEventPackage(this, DeltaTime);
+}
+
+void ACWAIController::ExecuteTerritoryEscortPackage(float DeltaTime)
+{
+	UCWAIPackageExecutor::ExecuteTerritoryEscortPackage(this, DeltaTime);
 }
 
 void ACWAIController::TickPerceptionFeedback(float DeltaTime)

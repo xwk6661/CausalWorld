@@ -155,6 +155,9 @@ public:
 		FName TargetID,
 		UPARAM(ref) FCWNPCDialogueState& InOutState);
 
+	/** @brief 将内部实体/地点/闸门/道具 ID 解析为面向角色对话的本地化安全称谓 */
+	FString ResolveEntityDisplayName(FName EntityID) const;
+
 	/** @brief 枚举转标准字符串辅助 */
 	static FName EmotionToName(ECWEmotion Emotion);
 	static FName FeedbackToName(ECWFeedbackStance Feedback);

@@ -47,149 +47,144 @@ void UCWLocomotionComponent::SetStealthMode(bool bEnable)
 		return;
 	}
 
-	if (Char->bIsStealthMode == bEnable)
+	UCharacterMovementComponent* CMC = Char->GetCharacterMovement();
+	if (bEnable)
+	{
+		if (Char->bIsStealthMode && Char->bIsCrouched)
+		{
+			return;
+		}
+		Char->Crouch(false);
+		if (CMC && CMC->CanCrouchInCurrentState() && !Char->bIsCrouched)
+		{
+			CMC->Crouch(false);
+		}
+		if (!Char->bIsStealthMode && Char->bIsCrouched)
+		{
+			HandleCrouchStateChanged(true);
+		}
+		else if (!Char->bIsStealthMode && (!CMC || !CMC->CanCrouchInCurrentState()))
+		{
+			if (UCapsuleComponent* Capsule = Char->GetCapsuleComponent())
+			{
+				Capsule->SetCapsuleHalfHeight(56.0f, true);
+				Char->AddActorWorldOffset(FVector(0.f, 0.f, -40.f), true);
+			}
+			Char->SetIsCrouched(true);
+			HandleCrouchStateChanged(true);
+		}
+	}
+	else
+	{
+		if (!Char->bIsStealthMode && !Char->bIsCrouched)
+		{
+			return;
+		}
+		Char->UnCrouch(false);
+		if (CMC && Char->bIsCrouched)
+		{
+			CMC->UnCrouch(false);
+		}
+		UCapsuleComponent* Capsule = Char->GetCapsuleComponent();
+		const bool bStillCompressed = Capsule && !FMath::IsNearlyEqual(Capsule->GetUnscaledCapsuleHalfHeight(), 96.0f, 0.5f);
+		if (Char->bIsCrouched || bStillCompressed)
+		{
+			// 检查是否被静态环境顶板(WorldStatic)阻挡；若仅与其它 Pawn 轻微重叠或由无地面的出生测试进入蹲伏，允许安全恢复站立
+			if (Capsule)
+			{
+				const float CurrentHalfH = Capsule->GetScaledCapsuleHalfHeight();
+				const float StandHalfH = 96.0f * Capsule->GetShapeScale();
+				const float DeltaH = StandHalfH - CurrentHalfH;
+				const FVector StandLoc = Char->GetActorLocation() + FVector(0.f, 0.f, DeltaH);
+				FCollisionQueryParams Params(SCENE_QUERY_STAT(CWUnCrouchEnvCheck), false, Char);
+				const bool bEnvBlocked = Char->GetWorld() && Char->GetWorld()->OverlapBlockingTestByChannel(
+					StandLoc,
+					FQuat::Identity,
+					ECC_WorldStatic,
+					FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), StandHalfH + 1.0f),
+					Params);
+				if (!bEnvBlocked)
+				{
+					if (bStillCompressed)
+					{
+						Char->AddActorWorldOffset(FVector(0.f, 0.f, DeltaH), false, nullptr, ETeleportType::TeleportPhysics);
+						Capsule->SetCapsuleHalfHeight(96.0f, false);
+					}
+					Char->SetIsCrouched(false);
+					HandleCrouchStateChanged(false);
+				}
+			}
+		}
+		else if (!Char->bIsCrouched && Char->bIsStealthMode)
+		{
+			HandleCrouchStateChanged(false);
+		}
+	}
+}
+
+void UCWLocomotionComponent::HandleCrouchStateChanged(bool bCrouched)
+{
+	ACWCharacter* Char = GetOwnerCharacter();
+	if (!Char || Char->bIsStealthMode == bCrouched)
 	{
 		return;
 	}
 
-	Char->bIsStealthMode = bEnable;
+	Char->bIsStealthMode = bCrouched;
 
-	// 1. 动静分流防漂移：
-	//    - 若正在移动或按住方向键：跳过原地站定过渡蒙太奇，交由 ABP_Crouch/ABP_Unarmed 状态机顺滑混入步态（零卡顿、零漂移）
-	//    - 若完全静止原地：保留 0.5s 防漂移保护，完整播完站定下蹲/起立全身动作后再解锁移动
-	const bool bIsMovingOrHoldingMoveInput =
-		(Char->GetVelocity().SizeSquared2D() > 400.0f) ||
-		(Char->GetCharacterMovement() && !Char->GetCharacterMovement()->GetCurrentAcceleration().IsNearlyZero());
-	if (bIsMovingOrHoldingMoveInput)
+	// 1. 骨骼与调试碰撞体严密贴地调校（站立半高 96cm <-> 蹲伏半高 56cm）
+	if (Char->GetMesh())
 	{
-		Char->bIsStanceTransitioning = false;
+		FVector MeshLoc = Char->GetMesh()->GetRelativeLocation();
+		MeshLoc.Z = bCrouched ? -56.0f : -96.0f;
+		Char->GetMesh()->SetRelativeLocation(MeshLoc);
 	}
-	else
+	if (Char->AvatarMesh)
 	{
-		Char->bIsStanceTransitioning = true;
-		if (Char->GetCharacterMovement())
+		if (bCrouched)
 		{
-			Char->GetCharacterMovement()->StopMovementImmediately();
-		}
-	}
-
-	// 2. 胶囊体与骨骼网格体严密贴地调校
-	// 标准 Manny 骨架站立半高 96cm 对应骨骼网格体 Z=-96cm (足底与胶囊体底面完全贴合地面)
-	// 蹲伏姿态半高 56cm 对应骨骼网格体 Z=-56cm (杜绝向上浮空与向下沉地)
-	if (UCapsuleComponent* Capsule = Char->GetCapsuleComponent())
-	{
-		if (Char->bIsStealthMode)
-		{
-			// 潜行半蹲姿态：先收缩胶囊体再下移中心 40cm (bSweep=true 防止穿地)
-			Capsule->SetCapsuleHalfHeight(56.0f, true);
-			Char->AddActorWorldOffset(FVector(0.f, 0.f, -40.f), true);
-			if (Char->GetMesh())
-			{
-				Char->GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -56.f));
-			}
-			if (Char->AvatarMesh)
-			{
-				Char->AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -40.f));
-				Char->AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.12f));
-			}
-			if (Char->MeleeWeaponMesh)
-			{
-				Char->MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -25.f));
-			}
+			Char->AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, -40.f));
+			Char->AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.12f));
 		}
 		else
 		{
-			// 恢复站立姿态：先向上抬升 40cm 再还原 96cm 胶囊体半高，严防胶囊体向下捅穿地面产生物理反弹
-			Char->AddActorWorldOffset(FVector(0.f, 0.f, 40.f), true);
-			Capsule->SetCapsuleHalfHeight(96.0f, true);
-			if (Char->GetMesh())
-			{
-				Char->GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
-			}
-			if (Char->AvatarMesh)
-			{
-				Char->AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
-				Char->AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
-			}
-			if (Char->MeleeWeaponMesh)
-			{
-				Char->MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
-			}
+			Char->AvatarMesh->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
+			Char->AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
 		}
+	}
+	if (Char->MeleeWeaponMesh)
+	{
+		Char->MeleeWeaponMesh->SetRelativeLocation(bCrouched ? FVector(20.f, 32.f, -25.f) : FVector(20.f, 32.f, -10.f));
 	}
 
 	Char->UpdateMovementConstraints();
 	Char->UpdateLocomotionAnimInstance();
 
-	// 3. 静止态播全身过渡（并锁移动防漂移）；移动态直接由 BlendSpace 混合，主动停掉残留过渡避免脚底打滑
+	// 2. 分层蹲伏过渡（零 WASD 锁、零脚底滑步）：
+	//    - 下半身与骨盆由 ABP_Unarmed 内 BlendListByBool(bCWIsCrouching) 在 Idle/Walk/Run 与 BS_Crouch_Locomotion 间 0.22s 平滑混入
+	//    - 上半身通过 spine_01 以上 UpperBody 插槽轻度叠加下蹲沉肩动作，与下半身即时步态互不干扰
 	if (USkeletalMeshComponent* MeshComp = Char->GetMesh())
 	{
 		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
 		{
-			if (bIsMovingOrHoldingMoveInput)
+			if (bCrouched)
 			{
-				AnimInst->Montage_Stop(0.12f);
-				Char->GetWorldTimerManager().ClearTimer(Char->StanceTransitionTimerHandle);
-				Char->bIsStanceTransitioning = false;
-			}
-			else if (Char->bIsStealthMode)
-			{
-				// 下蹲过渡：在 ABP_Crouch 的 DefaultSlot 中以 1.85x 速率播放 MM_Standing_To_Crouch (~0.50s)
-				const float PlayRate = 1.85f;
 				const TCHAR* CrouchSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch");
 				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, CrouchSeqPath))
 				{
-					AnimInst->PlaySlotAnimationAsDynamicMontage(TransSeq, FName(TEXT("DefaultSlot")), 0.06f, 0.14f, PlayRate);
-					const float TransDuration = FMath::Max(0.25f, (TransSeq->GetPlayLength() / PlayRate) - 0.02f);
-					Char->GetWorldTimerManager().ClearTimer(Char->StanceTransitionTimerHandle);
-					Char->GetWorldTimerManager().SetTimer(Char->StanceTransitionTimerHandle, [Char]()
-					{
-						if (IsValid(Char)) { Char->bIsStanceTransitioning = false; }
-					}, TransDuration, false);
-				}
-				else
-				{
-					Char->bIsStanceTransitioning = false;
+					AnimInst->PlaySlotAnimationAsDynamicMontage(
+						TransSeq,
+						FName(TEXT("UpperBody")),
+						0.10f,
+						0.18f,
+						2.15f);
 				}
 			}
 			else
 			{
-				// 起立过渡：跳过前段 0.34s 静默帧并在约 0.52s 内完整起身回稳，避免尾部冗余定格拖慢节奏
-				const float PlayRate = 2.15f;
-				const TCHAR* StandSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Crouch_To_Stand.MM_Crouch_To_Stand");
-				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, StandSeqPath))
-				{
-					const float StartPos = 0.34f;
-					const float ActiveTransDuration = 0.52f;
-					AnimInst->PlaySlotAnimationAsDynamicMontage(
-						TransSeq,
-						FName(TEXT("DefaultSlot")),
-						0.06f,
-						0.18f,
-						PlayRate,
-						1,
-						-1.0f,
-						StartPos);
-					Char->GetWorldTimerManager().ClearTimer(Char->StanceTransitionTimerHandle);
-					Char->GetWorldTimerManager().SetTimer(Char->StanceTransitionTimerHandle, [Char, ActiveTransDuration]()
-					{
-						if (IsValid(Char)) { Char->bIsStanceTransitioning = false; }
-					}, ActiveTransDuration, false);
-				}
-				else
-				{
-					Char->bIsStanceTransitioning = false;
-				}
+				AnimInst->StopSlotAnimation(0.14f, FName(TEXT("UpperBody")));
 			}
 		}
-		else
-		{
-			Char->bIsStanceTransitioning = false;
-		}
-	}
-	else
-	{
-		Char->bIsStanceTransitioning = false;
 	}
 
 	APlayerController* PC = Cast<APlayerController>(Char->GetController());
@@ -287,6 +282,7 @@ void UCWLocomotionComponent::UpdateMovementConstraints()
 
 	const float DerivedSpeed = Char->SpecialStats->CalculateDerivedMovementSpeed(TargetBaseSpeed, Char->bIsStealthMode);
 	Char->GetCharacterMovement()->MaxWalkSpeed = DerivedSpeed;
+	Char->GetCharacterMovement()->MaxWalkSpeedCrouched = Char->SpecialStats->CalculateDerivedMovementSpeed(Char->SpecialStats->SneakWalkSpeed, true);
 
 	// 负重约束：当持有总重量超过 SPECIAL 最大负重时，移速削减，禁用跳跃；潜行时亦禁用跳跃以保隐匿
 	if (Char->SpecialStats->IsOverencumbered())
@@ -514,32 +510,11 @@ void UCWLocomotionComponent::UpdateLocomotionAnimInstance()
 		return;
 	}
 
-	TSubclassOf<UAnimInstance> TargetClass = nullptr;
-
-	if (Char->bIsStealthMode)
-	{
-		TargetClass = Char->CrouchAnimBPClass;
-		if (!TargetClass)
-		{
-			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch.ABP_Crouch_C"));
-		}
-	}
-	else
-	{
-		TargetClass = Char->UnarmedAnimBPClass;
-		if (!TargetClass)
-		{
-			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
-		}
-	}
-
+	// 统一使用已内嵌站立/蹲伏分层混合状态机的 ABP_Unarmed，杜绝 SetAnimInstanceClass 切换重置姿态造成瞬移抽帧
+	TSubclassOf<UAnimInstance> TargetClass = Char->UnarmedAnimBPClass;
 	if (!TargetClass)
 	{
-		TargetClass = Char->UnarmedAnimBPClass;
-		if (!TargetClass)
-		{
-			TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
-		}
+		TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
 	}
 
 	if (TargetClass && TargetClass != Char->CurrentAppliedAnimBPClass)

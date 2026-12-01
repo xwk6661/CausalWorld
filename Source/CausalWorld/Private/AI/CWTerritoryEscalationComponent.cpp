@@ -1,0 +1,309 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#include "AI/CWTerritoryEscalationComponent.h"
+#include "AI/CWAIController.h"
+#include "AI/CWAIPackageTypes.h"
+#include "Character/CWCharacter.h"
+#include "Character/CWNPCCharacter.h"
+#include "Character/CWNPCPerceptionComponent.h"
+#include "Core/CWGameModeBase.h"
+#include "Core/CWLog.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Interaction/CWSmartObjectComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldState.h"
+
+namespace
+{
+	static const FName TerritoryEscortPackageName(TEXT("Dynamic_TerritoryEscort"));
+}
+
+UCWTerritoryEscalationComponent::UCWTerritoryEscalationComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickInterval = 0.2f;
+}
+
+ACWNPCCharacter* UCWTerritoryEscalationComponent::GetOwnerNPC() const
+{
+	return Cast<ACWNPCCharacter>(GetOwner());
+}
+
+void UCWTerritoryEscalationComponent::ConfigureTerritoryRule(const FCWTerritoryZoneRule& InRule)
+{
+	TerritoryRule = InRule;
+	bHasRestrictedTerritory = !InRule.ZoneID.IsNone() && InRule.ZoneRadius > 10.0f;
+	CurrentStage = ECWTerritoryEscalationStage::None;
+	TrespassElapsedSeconds = 0.0f;
+}
+
+void UCWTerritoryEscalationComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (bHasRestrictedTerritory)
+	{
+		EvaluateTerritory(DeltaTime);
+	}
+}
+
+bool UCWTerritoryEscalationComponent::DoesIntruderHoldValidPass(const ACWCharacter* PlayerChar) const
+{
+	if (!PlayerChar)
+	{
+		return true;
+	}
+	const UWorld* World = GetWorld();
+	const ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	const UCWWorldState* State = GM ? GM->WorldState : nullptr;
+	if (!State)
+	{
+		return false;
+	}
+
+	if (!TerritoryRule.RequiredInventoryPassItemID.IsNone() &&
+		State->HasItem(FName(TEXT("Player_Inventory")), TerritoryRule.RequiredInventoryPassItemID, 1))
+	{
+		return true;
+	}
+
+	if (!TerritoryRule.RequiredTruthOrBeliefKey.IsNone())
+	{
+		const FString TruthVal = State->GetWorldTruth(TerritoryRule.RequiredTruthOrBeliefKey);
+		const FString BeliefVal = State->GetNPCBelief(TerritoryRule.RequiredTruthOrBeliefKey);
+		if (TruthVal.Equals(TEXT("true"), ESearchCase::IgnoreCase) ||
+			BeliefVal.Equals(TEXT("true"), ESearchCase::IgnoreCase))
+		{
+			return true;
+		}
+	}
+
+	if (TerritoryRule.RequiredPassFactTag.IsValid())
+	{
+		for (const auto& Pair : State->GlobalFacts)
+		{
+			if (Pair.Value.AtomicTuple.ActionOrEffectTag == TerritoryRule.RequiredPassFactTag ||
+				Pair.Value.NativeFuncTags.HasTag(TerritoryRule.RequiredPassFactTag))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void UCWTerritoryEscalationComponent::EvaluateTerritory(float DeltaTime)
+{
+	ACWNPCCharacter* OwnerNPC = GetOwnerNPC();
+	UWorld* World = GetWorld();
+	if (!OwnerNPC || OwnerNPC->IsDead() || !World || !bHasRestrictedTerritory)
+	{
+		return;
+	}
+
+	ACWAIController* AI = OwnerNPC->GetCWAIController();
+	if (!AI || AI->GetAlertLevel() == ECWAlertLevel::Hostile)
+	{
+		return;
+	}
+
+	ACWCharacter* PlayerChar = Cast<ACWCharacter>(UGameplayStatics::GetPlayerPawn(World, 0));
+	if (!PlayerChar || DoesIntruderHoldValidPass(PlayerChar))
+	{
+		if (CurrentStage != ECWTerritoryEscalationStage::None)
+		{
+			TransitionStage(ECWTerritoryEscalationStage::None, PlayerChar);
+		}
+		return;
+	}
+
+	const float DistToZone = FVector::Dist2D(PlayerChar->GetActorLocation(), TerritoryRule.ZoneCenter);
+	const bool bInsideRestricted = (DistToZone <= TerritoryRule.ZoneRadius);
+	const bool bInOuterPerimeter = (DistToZone <= TerritoryRule.ZoneRadius + 220.0f);
+
+	// 玩家处于潜行未暴露状态下给予温和容错，直到直接被视线捕捉
+	const bool bPerceivesPlayer = !OwnerNPC->PerceptionComponent ||
+		OwnerNPC->PerceptionComponent->CanSeeActor(PlayerChar, TerritoryRule.LeashDistance + 250.0f, 150.0f);
+
+	if (!bInsideRestricted && !bInOuterPerimeter)
+	{
+		if (CurrentStage != ECWTerritoryEscalationStage::None)
+		{
+			TransitionStage(ECWTerritoryEscalationStage::None, PlayerChar);
+		}
+		return;
+	}
+
+	if (!bInsideRestricted && bInOuterPerimeter)
+	{
+		if (bPerceivesPlayer && CurrentStage == ECWTerritoryEscalationStage::None)
+		{
+			TransitionStage(ECWTerritoryEscalationStage::CautionWatch, PlayerChar);
+		}
+		else if (!bPerceivesPlayer || (CurrentStage != ECWTerritoryEscalationStage::CautionWatch && TrespassElapsedSeconds <= 0.0f))
+		{
+			// 玩家已退回安全区外
+			TrespassElapsedSeconds = FMath::Max(0.0f, TrespassElapsedSeconds - DeltaTime);
+			if (TrespassElapsedSeconds <= 0.01f && CurrentStage > ECWTerritoryEscalationStage::CautionWatch)
+			{
+				TransitionStage(ECWTerritoryEscalationStage::None, PlayerChar);
+			}
+		}
+		return;
+	}
+
+	// 已踏入内部禁区且被守卫看见
+	if (!bPerceivesPlayer && PlayerChar->IsInStealthMode())
+	{
+		return;
+	}
+
+	TrespassElapsedSeconds += DeltaTime;
+	const float HalfGrace = FMath::Max(1.5f, TerritoryRule.WarningGraceSeconds * 0.5f);
+
+	if (TrespassElapsedSeconds >= TerritoryRule.WarningGraceSeconds)
+	{
+		TransitionStage(ECWTerritoryEscalationStage::HostileArrest, PlayerChar);
+	}
+	else if (TrespassElapsedSeconds >= HalfGrace)
+	{
+		if (CurrentStage != ECWTerritoryEscalationStage::EscortIntercept)
+		{
+			TransitionStage(ECWTerritoryEscalationStage::EscortIntercept, PlayerChar);
+		}
+	}
+	else
+	{
+		if (CurrentStage != ECWTerritoryEscalationStage::VerbalAndGestureWarning)
+		{
+			TransitionStage(ECWTerritoryEscalationStage::VerbalAndGestureWarning, PlayerChar);
+		}
+	}
+}
+
+void UCWTerritoryEscalationComponent::TransitionStage(ECWTerritoryEscalationStage NewStage, ACWCharacter* PlayerChar)
+{
+	if (CurrentStage == NewStage)
+	{
+		return;
+	}
+	const ECWTerritoryEscalationStage OldStage = CurrentStage;
+	CurrentStage = NewStage;
+
+	ACWNPCCharacter* OwnerNPC = GetOwnerNPC();
+	ACWAIController* AI = OwnerNPC ? OwnerNPC->GetCWAIController() : nullptr;
+
+	if (NewStage == ECWTerritoryEscalationStage::None)
+	{
+		TrespassElapsedSeconds = 0.0f;
+		if (OldStage >= ECWTerritoryEscalationStage::VerbalAndGestureWarning && AI)
+		{
+			AI->EmitBark(FText::FromString(TEXT("算你识相，快回到外围去。")));
+		}
+		DisengageEscort();
+	}
+	else if (NewStage == ECWTerritoryEscalationStage::CautionWatch)
+	{
+		if (OwnerNPC && OwnerNPC->SmartObject)
+		{
+			OwnerNPC->SmartObject->AddAlertImpulse(25.0f);
+		}
+		if (AI)
+		{
+			AI->EmitBark(FText::FromString(TEXT("闲人止步——里面没有你的事。")));
+		}
+	}
+	else if (NewStage == ECWTerritoryEscalationStage::VerbalAndGestureWarning)
+	{
+		if (OwnerNPC)
+		{
+			OwnerNPC->PlayGesture(FName(TEXT("Dismissing_Gesture")), 1.05f, true);
+		}
+		if (AI)
+		{
+			FCWAIPackage EscortPkg;
+			EscortPkg.PackageName = TerritoryEscortPackageName;
+			EscortPkg.PackageType = ECWAIPackageType::TerritoryEscort;
+			EscortPkg.Priority = 68;
+			EscortPkg.MovementSpeed = 195.0f;
+			EscortPkg.AcceptanceRadius = 185.0f;
+			EscortPkg.WanderRadius = TerritoryRule.LeashDistance;
+			EscortPkg.AnchorLocation = TerritoryRule.GuardHomeAnchor.IsNearlyZero()
+				? TerritoryRule.ZoneCenter
+				: TerritoryRule.GuardHomeAnchor;
+			EscortPkg.WorkGestureOverride = FName(TEXT("Dismissing_Gesture"));
+			EscortPkg.ActivationBark = FText::FromString(TEXT("禁区重地！立刻退回去，最后警告！"));
+			AI->EnqueueDynamicPackage(EscortPkg);
+		}
+	}
+	else if (NewStage == ECWTerritoryEscalationStage::EscortIntercept)
+	{
+		if (OwnerNPC)
+		{
+			OwnerNPC->PlayGesture(FName(TEXT("Standing_Arguing")), 1.10f, true);
+		}
+		if (AI)
+		{
+			FCWAIPackage EscortPkg;
+			EscortPkg.PackageName = TerritoryEscortPackageName;
+			EscortPkg.PackageType = ECWAIPackageType::TerritoryEscort;
+			EscortPkg.Priority = 68;
+			EscortPkg.MovementSpeed = 235.0f;
+			EscortPkg.AcceptanceRadius = 135.0f;
+			EscortPkg.WanderRadius = TerritoryRule.LeashDistance;
+			EscortPkg.AnchorLocation = TerritoryRule.GuardHomeAnchor.IsNearlyZero()
+				? TerritoryRule.ZoneCenter
+				: TerritoryRule.GuardHomeAnchor;
+			EscortPkg.WorkGestureOverride = FName(TEXT("Pointing_Gesture"));
+			EscortPkg.ActivationBark = FText::FromString(TEXT("敬酒不吃？再前进一步我就当场拿人！"));
+			AI->EnqueueDynamicPackage(EscortPkg);
+		}
+	}
+	else if (NewStage == ECWTerritoryEscalationStage::HostileArrest)
+	{
+		DisengageEscort();
+		if (UWorld* World = GetWorld())
+		{
+			if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+			{
+				if (GM->WorldSimulation)
+				{
+					GM->WorldSimulation->AddBounty(FName(TEXT("Player")), 25);
+					GM->WorldSimulation->EmitEvent(
+						FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Trespass")), false),
+						FName(TEXT("Player")),
+						TerritoryRule.ZoneID,
+						TEXT("{\"Reason\":\"TerritoryTrespassEscalation\"}"));
+				}
+			}
+		}
+		if (AI)
+		{
+			AI->EmitBark(FText::FromString(TEXT("顽固分子竟敢强闯禁区！拿下了！")));
+			if (PlayerChar)
+			{
+				AI->TriggerHostileCombat(PlayerChar);
+			}
+		}
+	}
+
+	OnEscalationStageChanged.Broadcast(TerritoryRule.ZoneID, OldStage, NewStage);
+	UE_LOG(LogCW, Log, TEXT("[Territory] %s 领地 %s 阶段切换: %d -> %d"),
+		OwnerNPC ? *OwnerNPC->NPCID.ToString() : TEXT("NPC"),
+		*TerritoryRule.ZoneID.ToString(),
+		static_cast<int32>(OldStage),
+		static_cast<int32>(NewStage));
+}
+
+void UCWTerritoryEscalationComponent::DisengageEscort()
+{
+	if (ACWNPCCharacter* OwnerNPC = GetOwnerNPC())
+	{
+		if (ACWAIController* AI = OwnerNPC->GetCWAIController())
+		{
+			AI->RemoveRegisteredPackageByName(TerritoryEscortPackageName);
+			AI->EvaluateActivePackage();
+		}
+	}
+}

@@ -10,8 +10,8 @@
 | :--- | :--- | :--- |
 | **M1 城镇沙盒与战斗基座** | `L_Town` 6 大 NPC 生态、守卫视线联防、潜行背身扒窃、尸体搜刮、过肩特写运镜、多槽位存档、以及 `L_CombatArena` 纯徒手类魂格斗引擎 | ✅ 已完成 |
 | **Step 1 基座清偿与实机接线** | 单写者血量权威同步、HUD/对白业务下沉 `UCWInteractionFlowDispatcher`、AI 行为树与 `Tick` 互斥、北门钥匙解锁与拒马碰撞收起、双设备编译隔离 | ✅ 已完成并双闭环验真（14/14 无头测试 + 9 机位视口截图） |
-| **Step 2 通用 7-Slot 与《黑盐修道院》** | 通用筹码组合盘（禁自由打字）、通用 7-Slot 协议 `[T][M][E][F][R][A][X]`、标准异步第三方 LLM API + 本地 Mock、两拍演出制、双层认知隔离及 4 NPC《黑盐修道院》（`L_MirehavenAbbey`） | ✅ 已完成并双闭环验真（`step2_mirehaven` TC-01~TC-15 PASS + 8 机位修道院视口探针） |
-| **UE C++ 架构级重构** | 遵循 Epic C++ / Lyra 规范，严格一类一对同名 `.h/.cpp`、原生组件/子系统下沉及纯 PascalCase + 全模块 `CW` 前缀与 `CoreRedirects` 护栏（155 `.h/.cpp` + 3 `.cs`） | ✅ 已完成并双回归验真（0 错误 + 14/14 & `step2_mirehaven` PASS） |
+| **Step 2 通用 7-Slot 与《黑盐修道院》** | 通用筹码组合盘（禁自由打字）、通用 7-Slot 协议 `[T][M][E][F][R][A][X]`、二段式门禁后置润色（`Direction 2` 主用 / `Direction 1` 本地确定性兜底）、两拍演出制、双层认知隔离及 4 NPC《黑盐修道院》（`L_MirehavenAbbey`） | ✅ 已完成并双闭环验真（`step2_mirehaven` PASS + 9 张视口探针） |
+| **UE C++ 架构重构与泛用 4 层 NPC 生态** | 严格一类一对同名 `.h/.cpp`、纯 PascalCase + `CW` 前缀（**165 `.h/.cpp` + 3 `.cs`**）；原生无缝蹲伏分层动画（`UCWCharacterAnimInstance` + `UpperBody`）；4 层泛用 NPC 生态（`CWWorldClockSubsystem` + `CWSmartObjectRegistrySubsystem` + `CWKnowledgePropagationSubsystem` + `CWTerritoryEscalationComponent` + 7 组 Mixamo 工位/动作重烘焙） | ✅ 已完成并双闭环验真（0 错误 + 14/14 & `step2_mirehaven` PASS + 双关卡视口探针） |
 | **Step 3 Telemetry HUD 与验收成片** | 动静分离因果监视看板（`CWCausalTelemetryWidget` + `UInvalidationBox`）、Suite 15~17 回归扩容、Unreal Insights 抓帧与 2 分钟实机演示成片 | ⬜ 待开工 |
 | **离线 0.5B 语义路由器 POC** | Qwen2.5-0.5B 蒸馏、22,489 条教师标注与 W0~W6 门禁评测 | 🔒 已永久封存（不集成进客户端） |
 
@@ -26,8 +26,8 @@ Run_Mirehaven_Abbey.bat
 ```
 * **紧凑三区沙盒**：围绕“毒酒谜案、王室密匣与破雾脱身”展开 4 名高反差原型 NPC（裁判官维尔、院长科沃斯、草药商涅拉、商队领队多恩）、1 具开场信使遗体 `Corpse_Messenger`、9 件一物多用道具与 10 处交互实体的多路径博弈。
 * **核心体验亮点**：
-  * **Plan A 单一 RPG 对话流 + 通用筹码组合盘（禁自由打字）**：面向 NPC 按 `[E]` 优先进入情景感知的传统 RPG 问询对白（依据所持物证与已查明毒理/真相动态呈现话题，0 AI 延迟），再由选项或顶部按钮一键切入 `[通用意图] + [0~2 物品/事实筹码] + [可选目标]` 筹码盘；经 `ICWSemanticProvider`（`cw.Semantic.UseMock 0/1` 切换非思考快速模型 `qwen3.8-27b` 异步 HTTP API / 本地 Mock）输出通用 7-Slot `[T][M][E][F][R][A][X]`，严格后置于 `UCWActionValidator` 硬/软门禁，并同步记录全链路 AI 请求/输出于 `Saved/Logs/AI_Interactions.log`。
-  * **两拍演出制、双层认知与目标指引**：支持背身 `[Ctrl+E]` 切换 **扒窃 / 反向塞入栽赃（`Plant`）**、壁炉焚毁密匣与跨 NPC 离间火并；所有物体交互提示均悬浮显示于三维锚点正上方，右上角附实时任务目标卡；仅持有物理开锁器可潜行撬开书房门与地窖铁栅（须蹲伏），主线终局出口禁止白嫖撬锁。
+  * **Plan A 单一 RPG 对话流 + 通用筹码组合盘（禁自由打字）**：面向 NPC 按 `[E]` 优先进入无括号情绪描述、情景感知的传统 RPG 问询对白（依据所持物证与已查明毒理/真相动态呈现话题，0 AI 延迟），场景宝箱/尸体同样先进入状态描写与勘验对话并可展开多物品容器面板；由选项或顶部按钮切入 `[通用意图] + [0~2 物品/事实筹码] + [可选目标]` 筹码盘后，Stage 1 仅输出 7-Slot `[T][M][E][F][R][A][X]`，经 `UCWActionValidator` 硬/软门禁与 `UCWTextAssembler` 生成确定性基准句后，再由可开关的 Stage 2（`cw.Semantic.PostGatePolish 0/1`）经安全清洗后置润色（超时/Mock/测试瞬时退回方向一），全链路记入 `Saved/Logs/AI_Interactions.log`。
+  * **活态 4 层 NPC 生态、两拍演出与双层认知**：NPC 搭载昼夜作息时钟、多槽位工位预约（Praying / Working_On_Device / Kneeling_Inspecting 等）、目击证人 $\to$ 线人通报 $\to$ 权威节点写入事件总线与非语言四级领地驱离；支持背身 `[Ctrl+E]` 切换 **扒窃 / 反向栽赃（`Plant`）**、壁炉焚毁与跨 NPC 火并；物体提示悬浮于三维锚点正上方，主线出口禁止空手潜行撬锁。
 
 ### 2. 城镇因果探索沙盒（`L_Town`，Step 1 基座切片）
 双击根目录脚本启动 `1280×720` 独立游戏窗口：

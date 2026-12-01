@@ -253,6 +253,23 @@ const FCWEntityDisplayNameRow* UCWTextAssembler::FindEntityRow(FName EntityID) c
 	return BuiltinEntities.Find(EntityID);
 }
 
+FString UCWTextAssembler::ResolveEntityDisplayName(FName EntityID) const
+{
+	const_cast<UCWTextAssembler*>(this)->EnsureBuiltinTablesInitialized();
+	if (EntityID == NAME_None || EntityID == FName(TEXT("None")))
+	{
+		return FString();
+	}
+	if (const FCWEntityDisplayNameRow* Row = FindEntityRow(EntityID))
+	{
+		if (!Row->DisplayName.IsEmpty())
+		{
+			return Row->DisplayName;
+		}
+	}
+	return FString();
+}
+
 int32 UCWTextAssembler::PickNonRepeatingVariant(FName RowID, int32 NumVariants, FCWNPCDialogueState& InOutState) const
 {
 	if (NumVariants <= 1)

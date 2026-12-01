@@ -49,16 +49,27 @@ public:
 	void EnsureConfigLoaded();
 
 	virtual FGuid RequestSemanticRouteAsync(const FCWSemanticQueryContext& Context, FOnSemanticRouteCompleted Callback) override;
+	virtual FGuid RequestPostGatePolishAsync(const FCWPostGatePolishContext& Context, FOnPostGatePolishCompleted Callback) override;
 	virtual void CancelRequest(const FGuid& RequestId) override;
 	virtual void CancelAllRequests() override;
 
 	/** @brief 解析控制台开关 cw.Semantic.UseMock 是否启用本地 Mock */
 	static bool ShouldUseMock();
 
+	/** @brief 解析控制台开关 cw.Semantic.PostGatePolish 是否启用二段式门禁后置台词润色 */
+	static bool ShouldUsePostGatePolish();
+
+	/** @brief Stage 2 润色回复安全清洗与防泄露校验（内部协议标签/ID 检测） */
+	static bool SanitizePolishedDialogue(const FString& RawReply, FString& OutCleanLine);
+
 private:
-	/** @brief 构造严格禁止自由台词的 Structured 7-Slot System & User Prompt */
+	/** @brief Stage 1: 严格仅输出 7-Slot 结构化裁决标签的 System & User Prompt（严禁预生成台词） */
 	static FString BuildSystemPrompt();
 	static FString BuildUserPrompt(const FCWSemanticQueryContext& Context);
+
+	/** @brief Stage 2: 仅消费门禁已批准确权结果与公开显示名的后置润色 Prompt */
+	static FString BuildPolishSystemPrompt();
+	static FString BuildPolishUserPrompt(const FCWPostGatePolishContext& Context);
 
 	TMap<FGuid, TSharedPtr<IHttpRequest, ESPMode::ThreadSafe>> ActiveRequests;
 

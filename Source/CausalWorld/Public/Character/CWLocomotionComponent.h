@@ -34,6 +34,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Stealth")
 	void SetStealthMode(bool bEnable);
 
+	/** @brief 由 ACWCharacter::OnStartCrouch / OnEndCrouch 触发，保持潜行状态、网格位置与速度约束同步 */
+	void HandleCrouchStateChanged(bool bCrouched);
+
 	/** @brief 刷新潜行感知警戒状态 */
 	void UpdateStealthState(float DeltaTime);
 

@@ -38,7 +38,28 @@ enum class ECWAIPackageType : uint8
 	Dialogue       UMETA(DisplayName = "交涉驻留 (Dialogue)"),
 
 	/** @brief 妥协让路 (Yield) - 受到威慑或交涉成功后让出通道 */
-	Yield          UMETA(DisplayName = "妥协放行 (Yield)")
+	Yield          UMETA(DisplayName = "妥协放行 (Yield)"),
+
+	/** @brief 交互工位作息 (WorkStation) - 自动向环境 SmartObject 槽位预约/对齐/执行动作/释放 */
+	WorkStation    UMETA(DisplayName = "工位作息 (WorkStation)"),
+
+	/** @brief 目击通报传达 (ReportEvent) - 携带目击记忆奔赴或步向权威节点传达事件 */
+	ReportEvent    UMETA(DisplayName = "通报情报 (ReportEvent)"),
+
+	/** @brief 非语言领地威慑驱离 (TerritoryEscort) - 警告手势、抵近施压或贴身驱离闯入者 */
+	TerritoryEscort UMETA(DisplayName = "领地警戒驱离 (TerritoryEscort)")
+};
+
+/**
+ * @enum ECWPackageInterruptPolicy
+ * @brief 行为包抢占打断策略
+ */
+UENUM(BlueprintType)
+enum class ECWPackageInterruptPolicy : uint8
+{
+	Default              UMETA(DisplayName = "允许高优先级或效用更高的包切换"),
+	LockUntilComplete    UMETA(DisplayName = "执行完成前锁定（仅战斗或对话可打断）"),
+	CombatOrDialogueOnly UMETA(DisplayName = "仅允许战斗、逃跑或对话打断")
 };
 
 /**
@@ -203,6 +224,74 @@ struct CAUSALWORLD_API FCWAIPackage
 	/** @brief 触发该行为包所需的环境/实体事实标签 (可选，如 State.Combat, Trait.Craven) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Conditions")
 	FGameplayTag RequiredStateTag;
+
+	/** @brief 所需的多重特质或状态标签（必须全部持有） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Conditions")
+	FGameplayTagContainer RequiredTraits;
+
+	/** @brief 通用复合标签表达式查询（按 NPC 特质、身份、时段与警觉状态组合匹配） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Conditions")
+	FGameplayTagQuery ActivationTagQuery;
+
+	/** @brief 按特质加减效用分值（用于从多个可选行为包中涌现差异化日程） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Conditions")
+	TMap<FGameplayTag, int32> TraitUtilityModifiers;
+
+	/** @brief 是否受 24 小时制昼夜作息窗口约束 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Schedule")
+	bool bUseScheduleWindow = false;
+
+	/** @brief 生效起始小时 [0, 24) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Schedule", meta = (ClampMin = "0.0", ClampMax = "24.0"))
+	float ScheduleStartHour = 0.0f;
+
+	/** @brief 生效结束小时 (0, 24]（若结束小于起始则自动视作跨午夜区间） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Schedule", meta = (ClampMin = "0.0", ClampMax = "24.0"))
+	float ScheduleEndHour = 24.0f;
+
+	/** @brief 抢占打断策略 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Schedule")
+	ECWPackageInterruptPolicy InterruptPolicy = ECWPackageInterruptPolicy::Default;
+
+	// ----------------------------------------------------
+	// 智能对象工位与动态指令目标 (Layer 2-4)
+	// ----------------------------------------------------
+
+	/** @brief 工位动作查询表达式（供 UCWSmartObjectRegistrySubsystem 检索可用槽位） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|SmartObject")
+	FGameplayTagQuery SmartObjectSlotQuery;
+
+	/** @brief 简化单标签工位匹配（SmartObjectSlotQuery 为空时生效） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|SmartObject")
+	FGameplayTag DesiredSlotActionTag;
+
+	/** @brief 搜索可用工位的最大空间半径 (厘米) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|SmartObject")
+	float SmartObjectSearchRadius = 2400.0f;
+
+	/** @brief 抵达工位后优先播放的上半身手势/姿势名 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|SmartObject")
+	FName WorkGestureOverride = NAME_None;
+
+	/** @brief 工位驻留期间是否周期循环触发动作 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|SmartObject")
+	bool bLoopWorkGesture = true;
+
+	/** @brief 通报或驱离指向的目标实体 ID (ReportEvent / TerritoryEscort) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Directive")
+	FName TargetEntityID = NAME_None;
+
+	/** @brief 事件通报传达完成后写入目标的局部认知键 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Directive")
+	FName ReportBeliefKey = NAME_None;
+
+	/** @brief 事件通报传达完成后写入目标的局部认知值 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Directive")
+	FString ReportBeliefValue;
+
+	/** @brief 动态派发指令截止世界时间（<=0 表示永不过期） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Directive")
+	float DirectiveExpiryWorldTime = 0.0f;
 
 	/** @brief 触发该行为包的生命值上限百分比 (如逃跑包只在 HP < 35% 生效) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Conditions")

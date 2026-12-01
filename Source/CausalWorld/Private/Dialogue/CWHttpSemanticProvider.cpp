@@ -3,6 +3,7 @@
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWAgentMind.h"
+#include "Dialogue/CWTextAssembler.h"
 #include "Core/CWLog.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
@@ -22,6 +23,12 @@ static TAutoConsoleVariable<int32> CVarSemanticUseMock(
 	TEXT("cw.Semantic.UseMock"),
 	1,
 	TEXT("1 = 使用本地确定性 7-Slot Mock 语义路由；0 = 发起异步第三方 HTTP API 请求（支持 Config/aiworld_llm.json）"),
+	ECVF_Default);
+
+static TAutoConsoleVariable<int32> CVarSemanticPostGatePolish(
+	TEXT("cw.Semantic.PostGatePolish"),
+	1,
+	TEXT("1 = 启用二段式门禁后置台词润色（方向二）；0 = 退回方向一，仅由本地 TextAssembler 生成确定性台词"),
 	ECVF_Default);
 
 namespace
@@ -123,6 +130,11 @@ void UCWHttpSemanticProvider::EnsureConfigLoaded()
 			{
 				CVarSemanticUseMock.AsVariable()->Set(bUseMockCfg ? 1 : 0, ECVF_SetByCode);
 			}
+			bool bPolishCfg = true;
+			if (!bLlmConfigLoadedOnce && !bIsHeadlessBench && RootObj->TryGetBoolField(TEXT("post_gate_polish"), bPolishCfg))
+			{
+				CVarSemanticPostGatePolish.AsVariable()->Set(bPolishCfg ? 1 : 0, ECVF_SetByCode);
+			}
 		}
 	}
 
@@ -149,19 +161,25 @@ bool UCWHttpSemanticProvider::ShouldUseMock()
 	return CVarSemanticUseMock.GetValueOnAnyThread() != 0;
 }
 
+bool UCWHttpSemanticProvider::ShouldUsePostGatePolish()
+{
+	const bool bIsHeadlessBench = FApp::IsUnattended() || FParse::Param(FCommandLine::Get(), TEXT("aiwbench"));
+	return !bIsHeadlessBench && !ShouldUseMock() && CVarSemanticPostGatePolish.GetValueOnAnyThread() != 0;
+}
+
 FString UCWHttpSemanticProvider::BuildSystemPrompt()
 {
 	return TEXT(
-		"You are the semantic router & RPG dialogue voice for Mirehaven Abbey.\n"
+		"You are the structured 7-Slot semantic arbiter for a causal RPG world.\n"
 		"Pairing Rule: Verb.TransferItem->X=Item_*; Verb.GrantAccess->X=Gate_*; Verb.InspectTarget/EngageHostile/ModifyRelation->X=NPC_*; Verb.DispatchMove->X=Zone_*; Verb.PerformService->X=Item_*; Verb.None->X=None.\n"
 		"Rules:\n"
 		"- NPC_InquisitorVael (严厉正直的宗教裁判官): InspectTarget(NPC_AbbotCorvus/Dorn); DispatchMove(Zone_ApothecaryCellar with Item_CellarLedger or Fact_Mirehaven_CellarExamined); EngageHostile(NPC_CaravanMasterDorn with Item_AconiteResidue/Item_CaravanManifest/Fact_Mirehaven_DornCrateExamined + proof); UpdateBelief for Fact_Mirehaven_CorpseExamined/Item_MessengerPouchNote/Item_AbbotDiaryPage; TransferItem(Item_RoyalPass) for Item_CipherBox or Item_FakePlagueNote ONLY if SuspectsPoison==false (else CONTRADICTORY/F_EXPOSE_LIE/Verb.None). Empty/weak -> PARTIAL/F_ASK_GAP/R_MISSING_EVIDENCE_OR_ITEM/Verb.None.\n"
 		"- NPC_AbbotCorvus (胆怯伪善的院长): GrantAccess(Gate_BellTowerSecret) for Item_CipherBox or Item_BlankDecoyBox; IntimidateOrExtort+Item_CellarLedger/Item_AbbotDiaryPage/Fact_Mirehaven_CellarExamined/Item_OldVintageWine -> LEVERAGE/F_BLACKMAIL_YIELD/G_REASON_SELF_GUILT/TransferItem(Item_BellTowerKey); Truth.CipherBox.Destroyed==true -> F_REDIRECT_ALT/Verb.None.\n"
 		"- NPC_ApothecaryNera (精明自保的草药商): PerformService(Item_SedativeVial -> test poison; Item_FakePlagueNote if Intimidate+ApothecaryNote+SedativeVial); TradeOrOffer+coins>=25 -> TransferItem(Item_LockpickSet); RequestAccess Gate_CellarVent+coins>=15 -> GrantAccess(Gate_CellarVent); Fact_Mirehaven_CorpseExamined/Item_MessengerPouchNote -> ask for vial (Verb.None); NEVER EngageHostile/ExposeOrAccuse NPCs -> INVALID_AUTH/F_DENY_RULE/R_UNAUTHORIZED_ACTION/Verb.None.\n"
 		"- NPC_CaravanMasterDorn (焦躁贪婪的走私头目): TradeOrOffer/RequestAccess with Item_CipherBox or Item_BlankDecoyBox -> GrantAccess(Gate_StableExit); ExposeOrAccuse targeting NPC_InquisitorVael with evidence/Item_CaravanManifest/Fact_Mirehaven_DornCrateExamined -> ModifyRelation(NPC_InquisitorVael).\n"
-		"Output ONLY ONE line with ALL 8 prefixed brackets (never omit T:/M:/E:/F:/R:/A:/X:/D:, always close ]):\n"
-		"Example: [T:DECISIVE][M:Service_General][E:COOPERATIVE][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.TransferItem][X:Item_LockpickSet][D:二十五枚银币收妥，这套万能开锁工具拿去用吧。]\n"
-		"Schema: [T:<DECISIVE|LEVERAGE|PARTIAL|REJECT|CONTRADICTORY|INVALID_AUTH>][M:<Q1_GatherClue|Q1_CaseVerdict|Q2_LocateBox|Q2_DeliverOrScam|Q3_EscapeAbbey|Service_General|Node_None|STAY>][E:<CALM|COOPERATIVE|DEFENSIVE|SUSPICIOUS|ALERT|FEARFUL|GREED|HOSTILE>][F:<F_GRANT_ACCESS|F_ASK_GAP|F_BLACKMAIL_YIELD|F_EXPOSE_LIE|F_DENY_RULE|F_REDIRECT_ALT|F_WRONG_NPC>][R:<R_NONE|R_MISSING_EVIDENCE_OR_ITEM|R_UNMET_PREREQUISITE|R_LOW_DISPOSITION|R_CONTRADICTS_BELIEF|R_INSUFFICIENT_RESOURCES|R_UNAUTHORIZED_ACTION|G_REASON_SELF_GUILT>][A:<AllowedVerb>][X:<TargetID|None>][D:<1-2 natural Chinese RPG sentences matching persona, exact item/price & situation, <=55 chars>]");
+		"Output ONLY ONE line containing strictly the 7 structured brackets (NO free dialogue [D:], NO explanations):\n"
+		"Example: [T:DECISIVE][M:Service_General][E:COOPERATIVE][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.TransferItem][X:Item_LockpickSet]\n"
+		"Schema: [T:<DECISIVE|LEVERAGE|PARTIAL|REJECT|CONTRADICTORY|INVALID_AUTH>][M:<Q1_GatherClue|Q1_CaseVerdict|Q2_LocateBox|Q2_DeliverOrScam|Q3_EscapeAbbey|Service_General|Node_None|STAY>][E:<CALM|COOPERATIVE|DEFENSIVE|SUSPICIOUS|ALERT|FEARFUL|GREED|HOSTILE>][F:<F_GRANT_ACCESS|F_ASK_GAP|F_BLACKMAIL_YIELD|F_EXPOSE_LIE|F_DENY_RULE|F_REDIRECT_ALT|F_WRONG_NPC>][R:<R_NONE|R_MISSING_EVIDENCE_OR_ITEM|R_UNMET_PREREQUISITE|R_LOW_DISPOSITION|R_CONTRADICTS_BELIEF|R_INSUFFICIENT_RESOURCES|R_UNAUTHORIZED_ACTION|G_REASON_SELF_GUILT>][A:<AllowedVerb>][X:<TargetID|None>]");
 }
 
 FString UCWHttpSemanticProvider::BuildUserPrompt(const FCWSemanticQueryContext& Context)
@@ -383,6 +401,248 @@ FGuid UCWHttpSemanticProvider::RequestSemanticRouteAsync(const FCWSemanticQueryC
 			if (Callback.IsBound())
 			{
 				Callback.Execute(ReqId, bOk, Parsed);
+			}
+		});
+
+	ActiveRequests.Add(ReqId, Request);
+	Request->ProcessRequest();
+	return ReqId;
+}
+
+FString UCWHttpSemanticProvider::BuildPolishSystemPrompt()
+{
+	return TEXT(
+		"You are an RPG narrative dialogue voice renderer.\n"
+		"Strict Grounding Rules:\n"
+		"1. Express ONLY the verdict stance, emotion, permitted target/outcome, and draft meaning already authorized below.\n"
+		"2. NEVER invent unapproved rewards, secret hints, items, quests, or internal identifiers.\n"
+		"3. Write 1-2 natural, immersive in-character Chinese spoken sentences (<= 70 Chinese characters).\n"
+		"4. NO stage-direction parentheses () or [] at the start, NO bracket tags like [T:], NO quotes or explanation.");
+}
+
+FString UCWHttpSemanticProvider::BuildPolishUserPrompt(const FCWPostGatePolishContext& Context)
+{
+	FString AllowedChipsStr = FString::Join(Context.AllowedChipDisplayNames, TEXT("、"));
+	if (AllowedChipsStr.IsEmpty())
+	{
+		AllowedChipsStr = TEXT("无");
+	}
+
+	const FCWSevenSlotOutput& S = Context.AuthoritativeVerdict.FinalSlots;
+	return FString::Printf(
+		TEXT("Speaker=%s\nPersona=%s\nIntent=%s\nVerdictAllowed=%s | GateIntercepted=%s\nEmotion=%s | Feedback=%s | Rationale=%s | Verb=%s\nTarget=%s\nPresentedItemsOrClues=%s\nAuthorizedDraft=%s"),
+		Context.SpeakerDisplayName.IsEmpty() ? TEXT("对话角色") : *Context.SpeakerDisplayName,
+		Context.NPCPersonaSummary.IsEmpty() ? TEXT("写实中世纪奇幻角色") : *Context.NPCPersonaSummary,
+		*IntentToString(Context.Intent),
+		Context.AuthoritativeVerdict.bAllowed ? TEXT("true") : TEXT("false"),
+		Context.AuthoritativeVerdict.bInterceptedByGate ? TEXT("true") : TEXT("false"),
+		*UCWTextAssembler::EmotionToName(S.Emotion).ToString(),
+		*UCWTextAssembler::FeedbackToName(S.Feedback).ToString(),
+		*UCWTextAssembler::RationaleToName(S.Rationale).ToString(),
+		*UCWTextAssembler::VerbToName(S.Verb).ToString(),
+		Context.TargetDisplayName.IsEmpty() ? TEXT("无特定对象") : *Context.TargetDisplayName,
+		*AllowedChipsStr,
+		*Context.DraftDialogue);
+}
+
+bool UCWHttpSemanticProvider::SanitizePolishedDialogue(const FString& RawReply, FString& OutCleanLine)
+{
+	FString Cleaned = RawReply;
+	Cleaned.TrimStartAndEndInline();
+	Cleaned.ReplaceInline(TEXT("\r"), TEXT(" "));
+	Cleaned.ReplaceInline(TEXT("\n"), TEXT(" "));
+	Cleaned.TrimStartAndEndInline();
+
+	// 剥除常见成对引号或前缀括号
+	while ((Cleaned.StartsWith(TEXT("\"")) && Cleaned.EndsWith(TEXT("\""))) ||
+		(Cleaned.StartsWith(TEXT("「")) && Cleaned.EndsWith(TEXT("」"))))
+	{
+		Cleaned = Cleaned.Mid(1, Cleaned.Len() - 2).TrimStartAndEnd();
+	}
+	if (Cleaned.StartsWith(TEXT("[D:")) && Cleaned.EndsWith(TEXT("]")))
+	{
+		Cleaned = Cleaned.Mid(3, Cleaned.Len() - 4).TrimStartAndEnd();
+	}
+
+	if (Cleaned.Len() < 4 || Cleaned.Len() > 180)
+	{
+		return false;
+	}
+
+	// 严格禁止任何内部协议符号、Truth/Belief 键或脚本 ID 泄露至台词表现层
+	static const TCHAR* ForbiddenSubstrings[] = {
+		TEXT("[T:"), TEXT("[M:"), TEXT("[E:"), TEXT("[F:"), TEXT("[R:"), TEXT("[A:"), TEXT("[X:"),
+		TEXT("Item_"), TEXT("NPC_"), TEXT("Gate_"), TEXT("Zone_"), TEXT("Fact_"), TEXT("Truth."), TEXT("Belief."),
+		TEXT("Verb.")
+	};
+	for (const TCHAR* Forbidden : ForbiddenSubstrings)
+	{
+		if (Cleaned.Contains(Forbidden, ESearchCase::CaseSensitive))
+		{
+			return false;
+		}
+	}
+
+	// 禁止开头出现（）舞台情绪括号描述
+	if (Cleaned.StartsWith(TEXT("（")) || Cleaned.StartsWith(TEXT("(")))
+	{
+		int32 CloseIdx = Cleaned.Find(TEXT("）"));
+		if (CloseIdx == INDEX_NONE)
+		{
+			CloseIdx = Cleaned.Find(TEXT(")"));
+		}
+		if (CloseIdx != INDEX_NONE && CloseIdx < Cleaned.Len() - 4)
+		{
+			Cleaned = Cleaned.Mid(CloseIdx + 1).TrimStartAndEnd();
+		}
+	}
+
+	if (Cleaned.Len() < 4)
+	{
+		return false;
+	}
+
+	OutCleanLine = Cleaned;
+	return true;
+}
+
+FGuid UCWHttpSemanticProvider::RequestPostGatePolishAsync(const FCWPostGatePolishContext& Context, FOnPostGatePolishCompleted Callback)
+{
+	EnsureConfigLoaded();
+
+	if (ShouldUseMock() || !ShouldUsePostGatePolish())
+	{
+		if (!MockFallback)
+		{
+			MockFallback = NewObject<UCWMockSemanticProvider>(this);
+		}
+		return MockFallback->RequestPostGatePolishAsync(Context, Callback);
+	}
+
+	const FGuid ReqId = FGuid::NewGuid();
+	FString ApiKey = ApiKeyOverride;
+	if (ApiKey.IsEmpty())
+	{
+		ApiKey = FPlatformMisc::GetEnvironmentVariable(TEXT("CW_LLM_API_KEY"));
+	}
+	if (ApiKey.IsEmpty())
+	{
+		ApiKey = FPlatformMisc::GetEnvironmentVariable(TEXT("OPENAI_API_KEY"));
+	}
+	if (ApiKey.IsEmpty())
+	{
+		if (!MockFallback)
+		{
+			MockFallback = NewObject<UCWMockSemanticProvider>(this);
+		}
+		return MockFallback->RequestPostGatePolishAsync(Context, Callback);
+	}
+
+	const FString SysPrompt = BuildPolishSystemPrompt();
+	const FString UserPrompt = BuildPolishUserPrompt(Context);
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ApiEndpoint);
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *ApiKey));
+	Request->SetTimeout(TimeoutSeconds);
+
+	TSharedRef<FJsonObject> BodyObj = MakeShared<FJsonObject>();
+	BodyObj->SetStringField(TEXT("model"), ModelName);
+	BodyObj->SetNumberField(TEXT("max_tokens"), FMath::Min(MaxTokens, 160));
+	BodyObj->SetNumberField(TEXT("temperature"), 0.55);
+	if (bDisableThinking)
+	{
+		TSharedRef<FJsonObject> TemplateKwargs = MakeShared<FJsonObject>();
+		TemplateKwargs->SetBoolField(TEXT("enable_thinking"), false);
+		BodyObj->SetObjectField(TEXT("chat_template_kwargs"), TemplateKwargs);
+	}
+
+	TArray<TSharedPtr<FJsonValue>> Messages;
+	{
+		TSharedRef<FJsonObject> SysMsg = MakeShared<FJsonObject>();
+		SysMsg->SetStringField(TEXT("role"), TEXT("system"));
+		SysMsg->SetStringField(TEXT("content"), SysPrompt);
+		Messages.Add(MakeShared<FJsonValueObject>(SysMsg));
+
+		TSharedRef<FJsonObject> UserMsg = MakeShared<FJsonObject>();
+		UserMsg->SetStringField(TEXT("role"), TEXT("user"));
+		UserMsg->SetStringField(TEXT("content"), UserPrompt);
+		Messages.Add(MakeShared<FJsonValueObject>(UserMsg));
+	}
+	BodyObj->SetArrayField(TEXT("messages"), Messages);
+
+	FString BodyStr;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&BodyStr);
+	FJsonSerializer::Serialize(BodyObj, Writer);
+	Request->SetContentAsString(BodyStr);
+
+	const FString ReqLog = FString::Printf(
+		TEXT("[AI-POLISH-REQ] ReqId=%s | Speaker=%s\n--- UserPrompt ---\n%s"),
+		*ReqId.ToString(EGuidFormats::Short),
+		*Context.SpeakerDisplayName,
+		*UserPrompt);
+	UE_LOG(LogCW, Display, TEXT("%s"), *ReqLog);
+	WriteAIInteractionTrace(ReqLog);
+
+	const double StartSec = FPlatformTime::Seconds();
+	TWeakObjectPtr<UCWHttpSemanticProvider> WeakThis(this);
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis, ReqId, Context, Callback, StartSec](FHttpRequestPtr Req, FHttpResponsePtr Resp, bool bConnectedSuccessfully)
+		{
+			bool bWasActive = true;
+			if (WeakThis.IsValid())
+			{
+				bWasActive = (WeakThis->ActiveRequests.Remove(ReqId) > 0);
+			}
+			if (!bWasActive)
+			{
+				return;
+			}
+
+			const int32 ElapsedMs = FMath::RoundToInt((FPlatformTime::Seconds() - StartSec) * 1000.0);
+			const int32 HttpCode = Resp.IsValid() ? Resp->GetResponseCode() : -1;
+			FString RawContent;
+			FString FinalLine = Context.DraftDialogue;
+			bool bPolishedAccepted = false;
+
+			if (bConnectedSuccessfully && Resp.IsValid() && EHttpResponseCodes::IsOk(HttpCode))
+			{
+				TSharedPtr<FJsonObject> RespObj;
+				TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Resp->GetContentAsString());
+				if (FJsonSerializer::Deserialize(Reader, RespObj) && RespObj.IsValid())
+				{
+					const TArray<TSharedPtr<FJsonValue>>* ChoicesArr = nullptr;
+					if (RespObj->TryGetArrayField(TEXT("choices"), ChoicesArr) && ChoicesArr && ChoicesArr->Num() > 0)
+					{
+						TSharedPtr<FJsonObject> FirstChoice = (*ChoicesArr)[0]->AsObject();
+						const TSharedPtr<FJsonObject>* MsgObj = nullptr;
+						if (FirstChoice.IsValid() && FirstChoice->TryGetObjectField(TEXT("message"), MsgObj) && MsgObj)
+						{
+							if ((*MsgObj)->TryGetStringField(TEXT("content"), RawContent))
+							{
+								bPolishedAccepted = SanitizePolishedDialogue(RawContent, FinalLine);
+							}
+						}
+					}
+				}
+			}
+
+			const FString RespLog = FString::Printf(
+				TEXT("[AI-POLISH-RESP] ReqId=%s | HTTP=%d | Elapsed=%dms | Status=%s | Raw=%s | Final=%s"),
+				*ReqId.ToString(EGuidFormats::Short),
+				HttpCode,
+				ElapsedMs,
+				bPolishedAccepted ? TEXT("POLISHED") : TEXT("FALLBACK_DRAFT"),
+				*RawContent,
+				*FinalLine);
+			UE_LOG(LogCW, Display, TEXT("%s"), *RespLog);
+			WriteAIInteractionTrace(RespLog);
+
+			if (Callback.IsBound())
+			{
+				Callback.Execute(ReqId, true, FinalLine);
 			}
 		});
 

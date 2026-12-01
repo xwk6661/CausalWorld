@@ -2,8 +2,8 @@
 
 > **文档性质**：面向关卡策划、UE C++ 客户端开发与自动化测试的《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）正式关卡部署与 Step 2/Step 3 联调执行规约。  
 > **适用对象**：UE5 客户端主程、关卡策划、系统策划、内容配置与 QA 自动化测试工程师。  
-> **工程基准**：UE 5.6 C++ / Windows PC Standalone；Step 2 核心能力、三表静态 CSV、4 份修道院 `.dialogue`、`L_MirehavenAbbey.umap` 烘焙与双闭环验真已全部落地（`step2_mirehaven` PASS + 9 张探针截图 `Mirehaven_01~08` 含 `06b` PASS）；交互采用 **Plan A 单一 RPG 对话流 + 上下文一键切入“通用筹码组合盘”（`[通用意图] + [0~2件物品/世界事实筹码] + [可选目标]`，禁自由打字）**；语义路由维持**第三方大模型 API（默认 `qwen3.8-27b` + `chat_template_kwargs.enable_thinking=false` 非思考快速响应、原始 `ReqId` 复用防卡死、`0.6s~0.8s` NPC 沉思掩盖与 `AI_Interactions.log` 全链路日志）+ 本地确定性 Mock（`cw.Semantic.UseMock`）**；输出协议采用**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**（可附门禁校核后的 `[D:...]` 情景角色对白）；物理延迟动作采用**两拍演出制（Two-Beat Execution）**。  
-> **更新日期**：2026-11-27（Plan A 对话流重构、非思考 API + 实时日志、潜行开门防漏洞与 1.15x 空间校准完成）  
+> **工程基准**：UE 5.6 C++ / Windows PC Standalone；Step 2 核心能力、三表静态 CSV、4 份修道院 `.dialogue`、`L_MirehavenAbbey.umap` 烘焙、泛用 4 层 NPC 生态接入与双闭环验真已全部落地（`step2_mirehaven` PASS + 9 张探针截图 `Mirehaven_01~08` 含 `06b` PASS）；交互采用 **Plan A 单一 RPG 对话流 + 上下文一键切入“通用筹码组合盘”（`[通用意图] + [0~2件物品/世界事实筹码] + [可选目标]`，禁自由打字）**，场景宝箱/尸体先进入状态描写与勘验对话并展开多物品容器面板；语义路由维持**第三方大模型 API（默认 `qwen3.8-27b` + `enable_thinking=false`、原始 `ReqId` 兜底、`0.6s~0.8s` NPC 沉思与 `AI_Interactions.log` 全链路日志）+ 本地 Mock（`cw.Semantic.UseMock`）**；Stage 1 仅产出**通用开放世界 7-Slot `[T][M][E][F][R][A][X]`**，经 `UCWActionValidator` 与 `UCWTextAssembler` 生成方向一确定性基准后，现行默认启用**方向二二段式门禁后置润色（`cw.Semantic.PostGatePolish = 1`，保留方向一为 `0` 瞬时回切路线）**；物理延迟动作采用**两拍演出制（Two-Beat Execution）**。  
+> **更新日期**：2026-12-01（方向二二段式后置润色、方向一文档保留、泛用 4 层 NPC 生态与分层蹲伏同步落地）  
 > **信源等级**：B 类工程规约（`L_MirehavenAbbey` 部署、通用 7-Slot 协议对齐与 Step 2/3 联调的唯一权威定义；整体进度以 [01_研发状态与交接看板.md](01_研发状态与交接看板.md) 为准）。  
 > **关联文档**：[01_研发状态与交接看板.md](01_研发状态与交接看板.md)（进度与已定案决策）｜[客户端求职战略与面试指南.md](../A_人类导读/客户端求职战略与面试指南.md)｜[测试场景委托与交接规约.md](专项_动画与外包规约/测试场景委托与交接规约.md)｜[05_关卡内容与对话脚本配置指南.md](05_关卡内容与对话脚本配置指南.md)（静态入图与 `Find-Or-Spawn`）｜[02_环境构建与自动化测试规约.md](02_环境构建与自动化测试规约.md)（双闭环门禁）｜[../README.md](../README.md)（总索引）。
 
@@ -61,7 +61,7 @@
 |---|---|---|
 | **1** | **Plan A 单一对话流 + 严禁自由打字** | 前端不设玩家自由打字框；NPC 默认先展示传统 RPG 情景问询（`Content/Narrative/Dialogues/Mirehaven_*.dialogue`，0 AI 延迟），再由选项或顶部按钮平滑切入**通用筹码组合盘（`[意图] + [0~2 筹码] + [可选目标]`）**。 |
 | **2** | **非思考快速异步 API + Mock 双轨** | 现行采用**标准异步 HTTP 请求（`Config/aiworld_llm.json` 默认 `qwen3.8-27b` + `disable_thinking=true`、`[HTTP]` `45s` 超时与原始 `ReqId` 兜底防卡死）+ 本地确定性 Mock（`cw.Semantic.UseMock 0/1`）**，辅以 `0.6s~0.8s` 沉思动作掩盖延迟并写入 `Saved/Logs/AI_Interactions.log`；原 SSE 断流已归档，0.5B POC 永久封存。 |
-| **3** | **门禁优先 + 可选情景 `[D:...]` 与两拍演出制** | LLM **必输出通用 7-Slot `[T][M][E][F][R][A][X]`** 并向其注入 `PlayerKnownSummary` 与 `NPCSituationSummary`；仅当 `UCWActionValidator` 未拦截改写时采信其可选 `[D:...]` 角色台词，否则由门禁后置 `UCWTextAssembler`（含三表与内置 L1/L2 行）组装；延迟物理动作严格走**两拍演出制**。 |
+| **3** | **门禁优先与二段式后置润色（方向二）+ 方向一确定性兜底** | Stage 1 LLM **严格仅输出通用 7-Slot `[T][M][E][F][R][A][X]`**（不再输出 pre-gate `[D:...]`）；经 `UCWActionValidator` 门禁裁决与 `UCWTextAssembler` 生成确定性基准草稿（`Direction 1`）后，若启用 **`cw.Semantic.PostGatePolish = 1`**（`Direction 2`，Mock 与 `-aiwbench` 下自动旁路），Stage 2 `RequestPostGatePolishAsync` 仅凭门禁已批准确权结果与公开显示名润色对白并经 `SanitizePolishedDialogue` 防泄露过滤；超时、拦截或切换 `cw.Semantic.PostGatePolish 0` 即瞬时回退至方向一确定性台词；延迟物理动作严格走**两拍演出制**。 |
 | **4** | **紧凑体量、门禁防绕过与静态入图** | 全图固定为 **4 名高反差原型 NPC（+1 具尸体容器 `Corpse_Messenger`）/ 9 件一物多用物品 / 3 个紧凑区域（1.15x 扩宽、`MirehavenFloor` 防闪烁）**；交互提示悬浮于目标三维锚点正上方；严禁空手潜行开门漏洞，核心出口 `Gate_BellTowerSecret`/`Gate_StableExit` 禁止开锁器撬开。 |
 
 ## 1.3 Step 1 基座与 Step 2 落地 / Step 3 待办对照总览
@@ -123,17 +123,22 @@ sequenceDiagram
 
     Player->>UI: 提交 [意图] + [1~2筹码] + [目标]
     UI->>BT: Beat 0: NPC 切入 0.6s~0.8s 沉思姿态遮掩网络延迟
-    UI->>Provider: Async IHttpRequest (支持 Esc CancelRequest)
-    Provider-->>Gate: 返回紧凑 7-Slot [T][M][E][F][R][A][X]
+    UI->>Provider: Stage 1 Async IHttpRequest (支持 Esc CancelRequest)
+    Provider-->>Gate: 返回纯净 7-Slot [T][M][E][F][R][A][X]
     Gate->>Gate: 1. 枚举/白名单/NPC 能力与权限校验
     Gate->>Gate: 2. 硬物理校验(WorldTruth/背包) + 软认知校验(NPCBeliefs)
+    Gate->>Text: 3. 始终先产出方向一确定性草稿 DraftDialogue (100% 受控兜底)
+    opt cw.Semantic.PostGatePolish == 1 且非 Mock/无头基准 (方向二)
+        UI->>Provider: Stage 2 RequestPostGatePolishAsync (仅传入已批准 Verdict 与公开称谓)
+        Provider-->>UI: SanitizePolishedDialogue 安全校验后输出自然润色对白 (Esc/异常瞬时退回草稿)
+    end
     alt 越权 / 幻觉 / 硬物理不满足
         Gate->>Gate: 强制覆写为安全拒答 FCWPostGateVerdict ([A:Verb.None])
         Gate->>Text: 立刻输出揭穿/拒答文本，世界零污染
     else 合法放行
         alt 即时原语 (GrantAccess / TransferItem / PerformService / UpdateBelief / ModifyRelation)
             Gate->>Sim: 立即提交原子状态变更
-            Gate->>Text: 输出 L1/L2 结果台词
+            Gate->>Text: 输出门禁后置最终台词 (方向二润色或方向一草稿)
         else 两拍物理延迟原语 (InspectTarget / DispatchMove / EngageHostile)
             Gate->>Text: Beat 1: 输出短祈使 anticipation 句 (如 "站着别动，我过去看看。")
             Gate->>BT: 下发 BT 寻路任务抵达 [X] 物理坐标
@@ -292,9 +297,18 @@ sequenceDiagram
 
 # 第六章：门禁后置受控台词工程与两拍短祈使装配
 
-## 6.1 管线位置：严格消费 `FCWPostGateVerdict` 与 Beat-2 事件回执
+## 6.1 管线位置：严格消费 `FCWPostGateVerdict` 与二段式实现路线（方向二主用 / 方向一保留）
 
-客户端文本组装器（`CWTextAssembler`）绝不消费未经门禁的 AI 原文，必须挂载在 Action Gate 之后；对于两拍延迟动作（`InspectTarget` / `DispatchMove` / `EngageHostile`），**Beat 1** 仅组装前导短祈使句（如 `"站住，我过去搜搜。"`），**Beat 2** 抵达现场完成物理查验后，由 `UCWWorldSimulation` 广播终局真相事件再度驱动 L1/L2 台词反馈（如 `"果然藏着乌头毒瓶！拿下！"` 或 `"袋子是空的……你敢消遣本官？"`），彻底杜绝“站着不动提前说出搜身结果”的演出穿帮。
+客户端文本组装器（`CWTextAssembler`）绝不消费未经门禁的 AI 原文，必须挂载在 Action Gate 之后；针对外部大模型文本生成的可控性与演进，工程同时保留两条严格收敛的实现路线：
+
+1. **方向二（现行主用，二段式后置润色：`cw.Semantic.PostGatePolish = 1`）**：
+   - **Stage 1（纯净结构化决策）**：`RequestSemanticRouteAsync` 仅产出 7-Slot `[T][M][E][F][R][A][X]` 符号决策，严禁在门禁前生成 `[D:...]` 自由台词，彻底切断前门控剧透、状态错位与分裂幻觉；
+   - **Action Gate & 基准草稿**：经 `UCWActionValidator` 输出唯一权威 `FCWPostGateVerdict`，先由 `UCWTextAssembler` 生成确定性基准句 `DraftDialogue`；
+   - **Stage 2（门禁后置语义实现）**：仅在实时 HTTP 对话流中异步发起 `RequestPostGatePolishAsync`（`FCWPostGatePolishContext` 严禁携带任何内部 `Item_`/`NPC_`/`Truth.`/`Belief.` 键名），通过 `SanitizePolishedDialogue` 剥除前导 `（）` 情绪括号、拦截内部标识符并确保超出或被 `Esc` 取消时零等待退回 `DraftDialogue`。
+2. **方向一（文档永久保留与一键零开销切换：`cw.Semantic.PostGatePolish = 0` / Mock / 本地部署路径）**：
+   - 完全禁用 Stage 2 二次 LLM 生词，由 `UCWTextAssembler`（L1/L2/L3 与 4 条反疲劳裁剪规则）直接将 `FCWPostGateVerdict` 与 `PrimaryChipID` 确定性实例化为台词文本；当联网 API 表现不稳或后续切换本地小模型部署时，仅需将 `cw.Semantic.PostGatePolish` 置为 `0`（或在 `Config/aiworld_llm.json` 置 `"post_gate_polish": false`）即可零改代码立即回切。
+
+对于两拍延迟动作（`InspectTarget` / `DispatchMove` / `EngageHostile`），**Beat 1** 仅组装前导短祈使句（如 `"站住，我过去搜搜。"`），**Beat 2** 抵达现场完成物理查验后，由 `UCWWorldSimulation` 广播终局真相事件再度驱动 L1/L2 台词反馈（如 `"果然藏着乌头毒瓶！拿下！"` 或 `"袋子是空的……你敢消遣本官？"`），彻底杜绝“站着不动提前说出搜身结果”的演出穿帮。
 
 ## 6.2 三级查表体系与 4 条反疲劳动态裁剪规则
 
@@ -390,3 +404,4 @@ struct FCWNPCDialogueState
 | v2 | 2026-11-26 | **Phase 2 压缩与通用化定版**：① 协议泛化为通用开放世界 7-Slot `[T][M][E][F][R][A][X]`（`[R]` 理由码 + 9 档 `Verb.*`）；② 归档“SSE 首行文本断流”，统一改为标准异步 HTTP + 0.6s 沉思延迟掩盖 + Esc 取消 + 双层门禁；③ 新增“通用筹码组合盘”契约与物理动作**两拍演出制**；④ 将关卡规模由 7 NPC / 16 物品 / 4 区精简压缩为 **4 名高反差原型 NPC（+1 尸体） / 9 件一物多用物品 / 3 区紧凑箱庭**并同步 TC-01~TC-15 | 解决原方案偏侦探化、预设按钮伪 AI、两拍演出脱节及 7 人体量偏重等问题，使其成为真正高泛用开放世界测试床 |
 | v3 | 2026-11-27 | **Step 2 实装落地与验收同步**：① 标注 `CWTypes` / `SemanticProvider` / `CWActionRuleSetDataAsset` / `CWTextAssembler` / `CWOfferTrayWidget` / `CWInteractableActor`（`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch`）全部落地；② 记录 `L_MirehavenAbbey.umap` 烘焙与 `Run_Mirehaven_Probe.bat` 8 机位校准、`Run_Mirehaven_Abbey.bat` 独立窗口及 `Run_Immersion_Benchmark.bat`（`step2_mirehaven` PASS）验证状态，明确仅 Telemetry HUD 与 Suite 15~17 留归 Step 3 | 对齐已落地的 Step 2 源码与烘焙地图，避免文档保留待建口径 |
 | v4 | 2026-11-27 | **Plan A 对话流、非思考 API、防漏洞与实机交互校准**：① 对齐 Plan A（4 份 `Mirehaven_*.dialogue` + `[goto Open*Tray]` 切入筹码盘）、`qwen3.8-27b` 非思考模式、`ReqId` 兜底修复、可选 `[D:...]` 与 `AI_Interactions.log` 全链路追踪；② 依据真实代码/烘焙图修正 §3.3~4.3 阵营、关系矩阵、`WorldTruth`/`NPCBeliefs`、容器命名及 `CanStealthBypass` 禁用空手撬锁 + 双主线出口禁撬规则；③ 补充 1.15x 空间扩宽、防 Z-Fighting 与目标上方悬浮提示 | 消除原草案容器名、旧禁言口径及潜行规则与当前代码实况的矛盾 |
+| v5 | 2026-12-01 | **二段式后置润色（方向二）+ 方向一保留 + 4 层 NPC 生态同步**：① Stage 1 禁止输出 `[D:...]` 并始终以 `UCWTextAssembler` 生成方向一确定性基准；② 落地 `cw.Semantic.PostGatePolish = 1` 异步二段式润色（`RequestPostGatePolishAsync` + `SanitizePolishedDialogue` 防泄露），保留方向一为 `0` 回切方案；③ 接入 `CWWorldClockSubsystem`、`CWSmartObjectRegistrySubsystem`、`CWKnowledgePropagationSubsystem` 与 `CWTerritoryEscalationComponent` 并在 `step2_mirehaven` 补全专项验收 | 根除预门控台词分裂幻觉并构建活态非对话生态闭环 |

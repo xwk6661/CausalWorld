@@ -56,6 +56,7 @@ public class CausalWorld : ModuleRules
 			PrivateDependencyModuleNames.AddRange(new string[] {
 				"UnrealEd",
 				"AnimGraph",
+				"AnimGraphRuntime",
 				"BlueprintGraph"
 			});
 		}

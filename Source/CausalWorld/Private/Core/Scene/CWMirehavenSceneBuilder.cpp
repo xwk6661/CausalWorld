@@ -25,6 +25,7 @@
 #include "Character/CWCharacter.h"
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
+#include "AI/CWTerritoryEscalationComponent.h"
 #include "Core/CWSaveManager.h"
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
@@ -224,11 +225,94 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		return NPC;
 	};
 
-	// 4. 装配 4 名高反差原型 NPC（与烘焙关卡 1.15x 坐标完全一致）
-	FindOrSpawnNPC(FName(TEXT("NPC_InquisitorVael")), TEXT("裁判官·维尔"), FName(TEXT("Faction.Guard")), FVector(391.f, -80.5f, 96.f), FRotator(0.f, 175.f, 0.f));
-	FindOrSpawnNPC(FName(TEXT("NPC_AbbotCorvus")), TEXT("修道院长·科沃斯"), FName(TEXT("Faction.Official")), FVector(440.f, 145.f, 96.f), FRotator(0.f, -160.f, 0.f));
-	FindOrSpawnNPC(FName(TEXT("NPC_ApothecaryNera")), TEXT("草药商·涅拉"), FName(TEXT("Faction.Merchant")), FVector(966.f, -396.75f, 96.f), FRotator(0.f, 150.f, 0.f));
-	FindOrSpawnNPC(FName(TEXT("NPC_CaravanMasterDorn")), TEXT("商队领队·多恩"), FName(TEXT("Faction.Outlaw")), FVector(1104.f, 276.f, 96.f), FRotator(0.f, -145.f, 0.f));
+	// 4. 装配 4 名高反差原型 NPC（与烘焙关卡 1.15x 坐标完全一致），并叠加泛用 4 层日常作息与领地守护规则
+	ACWNPCCharacter* VaelNPC = FindOrSpawnNPC(FName(TEXT("NPC_InquisitorVael")), TEXT("裁判官·维尔"), FName(TEXT("Faction.Guard")), FVector(391.f, -80.5f, 96.f), FRotator(0.f, 175.f, 0.f));
+	ACWNPCCharacter* CorvusNPC = FindOrSpawnNPC(FName(TEXT("NPC_AbbotCorvus")), TEXT("修道院长·科沃斯"), FName(TEXT("Faction.Clergy")), FVector(440.f, 145.f, 96.f), FRotator(0.f, -160.f, 0.f));
+	ACWNPCCharacter* NeraNPC = FindOrSpawnNPC(FName(TEXT("NPC_ApothecaryNera")), TEXT("草药商·涅拉"), FName(TEXT("Faction.Merchant")), FVector(966.f, -396.75f, 96.f), FRotator(0.f, 150.f, 0.f));
+	ACWNPCCharacter* DornNPC = FindOrSpawnNPC(FName(TEXT("NPC_CaravanMasterDorn")), TEXT("商队领队·多恩"), FName(TEXT("Faction.Outlaw")), FVector(1104.f, 276.f, 96.f), FRotator(0.f, -145.f, 0.f));
+
+	if (VaelNPC && VaelNPC->SpecialStats)
+	{
+		VaelNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Brave")), false));
+		if (VaelNPC->TerritoryEscalation)
+		{
+			FCWTerritoryZoneRule StudyVaultRule;
+			StudyVaultRule.ZoneID = FName(TEXT("Zone_AbbotStudyVault"));
+			StudyVaultRule.ZoneCenter = FVector(1454.75f, 546.25f, 0.f);
+			StudyVaultRule.ZoneRadius = 210.f;
+			StudyVaultRule.GuardHomeAnchor = VaelNPC->GetActorLocation();
+			StudyVaultRule.LeashDistance = 1100.f;
+			StudyVaultRule.RequiredTruthOrBeliefKey = FName(TEXT("Truth.GateUnlocked.Gate_StudyDoor"));
+			StudyVaultRule.RequiredInventoryPassItemID = FName(TEXT("Item_RoyalPass"));
+			StudyVaultRule.WarningGraceSeconds = 8.0f;
+			VaelNPC->TerritoryEscalation->ConfigureTerritoryRule(StudyVaultRule);
+		}
+	}
+	if (CorvusNPC && CorvusNPC->SpecialStats)
+	{
+		CorvusNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Devout")), false));
+		CorvusNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Craven")), false));
+		if (ACWAIController* CorvusAI = CorvusNPC->GetCWAIController())
+		{
+			FCWAIPackage HearthPkg;
+			HearthPkg.PackageName = FName(TEXT("Work_Corvus_HearthPray"));
+			HearthPkg.PackageType = ECWAIPackageType::WorkStation;
+			HearthPkg.Priority = 15;
+			HearthPkg.bUseScheduleWindow = true;
+			HearthPkg.ScheduleStartHour = 6.0f;
+			HearthPkg.ScheduleEndHour = 22.0f;
+			HearthPkg.DesiredSlotActionTag = FGameplayTag::RequestGameplayTag(FName(TEXT("SO.Work.WarmHands")), false);
+			HearthPkg.SmartObjectSearchRadius = 900.0f;
+			HearthPkg.DwellTimeMin = 5.0f;
+			HearthPkg.DwellTimeMax = 9.0f;
+			HearthPkg.WorkGestureOverride = FName(TEXT("Praying"));
+			HearthPkg.bLoopWorkGesture = true;
+			HearthPkg.AnchorLocation = CorvusNPC->GetActorLocation();
+			HearthPkg.TraitUtilityModifiers.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Devout")), false), 10);
+			CorvusAI->EnqueueDynamicPackage(HearthPkg);
+		}
+	}
+	if (NeraNPC && NeraNPC->SpecialStats)
+	{
+		NeraNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Diligent")), false));
+		if (ACWAIController* NeraAI = NeraNPC->GetCWAIController())
+		{
+			FCWAIPackage BrewPkg;
+			BrewPkg.PackageName = FName(TEXT("Work_Nera_ApothecaryBrew"));
+			BrewPkg.PackageType = ECWAIPackageType::WorkStation;
+			BrewPkg.Priority = 16;
+			BrewPkg.bUseScheduleWindow = true;
+			BrewPkg.ScheduleStartHour = 7.0f;
+			BrewPkg.ScheduleEndHour = 21.0f;
+			BrewPkg.DesiredSlotActionTag = FGameplayTag::RequestGameplayTag(FName(TEXT("SO.Work.Brew")), false);
+			BrewPkg.SmartObjectSearchRadius = 900.0f;
+			BrewPkg.DwellTimeMin = 6.0f;
+			BrewPkg.DwellTimeMax = 10.0f;
+			BrewPkg.WorkGestureOverride = FName(TEXT("Working_On_Device"));
+			BrewPkg.bLoopWorkGesture = true;
+			BrewPkg.AnchorLocation = NeraNPC->GetActorLocation();
+			NeraAI->EnqueueDynamicPackage(BrewPkg);
+		}
+	}
+	if (DornNPC && DornNPC->SpecialStats)
+	{
+		DornNPC->SpecialStats->Traits.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Greedy")), false));
+		if (ACWAIController* DornAI = DornNPC->GetCWAIController())
+		{
+			FCWAIPackage CratePkg;
+			CratePkg.PackageName = FName(TEXT("Work_Dorn_CheckCargo"));
+			CratePkg.PackageType = ECWAIPackageType::WorkStation;
+			CratePkg.Priority = 16;
+			CratePkg.DesiredSlotActionTag = FGameplayTag::RequestGameplayTag(FName(TEXT("SO.Work.Inspect")), false);
+			CratePkg.SmartObjectSearchRadius = 700.0f;
+			CratePkg.DwellTimeMin = 5.0f;
+			CratePkg.DwellTimeMax = 8.0f;
+			CratePkg.WorkGestureOverride = FName(TEXT("Kneeling_Inspecting"));
+			CratePkg.bLoopWorkGesture = true;
+			CratePkg.AnchorLocation = DornNPC->GetActorLocation();
+			DornAI->EnqueueDynamicPackage(CratePkg);
+		}
+	}
 
 	// 5. 装配三大分区可交互道具、遗体线索、壁炉销毁点与门禁暗道（严格使用专属性别与尺寸）
 	if (ACWInteractableActor* Board = FindOrSpawnProp(FName(TEXT("Board_QuarantineDecree")), ECWInteractableType::NoticeBoard, FVector(92.f, -145.f, 0.f), FRotator(0.f, -145.f, 0.f)))
@@ -267,6 +351,16 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		Hearth->InspectionLeadText = FText::FromString(TEXT("厚重的黑石壁炉里松柴毕剥作响，热浪扑面而来。灰烬底层压着几片尚未完全燃尽的焦黑羊皮纸角——只要把任何敏感文书或铁匣丢进去，便再难恢复原貌。"));
 		Hearth->InvestigationPromptText = FText::FromString(TEXT("拨开炉灰检查残余灰烬与壁炉周边"));
 		Hearth->InvestigationResultText = FText::FromString(TEXT("你用铁钳轻轻拨动炉灰，发现几片带有王室驿站火漆残痕的纸屑，看来昨夜曾有人慌忙在这里焚毁过信件。"));
+		if (Hearth->SmartObjectComponent && Hearth->SmartObjectComponent->WorkSlots.Num() == 0)
+		{
+			Hearth->SmartObjectComponent->AddWorkSlot(
+				FName(TEXT("Slot_Hearth_Warm")),
+				FGameplayTag::RequestGameplayTag(FName(TEXT("SO.Work.WarmHands")), false),
+				FVector(120.f, 0.f, 96.f),
+				FRotator(0.f, 180.f, 0.f),
+				FName(TEXT("Tender_Placement")),
+				false);
+		}
 	}
 
 	if (ACWInteractableActor* DecoyCrate = FindOrSpawnProp(FName(TEXT("Chest_DecoyCrate")), ECWInteractableType::Chest, FVector(-207.f, 299.f, 0.f), FRotator(0.f, -30.f, 0.f)))
@@ -302,6 +396,16 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		CellarLedgerChest->InvestigationPromptText = FText::FromString(TEXT("仔细核对箱外的封蜡标记与酒桶批号"));
 		CellarLedgerChest->InvestigationResultText = FText::FromString(TEXT("暗箱外侧的批号与地窖陈酿完全一致，上面还有修道院长科沃斯的私人印鉴——他显然长期利用圣座免税驿站的名义私酿走私酒水。"));
 		CellarLedgerChest->InvestigationFactID = FName(TEXT("Fact_Mirehaven_CellarExamined"));
+		if (CellarLedgerChest->SmartObjectComponent && CellarLedgerChest->SmartObjectComponent->WorkSlots.Num() == 0)
+		{
+			CellarLedgerChest->SmartObjectComponent->AddWorkSlot(
+				FName(TEXT("Slot_Apothecary_Brew")),
+				FGameplayTag::RequestGameplayTag(FName(TEXT("SO.Work.Brew")), false),
+				FVector(120.f, 35.f, 96.f),
+				FRotator(0.f, 180.f, 0.f),
+				FName(TEXT("Working_On_Device")),
+				false);
+		}
 	}
 
 	if (ACWInteractableActor* DornCrate = FindOrSpawnProp(FName(TEXT("Chest_DornSupplyCrate")), ECWInteractableType::Chest, FVector(1276.5f, 224.25f, 0.f), FRotator(0.f, -110.f, 0.f)))
@@ -313,6 +417,16 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		DornCrate->ContainedItemWeight = 0.1f;
 		DornCrate->bContainedItemStolen = true;
 		DornCrate->ContainedItemOwnerID = FName(TEXT("NPC_CaravanMasterDorn"));
+		if (DornCrate->SmartObjectComponent && DornCrate->SmartObjectComponent->WorkSlots.Num() == 0)
+		{
+			DornCrate->SmartObjectComponent->AddWorkSlot(
+				FName(TEXT("Slot_Cargo_Inspect")),
+				FGameplayTag::RequestGameplayTag(FName(TEXT("SO.Work.Inspect")), false),
+				FVector(105.f, 0.f, 96.f),
+				FRotator(0.f, 180.f, 0.f),
+				FName(TEXT("Kneeling_Inspecting")),
+				false);
+		}
 		DornCrate->ExtraContainedItems = {
 			FCWItemStack(FName(TEXT("Item_CaravanManifest")), 1, true, FName(TEXT("NPC_CaravanMasterDorn")), 0.05f, 0),
 			FCWItemStack(FName(TEXT("Item_Potion_Health")), 1, true, FName(TEXT("NPC_CaravanMasterDorn")), 0.5f, 30)

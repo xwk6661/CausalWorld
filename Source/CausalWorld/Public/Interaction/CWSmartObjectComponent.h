@@ -8,6 +8,56 @@
 #include "Core/CWTypes.h"
 #include "CWSmartObjectComponent.generated.h"
 
+/**
+ * @struct FCWSmartObjectSlot
+ * @brief 智能对象多槽位交互站位描述符（支持 NPC 工位预约、站位对齐与动画播放）
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWSmartObjectSlot
+{
+	GENERATED_BODY()
+
+	/** @brief 槽位唯一标识 (如 "Workbench_Left", "Altar_Front") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	FName SlotID = FName(TEXT("Slot_Default"));
+
+	/** @brief 该工位承载的行为动作标签 (如 SO.Work.Brew, SO.Work.Pray) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	FGameplayTag ActionTag;
+
+	/** @brief 相对于宿主 Actor 的局部站立偏移坐标 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	FVector LocalOffset = FVector(110.0f, 0.0f, 0.0f);
+
+	/** @brief 相对于宿主 Actor 的站立朝向（默认面向宿主物体本身） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	FRotator LocalRotation = FRotator(0.0f, 180.0f, 0.0f);
+
+	/** @brief 抵达该工位后播放的姿势/工作动画名 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	FName GestureName = FName(TEXT("Working_On_Device"));
+
+	/** @brief 是否仅覆盖 UpperBody 槽位（行走解说类为 true；蹲伏/跪拜/劳作全身姿为 false） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	bool bUseUpperBodySlot = false;
+
+	/** @brief 该工位相对偏好权重 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	float UtilityWeight = 1.0f;
+
+	/** @brief 是否允许预约使用 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Slot")
+	bool bEnabled = true;
+
+	/** @brief 运行时当前独占该槽位的 NPC ID (未占用时为 NAME_None) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "SmartObject|Runtime")
+	FName ClaimedByNPCID = NAME_None;
+
+	/** @brief 运行时租约过期世界时间（秒） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "SmartObject|Runtime")
+	float ReservationExpiryWorldTime = 0.0f;
+};
+
 /** 警戒状态转变多播委托签名 (新状态, 当前警戒积分) */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAlertStateChanged, ECWAlertState, NewState, float, CurrentScore);
 
@@ -46,6 +96,39 @@ public:
 	/** 该交互目标是否已彻底解开/达成办结 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject")
 	bool bIsResolved = false;
+
+	/** 多槽位工位列表（供 NPC 日常作息与并发排他预约使用） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SmartObject|Workstation")
+	TArray<FCWSmartObjectSlot> WorkSlots;
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** @brief 便捷向本组件追加一个标准交互工位槽位 */
+	UFUNCTION(BlueprintCallable, Category = "SmartObject|Workstation")
+	void AddWorkSlot(
+		FName InSlotID,
+		FGameplayTag InActionTag,
+		const FVector& InLocalOffset,
+		const FRotator& InLocalRotation,
+		FName InGestureName,
+		bool bInUseUpperBodySlot = false);
+
+	/** @brief 查询指定槽位在世界空间中的站位点与朝向 */
+	UFUNCTION(BlueprintPure, Category = "SmartObject|Workstation")
+	bool GetSlotWorldTransform(int32 SlotIndex, FVector& OutLocation, FRotator& OutRotation) const;
+
+	/** @brief 预约或续签指定索引的槽位 */
+	bool TryReserveSlot(int32 SlotIndex, FName ClaimerNPCID, float LeaseSeconds, float CurrentWorldTime);
+
+	/** @brief 释放指定索引槽位 */
+	void ReleaseSlot(int32 SlotIndex, FName ClaimerNPCID);
+
+	/** @brief 释放指定 NPC 在本组件上占用的全部槽位 */
+	void ReleaseAllSlotsByClaimer(FName ClaimerNPCID);
+
+	/** @brief 清理超时失效的孤儿租约 */
+	void ExpireStaleSlotReservations(float CurrentWorldTime);
 
 	// ---------------------------------------------------------------------------
 	// 原生四档警戒系统 (Four-Stage Alert System)

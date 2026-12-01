@@ -42,6 +42,21 @@ FGuid UCWMockSemanticProvider::RequestSemanticRouteAsync(const FCWSemanticQueryC
 	return ReqId;
 }
 
+FGuid UCWMockSemanticProvider::RequestPostGatePolishAsync(const FCWPostGatePolishContext& Context, FOnPostGatePolishCompleted Callback)
+{
+	const FGuid ReqId = FGuid::NewGuid();
+	if (CancelledRequestIds.Contains(ReqId))
+	{
+		return ReqId;
+	}
+
+	if (Callback.IsBound() && !CancelledRequestIds.Contains(ReqId))
+	{
+		Callback.Execute(ReqId, true, Context.DraftDialogue);
+	}
+	return ReqId;
+}
+
 void UCWMockSemanticProvider::CancelRequest(const FGuid& RequestId)
 {
 	CancelledRequestIds.Add(RequestId);

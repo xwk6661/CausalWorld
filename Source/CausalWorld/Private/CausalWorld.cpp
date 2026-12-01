@@ -178,6 +178,24 @@ static void RegisterNativeTags()
 	AddTag("Act.Belief.Updated", "局部认知更新");
 	AddTag("Cat.Clue", "物证线索分类");
 	AddTag("Tag.Currency", "通用货币标签");
+
+	// 14. 泛用 4 层 NPC 生态框架标签 (Clock / SmartObject / Traits / Factions / Trespass)
+	AddTag("Time.Phase.Dawn", "黎明作息时段");
+	AddTag("Time.Phase.Day", "白昼工作时段");
+	AddTag("Time.Phase.Dusk", "黄昏收敛时段");
+	AddTag("Time.Phase.Night", "深夜巡夜休整时段");
+	AddTag("SO.Work.Brew", "工位动作：配药炼制");
+	AddTag("SO.Work.Pray", "工位动作：祈祷礼拜");
+	AddTag("SO.Work.Inspect", "工位动作：现场勘验点检");
+	AddTag("SO.Work.Carpentry", "工位动作：木工修缮");
+	AddTag("SO.Work.WarmHands", "工位动作：烤火照料壁炉");
+	AddTag("SO.Work.GuardPost", "工位动作：守卫哨戒盯梢");
+	AddTag("Act.Crime.Trespass", "非法闯入禁区罪行");
+	AddTag("Trait.Devout", "虔诚守礼特质");
+	AddTag("Trait.Diligent", "勤勉职守特质");
+	AddTag("Trait.Cautious", "审慎警惕特质");
+	AddTag("Faction.Authority", "执法权威阵营");
+	AddTag("Faction.Clergy", "神职教团阵营");
 }
 
 void FCausalWorldModule::StartupModule()

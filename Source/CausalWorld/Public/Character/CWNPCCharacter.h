@@ -24,6 +24,7 @@ class UCWWeaponDataAsset;
 class UCameraComponent;
 class UCWActionRuleSetDataAsset;
 class UCWNPCPerceptionComponent;
+class UCWTerritoryEscalationComponent;
 
 /**
  * @enum ECWNPCBehaviorPackage
@@ -263,13 +264,14 @@ public:
 	void Revive();
 
 	/**
-	 * @brief 播放指定的 NPC 社交、任务或情绪反应手势表演蒙太奇
-	 * @param GestureName 手势名称 (Talking, Head_Nod_Yes, Dismissing_Gesture, Pointing_Gesture, Pain_Gesture, Quick_Formal_Bow)
+	 * @brief 播放指定的 NPC 社交、任务或工位姿势表演蒙太奇
+	 * @param GestureName 手势或工位动作名 (Talking, Head_Nod_Yes, Dismissing_Gesture, Pointing_Gesture, Pain_Gesture, Quick_Formal_Bow, Working_On_Device, Kneeling_Inspecting, Praying, Thinking, Looking_Around, Standing_Arguing, Tender_Placement)
 	 * @param PlayRate 播放速率
+	 * @param bUpperBodyOnly 是否仅在 UpperBody 半身槽位叠播（使 NPC 边走边打手势）；false 使用 DefaultSlot 全身工位姿
 	 * @return 是否成功触发播放
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|NPC|Animation")
-	bool PlayGesture(FName GestureName, float PlayRate = 1.0f);
+	bool PlayGesture(FName GestureName, float PlayRate = 1.0f, bool bUpperBodyOnly = true);
 
 	/** @brief 获取是否阵亡 */
 	UFUNCTION(BlueprintPure, Category = "CW|Combat")
@@ -361,6 +363,10 @@ public:
 	/** @brief 原生空间视锥与听觉感知组件 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Perception")
 	TObjectPtr<UCWNPCPerceptionComponent> PerceptionComponent;
+
+	/** @brief 通用非语言领地威慑与四级逐级驱离组件 (Layer 4) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Territory")
+	TObjectPtr<UCWTerritoryEscalationComponent> TerritoryEscalation;
 
 	/** @brief 获取感知组件（带组件类回查兜底） */
 	UCWNPCPerceptionComponent* GetPerceptionComponent() const;
