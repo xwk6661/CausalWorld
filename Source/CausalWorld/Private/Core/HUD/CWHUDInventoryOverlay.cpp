@@ -17,6 +17,7 @@
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
 #include "Engine/Canvas.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -642,16 +643,42 @@ void UCWHUDInventoryOverlay::DrawDocumentReaderModal(ACWHUD* HUD, float ScreenWi
 
 	// Header Seal Banner
 	HUD->DrawText(HUD->ActiveDocumentTitle.ToString(), FLinearColor(0.28f, 0.12f, 0.05f), ModalX + 28.0f, ModalY + 22.0f, nullptr, 1.15f);
+	if (UWorld* World = HUD->GetWorld())
+	{
+		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		{
+			if (ACWNPCCharacter* NPC = *It)
+			{
+				if (!NPC->IsDead() && NPC->GetCWAIController() && NPC->GetCWAIController()->GetAlertLevel() == ECWAlertLevel::Hostile)
+				{
+					HUD->DrawText(TEXT("⚠ 附近存在敌对威胁，请留意自身安全"), FLinearColor(0.75f, 0.10f, 0.10f), ModalX + ModalW - 285.0f, ModalY + 26.0f, nullptr, 0.82f);
+					break;
+				}
+			}
+		}
+	}
 	HUD->DrawLine(ModalX + 28.0f, ModalY + 54.0f, ModalX + ModalW - 28.0f, ModalY + 54.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
 
-	// Body Paragraphs
+	// Auto-measure wrapped lines so tall decrees/letters never clip or touch bottom Close button
 	TArray<FString> BodyLines;
 	HUD->ActiveDocumentBody.ToString().ParseIntoArrayLines(BodyLines);
-	float TextY = ModalY + 70.0f;
+	const float WrapWidth = ModalW - 64.0f;
+	const float LineH = 22.0f;
+	float TextY = ModalY + 68.0f;
+	const float MaxBottomY = ModalY + ModalH - 68.0f;
 	for (const FString& LineStr : BodyLines)
 	{
-		HUD->DrawText(LineStr, FLinearColor(0.18f, 0.12f, 0.07f), ModalX + 32.0f, TextY, nullptr, 0.88f);
-		TextY += 24.0f;
+		if (TextY > MaxBottomY)
+		{
+			break;
+		}
+		if (LineStr.IsEmpty())
+		{
+			TextY += 10.0f;
+			continue;
+		}
+		const int32 WrappedCount = HUD->DrawWrappedText(LineStr, FLinearColor(0.18f, 0.12f, 0.07f), ModalX + 32.0f, TextY, WrapWidth, LineH, 0.88f);
+		TextY += (FMath::Max(1, WrappedCount) * LineH) + 6.0f;
 	}
 
 	// Close Button [✕ 关闭阅读 (Esc)] / [✕ 放回行囊 (Esc)]

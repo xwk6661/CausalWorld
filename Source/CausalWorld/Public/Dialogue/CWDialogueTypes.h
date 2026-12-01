@@ -135,8 +135,9 @@ struct CAUSALWORLD_API FCWDialogueNode
 	/**
 	 * @brief 按照 A+B+C 受控范式装配完整台词字符串
 	 * @param bIncludeTail 是否包含 C 段语尾（支持语尾冷却抑制复读）
+	 * @param bIncludeAttitudePrefix 是否前置拼接 A 段情绪姿态描述
 	 */
-	FString GetFullDialogueText(bool bIncludeTail = true) const;
+	FString GetFullDialogueText(bool bIncludeTail = true, bool bIncludeAttitudePrefix = true) const;
 
 	/** @brief 获取 A 段情绪姿态前缀文本 */
 	FString GetAttitudePrefixA() const;

@@ -112,6 +112,22 @@ FText FCWItemUtils::GetItemDisplayName(FName ItemID)
 	{
 		return FText::FromString(TEXT("马厩撤离门钥匙"));
 	}
+	if (ItemID == FName(TEXT("Item_MessengerPouchNote")))
+	{
+		return FText::FromString(TEXT("圣座驿站封条"));
+	}
+	if (ItemID == FName(TEXT("Item_OldVintageWine")))
+	{
+		return FText::FromString(TEXT("私酿黑麦陈酿"));
+	}
+	if (ItemID == FName(TEXT("Item_CaravanManifest")))
+	{
+		return FText::FromString(TEXT("商队货单残页"));
+	}
+	if (ItemID == FName(TEXT("Item_AbbotDiaryPage")))
+	{
+		return FText::FromString(TEXT("科沃斯的忏悔手札"));
+	}
 	if (ItemID == FName(TEXT("Currency_Coin")))
 	{
 		return FText::FromString(TEXT("随身银币"));
@@ -119,6 +135,18 @@ FText FCWItemUtils::GetItemDisplayName(FName ItemID)
 	if (ItemID == FName(TEXT("Fact_Board_QuarantineDecree_Read")))
 	{
 		return FText::FromString(TEXT("疫病封锁令情报"));
+	}
+	if (ItemID == FName(TEXT("Fact_Mirehaven_CorpseExamined")))
+	{
+		return FText::FromString(TEXT("信使尸检线索"));
+	}
+	if (ItemID == FName(TEXT("Fact_Mirehaven_DornCrateExamined")))
+	{
+		return FText::FromString(TEXT("商队药箱异味线索"));
+	}
+	if (ItemID == FName(TEXT("Fact_Mirehaven_CellarExamined")))
+	{
+		return FText::FromString(TEXT("地窖暗箱线索"));
 	}
 	if (ItemID == FName(TEXT("Fact_Notice_Read")))
 	{

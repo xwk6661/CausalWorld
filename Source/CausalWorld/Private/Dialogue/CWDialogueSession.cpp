@@ -226,13 +226,28 @@ FString UCWDialogueSession::GetCurrentDialogueFullText() const
 		return TEXT("");
 	}
 
-	// C 段语尾抑制机制：若处于连续对话冷却中，不重复追加语尾口癖
+	// C 段语尾抑制机制：若处于连续对话冷却中，不重复追加语尾口癖；传统 RPG 对话不自动强行前置（）情绪动作
 	bool bIncludeTail = false;
 	if (!Node->TailText.IsEmpty())
 	{
 		bIncludeTail = (TailCooldownTurns == 0);
 	}
-	return Node->GetFullDialogueText(bIncludeTail);
+	return Node->GetFullDialogueText(bIncludeTail, false);
+}
+
+FString UCWDialogueSession::GetCurrentDialogueNarrativeCue() const
+{
+	const FCWDialogueNode* Node = GetCurrentNode();
+	if (!Node || Node->CustomAttitudePrefix.IsEmpty())
+	{
+		return TEXT("");
+	}
+	FString Cue = Node->CustomAttitudePrefix.TrimStartAndEnd();
+	if (Cue.StartsWith(TEXT("（")) && Cue.EndsWith(TEXT("）")) && Cue.Len() >= 2)
+	{
+		Cue = Cue.Mid(1, Cue.Len() - 2).TrimStartAndEnd();
+	}
+	return Cue;
 }
 
 void UCWDialogueSession::AdvanceToNode(FName NextNodeID)

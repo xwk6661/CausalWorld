@@ -182,10 +182,26 @@ void UCWAIPackageExecutor::ExecuteSentryPackage(ACWAIController* AI, float Delta
 		// 站桩岗哨微调视口，周期性观察四周
 		AI->bIsDwelling = true;
 		AI->CurrentDwellTimer += DeltaTime;
-		if (AI->CurrentDwellTimer >= 4.0f)
+		if (AI->CurrentDwellTimer >= 5.0f)
 		{
 			AI->CurrentDwellTimer = 0.0f;
-			if (AI->CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 50)
+			if (!AI->bIsContemplating && !AI->bTwoBeatActive && AI->AlertLevel == ECWAlertLevel::Normal)
+			{
+				const FString NPCName = NPC->NPCID.ToString();
+				if (NPCName.Contains(TEXT("Corvus")) && FMath::RandRange(0, 100) < 35)
+				{
+					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Bow") : TEXT("Talking")), 0.78f);
+				}
+				else if (NPCName.Contains(TEXT("Nera")) && FMath::RandRange(0, 100) < 35)
+				{
+					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Head_Nod_Yes") : TEXT("Talking")), 0.85f);
+				}
+				else if (NPCName.Contains(TEXT("Dorn")) && FMath::RandRange(0, 100) < 35)
+				{
+					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Pointing_Gesture") : TEXT("Dismissing_Gesture")), 0.82f);
+				}
+			}
+			if (AI->CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 40)
 			{
 				int32 BarkIdx = FMath::RandRange(0, AI->CurrentPackage.IdleBarks.Num() - 1);
 				AI->EmitBark(AI->CurrentPackage.IdleBarks[BarkIdx]);

@@ -409,7 +409,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 		V1.FinalSlots.Rationale = ECWRationaleCode::R_MissingEvidenceOrItem;
 		const FString Line1 = Owner->TextAssembler->AssembleFromVerdict(FName(TEXT("NPC_AbbotCorvus")), V1, FName(TEXT("Item_SedativeVial")), TestDlgState);
 		const FString Line2 = Owner->TextAssembler->AssembleFromVerdict(FName(TEXT("NPC_AbbotCorvus")), V1, FName(TEXT("Item_SedativeVial")), TestDlgState);
-		if (Line1.IsEmpty() || Line2.IsEmpty() || !Line1.Contains(TEXT("（")) || Line2.Contains(TEXT("（")) || Line1 == Line2)
+		if (Line1.IsEmpty() || Line2.IsEmpty() || !Line1.Contains(TEXT("\n")) || Line2.Contains(TEXT("\n")) || Line1 == Line2)
 		{
 			UE_LOG(LogCW, Error, TEXT("[TC-14] TextAssembler 反疲劳规则（情绪跳变A段省略 / RingBuffer不复读）未生效!"));
 			return false;
@@ -447,6 +447,79 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 			return false;
 		}
 		UE_LOG(LogCW, Display, TEXT("  ✔ TC-15 壁炉永久物理销毁与叙事改道自愈 PASS: %s"), *Line);
+	}
+
+	// 场景物体勘验对话、毒药栽赃两拍搜身与新增文书语义校验
+	if (ACWInteractableActor* Corpse = FindProp(FName(TEXT("Corpse_Messenger"))))
+	{
+		Corpse->EnsureContainerInitialized(Sim);
+		const int32 CorpseItemCount = Corpse->GetRemainingContainerItemCount(WS);
+		FString CorpseInvestigateResult;
+		const bool bFirstInspect = Corpse->ExecuteInvestigation(PlayerChar, CorpseInvestigateResult);
+		if (CorpseItemCount < 3 || !bFirstInspect || !Corpse->bHasBeenInvestigated ||
+			!WS->HasGlobalFact(FName(TEXT("Fact_Mirehaven_CorpseExamined"))) ||
+			!WS->IsWorldTruthTrue(FName(TEXT("Truth.Corpse.Examined"))) ||
+			Corpse->GetSceneDescriptionText().IsEmpty())
+		{
+			UE_LOG(LogCW, Error, TEXT("[Step2] 尸体勘验与多物品容器初始化验证失败! ItemCount=%d"), CorpseItemCount);
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ 场景物体勘验与多物品容器 PASS (Corpse_Messenger 遗物=%d 件)"), CorpseItemCount);
+	}
+	if (PlayerChar)
+	{
+		// 验证往院长兜里塞入毒药瓶 + Two-Beat InspectTarget 搜出剧毒物证闭环
+		Sim->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("false"));
+		GivePlayerItem(FName(TEXT("Item_SedativeVial")), 1, true);
+		int32 VialIdx = INDEX_NONE;
+		if (const FCWItemStackContainer* PInvCont = WS->Containers.Find(PlayerInv))
+		{
+			for (int32 i = 0; i < PInvCont->Stacks.Num(); ++i)
+			{
+				if (PInvCont->Stacks[i].ItemID == FName(TEXT("Item_SedativeVial")))
+				{
+					VialIdx = i;
+					break;
+				}
+			}
+		}
+		Vael->SetActorLocation(FVector(380.f, -40.f, 92.f));
+		Vael->SetActorRotation(FRotator(0.f, -90.f, 0.f));
+		Corvus->SetActorRotation(FRotator(0.f, 0.f, 0.f));
+		PlayerChar->SetActorLocation(Corvus->GetActorLocation() - FVector(160.f, 0.f, 0.f));
+		PlayerChar->bIsStealthMode = true;
+		const FCWPickpocketAttemptResult PoisonPlantRes = UCWInteractionFlowDispatcher::ExecutePlantItemAttempt(World, Corvus, VialIdx);
+		PlayerChar->bIsStealthMode = false;
+		FString PoisonLine;
+		SubmitTray(Vael, ECWSocialIntent::ExposeOrAccuse, { FName(TEXT("Fact_Mirehaven_CorpseExamined")) }, FName(TEXT("NPC_AbbotCorvus")), PoisonLine);
+		if (ACWAIController* VaelAI = Vael->GetCWAIController())
+		{
+			VaelAI->ForceCompleteTwoBeatArrival();
+		}
+		if (!PoisonPlantRes.bSuccess ||
+			WS->HasItem(Corvus->GetPocketContainerID(), FName(TEXT("Item_SedativeVial")), 1) ||
+			!WS->IsNPCBeliefTrue(FName(TEXT("Belief.Vael.SuspectsPoison"))) ||
+			!WS->IsWorldTruthTrue(FName(TEXT("Truth.GateUnlocked.Gate_StudyDoor"))) ||
+			!WS->HasGlobalFact(FName(TEXT("Fact.Abbot.Arrested"))))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Step2] 毒药栽赃 Two-Beat InspectTarget 搜身未闭环!"));
+			return false;
+		}
+		// 验证新增线索文书语义路由
+		Sim->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("false"));
+		FString DiaryLine;
+		GivePlayerItem(FName(TEXT("Item_AbbotDiaryPage")), 1, true);
+		FCWPostGateVerdict DiaryV = SubmitTray(Corvus, ECWSocialIntent::IntimidateOrExtort, { FName(TEXT("Item_AbbotDiaryPage")) }, FName(TEXT("None")), DiaryLine);
+		FString CorpseClueLine;
+		FCWPostGateVerdict CorpseV = SubmitTray(Vael, ECWSocialIntent::PersuadeOrNegotiate, { FName(TEXT("Fact_Mirehaven_CorpseExamined")) }, FName(TEXT("None")), CorpseClueLine);
+		if (!DiaryV.bAllowed || DiaryV.FinalSlots.TargetID != FName(TEXT("Item_BellTowerKey")) ||
+			!CorpseV.bAllowed || CorpseV.FinalSlots.Verb != ECWWorldVerb::UpdateBelief ||
+			!WS->IsNPCBeliefTrue(FName(TEXT("Belief.Vael.SuspectsPoison"))))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Step2] 新增文书/勘验事实语义路由失败!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ 毒药栽赃两拍搜身 + 新增文书语义路由 PASS"));
 	}
 
 	// UMG OfferTray 零自由打字与筹码上限2验证

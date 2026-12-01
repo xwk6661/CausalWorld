@@ -196,21 +196,21 @@ void UCWTextAssembler::EnsureBuiltinTablesInitialized()
 		BuiltinL2Rows.Add(TPair<FName, FCWDialogueL2MicroRow>(FName(RowId), Row));
 	};
 
-	// L2 Segment A: 情绪跳变触发 (首次或情绪变化时拼入)
+	// L2 Segment A: 情绪跳变触发 (作为独立轻柔神态起手行，避免生硬（）前缀)
 	AddL2(TEXT("L2_A_Calm"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("CALM"), TEXT("*"), TEXT(""),
-		{ TEXT("（神色平静地注视着你）"), TEXT("（微微点头，语调平稳）") });
+		{ TEXT("对方神色平静地注视着你。"), TEXT("对方微微颔首，语调平稳。") });
 	AddL2(TEXT("L2_A_Coop"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("COOPERATIVE"), TEXT("*"), TEXT(""),
-		{ TEXT("（眉梢一挑，露出配合的笑意）"), TEXT("（压低声音，示意靠前说话）") });
+		{ TEXT("对方眉梢一挑，神情松动了几分。"), TEXT("对方压低声音，示意靠前说话。") });
 	AddL2(TEXT("L2_A_Def"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("DEFENSIVE"), TEXT("*"), TEXT(""),
-		{ TEXT("（退后半步，神情戒备推诿）"), TEXT("（抱紧双臂，语气透出防备）") });
+		{ TEXT("对方退后半步，神情明显多了一分戒备。"), TEXT("对方抱紧双臂，语气透出推诿。") });
 	AddL2(TEXT("L2_A_Susp"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("SUSPICIOUS"), TEXT("*"), TEXT(""),
-		{ TEXT("（眯起双眼，反复打量眼前动静）"), TEXT("（皱紧眉头，眼神充满怀疑）") });
+		{ TEXT("对方眯起双眼，反复打量眼前动静。"), TEXT("对方皱紧眉头，目光里满是怀疑。") });
 	AddL2(TEXT("L2_A_Alert"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("ALERT"), TEXT("*"), TEXT(""),
-		{ TEXT("（手按腰间，目光如刃扫视四周）"), TEXT("（脸色骤沉，绷紧身躯戒备）") });
+		{ TEXT("对方手按腰间，目光如刃扫视四周。"), TEXT("对方脸色骤沉，绷紧身躯戒备。") });
 	AddL2(TEXT("L2_A_Fear"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("FEARFUL"), TEXT("*"), TEXT(""),
-		{ TEXT("（脸色煞白，冷汗顺着鬓角滑落）"), TEXT("（声音打颤，仓皇四顾）") });
+		{ TEXT("对方脸色发白，额角渗出细汗。"), TEXT("对方声音微颤，仓皇朝四周瞥了一眼。") });
 	AddL2(TEXT("L2_A_Hostile"), TEXT("*"), TEXT("Seg_A_Emotion"), TEXT("HOSTILE"), TEXT("*"), TEXT(""),
-		{ TEXT("（双目圆睁，杀意陡然暴涨）"), TEXT("（冷笑一声，厉声喝斥）") });
+		{ TEXT("对方双目圆睁，脸色瞬间阴沉下来。"), TEXT("对方冷笑一声，厉声喝斥。") });
 
 	// L2 Segment B: 裁决立场与理由码 (自然中文表达，杜绝代词词法叠加)
 	AddL2(TEXT("L2_B_Grant"), TEXT("*"), TEXT("Seg_B_Verdict"), TEXT("F_GRANT_ACCESS"), TEXT("*"), TEXT(""),
@@ -398,12 +398,12 @@ FString UCWTextAssembler::AssembleFromVerdict(
 		if (BestL1RowID == FName(TEXT("L1_Vael_FakePass")) && PrimaryChipID == FName(TEXT("Item_CipherBox")))
 		{
 			const FString CipherPassText = TEXT("王室火漆竟然完好无损！你为圣座立了大功——【王室特许路条】归你了，马厩与正门即刻放行！");
-			return SegAText.IsEmpty() ? CipherPassText : FString::Printf(TEXT("%s %s"), *SegAText, *CipherPassText);
+			return SegAText.IsEmpty() ? CipherPassText : FString::Printf(TEXT("%s\n%s"), *SegAText, *CipherPassText);
 		}
 		if (BestL1RowID == FName(TEXT("L1_Dorn_OpenStable")) && PrimaryChipID == FName(TEXT("Item_BlankDecoyBox")))
 		{
 			const FString DecoyText = TEXT("嘿，看这铜扣手艺十有八九没错了！我先收下，【马厩后院木门】给你敞开——等老子过会儿验货可别出岔子！");
-			return SegAText.IsEmpty() ? DecoyText : FString::Printf(TEXT("%s %s"), *SegAText, *DecoyText);
+			return SegAText.IsEmpty() ? DecoyText : FString::Printf(TEXT("%s\n%s"), *SegAText, *DecoyText);
 		}
 
 		TArray<FString> Pool;
@@ -412,7 +412,7 @@ FString UCWTextAssembler::AssembleFromVerdict(
 		{
 			const int32 VarIdx = PickNonRepeatingVariant(BestL1RowID, Pool.Num(), InOutState);
 			const FString CoreText = FormatTemplate(Pool[VarIdx], S.TargetID, PrimaryChipID);
-			return SegAText.IsEmpty() ? CoreText : FString::Printf(TEXT("%s %s"), *SegAText, *CoreText);
+			return SegAText.IsEmpty() ? CoreText : FString::Printf(TEXT("%s\n%s"), *SegAText, *CoreText);
 		}
 	}
 
@@ -487,7 +487,7 @@ FString UCWTextAssembler::AssembleFromVerdict(
 		SegBText = TEXT("我没法凭空答应这种要求，先把凭据拿出来。");
 	}
 
-	FString FinalOut = SegAText.IsEmpty() ? SegBText : FString::Printf(TEXT("%s %s"), *SegAText, *SegBText);
+	FString FinalOut = SegAText.IsEmpty() ? SegBText : FString::Printf(TEXT("%s\n%s"), *SegAText, *SegBText);
 	if (!SegCText.IsEmpty())
 	{
 		FinalOut = FString::Printf(TEXT("%s %s"), *FinalOut, *SegCText);

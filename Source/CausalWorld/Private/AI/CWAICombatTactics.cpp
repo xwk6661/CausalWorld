@@ -613,6 +613,8 @@ void UCWAICombatTactics::StartContemplation(ACWAIController* AI, float DurationS
 		{
 			NPC->GetCharacterMovement()->StopMovementImmediately();
 		}
+		// Beat 0 沉吟同步播放放缓的思考手势，避免 NPC 站在原地呆立
+		NPC->PlayGesture(FName(TEXT("Talking")), 0.72f);
 	}
 }
 

@@ -103,9 +103,13 @@ public:
 	/** @brief 获取当前节点下的可用分支选项列表 */
 	TArray<FCWDialogueChoice> GetAvailableChoices() const;
 
-	/** @brief 获取组装完毕的当前节点 A+B+C 完整台词 */
+	/** @brief 获取组装完毕的当前节点口语台词（不含强行自动拼接的姿态括号前缀） */
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Runtime")
 	FString GetCurrentDialogueFullText() const;
+
+	/** @brief 获取当前节点显式编写的可选舞台/神态描述（未配置则返回空字符串） */
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Runtime")
+	FString GetCurrentDialogueNarrativeCue() const;
 
 	/** @brief 终止当前会话并恢复玩家输入 */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Runtime")

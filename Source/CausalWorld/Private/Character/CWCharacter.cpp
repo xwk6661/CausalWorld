@@ -1277,14 +1277,6 @@ void ACWCharacter::OnSwapWeapon()
 		CombatComponent->EquipWeapon(DefaultMovesetAsset);
 	}
 
-	APlayerController* PC = Cast<APlayerController>(GetController());
-	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
-	{
-		HUD->ShowNotification(
-			TEXT("【纯净格斗模式】当前采用纯徒手搏击与肢体动作体系（为 0.5B 语义路由与因果世界解耦）"),
-			FLinearColor(0.2f, 0.85f, 1.0f), 2.5f);
-	}
-
 	UpdateLocomotionAnimInstance();
 }
 
@@ -1305,12 +1297,16 @@ void ACWCharacter::HandleWeaponEquipped(UCWWeaponDataAsset* WeaponData)
 		MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
-	APlayerController* PC = Cast<APlayerController>(GetController());
-	if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+	const FString MapName = GetWorld() ? GetWorld()->GetMapName() : TEXT("");
+	if (MapName.Contains(TEXT("Arena")))
 	{
-		HUD->ShowNotification(
-			TEXT("【纯净格斗模式】徒手搏击已激活 (直拳->勾拳->飞踢 | 霸体蓄力拳 | 升龙回旋踢)"),
-			FLinearColor(0.2f, 0.85f, 1.0f), 2.2f);
+		APlayerController* PC = Cast<APlayerController>(GetController());
+		if (ACWHUD* HUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr)
+		{
+			HUD->ShowNotification(
+				TEXT("【格斗训练模式】徒手招式已就绪 (轻击三段 | 蓄力重击 | 闪避与弹反)"),
+				FLinearColor(0.2f, 0.85f, 1.0f), 2.2f);
+		}
 	}
 
 	UpdateLocomotionAnimInstance();

@@ -54,11 +54,23 @@ void UCWLocomotionComponent::SetStealthMode(bool bEnable)
 
 	Char->bIsStealthMode = bEnable;
 
-	// 1. 触发姿态过渡：锁定 WASD 输入并清除即时速度，杜绝动作播放期间漂移滑步
-	Char->bIsStanceTransitioning = true;
-	if (Char->GetCharacterMovement())
+	// 1. 动静分流防漂移：
+	//    - 若正在移动或按住方向键：跳过原地站定过渡蒙太奇，交由 ABP_Crouch/ABP_Unarmed 状态机顺滑混入步态（零卡顿、零漂移）
+	//    - 若完全静止原地：保留 0.5s 防漂移保护，完整播完站定下蹲/起立全身动作后再解锁移动
+	const bool bIsMovingOrHoldingMoveInput =
+		(Char->GetVelocity().SizeSquared2D() > 400.0f) ||
+		(Char->GetCharacterMovement() && !Char->GetCharacterMovement()->GetCurrentAcceleration().IsNearlyZero());
+	if (bIsMovingOrHoldingMoveInput)
 	{
-		Char->GetCharacterMovement()->StopMovementImmediately();
+		Char->bIsStanceTransitioning = false;
+	}
+	else
+	{
+		Char->bIsStanceTransitioning = true;
+		if (Char->GetCharacterMovement())
+		{
+			Char->GetCharacterMovement()->StopMovementImmediately();
+		}
 	}
 
 	// 2. 胶囊体与骨骼网格体严密贴地调校
@@ -109,12 +121,18 @@ void UCWLocomotionComponent::SetStealthMode(bool bEnable)
 	Char->UpdateMovementConstraints();
 	Char->UpdateLocomotionAnimInstance();
 
-	// 3. 顺滑播放过渡动画：约 0.50s~0.52s 紧凑完成，过渡期间锁定全部 WASD 输入与水平速度杜绝漂移
+	// 3. 静止态播全身过渡（并锁移动防漂移）；移动态直接由 BlendSpace 混合，主动停掉残留过渡避免脚底打滑
 	if (USkeletalMeshComponent* MeshComp = Char->GetMesh())
 	{
 		if (UAnimInstance* AnimInst = MeshComp->GetAnimInstance())
 		{
-			if (Char->bIsStealthMode)
+			if (bIsMovingOrHoldingMoveInput)
+			{
+				AnimInst->Montage_Stop(0.12f);
+				Char->GetWorldTimerManager().ClearTimer(Char->StanceTransitionTimerHandle);
+				Char->bIsStanceTransitioning = false;
+			}
+			else if (Char->bIsStealthMode)
 			{
 				// 下蹲过渡：在 ABP_Crouch 的 DefaultSlot 中以 1.85x 速率播放 MM_Standing_To_Crouch (~0.50s)
 				const float PlayRate = 1.85f;

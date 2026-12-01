@@ -60,6 +60,13 @@ void ACWHUD::CloseAllModalStates()
 	bIsPickpocketActive = false;
 	bIsPauseMenuActive = false;
 	bIsReadingDocument = false;
+	CurrentDialogueNPC = nullptr;
+	CurrentDialogueInteractable = nullptr;
+	CurrentLootingNPC = nullptr;
+	CurrentLootingInteractable = nullptr;
+	SceneDialogueActionIDs.Empty();
+	SceneDialogueActionLabels.Empty();
+	SceneDialogueActionTags.Empty();
 
 	if (ActiveInventoryWidget && ActiveInventoryWidget->IsInViewport())
 	{
@@ -795,15 +802,27 @@ void ACWHUD::HandleMouseClick()
 			return;
 		}
 
-		// 1.5 Offer Tray mode toggle
-		if (OfferTrayTabToggleRect.bIsValid && OfferTrayTabToggleRect.IsInside(MousePos))
+		// 1.5 Offer Tray mode toggle (only for NPC dialogue)
+		if (CurrentDialogueNPC && OfferTrayTabToggleRect.bIsValid && OfferTrayTabToggleRect.IsInside(MousePos))
 		{
 			bOfferTrayTabActive = !bOfferTrayTabActive;
+			OfferTrayChipPage = 0;
 			return;
 		}
 
 		if (bOfferTrayTabActive)
 		{
+			if (OfferTrayChipPrevRect.bIsValid && OfferTrayChipPrevRect.IsInside(MousePos))
+			{
+				OfferTrayChipPage = FMath::Max(0, OfferTrayChipPage - 1);
+				return;
+			}
+			if (OfferTrayChipNextRect.bIsValid && OfferTrayChipNextRect.IsInside(MousePos))
+			{
+				OfferTrayChipPage++;
+				return;
+			}
+
 			for (int32 i = 0; i < OfferTrayIntentRects.Num(); ++i)
 			{
 				if (OfferTrayIntentRects[i].bIsValid && OfferTrayIntentRects[i].IsInside(MousePos))
@@ -956,6 +975,11 @@ void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 	UCWHUDDialogueOverlay::OpenDialogue(this, InNPC);
 }
 
+void ACWHUD::OpenInteractableDialogue(ACWInteractableActor* InInteractable)
+{
+	UCWHUDDialogueOverlay::OpenInteractableDialogue(this, InInteractable);
+}
+
 void ACWHUD::CloseDialogue()
 {
 	UCWHUDDialogueOverlay::CloseDialogue(this);
@@ -1054,6 +1078,11 @@ void ACWHUD::DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight)
 void ACWHUD::OpenLooting(ACWNPCCharacter* InNPC)
 {
 	UCWHUDLootingOverlay::OpenLooting(this, InNPC);
+}
+
+void ACWHUD::OpenInteractableLooting(ACWInteractableActor* InInteractable)
+{
+	UCWHUDLootingOverlay::OpenInteractableLooting(this, InInteractable);
 }
 
 void ACWHUD::CloseLooting()

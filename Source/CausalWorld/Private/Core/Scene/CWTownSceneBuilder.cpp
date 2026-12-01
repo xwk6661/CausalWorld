@@ -852,6 +852,17 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	if (AlleyChest)
 	{
 		ChestPos = AlleyChest->GetActorLocation();
+		if (AlleyChest->ExtraContainedItems.Num() == 0)
+		{
+			AlleyChest->ExtraContainedItems = {
+				FCWItemStack(FName(TEXT("Item_GoldCoin")), 15, true, FName(TEXT("Lord_Manor")), 0.01f, 1),
+				FCWItemStack(FName(TEXT("Item_Potion_Health")), 1, false, FName(TEXT("Player")), 0.5f, 30)
+			};
+		}
+		if (AlleyChest->InspectionLeadText.IsEmpty())
+		{
+			AlleyChest->InspectionLeadText = FText::FromString(TEXT("暗巷墙角一只被破旧帆布半遮住的雕花木箱，铜扣松动，箱盖缝隙里透出暗巷潮湿的霉味。"));
+		}
 		AlleyChest->ApplyVisualStyling();
 	}
 	else
@@ -872,6 +883,11 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 			AlleyChest->ContainedItemCount = 1;
 			AlleyChest->ContainedItemWeight = 3.5f;
 			AlleyChest->bContainedItemStolen = true;
+			AlleyChest->ExtraContainedItems = {
+				FCWItemStack(FName(TEXT("Item_GoldCoin")), 15, true, FName(TEXT("Lord_Manor")), 0.01f, 1),
+				FCWItemStack(FName(TEXT("Item_Potion_Health")), 1, false, FName(TEXT("Player")), 0.5f, 30)
+			};
+			AlleyChest->InspectionLeadText = FText::FromString(TEXT("暗巷墙角一只被破旧帆布半遮住的雕花木箱，铜扣松动，箱盖缝隙里透出暗巷潮湿的霉味。"));
 			AlleyChest->ApplyVisualStyling();
 			UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 兜底部署暗巷宝箱于: %s"), *ChestPos.ToString());
 		}

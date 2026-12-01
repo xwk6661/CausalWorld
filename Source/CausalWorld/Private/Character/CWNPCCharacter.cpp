@@ -246,31 +246,68 @@ void ACWNPCCharacter::BeginPlay()
 			SkelMat->SetVectorParameterValue(TEXT("Tint"), AvatarBaseColor);
 			SkelMat->SetVectorParameterValue(TEXT("BaseColor"), AvatarBaseColor);
 		}
-		// 挂载角色身份识别肩披挂饰（附着 spine_03，确保远距一眼区分 4 名修道院 NPC）
+		// 挂载贴合躯干的双面阵营罩袍/披风与个体辨识饰件（前后远距一眼区分 4 名修道院 NPC）
 		if (GetMesh() && GetMesh()->DoesSocketExist(FName(TEXT("spine_03"))))
 		{
-			if (UStaticMesh* CubeAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+			UStaticMesh* CubeAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+			UStaticMesh* CylAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+			UMaterialInterface* BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+			if (!BaseColorMat)
 			{
-				UStaticMeshComponent* RoleCloak = NewObject<UStaticMeshComponent>(this, TEXT("MirehavenRoleCloak"));
-				if (RoleCloak)
+				BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol"));
+			}
+			auto MakeRolePiece = [&](const TCHAR* CompName, UStaticMesh* MeshAsset, FName Socket, const FVector& RelLoc, const FRotator& RelRot, const FVector& RelScale, const FLinearColor& PieceCol, float Roughness = 0.65f, float Metallic = 0.05f)
+			{
+				if (!MeshAsset || !GetMesh()->DoesSocketExist(Socket))
 				{
-					RoleCloak->SetStaticMesh(CubeAsset);
-					RoleCloak->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					RoleCloak->RegisterComponent();
-					RoleCloak->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, FName(TEXT("spine_03")));
-					RoleCloak->SetRelativeLocation(FVector(0.0f, -12.0f, 8.0f));
-					RoleCloak->SetRelativeRotation(FRotator(0.0f, 0.0f, 8.0f));
-					RoleCloak->SetRelativeScale3D(FVector(0.38f, 0.08f, 0.48f));
-					if (UMaterialInterface* FlatMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol")))
+					return;
+				}
+				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this, CompName);
+				if (!Comp)
+				{
+					return;
+				}
+				Comp->SetStaticMesh(MeshAsset);
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->RegisterComponent();
+				Comp->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
+				Comp->SetRelativeLocation(RelLoc);
+				Comp->SetRelativeRotation(RelRot);
+				Comp->SetRelativeScale3D(RelScale);
+				if (BaseColorMat)
+				{
+					if (UMaterialInstanceDynamic* Dyn = UMaterialInstanceDynamic::Create(BaseColorMat, this))
 					{
-						if (UMaterialInstanceDynamic* CloakDyn = UMaterialInstanceDynamic::Create(FlatMat, this))
-						{
-							CloakDyn->SetVectorParameterValue(TEXT("Color"), AvatarBaseColor);
-							CloakDyn->SetVectorParameterValue(TEXT("BaseColor"), AvatarBaseColor);
-							RoleCloak->SetMaterial(0, CloakDyn);
-						}
+						Dyn->SetVectorParameterValue(TEXT("Color"), PieceCol);
+						Dyn->SetVectorParameterValue(TEXT("BaseColor"), PieceCol);
+						Dyn->SetScalarParameterValue(TEXT("Roughness"), Roughness);
+						Dyn->SetScalarParameterValue(TEXT("Metallic"), Metallic);
+						Comp->SetMaterial(0, Dyn);
 					}
 				}
+			};
+
+			// 1. 贴合躯干前后罩袍 (X=左右宽, Y=前后厚, Z=上下高) 与合身肩披
+			MakeRolePiece(TEXT("MirehavenRoleTabard"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, 0.0f, 2.0f), FRotator::ZeroRotator, FVector(0.30f, 0.25f, 0.38f), AvatarBaseColor, 0.72f, 0.05f);
+			MakeRolePiece(TEXT("MirehavenRoleCloak"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, -12.5f, -4.0f), FRotator(0.0f, 0.0f, 4.0f), FVector(0.34f, 0.04f, 0.56f), AvatarBaseColor * 0.78f, 0.80f, 0.0f);
+
+			// 2. 个体辨识特征：裁判官金边肩领 / 院长高冠 / 草药商药囊 / 商队领队重甲左肩
+			if (NPCID == FName(TEXT("NPC_InquisitorVael")))
+			{
+				MakeRolePiece(TEXT("MirehavenRoleCollar"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, 0.0f, 21.0f), FRotator::ZeroRotator, FVector(0.42f, 0.26f, 0.07f), FLinearColor(0.88f, 0.70f, 0.20f, 1.0f), 0.30f, 0.85f);
+			}
+			else if (NPCID == FName(TEXT("NPC_AbbotCorvus")))
+			{
+				// 采用正肩圣带护领（spine_03 轴向稳定），避免 head 骨骼侧倾导致头冠偏移
+				MakeRolePiece(TEXT("MirehavenRoleStole"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, 1.5f, 20.5f), FRotator::ZeroRotator, FVector(0.44f, 0.28f, 0.07f), FLinearColor(0.88f, 0.72f, 0.22f, 1.0f), 0.35f, 0.70f);
+			}
+			else if (NPCID == FName(TEXT("NPC_ApothecaryNera")))
+			{
+				MakeRolePiece(TEXT("MirehavenRoleSatchel"), CubeAsset, FName(TEXT("spine_03")), FVector(-17.0f, 4.0f, -10.0f), FRotator(0.0f, 0.0f, -10.0f), FVector(0.12f, 0.20f, 0.18f), FLinearColor(0.48f, 0.32f, 0.14f, 1.0f), 0.78f, 0.0f);
+			}
+			else if (NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
+			{
+				MakeRolePiece(TEXT("MirehavenRolePauldron"), CubeAsset, FName(TEXT("spine_03")), FVector(-19.0f, 0.0f, 14.0f), FRotator(0.0f, 0.0f, 14.0f), FVector(0.18f, 0.24f, 0.14f), FLinearColor(0.32f, 0.22f, 0.12f, 1.0f), 0.50f, 0.35f);
 			}
 		}
 	}

@@ -3,6 +3,8 @@
 #include "Interaction/CWInteractableActor.h"
 #include "Interaction/CWInteractableVisualLibrary.h"
 #include "Components/StaticMeshComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimInstance.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Character/CWCharacter.h"
@@ -19,6 +21,8 @@
 #include "Core/CWLog.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 
 ACWInteractableActor::ACWInteractableActor()
@@ -369,10 +373,16 @@ bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFai
 		return false;
 	}
 
-	if (IsContainerLikeType() && bIsOpened)
+	if (IsContainerLikeType())
 	{
-		OutFailReason = (InteractableType == ECWInteractableType::Corpse) ? TEXT("遗体已被勘验搜查完毕") : TEXT("容器已被搜刮一空");
-		return false;
+		const UCWWorldSimulation* Sim = ResolveWorldSimulation();
+		const int32 RemainingItems = GetRemainingContainerItemCount(Sim ? Sim->AuthoritativeState : nullptr);
+		const bool bHasPendingInvestigation = (!bHasBeenInvestigated && !InvestigationResultText.IsEmpty());
+		if (bIsOpened && RemainingItems <= 0 && !bHasPendingInvestigation)
+		{
+			OutFailReason = (InteractableType == ECWInteractableType::Corpse) ? TEXT("遗体已被勘验搜查完毕") : TEXT("容器已被搜刮一空");
+			return false;
+		}
 	}
 
 	if (IsGateLikeType() && bIsLocked)
@@ -425,6 +435,170 @@ bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFai
 	return true;
 }
 
+void ACWInteractableActor::EnsureContainerInitialized(UCWWorldSimulation* Sim)
+{
+	if (!Sim || !Sim->AuthoritativeState)
+	{
+		return;
+	}
+
+	const FName SourceChestID = InteractableID.IsNone() ? FName(TEXT("Container_AlleyChest")) : InteractableID;
+	if (!Sim->AuthoritativeState->Containers.Contains(SourceChestID))
+	{
+		if (!ContainedItemID.IsNone() && ContainedItemCount > 0)
+		{
+			FCWItemStack PrimaryStack;
+			PrimaryStack.ItemID = ContainedItemID;
+			PrimaryStack.Count = ContainedItemCount;
+			PrimaryStack.UnitWeight = ContainedItemWeight;
+			PrimaryStack.UnitValue = (ContainedItemID == FName(TEXT("Item_Silver_Candlestick"))) ? 85 : 25;
+			PrimaryStack.bIsStolen = bContainedItemStolen;
+			PrimaryStack.OriginalOwnerID = ContainedItemOwnerID;
+			PrimaryStack.bCanPlant =
+				(ContainedItemID == FName(TEXT("Item_SedativeVial")) ||
+				 ContainedItemID == FName(TEXT("Item_CipherBox")) ||
+				 ContainedItemID == FName(TEXT("Item_BlankDecoyBox")) ||
+				 ContainedItemID == FName(TEXT("Item_CellarLedger")) ||
+				 ContainedItemID == FName(TEXT("Item_AconiteResidue")) ||
+				 ContainedItemID == FName(TEXT("Item_FakePlagueNote")));
+			Sim->AddItemStack(SourceChestID, PrimaryStack);
+		}
+		for (const FCWItemStack& Extra : ExtraContainedItems)
+		{
+			if (!Extra.ItemID.IsNone() && Extra.Count > 0)
+			{
+				Sim->AddItemStack(SourceChestID, Extra);
+			}
+		}
+	}
+}
+
+int32 ACWInteractableActor::GetRemainingContainerItemCount(const UCWWorldState* State) const
+{
+	if (!IsContainerLikeType())
+	{
+		return 0;
+	}
+
+	const FName SourceChestID = InteractableID.IsNone() ? FName(TEXT("Container_AlleyChest")) : InteractableID;
+	if (State)
+	{
+		if (const FCWItemStackContainer* Cont = State->Containers.Find(SourceChestID))
+		{
+			int32 Count = 0;
+			for (const FCWItemStack& Stk : Cont->Stacks)
+			{
+				if (Stk.Count > 0)
+				{
+					++Count;
+				}
+			}
+			return Count;
+		}
+	}
+
+	if (bIsOpened)
+	{
+		return 0;
+	}
+
+	int32 Pending = (!ContainedItemID.IsNone() && ContainedItemCount > 0) ? 1 : 0;
+	for (const FCWItemStack& Extra : ExtraContainedItems)
+	{
+		if (!Extra.ItemID.IsNone() && Extra.Count > 0)
+		{
+			++Pending;
+		}
+	}
+	return Pending;
+}
+
+bool ACWInteractableActor::ExecuteInvestigation(ACWCharacter* Interactor, FString& OutResultText)
+{
+	OutResultText = InvestigationResultText.ToString();
+	if (OutResultText.IsEmpty())
+	{
+		OutResultText = GetSceneDescriptionText();
+		return false;
+	}
+
+	if (bHasBeenInvestigated)
+	{
+		return true;
+	}
+	bHasBeenInvestigated = true;
+
+	if (UCWWorldSimulation* Sim = ResolveWorldSimulation())
+	{
+		if (!InvestigationFactID.IsNone())
+		{
+			FCWSemanticEntry FactEntry;
+			FactEntry.EntryID = InvestigationFactID;
+			FactEntry.PayloadType = ECWPayloadType::WorldFact;
+			FactEntry.DisplayName = FCWItemUtils::GetItemDisplayName(InvestigationFactID);
+			FactEntry.AtomicTuple.CategoryTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Cat.Fact.WorldAction")), false);
+			FactEntry.AtomicTuple.SubjectEntityID = FName(TEXT("Player"));
+			FactEntry.AtomicTuple.ActionOrEffectTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Item.Inspected")), false);
+			FactEntry.AtomicTuple.ObjectEntityID = InteractableID;
+			FactEntry.AtomicTuple.StateOrAuthTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Mod.Verified")), false);
+			Sim->AddGlobalFact(FactEntry);
+		}
+		if (!InvestigationTruthKey.IsNone())
+		{
+			Sim->SetWorldTruth(InvestigationTruthKey, TEXT("true"));
+		}
+	}
+
+	if (Interactor && Interactor->SpecialStats)
+	{
+		Interactor->SpecialStats->AddXP(15);
+		Interactor->SpecialStats->OnSpecialStatsChanged.Broadcast();
+	}
+
+	// 实机交互时播放主角短暂俯身/伸手勘验动作，告别站桩无动作交互
+	if (Interactor && !Interactor->IsInStealthMode() && !FParse::Param(FCommandLine::Get(), TEXT("aiwbench")) && !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")))
+	{
+		if (UAnimInstance* AnimInst = Interactor->GetMesh() ? Interactor->GetMesh()->GetAnimInstance() : nullptr)
+		{
+			if (UAnimSequence* InspectSeq = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Combat/Animations/Gestures/MM_Quick_Formal_Bow.MM_Quick_Formal_Bow")))
+			{
+				AnimInst->PlaySlotAnimationAsDynamicMontage(InspectSeq, FName(TEXT("DefaultSlot")), 0.12f, 0.18f, 1.65f);
+			}
+		}
+	}
+
+	return true;
+}
+
+FString ACWInteractableActor::GetSceneDescriptionText() const
+{
+	if (!InspectionLeadText.IsEmpty())
+	{
+		return InspectionLeadText.ToString();
+	}
+
+	const FString NameStr = DisplayName.IsEmpty() ? InteractableID.ToString() : DisplayName.ToString();
+	switch (InteractableType)
+	{
+	case ECWInteractableType::Corpse:
+		return FString::Printf(TEXT("地上横卧着一具尚有余温的遗体（%s）。衣襟凌乱，随身行囊半敞着，似乎刚经历过一场猝不及防的变故。"), *NameStr);
+	case ECWInteractableType::Chest:
+		return FString::Printf(TEXT("一只结实的【%s】静静摆放在角落，盖板合拢，里面似乎还存放着几件物件。"), *NameStr);
+	case ECWInteractableType::Fireplace:
+		return FString::Printf(TEXT("【%s】内炭火正旺，橙红火舌舔舐着焦黑木柴，丢进去的文书或密匣很快就会化作灰烬。"), *NameStr);
+	default:
+		return FString::Printf(TEXT("你走近仔细打量着眼前的【%s】。"), *NameStr);
+	}
+}
+
+void ACWInteractableActor::SyncOpenedStateFromContainer(const UCWWorldState* State)
+{
+	if (IsContainerLikeType() && GetRemainingContainerItemCount(State) <= 0)
+	{
+		bIsOpened = true;
+	}
+}
+
 bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 {
 	if (!Interactor)
@@ -446,94 +620,97 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 	}
 
 	UCWWorldSimulation* Sim = ResolveWorldSimulation();
+	APlayerController* PC = Cast<APlayerController>(Interactor->GetController());
+	const bool bHeadlessBenchmark =
+		FParse::Param(FCommandLine::Get(), TEXT("aiwbench")) ||
+		FParse::Param(FCommandLine::Get(), TEXT("cwbench")) ||
+		FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
+	ACWHUD* AIHUD = (PC && !bHeadlessBenchmark) ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 
 	switch (InteractableType)
 	{
 	case ECWInteractableType::Chest:
 	case ECWInteractableType::Corpse:
 	{
-		bIsOpened = true;
+		// 若宝箱处于上锁状态，在准入通过后先解锁（消耗对应钥匙或记录开锁闯入）
+		if (InteractableType == ECWInteractableType::Chest && bIsLocked && Sim)
+		{
+			if (HasRequiredKey(Sim) && Sim->RemoveItemStack(FName(TEXT("Player_Inventory")), RequiredKeyID, 1))
+			{
+				bIsLocked = false;
+				if (AIHUD)
+				{
+					AIHUD->ShowNotification(
+						FString::Printf(TEXT("【钥匙开锁】使用【%s】打开了【%s】的锁扣。"),
+							*FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString(), *DisplayName.ToString()),
+						FLinearColor(0.45f, 0.95f, 0.55f), 3.0f);
+				}
+			}
+			else if (bAllowLockpickItem && Sim->AuthoritativeState &&
+				Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_LockpickSet")), 1))
+			{
+				bIsLocked = false;
+				if (Interactor->SpecialStats)
+				{
+					UCWPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
+					Interactor->SpecialStats->AddXP(20);
+				}
+				if (AIHUD)
+				{
+					AIHUD->ShowNotification(
+						FString::Printf(TEXT("【潜行撬锁】拨开了【%s】的锁簧！(+20 经验)"), *DisplayName.ToString()),
+						FLinearColor(0.45f, 0.95f, 0.55f), 3.0f);
+				}
+			}
+		}
 
 		if (Sim)
 		{
-			// 确保宝箱源容器在单写者中注册
-			FName SourceChestID = InteractableID.IsNone() ? FName(TEXT("Container_AlleyChest")) : InteractableID;
-			if (Sim->AuthoritativeState && !Sim->AuthoritativeState->Containers.Contains(SourceChestID))
+			EnsureContainerInitialized(Sim);
+		}
+
+		// 实机交互模式：先进入场景探索/勘验对话，再一键开启多物品容器面板
+		if (AIHUD)
+		{
+			AIHUD->OpenInteractableDialogue(this);
+			OnInteractableTriggered.Broadcast(this, Interactor);
+			return true;
+		}
+
+		// 无头测试回退模式（无 HUD 视口）：直接原子转移容器全部物品至背包，保持 Suite 11.6 等单测兼容
+		bIsOpened = true;
+		if (Sim && Sim->AuthoritativeState)
+		{
+			const FName SourceChestID = InteractableID.IsNone() ? FName(TEXT("Container_AlleyChest")) : InteractableID;
+			if (const FCWItemStackContainer* ChestCont = Sim->AuthoritativeState->Containers.Find(SourceChestID))
 			{
-				FCWItemStack CandlestickStack;
-				CandlestickStack.ItemID = ContainedItemID;
-				CandlestickStack.Count = ContainedItemCount;
-				CandlestickStack.UnitWeight = ContainedItemWeight;
-				CandlestickStack.UnitValue = 85;
-				CandlestickStack.bIsStolen = bContainedItemStolen;
-				CandlestickStack.OriginalOwnerID = ContainedItemOwnerID;
-				Sim->AddItemStack(SourceChestID, CandlestickStack);
+				TArray<FCWItemStack> CopyStacks = ChestCont->Stacks;
+				for (const FCWItemStack& Stk : CopyStacks)
+				{
+					if (Stk.Count > 0)
+					{
+						if (Sim->MoveItem(SourceChestID, FName(TEXT("Player_Inventory")), Stk.ItemID, Stk.Count, false, FName(TEXT("Player"))))
+						{
+							if (Interactor->SpecialStats && (Stk.bIsStolen || Stk.OriginalOwnerID != FName(TEXT("Player"))))
+							{
+								UCWPreemptiveFactTracker::CaptureTheftFact(Interactor->SpecialStats, Stk.ItemID, Stk.OriginalOwnerID);
+							}
+						}
+					}
+				}
 			}
-
-			// 经单写者将物品原子转移至玩家背包
-			const bool bSuccess = Sim->MoveItem(
-				SourceChestID,
-				FName(TEXT("Player_Inventory")),
-				ContainedItemID,
-				ContainedItemCount,
-				false,
-				FName(TEXT("Player")));
-
-			if (bSuccess)
+			if (Interactor->SpecialStats)
 			{
-				// 实机搜刮宝箱：同步记录先置事实（赃物盗窃 / 破箱侵入）并重算负重
-				if (Interactor->SpecialStats)
+				if (bIsLocked)
 				{
-					if (bContainedItemStolen || ContainedItemOwnerID != FName(TEXT("Player")))
-					{
-						UCWPreemptiveFactTracker::CaptureTheftFact(Interactor->SpecialStats, ContainedItemID, ContainedItemOwnerID);
-					}
-					if (bIsLocked)
-					{
-						UCWPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
-					}
+					UCWPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
 				}
-				if (Sim->AuthoritativeState)
+				if (FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
 				{
-					if (FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
-					{
-						if (Interactor->SpecialStats)
-						{
-							Interactor->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
-						}
-						Interactor->UpdateMovementConstraints();
-					}
+					Interactor->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
+					Interactor->UpdateMovementConstraints();
 				}
-				if (Interactor->SpecialStats)
-				{
-					Interactor->SpecialStats->OnSpecialStatsChanged.Broadcast();
-				}
-
-				if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
-				{
-					if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-					{
-						FString Msg;
-						if (InteractableType == ECWInteractableType::Corpse)
-						{
-							Msg = FString::Printf(TEXT("【现场勘验】从【%s】提取到【%s】(重量: %.1fkg)！"),
-								*DisplayName.ToString(), *ContainedItemDisplayName.ToString(), ContainedItemWeight);
-						}
-						else if (bContainedItemStolen)
-						{
-							Msg = FString::Printf(TEXT("【搜刮获物】获得【%s】(数量: %d, 重量: %.1fkg, 敏感赃物)！"),
-								*ContainedItemDisplayName.ToString(), ContainedItemCount, ContainedItemWeight);
-						}
-						else
-						{
-							Msg = FString::Printf(TEXT("【搜索发现】获得【%s】(数量: %d, 重量: %.1fkg)！"),
-								*ContainedItemDisplayName.ToString(), ContainedItemCount, ContainedItemWeight);
-						}
-						AIHUD->ShowNotification(Msg, FLinearColor(1.0f, 0.85f, 0.2f), 3.5f);
-					}
-				}
-
-				UE_LOG(LogCW, Display, TEXT("[Interactable] 开启宝箱: %s, 获得: %s"), *InteractableID.ToString(), *ContainedItemID.ToString());
+				Interactor->SpecialStats->OnSpecialStatsChanged.Broadcast();
 			}
 		}
 
@@ -562,13 +739,10 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 			Sim->AddGlobalFact(NoticeFact);
 			Sim->SetWorldTruth(FactID, TEXT("true"));
 
-			if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+			if (AIHUD)
 			{
-				if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-				{
-					AIHUD->ShowNotification(TEXT("【阅读告示】已记录公告与核心案情线索！"), FLinearColor(0.3f, 0.95f, 1.0f), 3.5f);
-					AIHUD->OpenDocumentReader(DisplayName, DocumentContent);
-				}
+				AIHUD->ShowNotification(TEXT("【阅读告示】已记录公告与核心案情线索！"), FLinearColor(0.3f, 0.95f, 1.0f), 3.5f);
+				AIHUD->OpenDocumentReader(DisplayName, DocumentContent);
 			}
 		}
 
@@ -578,6 +752,13 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 
 	case ECWInteractableType::Fireplace:
 	{
+		if (AIHUD)
+		{
+			AIHUD->OpenInteractableDialogue(this);
+			OnInteractableTriggered.Broadcast(this, Interactor);
+			return true;
+		}
+
 		if (Sim && Sim->AuthoritativeState)
 		{
 			const FName PlayerInv(TEXT("Player_Inventory"));
@@ -606,26 +787,20 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 						}
 						Interactor->UpdateMovementConstraints();
 					}
-					if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+					if (AIHUD)
 					{
-						if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-						{
-							const FString BurnMsg = FString::Printf(
-								TEXT("【物理销毁】已将【%s】投入修道院壁炉焚毁，世界真相已永久变更！"),
-								*FCWItemUtils::GetItemDisplayName(TargetItemToBurn).ToString());
-							AIHUD->ShowNotification(BurnMsg, FLinearColor(1.0f, 0.45f, 0.15f), 4.0f);
-						}
+						const FString BurnMsg = FString::Printf(
+							TEXT("【物理销毁】已将【%s】投入修道院壁炉焚毁，世界真相已永久变更！"),
+							*FCWItemUtils::GetItemDisplayName(TargetItemToBurn).ToString());
+						AIHUD->ShowNotification(BurnMsg, FLinearColor(1.0f, 0.45f, 0.15f), 4.0f);
 					}
 				}
 			}
 			else
 			{
-				if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+				if (AIHUD)
 				{
-					if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-					{
-						AIHUD->ShowNotification(TEXT("【修道院壁炉】炉火正旺，背包内暂无可投入焚毁的密匣或账本。"), FLinearColor(0.85f, 0.75f, 0.55f), 2.5f);
-					}
+					AIHUD->ShowNotification(TEXT("【修道院壁炉】炉火正旺，背包内暂无可投入焚毁的密匣或账本。"), FLinearColor(0.85f, 0.75f, 0.55f), 2.5f);
 				}
 			}
 		}
@@ -705,30 +880,24 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 					}
 				}
 			}
-			if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+			if (AIHUD)
 			{
-				if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-				{
-					AIHUD->ShowNotification(TEXT("★★★【破雾脱身】已开启逃生通道，成功逃离黑盐修道院！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 6.0f);
-				}
+				AIHUD->ShowNotification(TEXT("★★★【破雾脱身】已开启逃生通道，成功逃离黑盐修道院！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 6.0f);
 			}
 		}
 
-		if (APlayerController* PC = Cast<APlayerController>(Interactor->GetController()))
+		if (AIHUD)
 		{
-			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
+			FString GateMsg = FString::Printf(TEXT("【通道开启】【%s】已打开，可以通行！"), *DisplayName.ToString());
+			if (bUnlockedByKey)
 			{
-				FString GateMsg = FString::Printf(TEXT("【通道开启】【%s】已打开，可以通行！"), *DisplayName.ToString());
-				if (bUnlockedByKey)
-				{
-					GateMsg = FString::Printf(TEXT("【钥匙解锁】消耗【%s】，【%s】已解锁开启！"), *FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString(), *DisplayName.ToString());
-				}
-				else if (bUnlockedByStealth)
-				{
-					GateMsg = FString::Printf(TEXT("【潜行撬锁】趁视线盲区无声开启了【%s】！（+30 经验）"), *DisplayName.ToString());
-				}
-				AIHUD->ShowNotification(GateMsg, FLinearColor(0.4f, 1.0f, 0.5f), 3.0f);
+				GateMsg = FString::Printf(TEXT("【钥匙解锁】消耗【%s】，【%s】已解锁开启！"), *FCWItemUtils::GetItemDisplayName(RequiredKeyID).ToString(), *DisplayName.ToString());
 			}
+			else if (bUnlockedByStealth)
+			{
+				GateMsg = FString::Printf(TEXT("【潜行撬锁】趁视线盲区无声开启了【%s】！（+30 经验）"), *DisplayName.ToString());
+			}
+			AIHUD->ShowNotification(GateMsg, FLinearColor(0.4f, 1.0f, 0.5f), 3.0f);
 		}
 
 		OnInteractableTriggered.Broadcast(this, Interactor);
@@ -803,11 +972,21 @@ FString ACWInteractableActor::GetFormattedPromptText() const
 	FString VerbStr = InteractVerb.IsEmpty() ? TEXT("交互") : InteractVerb.ToString();
 	FString NameStr = DisplayName.IsEmpty() ? InteractableID.ToString() : DisplayName.ToString();
 
-	if (IsContainerLikeType() && bIsOpened)
+	if (IsContainerLikeType())
 	{
-		return (InteractableType == ECWInteractableType::Corpse)
-			? FString::Printf(TEXT("【%s】 [已勘验完毕]"), *NameStr)
-			: FString::Printf(TEXT("【%s】 [已搜刮一空]"), *NameStr);
+		const UCWWorldSimulation* Sim = ResolveWorldSimulation();
+		const int32 RemainingItems = GetRemainingContainerItemCount(Sim ? Sim->AuthoritativeState : nullptr);
+		const bool bHasPendingInvestigation = (!bHasBeenInvestigated && !InvestigationResultText.IsEmpty());
+		if (bIsOpened && RemainingItems <= 0 && !bHasPendingInvestigation)
+		{
+			return (InteractableType == ECWInteractableType::Corpse)
+				? FString::Printf(TEXT("【%s】 [已勘验完毕]"), *NameStr)
+				: FString::Printf(TEXT("【%s】 [已搜刮一空]"), *NameStr);
+		}
+		if (RemainingItems > 0 && InteractableType == ECWInteractableType::Chest && !bIsLocked)
+		{
+			return FString::Printf(TEXT("[E] %s 【%s】 (%d件)"), *VerbStr, *NameStr, RemainingItems);
+		}
 	}
 
 	if (IsGateLikeType() && bIsLocked)

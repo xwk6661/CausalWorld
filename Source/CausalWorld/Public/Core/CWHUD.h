@@ -10,6 +10,7 @@
 #include "CWHUD.generated.h"
 
 class ACWNPCCharacter;
+class ACWInteractableActor;
 class UCWInventoryWidget;
 
 /**
@@ -172,6 +173,27 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	TObjectPtr<ACWNPCCharacter> CurrentDialogueNPC = nullptr;
 
+	/** @brief 当前正在进行场景检查/探索对话的交互实体（宝箱/尸体/壁炉） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	TObjectPtr<ACWInteractableActor> CurrentDialogueInteractable = nullptr;
+
+	/** @brief 场景探索对话当前显示正文 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	FString SceneDialogueBodyText;
+
+	/** @brief 场景探索对话可选舞台提示 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	FString SceneDialogueCueText;
+
+	/** @brief 场景探索对话动态选项动作 ID 列表 */
+	TArray<FName> SceneDialogueActionIDs;
+
+	/** @brief 场景探索对话动态选项文案列表 */
+	TArray<FString> SceneDialogueActionLabels;
+
+	/** @brief 场景探索对话动态选项右侧标签列表 */
+	TArray<FString> SceneDialogueActionTags;
+
 	/** @brief 最近一次博弈回合仲裁结果 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	FCWNegotiationTurnResult LatestNegotiationResult;
@@ -217,6 +239,10 @@ public:
 	/** @brief 打开与指定 NPC 的对话窗口（暂停游戏并呼出鼠标指针） */
 	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
 	void OpenDialogue(ACWNPCCharacter* InNPC);
+
+	/** @brief 打开面向场景交互实体（宝箱/尸体/壁炉）的探索检查对话 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
+	void OpenInteractableDialogue(ACWInteractableActor* InInteractable);
 
 	/** @brief 关闭对话模态窗口（恢复游戏并隐藏鼠标指针） */
 	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
@@ -302,9 +328,17 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Looting")
 	TObjectPtr<ACWNPCCharacter> CurrentLootingNPC = nullptr;
 
+	/** @brief 当前正在搜刮的场景容器/遗体实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Looting")
+	TObjectPtr<ACWInteractableActor> CurrentLootingInteractable = nullptr;
+
 	/** @brief 打开对指定尸体的搜刮界面 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Looting")
 	void OpenLooting(ACWNPCCharacter* InNPC);
+
+	/** @brief 打开对指定场景箱子/静态尸体的多物品容器面板 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Looting")
+	void OpenInteractableLooting(ACWInteractableActor* InInteractable);
 
 	/** @brief 关闭搜刮界面 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Looting")
@@ -503,6 +537,9 @@ private:
 	TArray<FBox2D> OfferTrayIntentRects;
 	TArray<FBox2D> OfferTrayChipRects;
 	TArray<FName> OfferTrayChipIDs;
+	int32 OfferTrayChipPage = 0;
+	FBox2D OfferTrayChipPrevRect;
+	FBox2D OfferTrayChipNextRect;
 	TArray<FBox2D> OfferTrayTargetRects;
 	TArray<FName> OfferTrayTargetIDs;
 	FBox2D OfferTraySubmitRect;

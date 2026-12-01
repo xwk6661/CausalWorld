@@ -159,7 +159,7 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 			AIHUD->RegisterPOI(FName(TEXT("马厩偏院")), FVector(1127.f, 276.f, 50.f), FLinearColor(1.0f, 0.82f, 0.28f));
 			AIHUD->RegisterPOI(FName(TEXT("院长书房")), FVector(1403.f, 586.5f, 50.f), FLinearColor(0.82f, 0.52f, 1.0f));
 			AIHUD->RegisterPOI(FName(TEXT("大堂壁炉")), FVector(529.f, 362.25f, 50.f), FLinearColor(1.0f, 0.42f, 0.15f));
-			AIHUD->ShowNotification(TEXT("【雾锁修道院】先按 [E] 读左侧告示并勘验堂前信使尸体"), FLinearColor(0.35f, 0.90f, 1.0f), 5.0f);
+			AIHUD->ShowNotification(TEXT("【黑盐修道院】夜雾封锁了山门，大堂前似乎出了变故——先摸清周遭局势"), FLinearColor(0.35f, 0.90f, 1.0f), 4.8f);
 		}
 	}
 
@@ -235,7 +235,7 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 	{
 		Board->DisplayName = FText::FromString(TEXT("修道院疫病封锁告示"));
 		Board->InteractVerb = FText::FromString(TEXT("阅读"));
-		Board->DocumentContent = FText::FromString(TEXT("【圣座封锁令】过境信使暴毙于修道院堂前，王室加密铁匣失踪。裁判官维尔全面封锁修道院，未获许可任何人不得离开！\n【脱身线索】\n1. 堂前信使遗体留有可疑药水；南侧【草药地窖】药商涅拉可辨识毒理、出售开锁器。\n2. 北侧【马厩偏院】商队领队多恩急于携货离开；【修道院长科沃斯】掌管钟楼暗道。\n3. 脱身出口：东侧【马厩后院木门】、【钟楼暗道木门】或地窖【潜行铁栅】。"));
+		Board->DocumentContent = FText::FromString(TEXT("【圣座封锁令 · 严禁擅离】\n奉宗教裁判所手谕：昨夜过境的王室急递信使暴毙于修道院堂前，随身机密要件下落不明。在裁判官维尔查清死因、追回失物前，黑盐修道院全境封锁，凡院内修道士、滞留行商与过客一概不得私离山门。\n擅闯马厩门、钟楼及地窖禁区者，一律以妨碍圣座查案论处。\n\n【驿站备忘残页】堂前石板尚留信使随身物件；南翼下阶通往草药房与地窖，北侧庭院驻有外来商队，偏殿东首系修道院长居所。"));
 	}
 
 	if (ACWInteractableActor* Corpse = FindOrSpawnProp(FName(TEXT("Corpse_Messenger")), ECWInteractableType::Corpse, FVector(224.25f, 51.75f, 0.f), FRotator(0.f, 18.f, 0.f)))
@@ -243,56 +243,102 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		Corpse->DisplayName = FText::FromString(TEXT("暴毙信使的尸体"));
 		Corpse->InteractVerb = FText::FromString(TEXT("勘验"));
 		Corpse->ContainedItemID = FName(TEXT("Item_SedativeVial"));
-		Corpse->ContainedItemDisplayName = FText::FromString(TEXT("半瓶安神药水"));
+		Corpse->ContainedItemDisplayName = FText::FromString(TEXT("残余毒药瓶"));
 		Corpse->ContainedItemCount = 1;
 		Corpse->ContainedItemWeight = 0.4f;
 		Corpse->bContainedItemStolen = false;
 		Corpse->ContainedItemOwnerID = FName(TEXT("Corpse_Messenger"));
+		Corpse->ExtraContainedItems = {
+			FCWItemStack(FName(TEXT("Item_MessengerPouchNote")), 1, false, FName(TEXT("Corpse_Messenger")), 0.05f, 0),
+			FCWItemStack(FName(TEXT("Item_PlayerCoins")), 8, false, FName(TEXT("Corpse_Messenger")), 0.01f, 1),
+			FCWItemStack(FName(TEXT("Item_Ration")), 1, false, FName(TEXT("Corpse_Messenger")), 0.3f, 5)
+		};
+		Corpse->InspectionLeadText = FText::FromString(TEXT("王室信使仰面倒在大堂侧室石板地上，深蓝邮差斗篷沾满山道泥泞。他右手仍死死抠着已经空了的贴身皮袋暗扣，面色铁青，嘴角干涸着一抹暗褐色液渍。"));
+		Corpse->InvestigationPromptText = FText::FromString(TEXT("蹲下身仔细查验死状、伤口与衣襟残留痕迹"));
+		Corpse->InvestigationResultText = FText::FromString(TEXT("【现场勘验结果】\n死者全身并无刀剑钝器外伤，但指甲与口唇呈典型急性生物碱中毒的暗青紫色；领口沾着一丝辛辣草药与马厩干草混杂的气息，腰间佩剑剑鞘空空如也——死前曾被人匆忙翻捡过。"));
+		Corpse->InvestigationFactID = FName(TEXT("Fact_Mirehaven_CorpseExamined"));
+		Corpse->InvestigationTruthKey = FName(TEXT("Truth.Corpse.Examined"));
 	}
 
 	if (ACWInteractableActor* Hearth = FindOrSpawnProp(FName(TEXT("Prop_HearthFireplace")), ECWInteractableType::Fireplace, FVector(529.f, 362.25f, 0.f), FRotator(0.f, -90.f, 0.f)))
 	{
 		Hearth->DisplayName = FText::FromString(TEXT("修道院大堂壁炉"));
-		Hearth->InteractVerb = FText::FromString(TEXT("投入销毁"));
+		Hearth->InteractVerb = FText::FromString(TEXT("查看"));
+		Hearth->InspectionLeadText = FText::FromString(TEXT("厚重的黑石壁炉里松柴毕剥作响，热浪扑面而来。灰烬底层压着几片尚未完全燃尽的焦黑羊皮纸角——只要把任何敏感文书或铁匣丢进去，便再难恢复原貌。"));
+		Hearth->InvestigationPromptText = FText::FromString(TEXT("拨开炉灰检查残余灰烬与壁炉周边"));
+		Hearth->InvestigationResultText = FText::FromString(TEXT("你用铁钳轻轻拨动炉灰，发现几片带有王室驿站火漆残痕的纸屑，看来昨夜曾有人慌忙在这里焚毁过信件。"));
 	}
 
 	if (ACWInteractableActor* DecoyCrate = FindOrSpawnProp(FName(TEXT("Chest_DecoyCrate")), ECWInteractableType::Chest, FVector(-207.f, 299.f, 0.f), FRotator(0.f, -30.f, 0.f)))
 	{
 		DecoyCrate->DisplayName = FText::FromString(TEXT("杂物贮藏木箱"));
-		DecoyCrate->InteractVerb = FText::FromString(TEXT("搜寻"));
+		DecoyCrate->InteractVerb = FText::FromString(TEXT("查看"));
 		DecoyCrate->ContainedItemID = FName(TEXT("Item_BlankDecoyBox"));
-		DecoyCrate->ContainedItemDisplayName = FText::FromString(TEXT("上锁的空铁匣"));
+		DecoyCrate->ContainedItemDisplayName = FText::FromString(TEXT("同款空木匣"));
+		DecoyCrate->ContainedItemWeight = 1.5f;
 		DecoyCrate->bContainedItemStolen = false;
 		DecoyCrate->ContainedItemOwnerID = FName(TEXT("Player"));
+		DecoyCrate->ExtraContainedItems = {
+			FCWItemStack(FName(TEXT("Item_PlayerCoins")), 10, false, FName(TEXT("Player")), 0.01f, 1),
+			FCWItemStack(FName(TEXT("Item_Ration")), 1, false, FName(TEXT("Player")), 0.3f, 5)
+		};
+		DecoyCrate->InspectionLeadText = FText::FromString(TEXT("一只堆在修道院门廊角落的旧松木箱，盖板蒙着薄灰，箱身系着粗糙麻绳。透过板缝能看到里面塞着一只仿制精巧、扣件相似的空木匣和些许日常杂物。"));
 	}
 
 	if (ACWInteractableActor* CellarLedgerChest = FindOrSpawnProp(FName(TEXT("Chest_CellarLedger")), ECWInteractableType::Chest, FVector(1184.5f, -563.5f, 0.f), FRotator(0.f, 90.f, 0.f)))
 	{
 		CellarLedgerChest->DisplayName = FText::FromString(TEXT("地窖藏酒暗箱"));
+		CellarLedgerChest->InteractVerb = FText::FromString(TEXT("查看"));
 		CellarLedgerChest->ContainedItemID = FName(TEXT("Item_CellarLedger"));
-		CellarLedgerChest->ContainedItemDisplayName = FText::FromString(TEXT("修道院地窖私酒账本"));
+		CellarLedgerChest->ContainedItemDisplayName = FText::FromString(TEXT("地窖私酒账本"));
+		CellarLedgerChest->ContainedItemWeight = 3.0f;
 		CellarLedgerChest->bContainedItemStolen = true;
 		CellarLedgerChest->ContainedItemOwnerID = FName(TEXT("NPC_AbbotCorvus"));
+		CellarLedgerChest->ExtraContainedItems = {
+			FCWItemStack(FName(TEXT("Item_OldVintageWine")), 1, true, FName(TEXT("NPC_AbbotCorvus")), 1.2f, 35),
+			FCWItemStack(FName(TEXT("Item_PlayerCoins")), 12, true, FName(TEXT("NPC_AbbotCorvus")), 0.01f, 1)
+		};
+		CellarLedgerChest->InspectionLeadText = FText::FromString(TEXT("藏在橡木酒桶阴影后的带扣木箱，箱缝处隐约飘出浓郁的黑麦酒糟味与封蜡气味。箱盖边角刻着院长私用的圣徽缩记。"));
+		CellarLedgerChest->InvestigationPromptText = FText::FromString(TEXT("仔细核对箱外的封蜡标记与酒桶批号"));
+		CellarLedgerChest->InvestigationResultText = FText::FromString(TEXT("暗箱外侧的批号与地窖陈酿完全一致，上面还有修道院长科沃斯的私人印鉴——他显然长期利用圣座免税驿站的名义私酿走私酒水。"));
+		CellarLedgerChest->InvestigationFactID = FName(TEXT("Fact_Mirehaven_CellarExamined"));
 	}
 
 	if (ACWInteractableActor* DornCrate = FindOrSpawnProp(FName(TEXT("Chest_DornSupplyCrate")), ECWInteractableType::Chest, FVector(1276.5f, 224.25f, 0.f), FRotator(0.f, -110.f, 0.f)))
 	{
 		DornCrate->DisplayName = FText::FromString(TEXT("商队货车药箱"));
+		DornCrate->InteractVerb = FText::FromString(TEXT("查看"));
 		DornCrate->ContainedItemID = FName(TEXT("Item_AconiteResidue"));
-		DornCrate->ContainedItemDisplayName = FText::FromString(TEXT("乌头碱毒液残渣"));
+		DornCrate->ContainedItemDisplayName = FText::FromString(TEXT("乌头碱残粉"));
+		DornCrate->ContainedItemWeight = 0.1f;
 		DornCrate->bContainedItemStolen = true;
 		DornCrate->ContainedItemOwnerID = FName(TEXT("NPC_CaravanMasterDorn"));
+		DornCrate->ExtraContainedItems = {
+			FCWItemStack(FName(TEXT("Item_CaravanManifest")), 1, true, FName(TEXT("NPC_CaravanMasterDorn")), 0.05f, 0),
+			FCWItemStack(FName(TEXT("Item_Potion_Health")), 1, true, FName(TEXT("NPC_CaravanMasterDorn")), 0.5f, 30)
+		};
+		DornCrate->InspectionLeadText = FText::FromString(TEXT("商队货车旁一只用黑油布半掩的铁皮药箱，锁扣被人撬松过。凑近便能闻到一股刺鼻的苦杏仁与干燥草根混杂的怪味，和常规行商货物截然不同。"));
+		DornCrate->InvestigationPromptText = FText::FromString(TEXT("嗅闻药箱残留粉末并比对商队行囊痕迹"));
+		DornCrate->InvestigationResultText = FText::FromString(TEXT("箱壁内侧沾着淡灰色结晶粉末，气味刺鼻——与大堂信使尸体嘴角和安神药瓶中的残留味道几乎同出一源！"));
+		DornCrate->InvestigationFactID = FName(TEXT("Fact_Mirehaven_DornCrateExamined"));
 	}
 
 	if (ACWInteractableActor* StudyBox = FindOrSpawnProp(FName(TEXT("Chest_AbbotStudyBox")), ECWInteractableType::Chest, FVector(1454.75f, 546.25f, 0.f), FRotator(0.f, -90.f, 0.f)))
 	{
 		StudyBox->DisplayName = FText::FromString(TEXT("院长书房保险铁柜"));
+		StudyBox->InteractVerb = FText::FromString(TEXT("开启"));
 		StudyBox->bIsLocked = true;
 		StudyBox->RequiredKeyID = FName(TEXT("Item_StudyKey"));
 		StudyBox->ContainedItemID = FName(TEXT("Item_CipherBox"));
 		StudyBox->ContainedItemDisplayName = FText::FromString(TEXT("王室加密铁匣"));
+		StudyBox->ContainedItemWeight = 5.0f;
 		StudyBox->bContainedItemStolen = true;
 		StudyBox->ContainedItemOwnerID = FName(TEXT("NPC_AbbotCorvus"));
+		StudyBox->ExtraContainedItems = {
+			FCWItemStack(FName(TEXT("Item_AbbotDiaryPage")), 1, true, FName(TEXT("NPC_AbbotCorvus")), 0.05f, 0),
+			FCWItemStack(FName(TEXT("Item_PlayerCoins")), 25, true, FName(TEXT("NPC_AbbotCorvus")), 0.01f, 1)
+		};
+		StudyBox->InspectionLeadText = FText::FromString(TEXT("一只嵌在院长书房墙角、包着厚重熟铁边的密柜。铁锁已被开启，门内透出沉甸甸的乌铁冷光与陈旧羊皮卷的霉味。"));
 	}
 
 	if (ACWInteractableActor* BellGate = FindOrSpawnProp(FName(TEXT("Gate_BellTowerSecret")), ECWInteractableType::WoodDoor, FVector(690.f, 184.f, 0.f), FRotator::ZeroRotator))

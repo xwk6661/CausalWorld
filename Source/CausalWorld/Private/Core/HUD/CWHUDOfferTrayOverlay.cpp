@@ -21,6 +21,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameplayTagContainer.h"
+#include "TimerManager.h"
 
 
 // Step 2 筹码组合盘提交与活体双向扒窃/栽赃 (Steal / Plant) 模态绘制
@@ -146,20 +147,72 @@ void UCWHUDOfferTrayOverlay::SubmitOfferTray(ACWHUD* HUD)
 
 	HUD->bOfferTrayAwaitingResponse = true;
 	TWeakObjectPtr<ACWHUD> WeakHUD(HUD);
+	TWeakObjectPtr<ACWNPCCharacter> WeakTargetNPC(HUD->CurrentDialogueNPC);
+	TWeakObjectPtr<UWorld> WeakWorld(World);
 	GM->InteractionDispatcher->SubmitOfferTrayAsync(
 		World,
 		HUD->CurrentDialogueNPC,
 		Ctx,
-		[WeakHUD](const FCWPostGateVerdict& Verdict, const FString& DialogueLine)
+		[WeakHUD, WeakTargetNPC, WeakWorld](const FCWPostGateVerdict& Verdict, const FString& DialogueLine)
 		{
-			if (WeakHUD.IsValid())
+			if (!WeakHUD.IsValid())
 			{
-				WeakHUD->bOfferTrayAwaitingResponse = false;
-				WeakHUD->LatestOfferTrayDialogue = DialogueLine;
-				if (!Verdict.bAllowed && !Verdict.InterceptReason.IsEmpty())
+				return;
+			}
+			WeakHUD->bOfferTrayAwaitingResponse = false;
+			WeakHUD->LatestOfferTrayDialogue = DialogueLine;
+
+			if (ACWNPCCharacter* TargetNPC = WeakTargetNPC.Get())
+			{
+				// 让 OfferTray 回执与 NPC 当场肢体语言联动
+				if (Verdict.FinalSlots.Feedback == ECWFeedbackStance::F_ExposeLie ||
+					Verdict.FinalSlots.Feedback == ECWFeedbackStance::F_DenyRule ||
+					Verdict.FinalSlots.Emotion == ECWEmotion::Hostile)
 				{
-					WeakHUD->ShowNotification(FString::Printf(TEXT("【门禁拦截】%s"), *Verdict.InterceptReason), FLinearColor(1.0f, 0.45f, 0.25f), 3.2f);
+					TargetNPC->PlayGesture(FName(TEXT("Dismissing_Gesture")), 1.15f);
 				}
+				else if (Verdict.FinalSlots.Emotion == ECWEmotion::Fearful || Verdict.FinalSlots.Emotion == ECWEmotion::Panic)
+				{
+					TargetNPC->PlayGesture(FName(TEXT("Pain_Gesture")), 1.15f);
+				}
+				else if (Verdict.bAllowed && Verdict.bRequiresTwoBeat)
+				{
+					TargetNPC->PlayGesture(FName(TEXT("Pointing_Gesture")), 1.20f);
+				}
+				else if (Verdict.bAllowed)
+				{
+					TargetNPC->PlayGesture(FName(TEXT("Head_Nod_Yes")), 1.10f);
+				}
+				else
+				{
+					TargetNPC->PlayGesture(FName(TEXT("Talking")), 1.0f);
+				}
+
+				// Two-Beat 现场行动触发后：显示 Beat-1 飘字并在 1.1s 后自动退场全屏面板，让玩家直观看现场搜身/调离/交火演出
+				if (Verdict.bAllowed && Verdict.bRequiresTwoBeat && WeakWorld.IsValid())
+				{
+					WeakHUD->ShowNotification(
+						FString::Printf(TEXT("【%s】%s"), *TargetNPC->DisplayName.ToString(), *DialogueLine),
+						FLinearColor(1.0f, 0.85f, 0.35f), 4.2f);
+					FTimerHandle AutoCloseHandle;
+					WeakWorld->GetTimerManager().SetTimer(
+						AutoCloseHandle,
+						[WeakHUD, WeakTargetNPC]()
+						{
+							if (WeakHUD.IsValid() && WeakHUD->bIsDialogueActive &&
+								WeakTargetNPC.IsValid() && WeakHUD->CurrentDialogueNPC == WeakTargetNPC.Get())
+							{
+								WeakHUD->CloseDialogue();
+							}
+						},
+						1.10f,
+						false);
+				}
+			}
+
+			if (!Verdict.bAllowed && !Verdict.InterceptReason.IsEmpty())
+			{
+				WeakHUD->ShowNotification(FString::Printf(TEXT("【交涉受阻】%s"), *Verdict.InterceptReason), FLinearColor(1.0f, 0.45f, 0.25f), 3.2f);
 			}
 		});
 }

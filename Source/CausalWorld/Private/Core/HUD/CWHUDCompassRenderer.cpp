@@ -17,6 +17,7 @@
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
 #include "Engine/Canvas.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -84,9 +85,60 @@ void UCWHUDCompassRenderer::DrawCompassBar(ACWHUD* HUD, float CenterX, float Top
 		float ScreenX;
 	};
 
+	UWorld* CompassWorld = HUD->GetWorld();
+	ACWGameModeBase* CompassGM = CompassWorld ? CompassWorld->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	const bool bIsMirehavenCompass = CompassWorld && CompassWorld->GetMapName().Contains(TEXT("Mirehaven"));
+
+	auto IsMirehavenPOIDiscovered = [&](FName POIName) -> bool
+	{
+		if (!bIsMirehavenCompass)
+		{
+			return true;
+		}
+		if (POIName == FName(TEXT("修道院大堂")) || POIName == FName(TEXT("大堂壁炉")))
+		{
+			return true;
+		}
+		const UCWWorldState* WS = CompassGM ? CompassGM->WorldState : nullptr;
+		const FName PInv(TEXT("Player_Inventory"));
+		const bool bReadDecree = WS && WS->HasGlobalFact(FName(TEXT("Fact_Board_QuarantineDecree_Read")));
+		if (POIName == FName(TEXT("草药地窖")))
+		{
+			return bReadDecree || (PawnLoc.X > 650.0f && PawnLoc.Y < -100.0f) ||
+				(WS && (WS->HasItem(PInv, FName(TEXT("Item_CellarLedger")), 1) ||
+					WS->HasItem(PInv, FName(TEXT("Item_OldVintageWine")), 1) ||
+					WS->HasItem(PInv, FName(TEXT("Item_LockpickSet")), 1) ||
+					WS->HasItem(PInv, FName(TEXT("Item_ApothecaryNote")), 1) ||
+					WS->HasGlobalFact(FName(TEXT("Fact_Mirehaven_CellarExamined"))) ||
+					WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))) ||
+					WS->IsWorldTruthTrue(FName(TEXT("Truth.Vael.InCellar")))));
+		}
+		if (POIName == FName(TEXT("马厩偏院")))
+		{
+			return bReadDecree || (PawnLoc.X > 650.0f && PawnLoc.Y > 80.0f) ||
+				(WS && (WS->HasGlobalFact(FName(TEXT("Fact_Mirehaven_DornCrateExamined"))) ||
+					WS->HasItem(PInv, FName(TEXT("Item_AconiteResidue")), 1) ||
+					WS->HasItem(PInv, FName(TEXT("Item_CaravanManifest")), 1)));
+		}
+		if (POIName == FName(TEXT("院长书房")))
+		{
+			return bReadDecree || (PawnLoc.X > 1050.0f && PawnLoc.Y > 300.0f) ||
+				(WS && (WS->HasGlobalFact(FName(TEXT("Fact.Abbot.Arrested"))) ||
+					WS->IsWorldTruthTrue(FName(TEXT("Truth.GateUnlocked.Gate_StudyDoor"))) ||
+					WS->HasItem(PInv, FName(TEXT("Item_StudyKey")), 1) ||
+					WS->HasItem(PInv, FName(TEXT("Item_CipherBox")), 1) ||
+					WS->HasItem(PInv, FName(TEXT("Item_AbbotDiaryPage")), 1)));
+		}
+		return true;
+	};
+
 	TArray<FPOIProjection> VisiblePOIs;
 	for (const FCWCompassPOI& POI : HUD->TrackedPOIs)
 	{
+		if (!IsMirehavenPOIDiscovered(POI.Name))
+		{
+			continue;
+		}
 		const FVector ToPOI = POI.WorldLocation - PawnLoc;
 		const float POIYaw = FRotationMatrix::MakeFromX(ToPOI).Rotator().Yaw;
 		const float DistMeters = ToPOI.Size() * 0.01f;
@@ -260,9 +312,37 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 			const bool bStealthBehind = (PlayerChar && PlayerChar->IsInStealthMode() && InteractComp->IsBehindActor(NPC));
 			if (bStealthBehind)
 			{
-				Prompt = FString::Printf(TEXT("[E] 潜行搜扒 【%s】"), *NPC->DisplayName.ToString());
+				Prompt = FString::Printf(TEXT("[E] 潜行搜扒 / 栽赃 【%s】"), *NPC->DisplayName.ToString());
 				TextCol = FLinearColor(1.0f, 0.75f, 0.2f, 1.0f);
 				BorderCol = FLinearColor(1.0f, 0.65f, 0.1f, 0.92f);
+
+				bool bWitnessedByOther = false;
+				if (UWorld* W = HUD->GetWorld())
+				{
+					for (TActorIterator<ACWNPCCharacter> It(W); It; ++It)
+					{
+						ACWNPCCharacter* Other = *It;
+						if (Other && Other != NPC && !Other->IsDead() && Other->CanSeeActor(Pawn))
+						{
+							bWitnessedByOther = true;
+							break;
+						}
+					}
+				}
+				const FVector Anchor = NPC->GetOverheadPromptLocation();
+				DrawFloatingPromptAbove(Anchor, Prompt, TextCol, BorderCol, 7.0f);
+				const FString SightBadge = bWitnessedByOther ? TEXT("⚠ 旁人视线范围内 · 动手将被目击") : TEXT("✓ 视线盲区 · 可悄然窃取或塞物");
+				const FLinearColor SightCol = bWitnessedByOther ? FLinearColor(1.0f, 0.38f, 0.28f, 1.0f) : FLinearColor(0.38f, 0.95f, 0.56f, 1.0f);
+				FVector2D ScreenPos(CenterX, CenterY - 60.0f);
+				if (PC->ProjectWorldLocationToScreen(Anchor, ScreenPos, true))
+				{
+					const float SubW = 246.0f;
+					const float SubX = FMath::Clamp(ScreenPos.X - SubW * 0.5f, 20.0f, ViewW - SubW - 20.0f);
+					const float SubY = FMath::Clamp(ScreenPos.Y + 12.0f, 70.0f, ViewH - 36.0f);
+					HUD->DrawRect(FLinearColor(0.02f, 0.028f, 0.042f, 0.88f), SubX, SubY, SubW, 20.0f);
+					HUD->DrawText(SightBadge, SightCol, SubX + 10.0f, SubY + 3.0f, nullptr, 0.76f);
+				}
+				return;
 			}
 			else
 			{
@@ -308,7 +388,41 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 			MainCol = FLinearColor(0.35f, 1.0f, 0.55f, 1.0f);
 		}
 
-		DrawFloatingPromptAbove(Interactable->GetOverheadPromptLocation(), Interactable->GetFormattedPromptText(), MainCol, MainCol, 7.0f);
+		const FVector Anchor = Interactable->GetOverheadPromptLocation();
+		DrawFloatingPromptAbove(Anchor, Interactable->GetFormattedPromptText(), MainCol, MainCol, 7.0f);
+
+		auto DrawSightBadgeForAnchor = [&](const FVector& TargetAnchor, bool bExposed, const TCHAR* ExposedMsg, const TCHAR* SafeMsg)
+		{
+			FVector2D ScreenPos(CenterX, CenterY - 60.0f);
+			if (PC->ProjectWorldLocationToScreen(TargetAnchor, ScreenPos, true))
+			{
+				const float SubW = 246.0f;
+				const float SubX = FMath::Clamp(ScreenPos.X - SubW * 0.5f, 20.0f, ViewW - SubW - 20.0f);
+				const float SubY = FMath::Clamp(ScreenPos.Y + 12.0f, 70.0f, ViewH - 36.0f);
+				const FLinearColor SightCol = bExposed ? FLinearColor(1.0f, 0.38f, 0.28f, 1.0f) : FLinearColor(0.38f, 0.95f, 0.56f, 1.0f);
+				HUD->DrawRect(FLinearColor(0.02f, 0.028f, 0.042f, 0.88f), SubX, SubY, SubW, 20.0f);
+				HUD->DrawText(bExposed ? ExposedMsg : SafeMsg, SightCol, SubX + 10.0f, SubY + 3.0f, nullptr, 0.76f);
+			}
+		};
+
+		// 对有主宝箱/敏感容器实时给出“是否在他人视线中”的可读提示（无需按调试键 N）
+		if (Interactable->bContainedItemStolen && Interactable->IsContainerLikeType() && !Interactable->bIsOpened)
+		{
+			bool bWitnessed = false;
+			if (UWorld* W = HUD->GetWorld())
+			{
+				for (TActorIterator<ACWNPCCharacter> It(W); It; ++It)
+				{
+					ACWNPCCharacter* Watcher = *It;
+					if (Watcher && !Watcher->IsDead() && Watcher->CanSeeActor(Pawn))
+					{
+						bWitnessed = true;
+						break;
+					}
+				}
+			}
+			DrawSightBadgeForAnchor(Anchor, bWitnessed, TEXT("⚠ 处于他人视线中 · 取物将触发窃案"), TEXT("✓ 视线盲区 · 可悄然查探取物"));
+		}
 	}
 }
 
@@ -384,17 +498,19 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 		HUD->DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
 		CurrentY += 8.0f;
 
-		FString GoalLine = TEXT("目标：逃出修道院 (马厩门/钟楼/地窖栅)");
-		FString StepLine = TEXT("指引：按[E]读左侧告示并勘验堂前尸体");
-		FString ClueLine = TEXT("筹码：60银币 · 暂未查明毒因与凭据");
+		FString GoalLine = TEXT("处境：驿站已封锁，探明死因或设法脱身");
+		FString StepLine = TEXT("记事：堂前横卧一具信使遗体，局势不明");
+		FString ClueLine = TEXT("行囊：60 枚银币 · 尚无可靠线索");
 		FLinearColor StepColor(0.95f, 0.96f, 0.98f, 1.0f);
 		FLinearColor ClueColor(0.68f, 0.74f, 0.82f);
 
 		if (GM && GM->WorldState)
 		{
 			const FName PlayerInv(TEXT("Player_Inventory"));
+			const int32 PlayerCoins = GM->WorldState->GetItemCount(PlayerInv, FName(TEXT("Item_PlayerCoins")));
 			const bool bEscaped = GM->WorldState->HasGlobalFact(FName(TEXT("Fact.Milestone.MirehavenEscaped")));
 			const bool bReadBoard = GM->WorldState->HasGlobalFact(FName(TEXT("Fact_Board_QuarantineDecree_Read")));
+			const bool bCorpseExamined = GM->WorldState->HasGlobalFact(FName(TEXT("Fact_Mirehaven_CorpseExamined")));
 			const bool bHasVial = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_SedativeVial")), 1);
 			const bool bHasPass = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_RoyalPass")), 1);
 			const bool bHasStableKey = GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_StableKey")), 1);
@@ -414,58 +530,67 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 			}
 			else if (bHasPass || bHasStableKey || bHasBellKey || bAnyDoorUnlocked)
 			{
-				StepLine = TEXT("指引：前往东侧【马厩门/钟楼暗道】脱身！");
+				StepLine = TEXT("记事：已掌握脱身通路，可前往相应出口撤离");
 				StepColor = FLinearColor(0.42f, 0.96f, 0.58f, 1.0f);
 			}
-			else if (!bReadBoard && !bHasVial && !bKnowsPoison)
+			else if (!bReadBoard && !bCorpseExamined && !bHasVial && !bKnowsPoison)
 			{
-				StepLine = TEXT("指引：按[E]读左侧告示并勘验堂前尸体");
+				StepLine = TEXT("记事：山门紧锁，不妨先查探堂前告示与遗体");
 			}
 			else if (bHasVial && !bKnowsPoison)
 			{
-				StepLine = TEXT("指引：去南侧地窖找涅拉鉴毒 / 买开锁器");
+				StepLine = TEXT("记事：拾得可疑残药，或许懂草药之人能辨明成分");
+				StepColor = FLinearColor(0.45f, 0.88f, 1.0f, 1.0f);
+			}
+			else if (bCorpseExamined && !bKnowsPoison)
+			{
+				StepLine = TEXT("记事：死者呈中毒症状，需进一步搜寻物证");
 				StepColor = FLinearColor(0.45f, 0.88f, 1.0f, 1.0f);
 			}
 			else if (bHasLockpick && !bAnyDoorUnlocked)
 			{
-				StepLine = TEXT("指引：[E]组合盘换路条，或潜行撬地窖栅");
+				StepLine = TEXT("记事：持有开锁器具，可寻机撬探偏僻锁具");
 				StepColor = GoldTitle;
 			}
 			else
 			{
-				StepLine = TEXT("指引：[E]找4名NPC交涉/交易/栽赃/离间");
+				StepLine = TEXT("记事：四处盘桓探问，试着找出破局的关键");
 				StepColor = GoldTitle;
 			}
 
 			if (bHasPass)
 			{
-				ClueLine = TEXT("凭据：裁判官通行手谕 (可开马厩门)");
+				ClueLine = TEXT("凭据：圣座通行手谕");
 				ClueColor = FLinearColor(0.42f, 0.92f, 0.58f);
 			}
 			else if (bHasStableKey || bHasBellKey)
 			{
-				ClueLine = TEXT("钥匙：已持有修道院出口门钥");
+				ClueLine = TEXT("钥匙：已寻得修道院锁门钥匙");
 				ClueColor = FLinearColor(0.42f, 0.92f, 0.58f);
 			}
 			else if (GM->WorldState->HasItem(PlayerInv, FName(TEXT("Item_CipherBox")), 1))
 			{
-				ClueLine = TEXT("物证：王室加密铁匣 (交/卖/栽赃/焚毁)");
+				ClueLine = TEXT("重物：王室加密铁匣 (各方都在找它)");
 				ClueColor = GoldTitle;
 			}
 			else if (bKnowsPoison)
 			{
-				ClueLine = TEXT("线索：信使死于致命乌头碱毒液");
+				ClueLine = TEXT("进展：信使实为致命乌头碱毒杀");
 				ClueColor = FLinearColor(0.45f, 0.85f, 1.0f);
 			}
 			else if (bHasVial)
 			{
-				ClueLine = TEXT("线索：可疑安神药水 (去地窖找涅拉鉴毒)");
+				ClueLine = TEXT("证物：来历不明的残余药瓶");
 				ClueColor = FLinearColor(0.45f, 0.85f, 1.0f);
 			}
 			else if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
 			{
-				ClueLine = TEXT("密匣已焚：请找院长改道或另觅出口");
+				ClueLine = TEXT("进展：那只铁匣已焚毁于壁炉之中");
 				ClueColor = FLinearColor(1.0f, 0.65f, 0.35f);
+			}
+			else
+			{
+				ClueLine = FString::Printf(TEXT("行囊：%d 枚银币 · 尚待搜集更多线索"), PlayerCoins);
 			}
 		}
 
@@ -475,7 +600,7 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 		CurrentY += 22.0f;
 		HUD->DrawText(ClueLine, ClueColor, CardX + 14.0f, CurrentY, nullptr, 0.83f);
 		CurrentY += 22.0f;
-		HUD->DrawText(TEXT("[E]组合盘 · [C]潜行 · [Ctrl+E]栽赃 · [Tab]行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.78f);
+		HUD->DrawText(TEXT("[E] 交互 / 交谈  ·  [C] 潜行蹲伏  ·  [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.78f);
 	}
 	else if (bIsArena)
 	{

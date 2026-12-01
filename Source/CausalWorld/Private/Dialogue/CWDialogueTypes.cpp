@@ -241,20 +241,25 @@ FString FCWDialogueNode::GetAttitudePrefixA() const
 	}
 }
 
-FString FCWDialogueNode::GetFullDialogueText(bool bIncludeTail) const
+FString FCWDialogueNode::GetFullDialogueText(bool bIncludeTail, bool bIncludeAttitudePrefix) const
 {
-	// A 段：情绪姿态前缀
-	const FString A_Prefix = GetAttitudePrefixA();
+	// A 段：可选情绪姿态前缀
+	const FString A_Prefix = bIncludeAttitudePrefix ? GetAttitudePrefixA() : TEXT("");
 	// B 段：核心主旨剧情台词
 	const FString B_Core = DialogueText.ToString();
 	// C 段：个性口吻语尾（受调用方语尾冷却抑制控制）
 	const FString C_Tail = (bIncludeTail && !TailText.IsEmpty()) ? TailText.ToString() : TEXT("");
 
-	if (C_Tail.IsEmpty())
+	FString Body = B_Core;
+	if (!C_Tail.IsEmpty())
 	{
-		return FString::Printf(TEXT("%s %s"), *A_Prefix, *B_Core);
+		Body = FString::Printf(TEXT("%s %s"), *B_Core, *C_Tail);
 	}
-	return FString::Printf(TEXT("%s %s %s"), *A_Prefix, *B_Core, *C_Tail);
+	if (!A_Prefix.IsEmpty())
+	{
+		return FString::Printf(TEXT("%s %s"), *A_Prefix, *Body);
+	}
+	return Body;
 }
 
 // ---------------------------------------------------------------------------

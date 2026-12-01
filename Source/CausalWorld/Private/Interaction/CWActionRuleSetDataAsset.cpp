@@ -57,6 +57,7 @@ UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateMirehavenDefaultRule
 	else if (InNPCID == FName(TEXT("NPC_ApothecaryNera")))
 	{
 		Asset->AllowedVerbs.Append({
+			ECWWorldVerb::GrantAccess,
 			ECWWorldVerb::TransferItem,
 			ECWWorldVerb::PerformService,
 			ECWWorldVerb::DispatchMove,

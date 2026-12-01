@@ -476,12 +476,42 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 		{
 			GM->WorldSimulation->MoveItem(PlayerInv, PocketID, FName(TEXT("Item_BlankDecoyBox")), 1);
 			UCWWorldActionService::RefreshPlayerInventoryStats(GM->WorldState, UGameplayStatics::GetPlayerPawn(World, 0));
-			// TC-07: 启动 45 秒诱饵匣核验延迟计时器
+			// TC-07: 启动 45 秒诱饵匣核验延迟计时器，并给出清晰伏笔提示
 			if (TargetNPC->NPCID == FName(TEXT("NPC_CaravanMasterDorn")) && GM->InteractionDispatcher)
 			{
 				GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.DecoyTimer.NPC_CaravanMasterDorn")), TEXT("Active"));
+				if (ACWAIController* DornAI = TargetNPC->GetCWAIController())
+				{
+					DornAI->EmitBark(FText::FromString(TEXT("哼，份量倒是有点轻……先让你出院门，回头我立刻撬开验货，别跟我耍花招！")));
+				}
 				TWeakObjectPtr<UCWInteractionFlowDispatcher> WeakDisp(GM->InteractionDispatcher);
 				TWeakObjectPtr<UWorld> WeakWorld(World);
+				FTimerHandle WarningTimerHandle;
+				World->GetTimerManager().SetTimer(
+					WarningTimerHandle,
+					[WeakWorld]()
+					{
+						if (!WeakWorld.IsValid()) { return; }
+						if (ACWGameModeBase* InnerGM = WeakWorld->GetAuthGameMode<ACWGameModeBase>())
+						{
+							if (InnerGM->WorldState &&
+								InnerGM->WorldState->GetWorldTruth(FName(TEXT("Truth.DecoyTimer.NPC_CaravanMasterDorn"))) == TEXT("Active"))
+							{
+								if (ACWNPCCharacter* Dorn = FindNPCByID(WeakWorld.Get(), FName(TEXT("NPC_CaravanMasterDorn"))))
+								{
+									if (!Dorn->IsDead())
+									{
+										if (ACWAIController* AI = Dorn->GetCWAIController())
+										{
+											AI->EmitBark(FText::FromString(TEXT("多恩在货车旁停住脚步，掏出铁钎正打算撬开那只木匣验货……")));
+										}
+									}
+								}
+							}
+						}
+					},
+					22.0f,
+					false);
 				World->GetTimerManager().SetTimer(
 					GM->InteractionDispatcher->DecoyInspectTimerHandle,
 					[WeakDisp, WeakWorld]()
@@ -523,6 +553,17 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 				GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q2_DeliverOrScam")), ECWQuestNodeState::Completed);
 				GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q3_EscapeAbbey")), ECWQuestNodeState::Completed);
 			}
+		}
+	}
+	else if (Verb == ECWWorldVerb::UpdateBelief)
+	{
+		if (TargetNPC->NPCID == FName(TEXT("NPC_InquisitorVael")))
+		{
+			GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("true"));
+		}
+		if (GM->QuestSubsystem)
+		{
+			GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q1_GatherClue")), ECWQuestNodeState::Completed);
 		}
 	}
 	else if (Verb == ECWWorldVerb::ModifyRelation)
@@ -713,29 +754,76 @@ void UCWSemanticNegotiationService::SettleTwoBeatAction(UCWInteractionFlowDispat
 
 	if (Verb == ECWWorldVerb::InspectTarget)
 	{
-		// TC-03 vs TC-04: 裁判官抵达院长身旁后真正搜查 Pocket_NPC_AbbotCorvus
+		// TC-03 vs TC-04 & 毒药栽赃闭环: 裁判官抵达目标身旁后，真实搜查随身口袋中的密匣与剧毒物证
 		ACWNPCCharacter* TargetNPC = FindNPCByID(World, TargetID);
+		ActingNPC->PlayGesture(FName(TEXT("Bow")), 1.35f);
 		const FName TargetPocket = TargetNPC ? TargetNPC->GetPocketContainerID() : FName(*FString::Printf(TEXT("Pocket_%s"), *TargetID.ToString()));
 		const bool bFoundCipher = GM->WorldState->HasItem(TargetPocket, FName(TEXT("Item_CipherBox")), 1);
+		const bool bFoundVial = GM->WorldState->HasItem(TargetPocket, FName(TEXT("Item_SedativeVial")), 1);
+		const bool bFoundResidue = GM->WorldState->HasItem(TargetPocket, FName(TEXT("Item_AconiteResidue")), 1);
+		const bool bFoundPoison = bFoundVial || bFoundResidue;
 
-		if (bFoundCipher)
+		if (bFoundCipher || bFoundPoison)
 		{
-			// 搜出栽赃密匣：洗脱玩家嫌疑，发放通行证并推翻院长
-			GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), FName(TEXT("Item_CipherBox")), 1);
+			// 搜出栽赃密匣或剧毒物证：没收赃物、洗脱玩家嫌疑并签发通行手谕
+			if (bFoundCipher)
+			{
+				GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), FName(TEXT("Item_CipherBox")), 1);
+			}
+			if (bFoundVial)
+			{
+				GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), FName(TEXT("Item_SedativeVial")), 1);
+			}
+			if (bFoundResidue)
+			{
+				GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), FName(TEXT("Item_AconiteResidue")), 1);
+			}
+			if (bFoundPoison)
+			{
+				GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("true"));
+			}
 			GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.Player.Exonerated")), TEXT("true"));
-			GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsCorvus")), TEXT("true"));
-			FCWItemStack RoyalPass(FName(TEXT("Item_RoyalPass")), 1, false, ActingNPC->NPCID, 0.1f, 150);
-			GM->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), RoyalPass);
+			if (TargetNPC && !TargetNPC->IsDead())
+			{
+				TargetNPC->PlayGesture(FName(TEXT("Pain")), 1.15f);
+			}
+			if (TargetID == FName(TEXT("NPC_AbbotCorvus")))
+			{
+				GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsCorvus")), TEXT("true"));
+				GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.GateUnlocked.Gate_StudyDoor")), TEXT("true"));
+				FCWSemanticEntry ArrestFact;
+				ArrestFact.EntryID = FName(TEXT("Fact.Abbot.Arrested"));
+				ArrestFact.PayloadType = ECWPayloadType::WorldFact;
+				ArrestFact.DisplayName = FText::FromString(TEXT("修道院长科沃斯因藏匿赃物被当场拿下"));
+				GM->WorldSimulation->AddGlobalFact(ArrestFact);
+			}
+			if (!GM->WorldState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_RoyalPass")), 1))
+			{
+				FCWItemStack RoyalPass(FName(TEXT("Item_RoyalPass")), 1, false, ActingNPC->NPCID, 0.1f, 150);
+				GM->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), RoyalPass);
+			}
 			UCWWorldActionService::RefreshPlayerInventoryStats(GM->WorldState, UGameplayStatics::GetPlayerPawn(World, 0));
 
 			if (GM->QuestSubsystem)
 			{
 				GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q1_CaseVerdict")), ECWQuestNodeState::Completed);
-				GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q2_DeliverOrScam")), ECWQuestNodeState::Completed);
+				if (bFoundCipher)
+				{
+					GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q2_DeliverOrScam")), ECWQuestNodeState::Completed);
+				}
 			}
 
-			const FString ReceiptLine = GM->TextAssembler->AssembleBeat2Receipt(
-				ActingNPC->NPCID, FName(TEXT("Beat2_Inspect_FoundCipher")), TargetID, ActingNPC->DialogueState);
+			FString ReceiptLine;
+			if (bFoundCipher)
+			{
+				ReceiptLine = GM->TextAssembler->AssembleBeat2Receipt(
+					ActingNPC->NPCID, FName(TEXT("Beat2_Inspect_FoundCipher")), TargetID, ActingNPC->DialogueState);
+			}
+			else
+			{
+				const FString TargetLabel = TargetNPC ? TargetNPC->DisplayName.ToString() : TargetID.ToString();
+				ReceiptLine = FString::Printf(TEXT("停下，%s！你贴身口袋里藏着的剧毒证物作何解释？这位旅人嫌疑已清——卫兵，将人押下！"), *TargetLabel);
+			}
 			if (ACWAIController* AI = ActingNPC->GetCWAIController())
 			{
 				AI->EmitBark(FText::FromString(ReceiptLine));

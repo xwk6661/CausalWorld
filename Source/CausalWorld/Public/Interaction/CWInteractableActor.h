@@ -120,6 +120,38 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
 	FName ContainedItemOwnerID = FName(TEXT("Lord_Manor"));
 
+	/** @brief 额外内置物品列表（支持多物品箱子/遗体容器） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Chest")
+	TArray<FCWItemStack> ExtraContainedItems;
+
+	// ==========================================
+	// 场景叙事与调查体验配置 (Exploration Dialogue)
+	// ==========================================
+
+	/** @brief 初次打开场景交互对话时的环境与物体状态描述 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Narrative", meta = (MultiLine = true))
+	FText InspectionLeadText;
+
+	/** @brief 调查动作按钮文本（为空则不显示额外调查按钮） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Narrative")
+	FText InvestigationPromptText;
+
+	/** @brief 执行调查动作后展示的细节发现文本 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Narrative", meta = (MultiLine = true))
+	FText InvestigationResultText;
+
+	/** @brief 调查完成后登记的全局事实 ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Narrative")
+	FName InvestigationFactID = NAME_None;
+
+	/** @brief 调查完成后登记的客观真相键 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Narrative")
+	FName InvestigationTruthKey = NAME_None;
+
+	/** @brief 是否已完成现场调查/勘验动作 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Narrative")
+	bool bHasBeenInvestigated = false;
+
 	// ==========================================
 	// 告示牌专用配置 (ECWInteractableType::NoticeBoard)
 	// ==========================================
@@ -208,6 +240,21 @@ public:
 
 	/** @brief 获取当前上下文的屏幕提示文本 */
 	virtual FString GetFormattedPromptText() const;
+
+	/** @brief 确保多物品容器已在单写者 WorldState 中初始化 */
+	void EnsureContainerInitialized(UCWWorldSimulation* Sim);
+
+	/** @brief 获取容器内剩余物品条目数 */
+	int32 GetRemainingContainerItemCount(const class UCWWorldState* State) const;
+
+	/** @brief 执行一次现场细节调查/勘验动作并登记线索事实 */
+	bool ExecuteInvestigation(ACWCharacter* Interactor, FString& OutResultText);
+
+	/** @brief 获取场景物体的状态描述文本 */
+	FString GetSceneDescriptionText() const;
+
+	/** @brief 同步刷新从单写者容器扣减后的状态（用于无头直取或搜刮完毕同步） */
+	void SyncOpenedStateFromContainer(const class UCWWorldState* State);
 
 	/** @brief 物理大门开启驱动 (支持单写者 Act.Gate.Open 广播驱动) */
 	UFUNCTION(BlueprintCallable, Category = "CW|Gate")

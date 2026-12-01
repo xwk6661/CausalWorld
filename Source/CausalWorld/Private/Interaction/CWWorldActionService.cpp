@@ -186,9 +186,69 @@ FCWInventoryUseResult UCWWorldActionService::ExecuteUseInventoryItem(UWorld* Wor
 		OutResult.NotificationDuration = 3.5f;
 		return OutResult;
 	}
+	else if (ItemID == FName(TEXT("Item_MessengerPouchNote")))
+	{
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【沾染泥污的圣座驿站封条】"));
+		OutResult.DocumentContent = FText::FromString(TEXT(
+			"【圣座急递密令封条】\n\n"
+			"发件：王室枢密处 · 驿站总署\n"
+			"收件：圣座宗教裁判所 维尔阁下亲启\n\n"
+			"内附：编号 VII 乌铁加密密匣一只。\n"
+			"密令嘱咐：『雾锁黑盐道，切勿留宿外院，更不可让过境商队窥见匣中圣谕。若途中偶感惊悸，可少量饮用随行安神药水，切勿与不明草药同服。』"
+		));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_CaravanManifest")))
+	{
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【商队货单残页】"));
+		OutResult.DocumentContent = FText::FromString(TEXT(
+			"【黑盐山道行商货单（撕毁半页）】\n\n"
+			"押运：商队领队 多恩\n"
+			"货物清单：\n"
+			"1. 粗盐麻袋二十石（常规遮掩货）\n"
+			"2. 密封黑匣木箱一组（收货人：待定 / 圣座边境线人）\n"
+			"3. 晒干乌头根茎与萃粉一罐（批注：『勿交药商涅拉经手，只留作紧急封口之用』）"
+		));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_AbbotDiaryPage")))
+	{
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【科沃斯的忏悔手札】"));
+		OutResult.DocumentContent = FText::FromString(TEXT(
+			"【修道院长私密手记】\n\n"
+			"圣光宽恕我……昨夜王室信使倒在大堂时我本该立刻鸣钟报案，可维尔冷着脸封锁了整座院子。\n"
+			"趁着混乱，我将那只染血的加密铁匣锁进了书房铁柜——如果匣中写着修道院这些年在地窖私酿避税的旧账，哪怕交出它，我也一样难逃宗教裁判所的火刑柱！\n"
+			"或许……找个机会把这祸根烧进壁炉，或者悄悄塞给外面那个贪心的走私贩？"
+		));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_CellarLedger")))
+	{
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【修道院地窖私酒账本】"));
+		OutResult.DocumentContent = FText::FromString(TEXT(
+			"【黑盐修道院 · 地窖隐秘流水账】\n\n"
+			"经手人：修道院长 科沃斯\n"
+			"过去三年共私酿黑麦烈酒四百余桶，借圣座免税补给车队名义销往山谷外，获利银币逾两千枚。\n"
+			"备注：『南侧地窖铁栅栏钥匙交由草药商涅拉看管；若裁判所清查，绝对不能让维尔亲赴地窖对账！』"
+		));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_OldVintageWine")))
+	{
+		const float MaxAP = Stats->GetMaxActionPoints();
+		Stats->CurrentActionPoints = FMath::Clamp(Stats->CurrentActionPoints + 25.0f, 0.0f, MaxAP);
+		OutResult.bConsumed = true;
+		OutResult.NotificationMsg = FString::Printf(TEXT("【豪饮陈酿】喝下一口私酿黑麦陈酿，浑身暖意升腾，恢复 25 点行动力！(AP: %.0f/%.0f)"), Stats->CurrentActionPoints, MaxAP);
+		OutResult.NotificationColor = FLinearColor(0.95f, 0.78f, 0.28f);
+		OutResult.NotificationDuration = 4.0f;
+	}
 	else
 	{
-		OutResult.NotificationMsg = FString::Printf(TEXT("【使用提示】%s 不是可直接消耗或阅读的物品。"), *ItemID.ToString());
+		OutResult.NotificationMsg = FString::Printf(TEXT("【物品提示】%s 可在交涉筹码盘中作为凭证/物证使用，或留作潜行与解锁道具。"), *FCWItemUtils::GetItemDisplayName(ItemID).ToString());
 		OutResult.NotificationColor = FLinearColor(0.8f, 0.8f, 0.8f);
 		OutResult.NotificationDuration = 3.0f;
 		return OutResult;
