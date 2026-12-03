@@ -482,11 +482,18 @@ bool UCWCognitiveScheduler::RequestReplanForNPC(
 	}
 
 	// 3. Per-NPC Single-Flight 合并/打断处理
+	//
+	// 注意：熔断器 Open 意味着"本局不再等待模型"，因此它优先于 Single-Flight：
+	// 即使该 NPC 尚有在途请求，也必须立即取消并转入 0ms 确定性兜底，
+	// 否则一旦网络抖动留下悬挂请求，兜底路径会被永久挡住（C1 回归即覆盖此场景）。
+	const bool bCircuitOpenForGate = IsCircuitOpenForNewRequests(NowTime);
 	if (Cog->bHasInFlightRequest)
 	{
-		if (bEmergencyInterrupt)
+		if (bEmergencyInterrupt || bCircuitOpenForGate)
 		{
-			Cog->IncrementEpoch(TEXT("EmergencyInterruptDuringInFlight"));
+			Cog->IncrementEpoch(bCircuitOpenForGate
+				? TEXT("CircuitOpenCancelInFlight")
+				: TEXT("EmergencyInterruptDuringInFlight"));
 			if (GM->SemanticProvider)
 			{
 				GM->SemanticProvider->CancelRequest(Cog->InFlightRequestId);
