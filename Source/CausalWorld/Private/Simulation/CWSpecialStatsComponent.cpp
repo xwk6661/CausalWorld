@@ -2,6 +2,7 @@
 
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWWorldSimulation.h"
 #include "Core/CWLog.h"
 
 UCWSpecialStatsComponent::UCWSpecialStatsComponent()
@@ -104,14 +105,14 @@ void UCWSpecialStatsComponent::AddMemory(const FCWMemoryEntry& NewMemory)
 	}
 }
 
-void UCWSpecialStatsComponent::ArchiveSettledMemories(FName QuestID, UCWWorldState* WorldState)
+void UCWSpecialStatsComponent::ArchiveSettledMemories(FName QuestID, UCWWorldSimulation* WorldSimulation)
 {
 	// 任务结案时，将属于该任务的恩怨转化为全局因果事实，并从底账中移除
 	for (int32 i = AnchorLedger.Num() - 1; i >= 0; --i)
 	{
 		if (AnchorLedger[i].LinkedQuestID == QuestID)
 		{
-			if (WorldState)
+			if (WorldSimulation)
 			{
 				FCWSemanticEntry Fact;
 				Fact.EntryID = FName(*FString::Printf(TEXT("Settled_%s_%s"), *QuestID.ToString(), *AnchorLedger[i].SubjectID.ToString()));
@@ -121,7 +122,7 @@ void UCWSpecialStatsComponent::ArchiveSettledMemories(FName QuestID, UCWWorldSta
 				Fact.AtomicTuple.SubjectEntityID = AnchorLedger[i].SubjectID;
 				Fact.AtomicTuple.ActionOrEffectTag = AnchorLedger[i].EventTag;
 				Fact.AtomicTuple.StateOrAuthTag = FGameplayTag::RequestGameplayTag(TEXT("Mod.Verified_Fact"));
-				WorldState->GlobalFacts.Add(Fact.EntryID, Fact);
+				WorldSimulation->AddGlobalFact(Fact);
 			}
 			AnchorLedger.RemoveAt(i);
 		}

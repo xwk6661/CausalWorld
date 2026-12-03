@@ -4,6 +4,7 @@
 #include "Character/CWNPCPerceptionComponent.h"
 #include "Character/CWNPCCombatLibrary.h"
 #include "AI/CWTerritoryEscalationComponent.h"
+#include "AI/CWNPCCognitiveComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
@@ -115,6 +116,7 @@ ACWNPCCharacter::ACWNPCCharacter()
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 	PerceptionComponent = CreateDefaultSubobject<UCWNPCPerceptionComponent>(TEXT("PerceptionComponent"));
 	TerritoryEscalation = CreateDefaultSubobject<UCWTerritoryEscalationComponent>(TEXT("TerritoryEscalation"));
+	CognitiveComponent = CreateDefaultSubobject<UCWNPCCognitiveComponent>(TEXT("CognitiveComponent"));
 
 	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
@@ -371,19 +373,12 @@ void ACWNPCCharacter::BeginPlay()
 	// 注册到 WorldState，确保 WorldSimulation 与全局因果模拟认可 NPC 真实血量
 	if (ACWGameModeBase* GM = Cast<ACWGameModeBase>(GetWorld()->GetAuthGameMode()))
 	{
-		if (GM->WorldState)
+		if (GM->WorldState && GM->WorldSimulation)
 		{
-			if (!GM->WorldState->EntityHealth.Contains(NPCID))
+			if (!GM->WorldState->HasEntityHealth(NPCID))
 			{
 				const float InitHP = SpecialStats ? SpecialStats->GetMaxHealth() : 100.0f;
-				if (GM->WorldSimulation)
-				{
-					GM->WorldSimulation->SyncEntityHealth(NPCID, InitHP);
-				}
-				else
-				{
-					GM->WorldState->SetEntityHealth(NPCID, InitHP);
-				}
+				GM->WorldSimulation->SyncEntityHealth(NPCID, InitHP);
 			}
 		}
 	}
@@ -974,6 +969,15 @@ UCWNPCPerceptionComponent* ACWNPCCharacter::GetPerceptionComponent() const
 		return PerceptionComponent;
 	}
 	return FindComponentByClass<UCWNPCPerceptionComponent>();
+}
+
+UCWNPCCognitiveComponent* ACWNPCCharacter::GetCognitiveComponent() const
+{
+	if (CognitiveComponent)
+	{
+		return CognitiveComponent;
+	}
+	return FindComponentByClass<UCWNPCCognitiveComponent>();
 }
 
 // ==========================================

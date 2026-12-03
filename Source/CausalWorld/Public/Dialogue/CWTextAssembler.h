@@ -90,6 +90,27 @@ struct CAUSALWORLD_API FCWDialogueL2MicroRow : public FTableRowBase
 	TArray<FString> Variants;
 };
 
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWDialogueRuleRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DialogueData")
+	FName RuleID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DialogueData")
+	FName Speaker = FName(TEXT("*"));
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DialogueData")
+	FString ConditionExpr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DialogueData")
+	int32 SpecificityWeight = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DialogueData")
+	FString LineVariants;
+};
+
 /**
  * @struct FCWNPCDialogueState
  * @brief NPC 对话反疲劳与两拍动词上下文状态（含深度 3 的 Ring Buffer 防复读）
@@ -155,6 +176,17 @@ public:
 		FName TargetID,
 		UPARAM(ref) FCWNPCDialogueState& InOutState);
 
+	/** @brief v3.0 Valve 式扁平加权规则库查询（0ms 即时反应 + 断网/熔断/Epoch 过期兜底 + LRU 去重） */
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|RuleDB")
+	FString QueryContextualRuleLine(
+		FName NPCID,
+		const FString& ContextTag,
+		int32 RelationScore,
+		UPARAM(ref) FCWNPCDialogueState& InOutState);
+
+	/** @brief 从 Content/Narrative/DataTables/CWDialogueRuleDB.csv 加载扁平规则库 */
+	void LoadRuleDBFromCSV();
+
 	/** @brief 将内部实体/地点/闸门/道具 ID 解析为面向角色对话的本地化安全称谓 */
 	FString ResolveEntityDisplayName(FName EntityID) const;
 
@@ -169,6 +201,8 @@ private:
 	TMap<FName, FCWEntityDisplayNameRow> BuiltinEntities;
 	TArray<TPair<FName, FCWDialogueL1HeroRow>> BuiltinL1Rows;
 	TArray<TPair<FName, FCWDialogueL2MicroRow>> BuiltinL2Rows;
+	TArray<FCWDialogueRuleRow> RuleDBRows;
+	bool bRuleDBLoaded = false;
 
 	const FCWEntityDisplayNameRow* FindEntityRow(FName EntityID) const;
 	int32 PickNonRepeatingVariant(FName RowID, int32 NumVariants, FCWNPCDialogueState& InOutState) const;

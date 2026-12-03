@@ -5,6 +5,7 @@
 #include "Dialogue/CWAgentMind.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Simulation/CWCausalOntologyLibrary.h"
+#include "AI/CWNPCCognitiveComponent.h"
 #include "Core/CWLog.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
@@ -683,4 +684,238 @@ void UCWHttpSemanticProvider::CancelAllRequests()
 	{
 		MockFallback->CancelAllRequests();
 	}
+}
+
+bool UCWHttpSemanticProvider::HasConfiguredApiKey() const
+{
+	if (!ApiKeyOverride.IsEmpty())
+	{
+		return true;
+	}
+	if (!FPlatformMisc::GetEnvironmentVariable(TEXT("CW_LLM_API_KEY")).IsEmpty())
+	{
+		return true;
+	}
+	return !FPlatformMisc::GetEnvironmentVariable(TEXT("OPENAI_API_KEY")).IsEmpty();
+}
+
+FString UCWHttpSemanticProvider::BuildCognitiveSystemPrompt()
+{
+	return TEXT(
+		"You are an NPC cognitive planner inside a medieval abbey mystery RPG.\n"
+		"Reason strictly from LocalBeliefs, RecentEvents, and Relations.\n"
+		"Output ONLY valid JSON matching:\n"
+		"{\"goal\":\"<AllowedGoal>\",\"target_id\":\"<AllowedTarget|None>\",\"evidence_tag\":\"<LocalBeliefKey|None>\","
+		"\"belief_updates\":[{\"key\":\"Belief.<Key>\",\"value\":\"<Val>\",\"confidence\":0.8}],"
+		"\"relation_deltas\":[{\"target_id\":\"<Target>\",\"delta\":-25}],"
+		"\"bark_line\":\"<=32 chars in-character Chinese\",\"greeting_brief\":\"<=50 chars in-character Chinese\"}\n"
+		"Rules:\n"
+		"1. Select goal ONLY from AllowedGoals and target_id ONLY from AllowedTargets (or None for MaintainRoutine).\n"
+		"2. evidence_tag MUST come from LocalBeliefs; NEVER invent unknown facts.\n"
+		"3. bark_line<=32 chars, greeting_brief<=50 chars, zero internal IDs or meta words.");
+}
+
+FString UCWHttpSemanticProvider::BuildCognitiveUserPrompt(const FCWCognitiveSnapshot& Snapshot)
+{
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+
+	TSharedRef<FJsonObject> ProfObj = MakeShared<FJsonObject>();
+	ProfObj->SetStringField(TEXT("ID"), Snapshot.NPCID.ToString());
+	ProfObj->SetStringField(TEXT("Name"), Snapshot.DisplayName);
+	ProfObj->SetStringField(TEXT("Objective"), Snapshot.CoreObjective);
+
+	TArray<TSharedPtr<FJsonValue>> TraitArr;
+	for (const FString& T : Snapshot.PersonalityTags)
+	{
+		TraitArr.Add(MakeShared<FJsonValueString>(T));
+	}
+	ProfObj->SetArrayField(TEXT("Traits"), TraitArr);
+
+	TArray<TSharedPtr<FJsonValue>> CapArr;
+	for (const FString& C : Snapshot.Capabilities)
+	{
+		CapArr.Add(MakeShared<FJsonValueString>(C));
+	}
+	ProfObj->SetArrayField(TEXT("Capabilities"), CapArr);
+	Root->SetObjectField(TEXT("NPCProfile"), ProfObj);
+
+	TArray<TSharedPtr<FJsonValue>> BeliefArr;
+	const int32 MaxBeliefs = FMath::Min(8, Snapshot.LocalBeliefs.Num());
+	for (int32 i = 0; i < MaxBeliefs; ++i)
+	{
+		const FCWBeliefEntry& B = Snapshot.LocalBeliefs[i];
+		TSharedRef<FJsonObject> BObj = MakeShared<FJsonObject>();
+		BObj->SetStringField(TEXT("key"), B.Key.ToString());
+		BObj->SetStringField(TEXT("value"), B.Value);
+		BObj->SetNumberField(TEXT("confidence"), B.Confidence);
+		BeliefArr.Add(MakeShared<FJsonValueObject>(BObj));
+	}
+	Root->SetArrayField(TEXT("LocalBeliefs"), BeliefArr);
+
+	TArray<TSharedPtr<FJsonValue>> EvArr;
+	const int32 MaxEvents = FMath::Min(3, Snapshot.RecentEvents.Num());
+	for (int32 i = 0; i < MaxEvents; ++i)
+	{
+		EvArr.Add(MakeShared<FJsonValueString>(Snapshot.RecentEvents[i]));
+	}
+	Root->SetArrayField(TEXT("RecentEvents"), EvArr);
+
+	TSharedRef<FJsonObject> RelObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : Snapshot.Relations)
+	{
+		RelObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	Root->SetObjectField(TEXT("Relations"), RelObj);
+
+	TArray<TSharedPtr<FJsonValue>> GoalArr;
+	for (ECWCognitiveGoal G : Snapshot.AllowedGoals)
+	{
+		GoalArr.Add(MakeShared<FJsonValueString>(UCWNPCCognitiveComponent::GoalToString(G)));
+	}
+	Root->SetArrayField(TEXT("AllowedGoals"), GoalArr);
+
+	TArray<TSharedPtr<FJsonValue>> TargetArr;
+	for (const FName& T : Snapshot.AllowedTargets)
+	{
+		TargetArr.Add(MakeShared<FJsonValueString>(T.ToString()));
+	}
+	Root->SetArrayField(TEXT("AllowedTargets"), TargetArr);
+
+	FString OutStr;
+	TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&OutStr);
+	FJsonSerializer::Serialize(Root, Writer);
+	return OutStr;
+}
+
+FGuid UCWHttpSemanticProvider::RequestCognitivePlanAsync(
+	const FCWCognitiveSnapshot& Snapshot,
+	float TimeoutSecOverride,
+	TFunction<void(const FGuid&, bool, int32, const FString&)> Callback)
+{
+	EnsureConfigLoaded();
+
+	FString ApiKey = ApiKeyOverride;
+	if (ApiKey.IsEmpty())
+	{
+		ApiKey = FPlatformMisc::GetEnvironmentVariable(TEXT("CW_LLM_API_KEY"));
+	}
+	if (ApiKey.IsEmpty())
+	{
+		ApiKey = FPlatformMisc::GetEnvironmentVariable(TEXT("OPENAI_API_KEY"));
+	}
+
+	const FGuid ReqId = FGuid::NewGuid();
+	if (ApiKey.IsEmpty())
+	{
+		if (Callback)
+		{
+			Callback(ReqId, false, 0, TEXT("NO_API_KEY"));
+		}
+		return ReqId;
+	}
+
+	const FString SysPrompt = BuildCognitiveSystemPrompt();
+	const FString UserPrompt = BuildCognitiveUserPrompt(Snapshot);
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(ApiEndpoint);
+	Request->SetVerb(TEXT("POST"));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *ApiKey));
+	Request->SetTimeout(TimeoutSecOverride > 0.1f ? TimeoutSecOverride : 3.5f);
+
+	TSharedRef<FJsonObject> BodyObj = MakeShared<FJsonObject>();
+	BodyObj->SetStringField(TEXT("model"), ModelName);
+	BodyObj->SetNumberField(TEXT("max_tokens"), FMath::Min(MaxTokens, 256));
+	BodyObj->SetNumberField(TEXT("temperature"), 0.25);
+	if (bDisableThinking)
+	{
+		TSharedRef<FJsonObject> TemplateKwargs = MakeShared<FJsonObject>();
+		TemplateKwargs->SetBoolField(TEXT("enable_thinking"), false);
+		BodyObj->SetObjectField(TEXT("chat_template_kwargs"), TemplateKwargs);
+	}
+
+	TArray<TSharedPtr<FJsonValue>> Messages;
+	{
+		TSharedRef<FJsonObject> SysMsg = MakeShared<FJsonObject>();
+		SysMsg->SetStringField(TEXT("role"), TEXT("system"));
+		SysMsg->SetStringField(TEXT("content"), SysPrompt);
+		Messages.Add(MakeShared<FJsonValueObject>(SysMsg));
+
+		TSharedRef<FJsonObject> UserMsg = MakeShared<FJsonObject>();
+		UserMsg->SetStringField(TEXT("role"), TEXT("user"));
+		UserMsg->SetStringField(TEXT("content"), UserPrompt);
+		Messages.Add(MakeShared<FJsonValueObject>(UserMsg));
+	}
+	BodyObj->SetArrayField(TEXT("messages"), Messages);
+
+	FString BodyStr;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&BodyStr);
+	FJsonSerializer::Serialize(BodyObj, Writer);
+	Request->SetContentAsString(BodyStr);
+
+	WriteAIInteractionTrace(FString::Printf(
+		TEXT("[COG-REQ] ReqId=%s | NPC=%s | Epoch=%d | Seq=%lld | UserPrompt=%s"),
+		*ReqId.ToString(EGuidFormats::Short), *Snapshot.NPCID.ToString(),
+		Snapshot.CognitiveEpoch, Snapshot.SnapshotSeqID, *UserPrompt));
+
+	const double StartSec = FPlatformTime::Seconds();
+	TWeakObjectPtr<UCWHttpSemanticProvider> WeakThis(this);
+	Request->OnProcessRequestComplete().BindLambda(
+		[WeakThis, ReqId, StartSec, Callback](FHttpRequestPtr /*Req*/, FHttpResponsePtr Resp, bool bConnectedSuccessfully)
+		{
+			bool bWasActive = true;
+			if (WeakThis.IsValid())
+			{
+				bWasActive = (WeakThis->ActiveRequests.Remove(ReqId) > 0);
+			}
+			if (!bWasActive)
+			{
+				return;
+			}
+
+			const int32 ElapsedMs = FMath::RoundToInt((FPlatformTime::Seconds() - StartSec) * 1000.0);
+			const int32 HttpCode = Resp.IsValid() ? Resp->GetResponseCode() : -1;
+			FString RawContent;
+			bool bOk = false;
+
+			if (bConnectedSuccessfully && Resp.IsValid() && EHttpResponseCodes::IsOk(HttpCode))
+			{
+				TSharedPtr<FJsonObject> RespObj;
+				TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Resp->GetContentAsString());
+				if (FJsonSerializer::Deserialize(Reader, RespObj) && RespObj.IsValid())
+				{
+					const TArray<TSharedPtr<FJsonValue>>* ChoicesArr = nullptr;
+					if (RespObj->TryGetArrayField(TEXT("choices"), ChoicesArr) && ChoicesArr && ChoicesArr->Num() > 0)
+					{
+						TSharedPtr<FJsonObject> FirstChoice = (*ChoicesArr)[0]->AsObject();
+						const TSharedPtr<FJsonObject>* MsgObj = nullptr;
+						if (FirstChoice.IsValid() && FirstChoice->TryGetObjectField(TEXT("message"), MsgObj) && MsgObj)
+						{
+							bOk = (*MsgObj)->TryGetStringField(TEXT("content"), RawContent);
+						}
+					}
+				}
+			}
+			else
+			{
+				const FString ErrBody = Resp.IsValid() ? Resp->GetContentAsString() : TEXT("TimeoutOrNoResponse");
+				RawContent = FString::Printf(TEXT("<HTTP_ERROR %d: %s>"), HttpCode, *ErrBody.Left(180));
+			}
+
+			WriteAIInteractionTrace(FString::Printf(
+				TEXT("[COG-RESP] ReqId=%s | HTTP=%d | Elapsed=%dms | Ok=%s | Content=%s"),
+				*ReqId.ToString(EGuidFormats::Short), HttpCode, ElapsedMs,
+				bOk ? TEXT("true") : TEXT("false"), *RawContent));
+
+			if (Callback)
+			{
+				Callback(ReqId, bOk, ElapsedMs, RawContent);
+			}
+		});
+
+	ActiveRequests.Add(ReqId, Request);
+	Request->ProcessRequest();
+	return ReqId;
 }

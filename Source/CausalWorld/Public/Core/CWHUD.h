@@ -15,6 +15,7 @@ class ACWNPCCharacter;
 class ACWInteractableActor;
 class UCWInventoryWidget;
 class UCWCharacterSheetWidget;
+class UCWCausalTelemetryWidget;
 
 /**
  * @enum ECWPauseSubMenuMode
@@ -233,6 +234,28 @@ public:
 	/** @brief 当前处于激活状态的 UMG 角色属性面板实例 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|UI")
 	TObjectPtr<UCWCharacterSheetWidget> ActiveCharacterSheetWidget = nullptr;
+
+	/** @brief v3.0 实时因果遥测诊断面板类（未指定时默认使用 C++ UCWCausalTelemetryWidget） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Telemetry")
+	TSubclassOf<UCWCausalTelemetryWidget> CausalTelemetryWidgetClass;
+
+	/** @brief 当前因果遥测诊断面板实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Telemetry")
+	TObjectPtr<UCWCausalTelemetryWidget> ActiveCausalTelemetryWidget = nullptr;
+
+	/** @brief 遥测诊断面板当前是否可见 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Telemetry")
+	bool bIsCausalTelemetryVisible = false;
+
+	/** @brief 切换 v3.0 因果遥测诊断面板 (F8 / cw.Telemetry.Toggle) */
+	UFUNCTION(BlueprintCallable, Exec, Category = "CW|Telemetry")
+	void ToggleCausalTelemetry();
+
+	UFUNCTION(BlueprintCallable, Category = "CW|Telemetry")
+	void SetCausalTelemetryVisible(bool bVisible);
+
+	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
+	bool IsCausalTelemetryVisible() const { return bIsCausalTelemetryVisible; }
 
 	/** @brief 注册罗盘地标兴趣点 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Compass")

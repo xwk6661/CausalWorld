@@ -249,8 +249,8 @@ bool UCWBenchmarkNarrativeSuite::RunCoreFrameworkMechanics(UCWBenchmarkRunner* R
 	}
 
 	// Reset state and restore from disk file
-	TestState->ResetState();
-	if (TestState->GetItemCount(ContainerID, ItemID) != 0 || TestState->BountyLedger.FindRef(FName(TEXT("Player"))) != 0)
+	TestSim->ResetWorldState();
+	if (TestState->GetItemCount(ContainerID, ItemID) != 0 || TestState->GetBounty(FName(TEXT("Player"))) != 0)
 	{
 		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: TestState ResetState failed!"));
 		return false;
@@ -264,7 +264,7 @@ bool UCWBenchmarkNarrativeSuite::RunCoreFrameworkMechanics(UCWBenchmarkRunner* R
 		return false;
 	}
 
-	if (TestState->GetItemCount(ContainerID, ItemID) != 3 || TestState->BountyLedger.FindRef(FName(TEXT("Player"))) != 50)
+	if (TestState->GetItemCount(ContainerID, ItemID) != 3 || TestState->GetBounty(FName(TEXT("Player"))) != 50)
 	{
 		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Restored disk data mismatch!"));
 		return false;
@@ -557,7 +557,7 @@ bool UCWBenchmarkNarrativeSuite::RunCoreFrameworkMechanics(UCWBenchmarkRunner* R
 	}
 	// Check fact registration
 	bool bFactFound = false;
-	for (const auto& Kvp : TestState->GlobalFacts)
+	for (const auto& Kvp : TestState->GetGlobalFacts())
 	{
 		if (Kvp.Value.AtomicTuple.ObjectEntityID == FName(TEXT("Interactable_NoticeBoard")))
 		{
@@ -625,7 +625,7 @@ bool UCWBenchmarkNarrativeSuite::RunCoreFrameworkMechanics(UCWBenchmarkRunner* R
 	}
 
 	int32 RemainingGateKey = 0;
-	if (const FCWItemStackContainer* InvAfterKey = TestState->Containers.Find(FName(TEXT("Player_Inventory"))))
+	if (const FCWItemStackContainer* InvAfterKey = TestState->FindContainer(FName(TEXT("Player_Inventory"))))
 	{
 		for (const FCWItemStack& Stk : InvAfterKey->Stacks)
 		{

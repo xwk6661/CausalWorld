@@ -5,9 +5,8 @@
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
 #include "Core/CWTypes.h"
+#include "Simulation/CWWorldState.h"
 #include "CWWorldSimulation.generated.h"
-
-class UCWWorldState;
 
 /** 世界事件派发动态多播委托签名 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWorldEventEmittedSignature, const FCWWorldEvent&, EmittedEvent);
@@ -90,6 +89,66 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|DualLayer")
 	void SetNPCBelief(FName BeliefKey, const FString& Value);
+
+	/**
+	 * v3.0: 单写者写入指定 NPC 的严格隔离局部认知切片 (NPCID -> FCWBeliefEntry)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|DualLayer")
+	void SetIsolatedNPCBelief(
+		FName NPCID,
+		FName BeliefKey,
+		const FString& Value,
+		float Confidence = 1.0f,
+		ECWBeliefSource Source = ECWBeliefSource::DirectWitness,
+		FName SourceActorID = NAME_None);
+
+	/**
+	 * 单写者清空并重置世界状态 (用于关卡初始化或无头固件复位)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Lifecycle")
+	void ResetWorldState();
+
+	/**
+	 * 单写者设置世界随机种子
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Lifecycle")
+	void SetSaveGameSeed(int64 NewSeed);
+
+	/**
+	 * 单写者确保指定容器存在
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Containers")
+	void EnsureContainerExists(FName ContainerID);
+
+	/**
+	 * 单写者清空指定容器堆叠
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Containers")
+	void ClearContainer(FName ContainerID);
+
+	/**
+	 * 单写者替换指定容器全部堆叠（如初始化 NPC 口袋或尸体容器）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Containers")
+	void SetContainerStacks(FName ContainerID, const TArray<FCWItemStack>& InStacks);
+
+	/**
+	 * 单写者无损转移容器全部物品（如 NPC 阵亡后随身口袋继承到尸体容器）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Containers")
+	bool TransferAllContainerItems(FName SourceContainerID, FName DestContainerID, bool bClearSource = true);
+
+	/**
+	 * 单写者将实体直接标记为阵亡
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Combat")
+	void MarkEntityDead(FName TargetID);
+
+	/**
+	 * 单写者登记或更新 Actor 增量位姿记录
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Persistence")
+	void UpsertActorDelta(const FCWActorDeltaRecord& DeltaRecord);
 
 	/**
 	 * Step 2: 单写者修改实体双向关系矩阵 [-100, +100]（发射 Act.Relation.Modified 事件）

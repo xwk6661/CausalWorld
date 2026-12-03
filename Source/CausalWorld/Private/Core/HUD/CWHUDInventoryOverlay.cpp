@@ -107,7 +107,7 @@ void UCWHUDInventoryOverlay::DropInventoryItem(ACWHUD* HUD, int32 ItemIndex)
 	}
 
 	const FName PlayerInvID(TEXT("Player_Inventory"));
-	FCWItemStackContainer* Inv = GM->WorldState->Containers.Find(PlayerInvID);
+	const FCWItemStackContainer* Inv = GM->WorldState->FindContainer(PlayerInvID);
 	if (!Inv || !Inv->Stacks.IsValidIndex(ItemIndex))
 	{
 		return;
@@ -289,7 +289,7 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 	UWorld* World = HUD->GetWorld();
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	const UCWWorldState* WS = GM ? GM->WorldState : nullptr;
-	const FCWItemStackContainer* Inv = WS ? WS->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
+	const FCWItemStackContainer* Inv = WS ? WS->FindContainer(FName(TEXT("Player_Inventory"))) : nullptr;
 	if (Stats && Inv)
 	{
 		Stats->RecalculateCarryWeight(Inv->Stacks);

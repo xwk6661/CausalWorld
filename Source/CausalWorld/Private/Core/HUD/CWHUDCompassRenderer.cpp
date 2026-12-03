@@ -16,6 +16,7 @@
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWWorldClockSubsystem.h"
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -272,7 +273,7 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 					if (GM->WorldState)
 					{
 						FName CorpseID = FName(*FString::Printf(TEXT("Corpse_%s"), *NPC->NPCID.ToString()));
-						if (const FCWItemStackContainer* Cont = GM->WorldState->Containers.Find(CorpseID))
+						if (const FCWItemStackContainer* Cont = GM->WorldState->FindContainer(CorpseID))
 						{
 							for (const FCWItemStack& Stk : Cont->Stacks)
 							{
@@ -493,7 +494,20 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 
 	if (bIsMirehaven)
 	{
-		HUD->DrawText(TEXT("黑盐修道院 · 雾锁驿站"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.05f);
+		FString HeaderTitle = TEXT("黑盐修道院 · 雾锁驿站");
+		if (const UCWWorldClockSubsystem* Clock = World ? World->GetSubsystem<UCWWorldClockSubsystem>() : nullptr)
+		{
+			if (Clock->IsCrisisActive() || Clock->IsCrisisExpired())
+			{
+				const int32 RemSec = FMath::CeilToInt(Clock->GetCrisisRemainingSeconds());
+				const int32 Mins = RemSec / 60;
+				const int32 Secs = RemSec % 60;
+				HeaderTitle = Clock->IsCrisisExpired()
+					? TEXT("黑盐修道院 · 封锁期限已至 (00:00)")
+					: FString::Printf(TEXT("黑盐修道院 · 天亮封锁倒计时 %02d:%02d"), Mins, Secs);
+			}
+		}
+		HUD->DrawText(HeaderTitle, GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.02f);
 		CurrentY += 24.0f;
 		HUD->DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
 		CurrentY += 8.0f;
@@ -629,7 +643,7 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 
 		if (GM && GM->WorldState)
 		{
-			if (FCWItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+			if (const FCWItemStackContainer* Inv = GM->WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
 			{
 				bool bHasPermit = false;
 				bool bHasCandle = false;

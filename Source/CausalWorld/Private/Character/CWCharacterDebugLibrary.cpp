@@ -358,7 +358,7 @@ void UCWCharacterDebugLibrary::ApplyCharacterDamage(ACWCharacter* Character, flo
 		{
 			if (GM->WorldSimulation && GM->WorldState)
 			{
-				if (!GM->WorldState->EntityHealth.Contains(PlayerID))
+				if (!GM->WorldState->HasEntityHealth(PlayerID))
 				{
 					const float InitHP = Character->SpecialStats ? Character->SpecialStats->CurrentHealth : 200.0f;
 					GM->WorldSimulation->SyncEntityHealth(PlayerID, InitHP);

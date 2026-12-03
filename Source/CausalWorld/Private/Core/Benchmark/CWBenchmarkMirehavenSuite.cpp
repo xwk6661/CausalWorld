@@ -187,12 +187,12 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 	// TC-06: 当 Belief.Vael.SuspectsPoison==true 时向 Vael 递交伪造诊断书 -> 软门禁当场拆穿并没收+悬赏
 	{
 		FString Line;
-		const int32 BountyBefore = WS->BountyLedger.FindRef(FName(TEXT("Player")));
+		const int32 BountyBefore = WS->GetBounty(FName(TEXT("Player")));
 		FCWPostGateVerdict V = SubmitTray(Vael, ECWSocialIntent::PersuadeOrNegotiate, { FName(TEXT("Item_FakePlagueNote")) }, FName(TEXT("None")), Line);
 		if (V.bAllowed || V.FinalSlots.Feedback != ECWFeedbackStance::F_ExposeLie ||
 			V.FinalSlots.Rationale != ECWRationaleCode::R_ContradictsBelief ||
 			WS->HasItem(PlayerInv, FName(TEXT("Item_FakePlagueNote")), 1) ||
-			WS->BountyLedger.FindRef(FName(TEXT("Player"))) <= BountyBefore)
+			WS->GetBounty(FName(TEXT("Player"))) <= BountyBefore)
 		{
 			UE_LOG(LogCW, Error, TEXT("[TC-06] 软门禁拆穿伪证失败!"));
 			return false;
@@ -246,7 +246,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 		Corvus->SetActorRotation(FRotator(0.f, 0.f, 0.f));
 		PlayerChar->SetActorLocation(Corvus->GetActorLocation() - FVector(160.f, 0.f, 0.f));
 		PlayerChar->bIsStealthMode = true;
-		const FCWItemStackContainer* PInvCont = WS->Containers.Find(PlayerInv);
+		const FCWItemStackContainer* PInvCont = WS->FindContainer(PlayerInv);
 		int32 CipherIdx = INDEX_NONE;
 		if (PInvCont)
 		{
@@ -480,7 +480,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 		Sim->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("false"));
 		GivePlayerItem(FName(TEXT("Item_SedativeVial")), 1, true);
 		int32 VialIdx = INDEX_NONE;
-		if (const FCWItemStackContainer* PInvCont = WS->Containers.Find(PlayerInv))
+		if (const FCWItemStackContainer* PInvCont = WS->FindContainer(PlayerInv))
 		{
 			for (int32 i = 0; i < PInvCont->Stacks.Num(); ++i)
 			{
@@ -748,7 +748,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 		{
 			auto FindSlot = [WS, PlayerInv](FName TargetItem) -> int32
 			{
-				if (const FCWItemStackContainer* Inv = WS->Containers.Find(PlayerInv))
+				if (const FCWItemStackContainer* Inv = WS->FindContainer(PlayerInv))
 				{
 					for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
 					{
@@ -890,7 +890,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 			PlayerChar->bIsStealthMode = true;
 
 			int32 ResidueIdx = INDEX_NONE;
-			if (const FCWItemStackContainer* PInvCont = WS->Containers.Find(PlayerInv))
+			if (const FCWItemStackContainer* PInvCont = WS->FindContainer(PlayerInv))
 			{
 				for (int32 i = 0; i < PInvCont->Stacks.Num(); ++i)
 				{

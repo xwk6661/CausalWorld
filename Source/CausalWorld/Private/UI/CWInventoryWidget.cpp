@@ -127,7 +127,7 @@ void UCWInventoryWidget::GetInventoryItemsData(TArray<FCWInventoryItemUIData>& O
 	}
 
 	const FName PlayerInvID(TEXT("Player_Inventory"));
-	const FCWItemStackContainer* Inv = WS->Containers.Find(PlayerInvID);
+	const FCWItemStackContainer* Inv = WS->FindContainer(PlayerInvID);
 	if (!Inv)
 	{
 		return;
@@ -274,10 +274,7 @@ void UCWInventoryWidget::GetProgressionData(FCWCharacterProgressionUIData& OutPr
 
 	if (UCWWorldState* WS = GetWorldState())
 	{
-		if (int32* FoundBounty = WS->BountyLedger.Find(FName(TEXT("Player"))))
-		{
-			OutProgression.BountyAmount = *FoundBounty;
-		}
+		OutProgression.BountyAmount = WS->GetBounty(FName(TEXT("Player")));
 	}
 }
 

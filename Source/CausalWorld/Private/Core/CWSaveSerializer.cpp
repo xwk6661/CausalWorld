@@ -82,24 +82,14 @@ bool UCWSaveSerializer::SaveGame(UCWSaveManager* Manager, const FString& SlotNam
 
 		PlayerRec.bIsStealthMode = PlayerChar->IsInStealthMode();
 
-		// 同步更新 WorldState 中 Player_Pawn 的位移增量快照
+		// 同步更新 WorldSimulation 中 Player_Pawn 的位移增量快照
 		FCWActorDeltaRecord PawnDelta;
 		PawnDelta.ActorPersistentID = FName(TEXT("Player_Pawn"));
 		PawnDelta.bPositionModified = true;
 		PawnDelta.ModifiedLocation = PlayerRec.Location;
 		PawnDelta.ModifiedRotation = PlayerRec.Rotation;
 
-		int32 FoundPawnIdx = GM->WorldState->ActorDeltas.IndexOfByPredicate([](const FCWActorDeltaRecord& R) {
-			return R.ActorPersistentID == FName(TEXT("Player_Pawn"));
-		});
-		if (FoundPawnIdx != INDEX_NONE)
-		{
-			GM->WorldState->ActorDeltas[FoundPawnIdx] = PawnDelta;
-		}
-		else
-		{
-			GM->WorldState->ActorDeltas.Add(PawnDelta);
-		}
+		GM->WorldSimulation->UpsertActorDelta(PawnDelta);
 	}
 
 	// 2. 导出因果权威世界模拟器增量快照
@@ -566,10 +556,6 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 						{
 							GM->WorldSimulation->SyncEntityHealth(FName(TEXT("Player")), PlayerChar->SpecialStats->CurrentHealth);
 						}
-						else if (GM && GM->WorldState)
-						{
-							GM->WorldState->SetEntityHealth(FName(TEXT("Player")), PlayerChar->SpecialStats->CurrentHealth);
-						}
 						PlayerChar->SpecialStats->OnSpecialStatsChanged.Broadcast();
 					}
 					if ((*PlayerJson)->TryGetNumberField(TEXT("CurrentActionPoints"), PAPVal))
@@ -608,7 +594,7 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 		if (!bPlayerHandledFromPayload)
 		{
 			// 扁平回退：从 ActorDeltas 恢复
-			const FCWActorDeltaRecord* PlayerDelta = GM->WorldState->ActorDeltas.FindByPredicate([](const FCWActorDeltaRecord& R) {
+			const FCWActorDeltaRecord* PlayerDelta = GM->WorldState->GetActorDeltas().FindByPredicate([](const FCWActorDeltaRecord& R) {
 				return R.ActorPersistentID == FName(TEXT("Player_Pawn"));
 			});
 			if (PlayerDelta && PlayerDelta->bPositionModified)
@@ -638,7 +624,7 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 		// 重新计算负重与移动约束
 		if (PlayerChar->SpecialStats)
 		{
-			const FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory")));
+			const FCWItemStackContainer* PlayerInv = GM->WorldState->FindContainer(FName(TEXT("Player_Inventory")));
 			if (PlayerInv)
 			{
 				PlayerChar->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
@@ -702,16 +688,9 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 							if (NPCObj->TryGetNumberField(TEXT("CurrentHealth"), NpcHP))
 							{
 								NPC->SpecialStats->CurrentHealth = static_cast<float>(NpcHP);
-								if (!bDead && GM)
+								if (!bDead && GM && GM->WorldSimulation)
 								{
-									if (GM->WorldSimulation)
-									{
-										GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, NPC->SpecialStats->CurrentHealth);
-									}
-									else if (GM->WorldState)
-									{
-										GM->WorldState->SetEntityHealth(NPC->NPCID, NPC->SpecialStats->CurrentHealth);
-									}
+									GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, NPC->SpecialStats->CurrentHealth);
 								}
 								NPC->SpecialStats->OnSpecialStatsChanged.Broadcast();
 							}
@@ -763,7 +742,7 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 			ACWNPCCharacter* NPC = *NPCIt;
 			if (NPC)
 			{
-				bool bDead = GM->WorldState->DeadEntities.Contains(NPC->NPCID);
+				bool bDead = GM->WorldState->IsEntityDead(NPC->NPCID);
 				if (bDead && !NPC->IsDead()) NPC->Die();
 				else if (!bDead && NPC->IsDead()) NPC->Revive();
 			}
@@ -772,7 +751,7 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 
 	// 4. 恢复地面物品可见性与休眠
 	TArray<FCWItemStack> GroundStacks;
-	if (const FCWItemStackContainer* GroundCont = GM->WorldState->Containers.Find(FName(TEXT("Ground"))))
+	if (const FCWItemStackContainer* GroundCont = GM->WorldState->FindContainer(FName(TEXT("Ground"))))
 	{
 		GroundStacks = GroundCont->Stacks;
 	}

@@ -8,7 +8,6 @@ UCWWorldState::UCWWorldState()
 
 bool UCWWorldState::HasItem(FName ContainerID, FName ItemID, int32 RequiredCount) const
 {
-	// 委托 GetItemCount 聚合统计该容器内所有同名堆叠的数量
 	return GetItemCount(ContainerID, ItemID) >= RequiredCount;
 }
 
@@ -62,6 +61,13 @@ FString UCWWorldState::GetNPCBelief(FName BeliefKey, const FString& DefaultValue
 	{
 		return *Found;
 	}
+	for (const auto& SlicePair : IsolatedNPCBeliefs)
+	{
+		if (const FCWBeliefEntry* Entry = SlicePair.Value.Entries.Find(BeliefKey))
+		{
+			return Entry->Value;
+		}
+	}
 	return DefaultValue;
 }
 
@@ -69,6 +75,36 @@ bool UCWWorldState::IsNPCBeliefTrue(FName BeliefKey) const
 {
 	const FString Val = GetNPCBelief(BeliefKey, TEXT("false"));
 	return Val.Equals(TEXT("true"), ESearchCase::IgnoreCase) || Val == TEXT("1");
+}
+
+bool UCWWorldState::HasIsolatedBelief(FName NPCID, FName BeliefKey) const
+{
+	if (const FCWBeliefSlice* Slice = IsolatedNPCBeliefs.Find(NPCID))
+	{
+		return Slice->Entries.Contains(BeliefKey);
+	}
+	return false;
+}
+
+FString UCWWorldState::GetIsolatedBeliefValue(FName NPCID, FName BeliefKey, const FString& DefaultValue) const
+{
+	if (const FCWBeliefSlice* Slice = IsolatedNPCBeliefs.Find(NPCID))
+	{
+		if (const FCWBeliefEntry* Entry = Slice->Entries.Find(BeliefKey))
+		{
+			return Entry->Value;
+		}
+	}
+	return DefaultValue;
+}
+
+const FCWBeliefEntry* UCWWorldState::FindIsolatedBeliefEntry(FName NPCID, FName BeliefKey) const
+{
+	if (const FCWBeliefSlice* Slice = IsolatedNPCBeliefs.Find(NPCID))
+	{
+		return Slice->Entries.Find(BeliefKey);
+	}
+	return nullptr;
 }
 
 int32 UCWWorldState::GetRelation(FName SubjectID, FName TargetID, int32 DefaultValue) const
@@ -80,6 +116,19 @@ int32 UCWWorldState::GetRelation(FName SubjectID, FName TargetID, int32 DefaultV
 	return DefaultValue;
 }
 
+TArray<FCWWorldEvent> UCWWorldState::GetEventsSinceSeqID(int64 SinceSeqID) const
+{
+	TArray<FCWWorldEvent> OutEvents;
+	for (const FCWWorldEvent& Evt : EventLog)
+	{
+		if (Evt.EventSeqID > SinceSeqID)
+		{
+			OutEvents.Add(Evt);
+		}
+	}
+	return OutEvents;
+}
+
 float UCWWorldState::GetEntityHealth(FName EntityID, float DefaultMaxHealth) const
 {
 	const float* Found = EntityHealth.Find(EntityID);
@@ -89,7 +138,6 @@ float UCWWorldState::GetEntityHealth(FName EntityID, float DefaultMaxHealth) con
 void UCWWorldState::SetEntityHealth(FName EntityID, float NewHealth)
 {
 	EntityHealth.Add(EntityID, NewHealth);
-	// 若生命降为零，自动将实体加入死亡名单
 	if (NewHealth <= 0.0f)
 	{
 		DeadEntities.Add(EntityID);
@@ -104,11 +152,11 @@ void UCWWorldState::MarkEntityDead(FName EntityID)
 
 void UCWWorldState::ResetState()
 {
-	// 完整清空所有容器、事实、定位、悬赏、生命与历史日志
 	Containers.Empty();
 	GlobalFacts.Empty();
 	WorldTruth.Empty();
 	NPCBeliefs.Empty();
+	IsolatedNPCBeliefs.Empty();
 	RelationMatrix.Empty();
 	EntityLocations.Empty();
 	BountyLedger.Empty();

@@ -8,6 +8,7 @@
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldClockSubsystem.h"
 #include "Simulation/CWTagMatcher.h"
 #include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
 #include "Dialogue/CWAgentMind.h"
@@ -63,9 +64,9 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		return;
 	}
 
-	if (GM->WorldState)
+	if (GM->WorldSimulation)
 	{
-		GM->WorldState->ResetState();
+		GM->WorldSimulation->ResetWorldState();
 	}
 
 	// 1. 初始化玩家背包起始资产 (60 枚银币)
@@ -84,14 +85,18 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("false"));
 		GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Player.PoisonIsAconite")), TEXT("false"));
 
-		// 初始化 4x4 关系矩阵
-		if (GM->WorldState)
-		{
-			GM->WorldState->RelationMatrix.Add(UCWWorldState::MakeRelationKey(FName(TEXT("NPC_InquisitorVael")), FName(TEXT("NPC_CaravanMasterDorn"))), 0);
-			GM->WorldState->RelationMatrix.Add(UCWWorldState::MakeRelationKey(FName(TEXT("NPC_InquisitorVael")), FName(TEXT("NPC_AbbotCorvus"))), 25);
-			GM->WorldState->RelationMatrix.Add(UCWWorldState::MakeRelationKey(FName(TEXT("NPC_AbbotCorvus")), FName(TEXT("NPC_ApothecaryNera"))), 10);
-			GM->WorldState->RelationMatrix.Add(UCWWorldState::MakeRelationKey(FName(TEXT("NPC_CaravanMasterDorn")), FName(TEXT("NPC_AbbotCorvus"))), -10);
-		}
+		// 初始化各 NPC 独立隔离认知切片（Zero Omniscience）
+		GM->WorldSimulation->SetIsolatedNPCBelief(FName(TEXT("NPC_InquisitorVael")), FName(TEXT("Belief.Vael.MessengerDead")), TEXT("true"), 1.0f, ECWBeliefSource::InitialKnowledge);
+		GM->WorldSimulation->SetIsolatedNPCBelief(FName(TEXT("NPC_InquisitorVael")), FName(TEXT("Belief.Vael.AssumesPlague")), TEXT("true"), 0.7f, ECWBeliefSource::InitialKnowledge);
+		GM->WorldSimulation->SetIsolatedNPCBelief(FName(TEXT("NPC_ApothecaryNera")), FName(TEXT("Belief.Nera.SuspectsPoison")), TEXT("true"), 0.6f, ECWBeliefSource::InitialKnowledge);
+		GM->WorldSimulation->SetIsolatedNPCBelief(FName(TEXT("NPC_AbbotCorvus")), FName(TEXT("Belief.Corvus.HidesCipherBox")), TEXT("true"), 1.0f, ECWBeliefSource::InitialKnowledge);
+		GM->WorldSimulation->SetIsolatedNPCBelief(FName(TEXT("NPC_CaravanMasterDorn")), FName(TEXT("Belief.Dorn.CarriesAconite")), TEXT("true"), 1.0f, ECWBeliefSource::InitialKnowledge);
+
+		// 初始化 4x4 关系矩阵（通过单写者接口）
+		GM->WorldSimulation->ModifyRelation(FName(TEXT("NPC_InquisitorVael")), FName(TEXT("NPC_CaravanMasterDorn")), 0, true);
+		GM->WorldSimulation->ModifyRelation(FName(TEXT("NPC_InquisitorVael")), FName(TEXT("NPC_AbbotCorvus")), 25, true);
+		GM->WorldSimulation->ModifyRelation(FName(TEXT("NPC_AbbotCorvus")), FName(TEXT("NPC_ApothecaryNera")), 10, true);
+		GM->WorldSimulation->ModifyRelation(FName(TEXT("NPC_CaravanMasterDorn")), FName(TEXT("NPC_AbbotCorvus")), -10, true);
 	}
 
 	// 2. 构建地面防坠兜底（若未从 .umap 加载静态地面）
@@ -520,7 +525,13 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 		GM->QuestSubsystem->CurrentActiveNodeID = FName(TEXT("Q1_GatherClue"));
 	}
 
-	UE_LOG(LogCW, Display, TEXT("[MirehavenAbbey] 《黑盐修道院：雾锁驿站》Step 2 高密度交互沙盒装配完毕。"));
+	// 7. 启动 5 分钟（300 秒）天亮封锁危机倒计时
+	if (UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
+	{
+		Clock->StartCrisisCountdown(300.0f);
+	}
+
+	UE_LOG(LogCW, Display, TEXT("[MirehavenAbbey] 《黑盐修道院：雾锁驿站》Step 2/v3.0 高密度交互沙盒装配完毕。"));
 }
 
 

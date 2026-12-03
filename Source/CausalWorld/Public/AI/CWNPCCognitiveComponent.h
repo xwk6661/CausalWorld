@@ -1,0 +1,127 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "AI/CWCognitiveTypes.h"
+#include "CWNPCCognitiveComponent.generated.h"
+
+/**
+ * @class UCWNPCCognitiveComponent
+ * @brief NPC 认知纪元锁、Single-Flight 在途态、计划承诺期与预烘焙台词缓存组件
+ */
+UCLASS(ClassGroup=(CausalWorld), meta=(BlueprintSpawnableComponent))
+class CAUSALWORLD_API UCWNPCCognitiveComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UCWNPCCognitiveComponent();
+
+	/** @brief 递增认知纪元（打断级状态变化：死亡、进入战斗、当面出示新物证等） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Cognitive")
+	int32 IncrementEpoch(const FString& Reason = TEXT(""));
+
+	UFUNCTION(BlueprintPure, Category = "CW|Cognitive")
+	int32 GetCognitiveEpoch() const { return static_cast<int32>(CognitiveEpoch); }
+
+	uint32 GetCognitiveEpochUnsigned() const { return CognitiveEpoch; }
+
+	/** @brief 记录一条近期高显著性感知事件（滑动保留最近 3 条） */
+	void PushRecentPerceivedEvent(const FString& EventDesc);
+
+	const TArray<FString>& GetRecentPerceivedEvents() const { return RecentPerceivedEvents; }
+
+	/** @brief 缓存与本次批准计划同包返回的预烘焙 Bark 与 GreetingBrief */
+	void CacheCognitiveLines(const FString& InBarkLine, const FString& InGreetingBrief, uint32 ForEpoch);
+
+	/** @brief 0ms 获取未过期的预烘焙开场白（若 Epoch 已变更则返回空，触发规则库兜底） */
+	UFUNCTION(BlueprintPure, Category = "CW|Cognitive")
+	FString GetValidGreetingBrief() const;
+
+	void InvalidateCachedBrief();
+
+	/** @brief 获取当前两拍演出阶段 */
+	UFUNCTION(BlueprintPure, Category = "CW|Cognitive")
+	ECWTwoBeatStage GetTwoBeatStage() const { return TwoBeatStage; }
+
+	void SetTwoBeatStage(ECWTwoBeatStage NewStage) { TwoBeatStage = NewStage; }
+
+	/** @brief 动作原语对应的承诺期基准优先级 */
+	static int32 GetGoalPriority(ECWCognitiveGoal Goal);
+
+	/** @brief 将原语转为简短字符串（Telemetry 与 Prompt 共用） */
+	static FString GoalToString(ECWCognitiveGoal Goal);
+	static bool ParseGoalFromString(const FString& Str, ECWCognitiveGoal& OutGoal);
+	static FString RejectReasonToCode(ECWCognitiveRejectReason Reason);
+
+	// -----------------------------------------------------------------------
+	// Single-Flight、冷却与承诺期状态
+	// -----------------------------------------------------------------------
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Sync")
+	FGuid InFlightRequestId;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Sync")
+	bool bHasInFlightRequest = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Sync")
+	double InFlightStartWorldTime = 0.0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Sync")
+	int64 InFlightSnapshotSeqID = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Sync")
+	bool bHasPendingDirtyBeliefs = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Sync")
+	double LastPlanCompletedWorldTime = -100.0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Sync")
+	float AccumulatedSalience = 0.0f;
+
+	// -----------------------------------------------------------------------
+	// 当前采纳的认知计划与承诺期
+	// -----------------------------------------------------------------------
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Plan")
+	ECWCognitiveGoal ActiveGoal = ECWCognitiveGoal::MaintainRoutine;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Plan")
+	FName ActiveGoalTargetID = FName(TEXT("None"));
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Plan")
+	int32 ActiveGoalPriority = 10;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Plan")
+	double CommitmentUntilWorldTime = 0.0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Plan")
+	ECWTwoBeatStage TwoBeatStage = ECWTwoBeatStage::Idle;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Plan")
+	FString CoreObjective;
+
+	// -----------------------------------------------------------------------
+	// 预烘焙台词缓存 (0ms GreetingBrief + BarkLine)
+	// -----------------------------------------------------------------------
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Dialogue")
+	FString CachedBarkLine;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Dialogue")
+	FString CachedGreetingBrief;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Dialogue")
+	int32 CachedBriefEpoch = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Dialogue")
+	bool bHasValidGreetingBrief = false;
+
+private:
+	uint32 CognitiveEpoch = 1;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive", meta = (AllowPrivateAccess = "true"))
+	TArray<FString> RecentPerceivedEvents;
+};

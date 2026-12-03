@@ -64,7 +64,7 @@ bool UCWBenchmarkSimulationSuite::RunSimulationAuthority(UCWBenchmarkRunner* Run
 
 	UE_LOG(LogCW, Display, TEXT(">>> [Suite 1] Simulation Authority & ActionValidator"));
 
-	WorldState->ResetState();
+	WorldSimulation->ResetWorldState();
 
 	FName ContainerA(TEXT("Chest_A"));
 	FName ContainerB(TEXT("Chest_B"));
@@ -96,7 +96,7 @@ bool UCWBenchmarkSimulationSuite::RunSimulationAuthority(UCWBenchmarkRunner* Run
 	// Test 1.3: Theft Detection with Witness
 	FName Thief(TEXT("PlayerThief"));
 	bool bTheftMove = WorldSimulation->MoveItem(ContainerA, Thief, GoldItem, 2, true, Thief);
-	if (!bTheftMove || WorldState->BountyLedger.FindRef(Thief) != 50)
+	if (!bTheftMove || WorldState->GetBounty(Thief) != 50)
 	{
 		UE_LOG(LogCW, Error, TEXT("Suite 1 Fail: Witnessed theft did not accrue bounty!"));
 		return false;

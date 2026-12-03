@@ -81,7 +81,7 @@ bool UCWTerritoryEscalationComponent::DoesIntruderHoldValidPass(const ACWCharact
 
 	if (TerritoryRule.RequiredPassFactTag.IsValid())
 	{
-		for (const auto& Pair : State->GlobalFacts)
+		for (const auto& Pair : State->GetGlobalFacts())
 		{
 			if (Pair.Value.AtomicTuple.ActionOrEffectTag == TerritoryRule.RequiredPassFactTag ||
 				Pair.Value.NativeFuncTags.HasTag(TerritoryRule.RequiredPassFactTag))

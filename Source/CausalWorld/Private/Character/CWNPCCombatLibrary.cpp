@@ -14,6 +14,7 @@
 #include "Interaction/CWActionRuleSetDataAsset.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "AI/CWAIController.h"
+#include "AI/CWNPCCognitiveComponent.h"
 #include "AI/CWNPCAIDataAsset.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -55,11 +56,15 @@ void UCWNPCCombatLibrary::ReceiveDamage(ACWNPCCharacter* NPC, float DamageAmount
 	bool bKilledInSim = false;
 	if (UWorld* World = NPC->GetWorld())
 	{
+		if (UCWNPCCognitiveComponent* CogComp = NPC->GetCognitiveComponent())
+		{
+			CogComp->IncrementEpoch(TEXT("NPC Died"));
+		}
 		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 		{
 			if (GM->WorldSimulation && GM->WorldState)
 			{
-				if (!GM->WorldState->EntityHealth.Contains(NPC->NPCID))
+				if (!GM->WorldState->HasEntityHealth(NPC->NPCID))
 				{
 					const float InitHP = NPC->SpecialStats ? NPC->SpecialStats->CurrentHealth : 100.0f;
 					GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, InitHP);
@@ -292,33 +297,37 @@ void UCWNPCCombatLibrary::Die(ACWNPCCharacter* NPC)
 
 	if (UWorld* World = NPC->GetWorld())
 	{
+		if (UCWNPCCognitiveComponent* CogComp = NPC->GetCognitiveComponent())
+		{
+			CogComp->IncrementEpoch(TEXT("NPC Died"));
+		}
 		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 		{
 			if (GM->WorldSimulation)
 			{
 				GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, 0.0f);
 			}
-			else if (GM->WorldState)
+			if (GM->WorldSimulation)
 			{
-				GM->WorldState->MarkEntityDead(NPC->NPCID);
+				GM->WorldSimulation->MarkEntityDead(NPC->NPCID);
 			}
-			if (GM->WorldState)
+			if (GM->WorldState && GM->WorldSimulation)
 			{
 				FName CorpseContainerID = FName(*FString::Printf(TEXT("Corpse_%s"), *NPC->NPCID.ToString()));
-				if (!GM->WorldState->Containers.Contains(CorpseContainerID))
+				if (!GM->WorldState->HasContainer(CorpseContainerID))
 				{
-					FCWItemStackContainer CorpseContainer;
 					FName PocketID = NPC->GetPocketContainerID();
 
 					// 若活体随身口袋存在剩余物品，直接无损继承转移至尸体战利品容器中（避免物品凭空克隆）
-					if (FCWItemStackContainer* PocketContainer = GM->WorldState->Containers.Find(PocketID))
+					if (const FCWItemStackContainer* PocketContainer = GM->WorldState->FindContainer(PocketID))
 					{
-						CorpseContainer.Stacks = PocketContainer->Stacks;
-						PocketContainer->Stacks.Empty();
-						UE_LOG(LogCW, Log, TEXT("[NPC Combat] 尸体搜刮容器从随身口袋继承 %d 堆叠战利品"), CorpseContainer.Stacks.Num());
+						const int32 StackCount = PocketContainer->Stacks.Num();
+						GM->WorldSimulation->TransferAllContainerItems(PocketID, CorpseContainerID, true);
+						UE_LOG(LogCW, Log, TEXT("[NPC Combat] 尸体搜刮容器从随身口袋继承 %d 堆叠战利品"), StackCount);
 					}
 					else
 					{
+						TArray<FCWItemStack> FallbackStacks;
 						// 保底初始化基础战利品
 						// 1. 守卫铁剑
 						FCWItemStack SwordStack;
@@ -328,7 +337,7 @@ void UCWNPCCombatLibrary::Die(ACWNPCCharacter* NPC)
 						SwordStack.UnitValue = 45;
 						SwordStack.bIsStolen = false;
 						SwordStack.OriginalOwnerID = NPC->NPCID;
-						CorpseContainer.Stacks.Add(SwordStack);
+						FallbackStacks.Add(SwordStack);
 
 						// 2. 北门哨卡通行钥匙
 						FCWItemStack KeyStack;
@@ -338,7 +347,7 @@ void UCWNPCCombatLibrary::Die(ACWNPCCharacter* NPC)
 						KeyStack.UnitValue = 100;
 						KeyStack.bIsStolen = false;
 						KeyStack.OriginalOwnerID = NPC->NPCID;
-						CorpseContainer.Stacks.Add(KeyStack);
+						FallbackStacks.Add(KeyStack);
 
 						// 3. 金币
 						FCWItemStack GoldStack;
@@ -348,7 +357,7 @@ void UCWNPCCombatLibrary::Die(ACWNPCCharacter* NPC)
 						GoldStack.UnitValue = 35;
 						GoldStack.bIsStolen = false;
 						GoldStack.OriginalOwnerID = NPC->NPCID;
-						CorpseContainer.Stacks.Add(GoldStack);
+						FallbackStacks.Add(GoldStack);
 
 						// 4. 守卫野战干粮
 						FCWItemStack RationStack;
@@ -358,10 +367,11 @@ void UCWNPCCombatLibrary::Die(ACWNPCCharacter* NPC)
 						RationStack.UnitValue = 10;
 						RationStack.bIsStolen = false;
 						RationStack.OriginalOwnerID = NPC->NPCID;
-						CorpseContainer.Stacks.Add(RationStack);
+						FallbackStacks.Add(RationStack);
+
+						GM->WorldSimulation->SetContainerStacks(CorpseContainerID, FallbackStacks);
 					}
 
-					GM->WorldState->Containers.Add(CorpseContainerID, CorpseContainer);
 					UE_LOG(LogCW, Log, TEXT("[NPC Combat] 成功初始化尸体搜刮容器 %s"), *CorpseContainerID.ToString());
 				}
 			}
@@ -401,13 +411,13 @@ void UCWNPCCombatLibrary::InitializePocketContainer(ACWNPCCharacter* NPC)
 	}
 
 	ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
-	if (!GM || !GM->WorldState)
+	if (!GM || !GM->WorldState || !GM->WorldSimulation)
 	{
 		return;
 	}
 
 	FName PocketID = NPC->GetPocketContainerID();
-	if (GM->WorldState->Containers.Contains(PocketID))
+	if (GM->WorldState->HasContainer(PocketID))
 	{
 		return; // 已经存在，保留现有进度
 	}
@@ -486,7 +496,7 @@ void UCWNPCCombatLibrary::InitializePocketContainer(ACWNPCCharacter* NPC)
 		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Ration")), 1, false, NPC->NPCID, 0.8f, 10));
 	}
 
-	GM->WorldState->Containers.Add(PocketID, PocketContainer);
+	GM->WorldSimulation->SetContainerStacks(PocketID, PocketContainer.Stacks);
 
 	// 计算随身口袋道具对 NPC 的负重累积并同步移动约束 (RPG 统一框架)
 	if (NPC->SpecialStats)
@@ -538,17 +548,16 @@ void UCWNPCCombatLibrary::Revive(ACWNPCCharacter* NPC)
 
 	if (UWorld* World = NPC->GetWorld())
 	{
+		if (UCWNPCCognitiveComponent* CogComp = NPC->GetCognitiveComponent())
+		{
+			CogComp->IncrementEpoch(TEXT("NPC Died"));
+		}
 		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 		{
 			const float RevivedHP = NPC->SpecialStats ? NPC->SpecialStats->CurrentHealth : 100.0f;
 			if (GM->WorldSimulation)
 			{
 				GM->WorldSimulation->SyncEntityHealth(NPC->NPCID, RevivedHP);
-			}
-			else if (GM->WorldState)
-			{
-				GM->WorldState->DeadEntities.Remove(NPC->NPCID);
-				GM->WorldState->SetEntityHealth(NPC->NPCID, RevivedHP);
 			}
 		}
 	}

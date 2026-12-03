@@ -2,6 +2,7 @@
 
 #include "AI/CWKnowledgePropagationSubsystem.h"
 #include "AI/CWAIController.h"
+#include "AI/CWCognitiveScheduler.h"
 #include "AI/CWNPCAIDataAsset.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWNPCPerceptionComponent.h"
@@ -228,10 +229,24 @@ void UCWKnowledgePropagationSubsystem::HandleWorldEventEmitted(const FCWWorldEve
 
 		if (IsAuthorityNPC(Witness))
 		{
-			// 权威人员直接目击：立即通过单写者更新局部认知并派发可疑侦察
+			// 权威人员直接目击：立即通过单写者更新局部认知并派发可疑侦察 + 唤醒认知调度器
 			if (BoundSimulation.IsValid())
 			{
-				BoundSimulation->SetNPCBelief(BeliefKey, BeliefVal);
+				BoundSimulation->SetIsolatedNPCBelief(
+					Witness->NPCID,
+					BeliefKey,
+					BeliefVal,
+					1.0f,
+					ECWBeliefSource::DirectWitness,
+					EmittedEvent.InstigatorID);
+			}
+			if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+			{
+				CogScheduler->RequestReplanForNPC(
+					Witness,
+					0.95f,
+					FString::Printf(TEXT("DirectWitness:%s"), *EmittedEvent.EventTag.ToString()),
+					false);
 			}
 			if (ACWAIController* AuthAI = Witness->GetCWAIController())
 			{

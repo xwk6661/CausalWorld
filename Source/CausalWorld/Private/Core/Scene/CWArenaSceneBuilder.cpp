@@ -139,9 +139,9 @@ void UCWArenaSceneBuilder::BuildArenaScene(ACWGameModeBase* GM)
 			// 任务 2 需求 4: 将当前竞技场战斗所使用的 NPC 移动速度降低 50%
 			ArenaEnemy->SpecialStats->CustomSpeedMultiplier = 0.5f;
 		}
-		if (GM->WorldState)
+		if (GM->WorldSimulation)
 		{
-			GM->WorldState->SetEntityHealth(ArenaEnemy->NPCID, ArenaEnemy->SpecialStats ? ArenaEnemy->SpecialStats->GetMaxHealth() : 1000.0f);
+			GM->WorldSimulation->SyncEntityHealth(ArenaEnemy->NPCID, ArenaEnemy->SpecialStats ? ArenaEnemy->SpecialStats->GetMaxHealth() : 1000.0f);
 		}
 
 		if (ACWAIController* AICon = ArenaEnemy->GetCWAIController())

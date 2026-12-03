@@ -190,10 +190,7 @@ void UCWCharacterSheetWidget::GetProgressionData(FCWCharacterProgressionUIData& 
 
 	if (UCWWorldState* WS = GetWorldState())
 	{
-		if (int32* FoundBounty = WS->BountyLedger.Find(FName(TEXT("Player"))))
-		{
-			OutProgression.BountyAmount = *FoundBounty;
-		}
+		OutProgression.BountyAmount = WS->GetBounty(FName(TEXT("Player")));
 	}
 }
 

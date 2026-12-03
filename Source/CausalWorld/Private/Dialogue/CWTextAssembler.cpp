@@ -1,10 +1,13 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Dialogue/CWTextAssembler.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 UCWTextAssembler::UCWTextAssembler()
 {
 	EnsureBuiltinTablesInitialized();
+	LoadRuleDBFromCSV();
 }
 
 FName UCWTextAssembler::EmotionToName(ECWEmotion Emotion)
@@ -554,4 +557,145 @@ FString UCWTextAssembler::AssembleBeat2Receipt(
 		}
 	}
 	return TEXT("查验完毕，按规矩办事。");
+}
+
+void UCWTextAssembler::LoadRuleDBFromCSV()
+{
+	if (bRuleDBLoaded)
+	{
+		return;
+	}
+	bRuleDBLoaded = true;
+	RuleDBRows.Reset();
+
+	const FString CsvPath = FPaths::ProjectContentDir() / TEXT("Narrative/DataTables/CWDialogueRuleDB.csv");
+	FString CsvContent;
+	if (FPaths::FileExists(CsvPath) && FFileHelper::LoadFileToString(CsvContent, *CsvPath))
+	{
+		TArray<FString> Lines;
+		CsvContent.ParseIntoArrayLines(Lines, true);
+		for (int32 i = 1; i < Lines.Num(); ++i)
+		{
+			const FString& RawLine = Lines[i];
+			if (RawLine.TrimStartAndEnd().IsEmpty())
+			{
+				continue;
+			}
+			// 简易 CSV 拆行（处理第 6 列带双引号的文本池）
+			TArray<FString> Fields;
+			FString Current;
+			bool bInQuotes = false;
+			for (int32 c = 0; c < RawLine.Len(); ++c)
+			{
+				const TCHAR Ch = RawLine[c];
+				if (Ch == TEXT('"'))
+				{
+					bInQuotes = !bInQuotes;
+				}
+				else if (Ch == TEXT(',') && !bInQuotes)
+				{
+					Fields.Add(Current);
+					Current.Empty();
+				}
+				else
+				{
+					Current.AppendChar(Ch);
+				}
+			}
+			Fields.Add(Current);
+
+			if (Fields.Num() >= 6)
+			{
+				FCWDialogueRuleRow Row;
+				Row.RuleID = FName(*Fields[1].TrimStartAndEnd());
+				Row.Speaker = FName(*Fields[2].TrimStartAndEnd());
+				Row.ConditionExpr = Fields[3].TrimStartAndEnd();
+				Row.SpecificityWeight = FCString::Atoi(*Fields[4].TrimStartAndEnd());
+				Row.LineVariants = Fields[5].TrimStartAndEnd();
+				RuleDBRows.Add(MoveTemp(Row));
+			}
+		}
+	}
+
+	// 若磁盘文件缺失（如极简测试环境），注入最小兜底规则集
+	if (RuleDBRows.Num() == 0)
+	{
+		auto AddMemRule = [this](const TCHAR* ID, const TCHAR* Speaker, const TCHAR* Cond, int32 Weight, const TCHAR* Pool)
+		{
+			FCWDialogueRuleRow Row;
+			Row.RuleID = FName(ID);
+			Row.Speaker = FName(Speaker);
+			Row.ConditionExpr = Cond;
+			Row.SpecificityWeight = Weight;
+			Row.LineVariants = Pool;
+			RuleDBRows.Add(MoveTemp(Row));
+		};
+		AddMemRule(TEXT("R07"), TEXT("NPC_InquisitorVael"), TEXT("Claim_DornContraband"), 90, TEXT("多恩？你最好别是在消遣我，我亲自去搜查个清楚！||走私商队身上藏了禁物？待我当面核查。"));
+		AddMemRule(TEXT("R38"), TEXT("*"), TEXT("Action_ClaimReceived"), 50, TEXT("嗯……这说法倒也有几分道理，容我细细核实一番。||空口无凭，不过我会留心查证你提到的事。"));
+		AddMemRule(TEXT("R39"), TEXT("*"), TEXT("Action_EvidenceReceived"), 55, TEXT("把东西拿来我仔细瞧瞧，别想蒙混过关。||哦？这物证倒有点分量，容我验过再做决断。"));
+		AddMemRule(TEXT("R40"), TEXT("*"), TEXT("Fallback_Default"), 10, TEXT("此间事态未明，你先退到一旁去。||现在不是闲聊的时候，各人自便吧。"));
+	}
+}
+
+FString UCWTextAssembler::QueryContextualRuleLine(
+	FName NPCID,
+	const FString& ContextTag,
+	int32 RelationScore,
+	FCWNPCDialogueState& InOutState)
+{
+	LoadRuleDBFromCSV();
+
+	const FString EffectiveTag = !ContextTag.IsEmpty()
+		? ContextTag
+		: (RelationScore <= -50 ? TEXT("Greeting_Hostile")
+		: (RelationScore <= -10 ? TEXT("Greeting_Suspicious") : TEXT("Greeting_Default")));
+
+	const FCWDialogueRuleRow* BestRow = nullptr;
+	int32 BestScore = -1;
+
+	for (const FCWDialogueRuleRow& Row : RuleDBRows)
+	{
+		const bool bSpeakerMatch = (Row.Speaker == NPCID) || (Row.Speaker == FName(TEXT("*")));
+		if (!bSpeakerMatch)
+		{
+			continue;
+		}
+		const bool bCondMatch = (Row.ConditionExpr == EffectiveTag) ||
+			(Row.ConditionExpr == TEXT("Fallback_Default")) ||
+			(ContextTag.StartsWith(TEXT("Present_")) && Row.ConditionExpr == TEXT("Action_EvidenceReceived")) ||
+			(ContextTag.StartsWith(TEXT("Claim_")) && Row.ConditionExpr == TEXT("Action_ClaimReceived")) ||
+			(ContextTag.StartsWith(TEXT("Greeting_")) && Row.ConditionExpr == TEXT("Greeting_Default"));
+		if (!bCondMatch)
+		{
+			continue;
+		}
+
+		int32 Score = Row.SpecificityWeight;
+		if (Row.Speaker == NPCID)
+		{
+			Score += 100;
+		}
+		if (Row.ConditionExpr == EffectiveTag)
+		{
+			Score += 200;
+		}
+
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			BestRow = &Row;
+		}
+	}
+
+	if (BestRow && !BestRow->LineVariants.IsEmpty())
+	{
+		TArray<FString> Pool;
+		BestRow->LineVariants.ParseIntoArray(Pool, TEXT("||"), true);
+		if (Pool.Num() > 0)
+		{
+			const int32 Idx = PickNonRepeatingVariant(BestRow->RuleID, Pool.Num(), InOutState);
+			return Pool[Idx];
+		}
+	}
+	return TEXT("此刻局势微妙，容我再仔细考量。");
 }

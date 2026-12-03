@@ -28,6 +28,7 @@
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
 #include "AI/CWKnowledgePropagationSubsystem.h"
+#include "AI/CWCognitiveScheduler.h"
 #include "Core/CWSaveManager.h"
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
@@ -110,6 +111,10 @@ void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, F
 		if (UCWKnowledgePropagationSubsystem* KnowledgeBus = World->GetSubsystem<UCWKnowledgePropagationSubsystem>())
 		{
 			KnowledgeBus->BindToWorldSimulation(WorldSimulation);
+		}
+		if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+		{
+			CogScheduler->BindToWorldSimulation(WorldSimulation);
 		}
 	}
 

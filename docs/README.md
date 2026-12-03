@@ -43,10 +43,11 @@ Agent 或接手工程师在修改代码、配置资产、编译测试前 **MUST*
 * **工具脚本（[C_工具脚本/](C_工具脚本/)）**：
   * [check_slot_enums.py](C_工具脚本/check_slot_enums.py)：5-Slot `[T][M][E][F][G]` 与 Step 2 通用 7-Slot `[T][M][E][F][R][A][X]` 枚举文档静态校验器。
   * [lint_mirehaven_dialogue.py](../Scripts/lint_mirehaven_dialogue.py)：修道院三张静态台词 CSV（`DT_EntityDisplayNames` / `L1` / `L2`）与扁平话题卡（`Mirehaven_Topics.csv`）的字段、禁词与变体 Linter。
+  * [probe_cognitive_planner.py](../Scripts/probe_cognitive_planner.py)：v3.0 离线认知规划 Prompt 预算（`<= 700` Tokens）与 20 组修道院/越权对抗校验脚本。
   * [generate_topic_variants.py](../Scripts/generate_topic_variants.py)：话题卡情绪变体与重访文案离线批处理扩写脚本（支持 `--mock` 与并发 API）。
   * [verify_scheme8_math.py](C_工具脚本/verify_scheme8_math.py)：三区段临界博弈数值模型验算脚本。
   * [verify_tokenizer_budget.py](C_工具脚本/verify_tokenizer_budget.py)：已封存 0.5B POC 分词器 Token 预算验算脚本。
 * **历史归档（`Z_历史归档/`，只读留存，不参与现行开发指导）**：
   * `Z_历史归档/01_设计体系_05B时期/`：0.5B 语义路由器时期的 GDD v1.5、TDD v2.6、白皮书、演进梳理及 12 份设计过程稿。
   * `Z_历史归档/02_POC实验与证据/`：W1~W6 实验报告、门禁 JSON 证据快照与历史 POC 决策记录。
-  * `Z_历史归档/03_已完结工程过程稿/`：已收口的 [系统架构总纲（0.5B 版）](Z_历史归档/03_已完结工程过程稿/系统架构总纲_05B版.md)、[技术现状与规划交接审议报告](Z_历史归档/03_已完结工程过程稿/技术现状与规划交接审议报告.md) 及已全数勾销的 [代码评审快速修复清单](Z_历史归档/03_已完结工程过程稿/代码评审快速修复清单.md)。
+  * `Z_历史归档/03_已完结工程过程稿/`：已收口的 [v3.0 认知隔离与异步调度重构设计方案](Z_历史归档/03_已完结工程过程稿/v3.0_认知隔离与异步调度重构设计方案.md)、[系统架构总纲（0.5B 版）](Z_历史归档/03_已完结工程过程稿/系统架构总纲_05B版.md)、[技术现状与规划交接审议报告](Z_历史归档/03_已完结工程过程稿/技术现状与规划交接审议报告.md) 及已全数勾销的 [代码评审快速修复清单](Z_历史归档/03_已完结工程过程稿/代码评审快速修复清单.md)。

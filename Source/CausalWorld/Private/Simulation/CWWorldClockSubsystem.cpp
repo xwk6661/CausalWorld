@@ -34,6 +34,29 @@ void UCWWorldClockSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	AdvanceHours(DeltaTime * TimeScaleHoursPerSecond);
+
+	if (bCrisisActive && !bCrisisExpired)
+	{
+		CrisisRemainingSeconds = FMath::Max(0.0f, CrisisRemainingSeconds - DeltaTime);
+		if (CrisisRemainingSeconds <= 0.0f)
+		{
+			bCrisisExpired = true;
+			bCrisisActive = false;
+			OnCrisisExpired.Broadcast();
+		}
+	}
+}
+
+void UCWWorldClockSubsystem::StartCrisisCountdown(float DurationSeconds)
+{
+	CrisisRemainingSeconds = FMath::Max(1.0f, DurationSeconds);
+	bCrisisActive = true;
+	bCrisisExpired = false;
+}
+
+void UCWWorldClockSubsystem::StopCrisisCountdown()
+{
+	bCrisisActive = false;
 }
 
 void UCWWorldClockSubsystem::SetTimeOfDay(float InHour, int32 InDay)

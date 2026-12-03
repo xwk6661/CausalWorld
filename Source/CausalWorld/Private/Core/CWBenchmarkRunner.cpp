@@ -7,6 +7,7 @@
 #include "Core/Benchmark/CWBenchmarkStealthSuite.h"
 #include "Core/Benchmark/CWBenchmarkCombatSuite.h"
 #include "Core/Benchmark/CWBenchmarkMirehavenSuite.h"
+#include "Core/Benchmark/CWBenchmarkCognitiveSuite.h"
 #include "Core/CWGameModeBase.h"
 #include "UI/CWInventoryWidget.h"
 #include "Combat/CWCombatComponent.h"
@@ -91,6 +92,28 @@ void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 		if (FApp::IsUnattended())
 		{
 			FPlatformMisc::RequestExit(!bStep2Passed);
+		}
+		return;
+	}
+
+	if (Scenario.Equals(TEXT("step3_cognitive"), ESearchCase::IgnoreCase))
+	{
+		const bool bStep3Passed = UCWBenchmarkCognitiveSuite::RunCognitiveSuite(this);
+		const FString Step3Status = bStep3Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   STEP 3 COGNITIVE REFACTOR BENCHMARK RESULT: [%s]"), *Step3Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"Step3_CognitiveAndEpistemicGates\": %s\n}\n"),
+			*Scenario, *Step3Status, bStep3Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_Step3.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bStep3Passed ? 0 : 1);
 		}
 		return;
 	}

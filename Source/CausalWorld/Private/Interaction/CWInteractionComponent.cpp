@@ -491,7 +491,7 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 				}
 				if (Sim->AuthoritativeState)
 				{
-					if (FCWItemStackContainer* Inv = Sim->AuthoritativeState->Containers.Find(PlayerContainerID))
+					if (const FCWItemStackContainer* Inv = Sim->AuthoritativeState->FindContainer(PlayerContainerID))
 					{
 						Char->SpecialStats->RecalculateCarryWeight(Inv->Stacks);
 					}

@@ -465,9 +465,9 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	UE_LOG(LogCW, Display, TEXT("   Demo items ensured contextually: Pos1=%s, Pos3=%s"),
 		*Pos1.ToString(), *Pos3.ToString());
 
-	if (GM->WorldState)
+	if (GM->WorldSimulation)
 	{
-		GM->WorldState->Containers.FindOrAdd(FName(TEXT("Player_Inventory")));
+		GM->WorldSimulation->EnsureContainerExists(FName(TEXT("Player_Inventory")));
 	}
 
 	// 向单写者世界模拟器注册测试场景核心因果事实底账 (5D Semantic Fact Table)
@@ -829,16 +829,20 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 		}
 	}
 
-	// Register all pre-existing + fallback map items into GM->WorldState Ground container
-	if (GM->WorldState)
+	// Register all pre-existing + fallback map items into GM->WorldSimulation Ground container
+	if (GM->WorldSimulation && GM->WorldState)
 	{
 		int32 MapItemCount = 0;
 		for (TActorIterator<ACWItemActor> It(World); It; ++It)
 		{
 			if (ACWItemActor* Item = *It)
 			{
-				GM->WorldState->Containers.FindOrAdd(FName(TEXT("Ground"))).Stacks.AddUnique(
-					FCWItemStack(Item->ItemUniqueId, Item->Count, Item->bIsStolen, Item->OriginalOwnerID));
+				if (!GM->WorldState->HasItem(FName(TEXT("Ground")), Item->ItemUniqueId, Item->Count))
+				{
+					GM->WorldSimulation->AddItemStack(
+						FName(TEXT("Ground")),
+						FCWItemStack(Item->ItemUniqueId, Item->Count, Item->bIsStolen, Item->OriginalOwnerID));
+				}
 				MapItemCount++;
 			}
 		}

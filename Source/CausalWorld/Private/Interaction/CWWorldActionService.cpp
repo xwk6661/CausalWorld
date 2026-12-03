@@ -43,7 +43,7 @@ void UCWWorldActionService::RefreshPlayerInventoryStats(UCWWorldState* WorldStat
 		return;
 	}
 
-	if (const FCWItemStackContainer* UpdatedInv = WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+	if (const FCWItemStackContainer* UpdatedInv = WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
 	{
 		Stats->RecalculateCarryWeight(UpdatedInv->Stacks);
 	}
@@ -69,7 +69,7 @@ FCWInventoryUseResult UCWWorldActionService::ExecuteUseInventoryItem(UWorld* Wor
 	}
 
 	const FName PlayerInvID(TEXT("Player_Inventory"));
-	FCWItemStackContainer* Inv = GM->WorldState->Containers.Find(PlayerInvID);
+	const FCWItemStackContainer* Inv = GM->WorldState->FindContainer(PlayerInvID);
 	if (!Inv || !Inv->Stacks.IsValidIndex(ItemIndex))
 	{
 		return OutResult;
@@ -90,7 +90,7 @@ FCWInventoryUseResult UCWWorldActionService::ExecuteUseInventoryItem(UWorld* Wor
 	if (ItemID == FName(TEXT("Item_Potion_Health")) || ItemID == FName(TEXT("item_potion_health")))
 	{
 		const float MaxHP = Stats->GetMaxHealth();
-		if (!GM->WorldState->EntityHealth.Contains(PlayerID))
+		if (!GM->WorldState->HasEntityHealth(PlayerID))
 		{
 			GM->WorldSimulation->SyncEntityHealth(PlayerID, Stats->CurrentHealth);
 		}
@@ -483,7 +483,7 @@ FCWPickpocketAttemptResult UCWWorldActionService::ExecutePickpocketAttempt(UWorl
 	}
 
 	const FName PocketID = TargetNPC->GetPocketContainerID();
-	FCWItemStackContainer* PocketCont = GM->WorldState->Containers.Find(PocketID);
+	const FCWItemStackContainer* PocketCont = GM->WorldState->FindContainer(PocketID);
 	if (!PocketCont || !PocketCont->Stacks.IsValidIndex(ItemIndex))
 	{
 		return OutResult;
@@ -539,7 +539,7 @@ FCWPickpocketAttemptResult UCWWorldActionService::ExecutePickpocketAttempt(UWorl
 			OutResult.NotificationColor = FLinearColor(0.25f, 1.0f, 0.45f);
 
 			int32 RemainingCount = 0;
-			if (const FCWItemStackContainer* UpdatedPocket = GM->WorldState->Containers.Find(PocketID))
+			if (const FCWItemStackContainer* UpdatedPocket = GM->WorldState->FindContainer(PocketID))
 			{
 				for (const FCWItemStack& Stk : UpdatedPocket->Stacks)
 				{
@@ -897,7 +897,7 @@ FCWRouterOutput UCWWorldActionService::EvaluateLiveSemanticRoute(UWorld* World,
 	{
 		TryAppendItemPayload(OfferedItemID);
 	}
-	else if (const FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+	else if (const FCWItemStackContainer* PlayerInv = GM->WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
 	{
 		for (const FCWItemStack& Stk : PlayerInv->Stacks)
 		{

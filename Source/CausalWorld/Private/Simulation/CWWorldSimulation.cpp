@@ -213,6 +213,31 @@ void UCWWorldSimulation::SetWorldTruth(FName TruthKey, const FString& Value)
 	UE_LOG(LogCW, Log, TEXT("[WorldTruth] %s = %s"), *TruthKey.ToString(), *Value);
 }
 
+namespace
+{
+	FName InferNPCIDFromLegacyBeliefKey(FName BeliefKey)
+	{
+		const FString KeyStr = BeliefKey.ToString();
+		if (KeyStr.Contains(TEXT(".Vael.")) || KeyStr.Contains(TEXT("Vael")))
+		{
+			return FName(TEXT("NPC_InquisitorVael"));
+		}
+		if (KeyStr.Contains(TEXT(".Corvus.")) || KeyStr.Contains(TEXT("Corvus")))
+		{
+			return FName(TEXT("NPC_AbbotCorvus"));
+		}
+		if (KeyStr.Contains(TEXT(".Nera.")) || KeyStr.Contains(TEXT("Nera")))
+		{
+			return FName(TEXT("NPC_ApothecaryNera"));
+		}
+		if (KeyStr.Contains(TEXT(".Dorn.")) || KeyStr.Contains(TEXT("Dorn")))
+		{
+			return FName(TEXT("NPC_CaravanMasterDorn"));
+		}
+		return NAME_None;
+	}
+}
+
 void UCWWorldSimulation::SetNPCBelief(FName BeliefKey, const FString& Value)
 {
 	if (!AuthoritativeState || BeliefKey.IsNone())
@@ -220,8 +245,141 @@ void UCWWorldSimulation::SetNPCBelief(FName BeliefKey, const FString& Value)
 		return;
 	}
 	AuthoritativeState->NPCBeliefs.Add(BeliefKey, Value);
+
+	const FName InferredNPC = InferNPCIDFromLegacyBeliefKey(BeliefKey);
+	if (!InferredNPC.IsNone())
+	{
+		FCWBeliefEntry Entry;
+		Entry.Key = BeliefKey;
+		Entry.Value = Value;
+		Entry.Confidence = 1.0f;
+		Entry.Source = ECWBeliefSource::PhysicalInspection;
+		Entry.LastUpdatedSeqID = AuthoritativeState->NextEventSeqID;
+		AuthoritativeState->IsolatedNPCBeliefs.FindOrAdd(InferredNPC).Entries.Add(BeliefKey, Entry);
+	}
+
 	const FString Payload = FString::Printf(TEXT("{\"Key\":\"%s\",\"Value\":\"%s\"}"), *BeliefKey.ToString(), *Value);
 	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Belief.Updated"), false), FName(TEXT("System")), BeliefKey, Payload);
+}
+
+void UCWWorldSimulation::SetIsolatedNPCBelief(
+	FName NPCID,
+	FName BeliefKey,
+	const FString& Value,
+	float Confidence,
+	ECWBeliefSource Source,
+	FName SourceActorID)
+{
+	if (!AuthoritativeState || NPCID.IsNone() || BeliefKey.IsNone())
+	{
+		return;
+	}
+
+	FCWBeliefEntry Entry;
+	Entry.Key = BeliefKey;
+	Entry.Value = Value;
+	Entry.Confidence = FMath::Clamp(Confidence, 0.0f, 1.0f);
+	Entry.Source = Source;
+	Entry.SourceActorID = SourceActorID;
+	Entry.LastUpdatedSeqID = AuthoritativeState->NextEventSeqID;
+
+	AuthoritativeState->IsolatedNPCBeliefs.FindOrAdd(NPCID).Entries.Add(BeliefKey, Entry);
+	AuthoritativeState->NPCBeliefs.Add(BeliefKey, Value);
+
+	const FString Payload = FString::Printf(
+		TEXT("{\"NPC\":\"%s\",\"Key\":\"%s\",\"Value\":\"%s\",\"Conf\":%.2f,\"Source\":%d}"),
+		*NPCID.ToString(), *BeliefKey.ToString(), *Value, Entry.Confidence, static_cast<int32>(Source));
+	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Belief.Updated"), false), NPCID, BeliefKey, Payload);
+}
+
+void UCWWorldSimulation::ResetWorldState()
+{
+	if (AuthoritativeState)
+	{
+		AuthoritativeState->ResetState();
+	}
+}
+
+void UCWWorldSimulation::SetSaveGameSeed(int64 NewSeed)
+{
+	if (AuthoritativeState)
+	{
+		AuthoritativeState->SaveGameSeed = NewSeed;
+	}
+}
+
+void UCWWorldSimulation::EnsureContainerExists(FName ContainerID)
+{
+	if (AuthoritativeState && !ContainerID.IsNone())
+	{
+		AuthoritativeState->Containers.FindOrAdd(ContainerID);
+	}
+}
+
+void UCWWorldSimulation::ClearContainer(FName ContainerID)
+{
+	if (AuthoritativeState && !ContainerID.IsNone())
+	{
+		AuthoritativeState->Containers.FindOrAdd(ContainerID).Stacks.Empty();
+	}
+}
+
+void UCWWorldSimulation::SetContainerStacks(FName ContainerID, const TArray<FCWItemStack>& InStacks)
+{
+	if (AuthoritativeState && !ContainerID.IsNone())
+	{
+		AuthoritativeState->Containers.FindOrAdd(ContainerID).Stacks = InStacks;
+	}
+}
+
+bool UCWWorldSimulation::TransferAllContainerItems(FName SourceContainerID, FName DestContainerID, bool bClearSource)
+{
+	if (!AuthoritativeState || SourceContainerID.IsNone() || DestContainerID.IsNone() || SourceContainerID == DestContainerID)
+	{
+		return false;
+	}
+
+	FCWItemStackContainer* SourceCont = AuthoritativeState->Containers.Find(SourceContainerID);
+	if (!SourceCont)
+	{
+		return false;
+	}
+
+	FCWItemStackContainer& DestCont = AuthoritativeState->Containers.FindOrAdd(DestContainerID);
+	DestCont.Stacks.Append(SourceCont->Stacks);
+	if (bClearSource)
+	{
+		SourceCont->Stacks.Empty();
+	}
+	return true;
+}
+
+void UCWWorldSimulation::MarkEntityDead(FName TargetID)
+{
+	if (AuthoritativeState && !TargetID.IsNone())
+	{
+		AuthoritativeState->MarkEntityDead(TargetID);
+	}
+}
+
+void UCWWorldSimulation::UpsertActorDelta(const FCWActorDeltaRecord& DeltaRecord)
+{
+	if (!AuthoritativeState || DeltaRecord.ActorPersistentID.IsNone())
+	{
+		return;
+	}
+	const int32 FoundIdx = AuthoritativeState->ActorDeltas.IndexOfByPredicate([&](const FCWActorDeltaRecord& R)
+	{
+		return R.ActorPersistentID == DeltaRecord.ActorPersistentID;
+	});
+	if (FoundIdx != INDEX_NONE)
+	{
+		AuthoritativeState->ActorDeltas[FoundIdx] = DeltaRecord;
+	}
+	else
+	{
+		AuthoritativeState->ActorDeltas.Add(DeltaRecord);
+	}
 }
 
 int32 UCWWorldSimulation::ModifyRelation(FName SubjectID, FName TargetID, int32 DeltaOrAbsolute, bool bIsAbsolute)
@@ -604,6 +762,25 @@ bool UCWWorldSimulation::ExportDeltaSave(FString& OutJsonString) const
 	}
 	RootObject->SetObjectField(TEXT("RelationMatrix"), RelObj);
 
+	TSharedRef<FJsonObject> IsolatedObj = MakeShared<FJsonObject>();
+	for (const auto& SlicePair : AuthoritativeState->IsolatedNPCBeliefs)
+	{
+		TArray<TSharedPtr<FJsonValue>> EntriesArr;
+		for (const auto& EntryPair : SlicePair.Value.Entries)
+		{
+			TSharedRef<FJsonObject> EObj = MakeShared<FJsonObject>();
+			EObj->SetStringField(TEXT("Key"), EntryPair.Value.Key.ToString());
+			EObj->SetStringField(TEXT("Value"), EntryPair.Value.Value);
+			EObj->SetNumberField(TEXT("Confidence"), EntryPair.Value.Confidence);
+			EObj->SetNumberField(TEXT("Source"), static_cast<int32>(EntryPair.Value.Source));
+			EObj->SetStringField(TEXT("SourceActorID"), EntryPair.Value.SourceActorID.ToString());
+			EObj->SetNumberField(TEXT("LastUpdatedSeqID"), static_cast<double>(EntryPair.Value.LastUpdatedSeqID));
+			EntriesArr.Add(MakeShared<FJsonValueObject>(EObj));
+		}
+		IsolatedObj->SetArrayField(SlicePair.Key.ToString(), EntriesArr);
+	}
+	RootObject->SetObjectField(TEXT("IsolatedNPCBeliefs"), IsolatedObj);
+
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJsonString);
 	return FJsonSerializer::Serialize(RootObject, Writer);
 }
@@ -939,6 +1116,65 @@ bool UCWWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 		}
 	}
 
+	TMap<FName, FCWBeliefSlice> TempIsolatedBeliefs;
+	bool bHasIsolatedBeliefs = false;
+	const TSharedPtr<FJsonObject>* IsolatedJsonObj;
+	if (RootObject->TryGetObjectField(TEXT("IsolatedNPCBeliefs"), IsolatedJsonObj) && IsolatedJsonObj && (*IsolatedJsonObj).IsValid())
+	{
+		bHasIsolatedBeliefs = true;
+		for (const auto& SlicePair : (*IsolatedJsonObj)->Values)
+		{
+			if (!SlicePair.Value.IsValid())
+			{
+				continue;
+			}
+			const TArray<TSharedPtr<FJsonValue>>* EntriesArr = nullptr;
+			if (SlicePair.Value->TryGetArray(EntriesArr) && EntriesArr)
+			{
+				FCWBeliefSlice Slice;
+				for (const TSharedPtr<FJsonValue>& Val : *EntriesArr)
+				{
+					TSharedPtr<FJsonObject> EObj = Val->AsObject();
+					if (!EObj.IsValid())
+					{
+						continue;
+					}
+					FCWBeliefEntry Entry;
+					FString KeyStr, SrcActorStr;
+					if (EObj->TryGetStringField(TEXT("Key"), KeyStr))
+					{
+						Entry.Key = FName(*KeyStr);
+					}
+					EObj->TryGetStringField(TEXT("Value"), Entry.Value);
+					double ConfVal = 1.0;
+					if (EObj->TryGetNumberField(TEXT("Confidence"), ConfVal))
+					{
+						Entry.Confidence = static_cast<float>(ConfVal);
+					}
+					int32 SrcInt = 0;
+					if (EObj->TryGetNumberField(TEXT("Source"), SrcInt))
+					{
+						Entry.Source = static_cast<ECWBeliefSource>(SrcInt);
+					}
+					if (EObj->TryGetStringField(TEXT("SourceActorID"), SrcActorStr))
+					{
+						Entry.SourceActorID = FName(*SrcActorStr);
+					}
+					double SeqNum = 0.0;
+					if (EObj->TryGetNumberField(TEXT("LastUpdatedSeqID"), SeqNum))
+					{
+						Entry.LastUpdatedSeqID = static_cast<int64>(SeqNum);
+					}
+					if (!Entry.Key.IsNone())
+					{
+						Slice.Entries.Add(Entry.Key, Entry);
+					}
+				}
+				TempIsolatedBeliefs.Add(FName(*SlicePair.Key), MoveTemp(Slice));
+			}
+		}
+	}
+
 	// P2-2: 全部解析成功，安全应用至 AuthoritativeState
 	if (bHasContainers)
 	{
@@ -975,6 +1211,10 @@ bool UCWWorldSimulation::ImportDeltaSave(const FString& InJsonString)
 	if (bHasRelations)
 	{
 		AuthoritativeState->RelationMatrix = MoveTemp(TempRelations);
+	}
+	if (bHasIsolatedBeliefs)
+	{
+		AuthoritativeState->IsolatedNPCBeliefs = MoveTemp(TempIsolatedBeliefs);
 	}
 
 	// 广播读档恢复事件 Act.Save.Restored

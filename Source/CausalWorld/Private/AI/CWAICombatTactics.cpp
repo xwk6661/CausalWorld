@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "AI/CWAIController.h"
+#include "AI/CWNPCCognitiveComponent.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -495,6 +496,10 @@ void UCWAICombatTactics::TriggerHostileCombat(ACWAIController* AI, AActor* InAtt
 	ACWNPCCharacter* NPC = AI->GetControlledNPC();
 	if (NPC)
 	{
+		if (UCWNPCCognitiveComponent* CogComp = NPC->GetCognitiveComponent())
+		{
+			CogComp->IncrementEpoch(TEXT("TriggerHostileCombat"));
+		}
 		NPC->CombatTarget = InAttacker;
 		NPC->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Combat_Melee);
 	}

@@ -460,7 +460,7 @@ void UCWCausalOntologyLibrary::BuildDynamicOfferProposals(
 
 	const FName PlayerInv(TEXT("Player_Inventory"));
 	TArray<FName> PlayerItems;
-	if (const FCWItemStackContainer* Inv = WS->Containers.Find(PlayerInv))
+	if (const FCWItemStackContainer* Inv = WS->FindContainer(PlayerInv))
 	{
 		for (const FCWItemStack& Stack : Inv->Stacks)
 		{
@@ -472,14 +472,14 @@ void UCWCausalOntologyLibrary::BuildDynamicOfferProposals(
 	}
 
 	TArray<FName> KnownFactsAndBeliefs;
-	for (const auto& FactPair : WS->GlobalFacts)
+	for (const auto& FactPair : WS->GetGlobalFacts())
 	{
 		if (!FactPair.Key.IsNone())
 		{
 			KnownFactsAndBeliefs.AddUnique(FactPair.Key);
 		}
 	}
-	for (const auto& BeliefPair : WS->NPCBeliefs)
+	for (const auto& BeliefPair : WS->GetNPCBeliefsMap())
 	{
 		if (WS->IsNPCBeliefTrue(BeliefPair.Key))
 		{

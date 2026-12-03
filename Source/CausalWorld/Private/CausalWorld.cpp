@@ -196,6 +196,13 @@ static void RegisterNativeTags()
 	AddTag("Trait.Cautious", "审慎警惕特质");
 	AddTag("Faction.Authority", "执法权威阵营");
 	AddTag("Faction.Clergy", "神职教团阵营");
+
+	// 15. v3.0 事件驱动异步认知规划标签
+	AddTag("Act.Player.PresentEvidence", "玩家当面出示物证");
+	AddTag("Act.Player.Claim", "玩家当面口头告知线索或指控");
+	AddTag("Act.Inspection.AnomalyFound", "两拍搜查发现异常违禁品");
+	AddTag("Act.Inspection.Completed", "两拍搜查完成且未发现异常");
+	AddTag("Act.Knowledge.Reported", "目击情报向权威节点通报送达");
 }
 
 void FCausalWorldModule::StartupModule()

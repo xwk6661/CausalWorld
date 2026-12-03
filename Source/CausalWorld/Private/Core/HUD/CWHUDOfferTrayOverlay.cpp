@@ -306,7 +306,7 @@ void UCWHUDOfferTrayOverlay::DrawPickpocketingModal(ACWHUD* HUD, float ScreenWid
 	UWorld* World = HUD->GetWorld();
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	const FName PocketID = HUD->CurrentPickpocketNPC->GetPocketContainerID();
-	FCWItemStackContainer* PocketCont = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(PocketID) : nullptr;
+	const FCWItemStackContainer* PocketCont = (GM && GM->WorldState) ? GM->WorldState->FindContainer(PocketID) : nullptr;
 
 	HUD->PickpocketStealButtonRects.Empty();
 	HUD->PickpocketSuccessChances.Empty();
@@ -333,7 +333,7 @@ void UCWHUDOfferTrayOverlay::DrawPickpocketingModal(ACWHUD* HUD, float ScreenWid
 
 	if (HUD->bPickpocketPlantTab)
 	{
-		FCWItemStackContainer* PlayerInv = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
+		const FCWItemStackContainer* PlayerInv = (GM && GM->WorldState) ? GM->WorldState->FindContainer(FName(TEXT("Player_Inventory"))) : nullptr;
 		if (PlayerInv)
 		{
 			for (int32 i = 0; i < PlayerInv->Stacks.Num(); ++i)

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Dialogue/CWSemanticProvider.h"
+#include "AI/CWCognitiveTypes.h"
 #include "Interfaces/IHttpRequest.h"
 #include "CWHttpSemanticProvider.generated.h"
 
@@ -29,9 +30,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
 	FString ModelName = TEXT("gpt-4o-mini");
 
-	/** @brief 请求超时秒数（兼容推理模型思考耗时） */
+	/** @brief 请求超时秒数（v3.0 认知规划硬超时收紧至 3.5s） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
-	float TimeoutSeconds = 35.0f;
+	float TimeoutSeconds = 3.5f;
 
 	/** @brief 单次请求最大输出 Token */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
@@ -47,6 +48,15 @@ public:
 
 	/** @brief 按需加载本地 Config/aiworld_llm.json 与环境变量覆盖 */
 	void EnsureConfigLoaded();
+
+	/** @brief v3.0 异步事件驱动 NPC 认知规划请求（仅输出 JSON 提案，3.5s 硬超时，绝不暴露 WorldTruth） */
+	FGuid RequestCognitivePlanAsync(
+		const FCWCognitiveSnapshot& Snapshot,
+		float TimeoutSecOverride,
+		TFunction<void(const FGuid& /*ReqId*/, bool /*bHttpOk*/, int32 /*ElapsedMs*/, const FString& /*RawJson*/)> Callback);
+
+	/** @brief 校验当前是否配置了可用的云端 API Key */
+	bool HasConfiguredApiKey() const;
 
 	virtual FGuid RequestSemanticRouteAsync(const FCWSemanticQueryContext& Context, FOnSemanticRouteCompleted Callback) override;
 	virtual FGuid RequestPostGatePolishAsync(const FCWPostGatePolishContext& Context, FOnPostGatePolishCompleted Callback) override;
@@ -70,6 +80,10 @@ private:
 	/** @brief Stage 2: 仅消费门禁已批准确权结果与公开显示名的后置润色 Prompt */
 	static FString BuildPolishSystemPrompt();
 	static FString BuildPolishUserPrompt(const FCWPostGatePolishContext& Context);
+
+	/** @brief v3.0 认知规划器紧凑 JSON Prompt (<= 700 tokens) */
+	static FString BuildCognitiveSystemPrompt();
+	static FString BuildCognitiveUserPrompt(const FCWCognitiveSnapshot& Snapshot);
 
 	TMap<FGuid, TSharedPtr<IHttpRequest, ESPMode::ThreadSafe>> ActiveRequests;
 

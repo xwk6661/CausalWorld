@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "AI/CWAIController.h"
+#include "AI/CWCognitiveScheduler.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -528,12 +529,33 @@ void UCWAIPackageExecutor::ExecuteReportEventPackage(ACWAIController* AI, float 
 		{
 			if (GM->WorldSimulation && !AI->CurrentPackage.ReportBeliefKey.IsNone())
 			{
-				GM->WorldSimulation->SetNPCBelief(AI->CurrentPackage.ReportBeliefKey, AI->CurrentPackage.ReportBeliefValue);
+				if (TargetAuthority)
+				{
+					GM->WorldSimulation->SetIsolatedNPCBelief(
+						TargetAuthority->NPCID,
+						AI->CurrentPackage.ReportBeliefKey,
+						AI->CurrentPackage.ReportBeliefValue,
+						0.85f,
+						ECWBeliefSource::HeardFromNPC,
+						NPC->NPCID);
+				}
+				else
+				{
+					GM->WorldSimulation->SetNPCBelief(AI->CurrentPackage.ReportBeliefKey, AI->CurrentPackage.ReportBeliefValue);
+				}
 			}
 		}
 
 		if (TargetAuthority)
 		{
+			if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+			{
+				CogScheduler->RequestReplanForNPC(
+					TargetAuthority,
+					0.85f,
+					FString::Printf(TEXT("HeardReportFrom:%s"), *NPC->NPCID.ToString()),
+					false);
+			}
 			if (ACWAIController* AuthAI = TargetAuthority->GetCWAIController())
 			{
 				const FVector CrimeSpot = AI->CurrentPackage.AnchorLocation.IsNearlyZero()

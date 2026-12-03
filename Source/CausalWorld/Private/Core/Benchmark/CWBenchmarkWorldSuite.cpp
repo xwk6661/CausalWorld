@@ -421,9 +421,8 @@ bool UCWBenchmarkWorldSuite::RunImmersionMechanics(UCWBenchmarkRunner* Runner)
 
 		// Seed Ground container with 1 stolen axe
 		FCWItemStack GroundAxe(AxeID, 1, true, FName(TEXT("Town_Foreman")));
-		WorldState->Containers.FindOrAdd(GroundID).Stacks.Empty();
-		WorldState->Containers.FindOrAdd(GroundID).Stacks.Add(GroundAxe);
-		WorldState->Containers.FindOrAdd(PlayerInvID).Stacks.Empty();
+		WorldSimulation->SetContainerStacks(GroundID, { GroundAxe });
+		WorldSimulation->ClearContainer(PlayerInvID);
 
 		bool bMoved = WorldSimulation->MoveItem(GroundID, PlayerInvID, AxeID, 1);
 		if (!bMoved)
@@ -433,7 +432,7 @@ bool UCWBenchmarkWorldSuite::RunImmersionMechanics(UCWBenchmarkRunner* Runner)
 		}
 
 		// Verify ground container is now empty
-		const FCWItemStack* GroundRemaining = WorldState->Containers.Find(GroundID)->Stacks.FindByPredicate(
+		const FCWItemStack* GroundRemaining = WorldState->FindContainer(GroundID)->Stacks.FindByPredicate(
 			[&](const FCWItemStack& S) { return S.ItemID == AxeID; });
 		if (GroundRemaining && GroundRemaining->Count > 0)
 		{
@@ -442,7 +441,7 @@ bool UCWBenchmarkWorldSuite::RunImmersionMechanics(UCWBenchmarkRunner* Runner)
 		}
 
 		// Verify player container has the axe with stolen flag and original owner preserved
-		const FCWItemStack* PlayerAxe = WorldState->Containers.Find(PlayerInvID)->Stacks.FindByPredicate(
+		const FCWItemStack* PlayerAxe = WorldState->FindContainer(PlayerInvID)->Stacks.FindByPredicate(
 			[&](const FCWItemStack& S) { return S.ItemID == AxeID; });
 		if (!PlayerAxe || PlayerAxe->Count != 1 || !PlayerAxe->bIsStolen || PlayerAxe->OriginalOwnerID != FName(TEXT("Town_Foreman")))
 		{
@@ -819,17 +818,17 @@ bool UCWBenchmarkWorldSuite::RunRPGInventoryAndDeltaSave(UCWBenchmarkRunner* Run
 	}
 
 	// Verify bounty was added to BountyLedger for Player
-	int32* PlayerBounty = TestState->BountyLedger.Find(FName(TEXT("Player")));
-	if (!PlayerBounty || *PlayerBounty <= 0)
+	const int32 PlayerBounty = TestState->GetBounty(FName(TEXT("Player")));
+	if (PlayerBounty <= 0)
 	{
 		UE_LOG(LogCW, Error, TEXT("Suite 8 Fail: Crime bounty was not registered against Player!"));
 		return false;
 	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 8.4 Witnessed Theft -> Crime Tag -> Bounty Ledger Verified (Bounty: %d)."), *PlayerBounty);
+	UE_LOG(LogCW, Display, TEXT("  ✔ 8.4 Witnessed Theft -> Crime Tag -> Bounty Ledger Verified (Bounty: %d)."), PlayerBounty);
 
 	// Pay fine to clear bounty
 	TestSim->ClearBounty(FName(TEXT("Player")));
-	if (TestState->BountyLedger.FindRef(FName(TEXT("Player"))) != 0)
+	if (TestState->GetBounty(FName(TEXT("Player"))) != 0)
 	{
 		UE_LOG(LogCW, Error, TEXT("Suite 8 Fail: ClearBounty failed to expunge fine!"));
 		return false;
@@ -842,7 +841,7 @@ bool UCWBenchmarkWorldSuite::RunRPGInventoryAndDeltaSave(UCWBenchmarkRunner* Run
 	TestFact.DisplayName = FText::FromString(TEXT("测试里程碑"));
 	TestFact.StackCount = 1;
 	TestSim->AddGlobalFact(TestFact);
-	TestState->SetEntityHealth(FName(TEXT("NPC_Hans")), 72.0f);
+	TestSim->SyncEntityHealth(FName(TEXT("NPC_Hans")), 72.0f);
 
 	FString DeltaSaveJSON;
 	bool bExported = TestSim->ExportDeltaSave(DeltaSaveJSON);
@@ -853,7 +852,7 @@ bool UCWBenchmarkWorldSuite::RunRPGInventoryAndDeltaSave(UCWBenchmarkRunner* Run
 	}
 
 	// Reset state
-	TestState->ResetState();
+	TestSim->ResetWorldState();
 	if (TestState->GetItemCount(PlayerInvID, FName(TEXT("Item_Silver_Candlestick"))) != 0 || TestState->HasGlobalFact(FName(TEXT("Fact_Test_Milestone"))))
 	{
 		UE_LOG(LogCW, Error, TEXT("Suite 8 Fail: WorldState Reset failed!"));

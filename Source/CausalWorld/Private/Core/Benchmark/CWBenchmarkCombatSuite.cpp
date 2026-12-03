@@ -102,7 +102,7 @@ bool UCWBenchmarkCombatSuite::RunCombatDamageAuthority(UCWBenchmarkRunner* Runne
 	// 3. Single-Writer Authoritative Damage Transaction
 	const FName AttackerID(TEXT("Player"));
 	const FName DummyTargetID(TEXT("Target_TrainingDummy"));
-	TestState->SetEntityHealth(DummyTargetID, 100.0f);
+	TestSim->SyncEntityHealth(DummyTargetID, 100.0f);
 
 	bool bKilled = false;
 	FGameplayTag MeleeTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false);
@@ -116,7 +116,7 @@ bool UCWBenchmarkCombatSuite::RunCombatDamageAuthority(UCWBenchmarkRunner* Runne
 
 	// Verify Event Log contains Act.Combat.Hit
 	bool bFoundHitEvent = false;
-	for (const FCWWorldEvent& Evt : TestState->EventLog)
+	for (const FCWWorldEvent& Evt : TestState->GetEventLog())
 	{
 		if (Evt.EventTag == MeleeTag && Evt.TargetID == DummyTargetID)
 		{
@@ -132,9 +132,9 @@ bool UCWBenchmarkCombatSuite::RunCombatDamageAuthority(UCWBenchmarkRunner* Runne
 
 	// 4. Assault on Guard Crime Bounty Trigger
 	const FName GuardTargetID(TEXT("Guard_Greg"));
-	TestState->SetEntityHealth(GuardTargetID, 120.0f);
+	TestSim->SyncEntityHealth(GuardTargetID, 120.0f);
 	bool bGuardHit = TestSim->ApplyDamage(AttackerID, GuardTargetID, 20.0f, MeleeTag, bKilled);
-	const int32 Bounty = TestState->BountyLedger.FindRef(AttackerID);
+	const int32 Bounty = TestState->GetBounty(AttackerID);
 	if (!bGuardHit || Bounty < 40)
 	{
 		UE_LOG(LogCW, Error, TEXT("[Suite 10] Failed: Assault on Guard did not accrue expected bounty (Bounty=%d)"), Bounty);

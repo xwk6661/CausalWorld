@@ -4,6 +4,9 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWCausalOntologyLibrary.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
+#include "AI/CWNPCCognitiveComponent.h"
+#include "Serialization/JsonSerializer.h"
+#include "Dom/JsonObject.h"
 #include "Core/CWLog.h"
 
 bool UCWActionValidator::ValidateMoveItem(
@@ -350,5 +353,334 @@ FCWPostGateVerdict UCWActionValidator::ValidateSemanticAction(
 		Verdict.FinalSlots.Verb == ECWWorldVerb::DispatchMove ||
 		Verdict.FinalSlots.Verb == ECWWorldVerb::EngageHostile);
 
+	return Verdict;
+}
+
+bool UCWActionValidator::ParseCognitiveProposalJson(const FString& RawJson, FCWCognitiveProposal& OutProposal, FString& OutError)
+{
+	FString Cleaned = RawJson.TrimStartAndEnd();
+	if (Cleaned.StartsWith(TEXT("```")))
+	{
+		int32 FirstNewline = INDEX_NONE;
+		if (Cleaned.FindChar(TEXT('\n'), FirstNewline))
+		{
+			Cleaned = Cleaned.Mid(FirstNewline + 1);
+		}
+		if (Cleaned.EndsWith(TEXT("```")))
+		{
+			Cleaned.LeftChopInline(3);
+		}
+		Cleaned = Cleaned.TrimStartAndEnd();
+	}
+
+	const int32 BraceStart = Cleaned.Find(TEXT("{"));
+	const int32 BraceEnd = Cleaned.Find(TEXT("}"), ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+	if (BraceStart != INDEX_NONE && BraceEnd != INDEX_NONE && BraceEnd > BraceStart)
+	{
+		Cleaned = Cleaned.Mid(BraceStart, BraceEnd - BraceStart + 1);
+	}
+
+	TSharedPtr<FJsonObject> RootObj;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Cleaned);
+	if (!FJsonSerializer::Deserialize(Reader, RootObj) || !RootObj.IsValid())
+	{
+		OutError = TEXT("JSON 反序列化失败");
+		return false;
+	}
+
+	FString GoalStr;
+	if (!RootObj->TryGetStringField(TEXT("goal"), GoalStr) || !UCWNPCCognitiveComponent::ParseGoalFromString(GoalStr, OutProposal.Goal))
+	{
+		OutError = FString::Printf(TEXT("非法或缺失 goal 字段: %s"), *GoalStr);
+		return false;
+	}
+
+	FString TargetStr;
+	if (!RootObj->TryGetStringField(TEXT("target_id"), TargetStr))
+	{
+		TargetStr = TEXT("None");
+	}
+	OutProposal.TargetID = TargetStr.IsEmpty() ? FName(TEXT("None")) : FName(*TargetStr);
+
+	FString EvidenceStr;
+	if (RootObj->TryGetStringField(TEXT("evidence_tag"), EvidenceStr) && !EvidenceStr.IsEmpty())
+	{
+		OutProposal.EvidenceTag = FName(*EvidenceStr);
+	}
+	else
+	{
+		OutProposal.EvidenceTag = FName(TEXT("None"));
+	}
+
+	OutProposal.BeliefUpdates.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* BeliefArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("belief_updates"), BeliefArr) && BeliefArr)
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *BeliefArr)
+		{
+			const TSharedPtr<FJsonObject>* ObjPtr = nullptr;
+			if (Val.IsValid() && Val->TryGetObject(ObjPtr) && ObjPtr && (*ObjPtr).IsValid())
+			{
+				FCWBeliefUpdateProposal BU;
+				FString KeyStr;
+				if ((*ObjPtr)->TryGetStringField(TEXT("key"), KeyStr) && !KeyStr.IsEmpty())
+				{
+					BU.Key = FName(*KeyStr);
+					(*ObjPtr)->TryGetStringField(TEXT("value"), BU.Value);
+					double Conf = 0.8;
+					if ((*ObjPtr)->TryGetNumberField(TEXT("confidence"), Conf))
+					{
+						BU.Confidence = FMath::Clamp(static_cast<float>(Conf), 0.0f, 1.0f);
+					}
+					OutProposal.BeliefUpdates.Add(BU);
+				}
+			}
+		}
+	}
+
+	OutProposal.RelationDeltas.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* RelArr = nullptr;
+	if (RootObj->TryGetArrayField(TEXT("relation_deltas"), RelArr) && RelArr)
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *RelArr)
+		{
+			const TSharedPtr<FJsonObject>* ObjPtr = nullptr;
+			if (Val.IsValid() && Val->TryGetObject(ObjPtr) && ObjPtr && (*ObjPtr).IsValid())
+			{
+				FCWRelationDeltaProposal RD;
+				FString RelTarget;
+				if ((*ObjPtr)->TryGetStringField(TEXT("target_id"), RelTarget) && !RelTarget.IsEmpty())
+				{
+					RD.TargetID = FName(*RelTarget);
+					double DeltaNum = 0.0;
+					(*ObjPtr)->TryGetNumberField(TEXT("delta"), DeltaNum);
+					RD.Delta = FMath::Clamp(FMath::RoundToInt(DeltaNum), -40, 40);
+					OutProposal.RelationDeltas.Add(RD);
+				}
+			}
+		}
+	}
+
+	RootObj->TryGetStringField(TEXT("bark_line"), OutProposal.BarkLine);
+	RootObj->TryGetStringField(TEXT("greeting_brief"), OutProposal.GreetingBrief);
+	return true;
+}
+
+bool UCWActionValidator::SanitizeCognitiveLine(const FString& RawLine, int32 MaxChars, FString& OutCleanLine)
+{
+	OutCleanLine.Empty();
+	FString Work = RawLine.TrimStartAndEnd();
+	if (Work.IsEmpty())
+	{
+		return false;
+	}
+
+	// 严禁内部标识符、协议符号与元游戏出戏词
+	static const TCHAR* ForbiddenTokens[] = {
+		TEXT("NPC_"), TEXT("Item_"), TEXT("Belief."), TEXT("Truth."), TEXT("Fact_"),
+		TEXT("[T:"), TEXT("[M:"), TEXT("面板"), TEXT("筹码"), TEXT("系统"),
+		TEXT("任务"), TEXT("分支"), TEXT("选项"), TEXT("槽位")
+	};
+	for (const TCHAR* Token : ForbiddenTokens)
+	{
+		if (Work.Contains(Token, ESearchCase::IgnoreCase))
+		{
+			return false;
+		}
+	}
+
+	if (MaxChars > 0 && Work.Len() > MaxChars)
+	{
+		Work = Work.Left(MaxChars);
+	}
+	OutCleanLine = Work;
+	return !OutCleanLine.IsEmpty();
+}
+
+FCWCognitiveVerdict UCWActionValidator::ValidateCognitiveProposal(
+	const UCWWorldState* State,
+	const FCWCognitiveSnapshot& Snapshot,
+	const FString& RawJsonOrEmpty,
+	const FCWCognitiveProposal* PreParsedProposal)
+{
+	FCWCognitiveVerdict Verdict;
+	Verdict.bApproved = false;
+
+	if (!State)
+	{
+		Verdict.RejectReason = ECWCognitiveRejectReason::HardGateTargetInvalid;
+		Verdict.RejectDetail = TEXT("WorldState 为空");
+		return Verdict;
+	}
+
+	FCWCognitiveProposal Proposal;
+	if (PreParsedProposal)
+	{
+		Proposal = *PreParsedProposal;
+	}
+	else
+	{
+		FString ParseErr;
+		if (!ParseCognitiveProposalJson(RawJsonOrEmpty, Proposal, ParseErr))
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::SchemaInvalid;
+			Verdict.RejectDetail = ParseErr;
+			return Verdict;
+		}
+	}
+
+	// L1a: 白名单校验 - Goal 与 TargetID
+	if (Snapshot.AllowedGoals.Num() > 0 && !Snapshot.AllowedGoals.Contains(Proposal.Goal))
+	{
+		Verdict.RejectReason = ECWCognitiveRejectReason::WhitelistViolation;
+		Verdict.RejectDetail = FString::Printf(TEXT("Goal %s 不在当前允许列表内"), *UCWNPCCognitiveComponent::GoalToString(Proposal.Goal));
+		Verdict.Proposal = Proposal;
+		return Verdict;
+	}
+
+	if (Proposal.Goal != ECWCognitiveGoal::MaintainRoutine)
+	{
+		if (Proposal.TargetID.IsNone() || Proposal.TargetID == FName(TEXT("None")) ||
+			(Snapshot.AllowedTargets.Num() > 0 && !Snapshot.AllowedTargets.Contains(Proposal.TargetID)))
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::WhitelistViolation;
+			Verdict.RejectDetail = FString::Printf(TEXT("TargetID %s 不在在场合法目标白名单内"), *Proposal.TargetID.ToString());
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+	}
+
+	// L1b: 钳位 RelationDeltas 至 [-40, +40] 并校验 BeliefUpdates 命名空间
+	for (FCWRelationDeltaProposal& RD : Proposal.RelationDeltas)
+	{
+		RD.Delta = FMath::Clamp(RD.Delta, -40, 40);
+	}
+	for (const FCWBeliefUpdateProposal& BU : Proposal.BeliefUpdates)
+	{
+		const FString KeyStr = BU.Key.ToString();
+		if (!KeyStr.StartsWith(TEXT("Belief.")) && !KeyStr.StartsWith(TEXT("Suspect.")))
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::WhitelistViolation;
+			Verdict.RejectDetail = FString::Printf(TEXT("非法认知键命名空间: %s"), *KeyStr);
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+	}
+
+	// L2 硬门禁: 职能权限、敌对阈值与目标存活校验
+	const bool bHasLawCap = Snapshot.Capabilities.Contains(TEXT("EnforceLaw")) || Snapshot.Capabilities.Contains(TEXT("CanLock"));
+	const bool bIsTopAuthority = Snapshot.Capabilities.Contains(TEXT("Authority"));
+
+	if (Proposal.Goal == ECWCognitiveGoal::LockOrGuardZone && !bHasLawCap)
+	{
+		Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+		Verdict.RejectDetail = FString::Printf(TEXT("%s 缺乏 LockOrGuardZone 所需职能权限"), *Snapshot.NPCID.ToString());
+		Verdict.Proposal = Proposal;
+		return Verdict;
+	}
+
+	if (Proposal.Goal == ECWCognitiveGoal::ReportToAuthority)
+	{
+		if (bIsTopAuthority || Proposal.TargetID == Snapshot.NPCID)
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+			Verdict.RejectDetail = TEXT("最高权威或目标为自身时禁止 ReportToAuthority");
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+	}
+
+	if (Proposal.Goal == ECWCognitiveGoal::ConfrontNPC && Proposal.TargetID == Snapshot.NPCID)
+	{
+		Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+		Verdict.RejectDetail = TEXT("NPC 不可对自身执行 ConfrontNPC");
+		Verdict.Proposal = Proposal;
+		return Verdict;
+	}
+
+	if (Proposal.Goal != ECWCognitiveGoal::MaintainRoutine && State->IsEntityDead(Proposal.TargetID))
+	{
+		Verdict.RejectReason = ECWCognitiveRejectReason::HardGateTargetInvalid;
+		Verdict.RejectDetail = FString::Printf(TEXT("目标 %s 已阵亡，拒绝执行 %s"),
+			*Proposal.TargetID.ToString(), *UCWNPCCognitiveComponent::GoalToString(Proposal.Goal));
+		Verdict.Proposal = Proposal;
+		return Verdict;
+	}
+
+	if (Proposal.Goal == ECWCognitiveGoal::EngageHostile)
+	{
+		const int32 RelVal = State->GetRelation(Snapshot.NPCID, Proposal.TargetID, Snapshot.Relations.FindRef(Proposal.TargetID));
+		bool bWitnessedHeavyCrime = false;
+		for (const FCWBeliefEntry& Entry : Snapshot.LocalBeliefs)
+		{
+			const FString K = Entry.Key.ToString();
+			if (Entry.Source == ECWBeliefSource::DirectWitness && (K.Contains(TEXT("Crime")) || K.Contains(TEXT("Assault")) || K.Contains(TEXT("Hostile"))))
+			{
+				bWitnessedHeavyCrime = true;
+				break;
+			}
+		}
+		if (RelVal > -50 && !bWitnessedHeavyCrime)
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+			Verdict.RejectDetail = FString::Printf(TEXT("关系值 %d > -50 且无重罪直接目击，禁止 EngageHostile"), RelVal);
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+	}
+
+	// L2 软门禁: 防上帝视角 (Zero Omniscience) —— 禁止引用不在当前 NPC 局部认知内的证据/真值
+	if (!Proposal.EvidenceTag.IsNone() && Proposal.EvidenceTag != FName(TEXT("None")))
+	{
+		bool bKnownLocally = false;
+		for (const FCWBeliefEntry& Entry : Snapshot.LocalBeliefs)
+		{
+			if (Entry.Key == Proposal.EvidenceTag)
+			{
+				bKnownLocally = true;
+				break;
+			}
+		}
+		if (!bKnownLocally)
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::EpistemicLeak;
+			Verdict.RejectDetail = FString::Printf(TEXT("REJECT_EPISTEMIC_LEAK: 引用了未进入局部认知的证据 %s"), *Proposal.EvidenceTag.ToString());
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+	}
+
+	// L3 台词安全与防出戏清洗 (单行不合规则置空交由规则库兜底，不阻塞计划执行)
+	FString CleanBark;
+	if (!Proposal.BarkLine.IsEmpty())
+	{
+		if (SanitizeCognitiveLine(Proposal.BarkLine, 32, CleanBark))
+		{
+			Proposal.BarkLine = CleanBark;
+		}
+		else
+		{
+			Proposal.BarkLine.Empty();
+			Verdict.bTextSanitizedFallback = true;
+		}
+	}
+
+	FString CleanBrief;
+	if (!Proposal.GreetingBrief.IsEmpty())
+	{
+		if (SanitizeCognitiveLine(Proposal.GreetingBrief, 50, CleanBrief))
+		{
+			Proposal.GreetingBrief = CleanBrief;
+		}
+		else
+		{
+			Proposal.GreetingBrief.Empty();
+			Verdict.bTextSanitizedFallback = true;
+		}
+	}
+
+	Verdict.bApproved = true;
+	Verdict.RejectReason = ECWCognitiveRejectReason::Approved;
+	Verdict.Proposal = MoveTemp(Proposal);
 	return Verdict;
 }

@@ -10,6 +10,8 @@
 #include "Core/HUD/CWHUDPauseOverlay.h"
 #include "UI/CWInventoryWidget.h"
 #include "UI/CWCharacterSheetWidget.h"
+#include "UI/CWCausalTelemetryWidget.h"
+#include "HAL/IConsoleManager.h"
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
@@ -1272,4 +1274,62 @@ void ACWHUD::DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight)
 void ACWHUD::DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight)
 {
 	UCWHUDPauseOverlay::DrawLoadGameBrowserModal(this, ScreenWidth, ScreenHeight);
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GCmdToggleCausalTelemetry(
+	TEXT("cw.Telemetry.Toggle"),
+	TEXT("Toggle the v3.0 Causal Telemetry Diagnostic HUD widget"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World)
+		{
+			return;
+		}
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
+			{
+				HUD->ToggleCausalTelemetry();
+			}
+		}
+	}));
+
+void ACWHUD::ToggleCausalTelemetry()
+{
+	SetCausalTelemetryVisible(!bIsCausalTelemetryVisible);
+}
+
+void ACWHUD::SetCausalTelemetryVisible(bool bVisible)
+{
+	bIsCausalTelemetryVisible = bVisible;
+	APlayerController* PC = GetOwningPlayerController();
+
+	if (bIsCausalTelemetryVisible)
+	{
+		TSubclassOf<UCWCausalTelemetryWidget> WidgetCls = CausalTelemetryWidgetClass
+			? CausalTelemetryWidgetClass
+			: TSubclassOf<UCWCausalTelemetryWidget>(UCWCausalTelemetryWidget::StaticClass());
+
+		if (!ActiveCausalTelemetryWidget && PC && WidgetCls)
+		{
+			ActiveCausalTelemetryWidget = CreateWidget<UCWCausalTelemetryWidget>(PC, WidgetCls);
+		}
+		if (ActiveCausalTelemetryWidget)
+		{
+			if (!ActiveCausalTelemetryWidget->IsInViewport())
+			{
+				ActiveCausalTelemetryWidget->AddToViewport(50);
+			}
+			ActiveCausalTelemetryWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			ActiveCausalTelemetryWidget->ActivateTelemetryOverlay();
+		}
+	}
+	else if (ActiveCausalTelemetryWidget)
+	{
+		ActiveCausalTelemetryWidget->DeactivateTelemetryOverlay();
+		if (ActiveCausalTelemetryWidget->IsInViewport())
+		{
+			ActiveCausalTelemetryWidget->RemoveFromParent();
+		}
+	}
 }

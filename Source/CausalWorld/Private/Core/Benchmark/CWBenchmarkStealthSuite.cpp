@@ -261,7 +261,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 		TestSim->AddItemStack(GroundContainer, FCWItemStack(StolenApples, 5, true, FName(TEXT("Vendor_Cedric"))));
 
 		// Take item unwitnessed -> 0 bounty increase
-		const int32 InitialBounty = TestState->BountyLedger.FindRef(FName(TEXT("Player")));
+		const int32 InitialBounty = TestState->GetBounty(FName(TEXT("Player")));
 		bool bMoved = TestSim->MoveItem(GroundContainer, FName(TEXT("Player_Inventory")), StolenApples, 5, false, FName(TEXT("Player")));
 		if (!bMoved)
 		{
@@ -269,7 +269,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 			return false;
 		}
 
-		const int32 AfterBounty = TestState->BountyLedger.FindRef(FName(TEXT("Player")));
+		const int32 AfterBounty = TestState->GetBounty(FName(TEXT("Player")));
 		if (AfterBounty != InitialBounty)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite 12] Failed: Unwitnessed theft should accrue 0 bounty! (Before %d, After %d)"),
@@ -279,7 +279,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 
 		// When theft IS witnessed by guard, bounty increases
 		TestSim->AddBounty(FName(TEXT("Player")), 50);
-		if (TestState->BountyLedger.FindRef(FName(TEXT("Player"))) != InitialBounty + 50)
+		if (TestState->GetBounty(FName(TEXT("Player"))) != InitialBounty + 50)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite 12] Failed: Witnessed theft should increase player bounty by +50!"));
 			return false;
@@ -300,7 +300,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 		TestSim->AddItemStack(PocketID, FCWItemStack(FName(TEXT("Item_GoldCoin")), 50, false, BenchGuardID));
 
 		// Verify pocket contents before theft
-		const FCWItemStackContainer* PocketBefore = TestState->Containers.Find(PocketID);
+		const FCWItemStackContainer* PocketBefore = TestState->FindContainer(PocketID);
 		if (!PocketBefore || PocketBefore->Stacks.Num() != 2)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite 12] Failed: Guard pocket container initialization failed!"));
@@ -317,7 +317,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 
 		// Verify key is removed from pocket
 		int32 KeyCountInPocket = 0;
-		if (const FCWItemStackContainer* PocketAfter = TestState->Containers.Find(PocketID))
+		if (const FCWItemStackContainer* PocketAfter = TestState->FindContainer(PocketID))
 		{
 			for (const FCWItemStack& Stk : PocketAfter->Stacks)
 			{
@@ -336,17 +336,11 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 		// Simulate NPC Death -> transfers unlooted pocket items into Corpse container
 		// Key was ALREADY pickpocketed, so Corpse must NOT have the key (Single-Writer anti-duplication!)
 		const FName CorpseID = FName(TEXT("Corpse_NPC_Guard_Bench"));
-		FCWItemStackContainer CorpseContainer;
-		if (FCWItemStackContainer* PocketContainer = TestState->Containers.Find(PocketID))
-		{
-			CorpseContainer.Stacks = PocketContainer->Stacks;
-			PocketContainer->Stacks.Empty();
-		}
-		TestState->Containers.Add(CorpseID, CorpseContainer);
+		TestSim->TransferAllContainerItems(PocketID, CorpseID, true);
 
 		int32 KeyCountInCorpse = 0;
 		int32 GoldCountInCorpse = 0;
-		if (const FCWItemStackContainer* CorpseCont = TestState->Containers.Find(CorpseID))
+		if (const FCWItemStackContainer* CorpseCont = TestState->FindContainer(CorpseID))
 		{
 			for (const FCWItemStack& Stk : CorpseCont->Stacks)
 			{
@@ -369,7 +363,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 	// 12.6 Pickpocket Caught Failure Consequences & Crime Dispatch
 	// ---------------------------------------------------------------------------
 	{
-		const int32 PreCrimeBounty = TestState->BountyLedger.FindRef(FName(TEXT("Player")));
+		const int32 PreCrimeBounty = TestState->GetBounty(FName(TEXT("Player")));
 
 		// Emit Crime Pickpocket event
 		const FName CaughtGuard(TEXT("NPC_Guard_NorthGate"));
@@ -388,7 +382,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 
 		// Add crime bounty (+100)
 		TestSim->AddBounty(FName(TEXT("Player")), 100);
-		const int32 PostCrimeBounty = TestState->BountyLedger.FindRef(FName(TEXT("Player")));
+		const int32 PostCrimeBounty = TestState->GetBounty(FName(TEXT("Player")));
 		if (PostCrimeBounty != PreCrimeBounty + 100)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite 12] Failed: Pickpocket failure must accrue +100 bounty! (Expected %d, got %d)"),

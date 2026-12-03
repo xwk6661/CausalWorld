@@ -26,6 +26,7 @@ class UCameraComponent;
 class UCWActionRuleSetDataAsset;
 class UCWNPCPerceptionComponent;
 class UCWTerritoryEscalationComponent;
+class UCWNPCCognitiveComponent;
 
 /**
  * @enum ECWNPCBehaviorPackage
@@ -369,8 +370,16 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Territory")
 	TObjectPtr<UCWTerritoryEscalationComponent> TerritoryEscalation;
 
+	/** @brief v3.0 异步认知纪元、Single-Flight 与预烘焙台词缓存组件 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive")
+	TObjectPtr<UCWNPCCognitiveComponent> CognitiveComponent;
+
 	/** @brief 获取感知组件（带组件类回查兜底） */
 	UCWNPCPerceptionComponent* GetPerceptionComponent() const;
+
+	/** @brief 获取认知组件（带组件类回查兜底） */
+	UFUNCTION(BlueprintPure, Category = "CW|Cognitive")
+	UCWNPCCognitiveComponent* GetCognitiveComponent() const;
 
 	/** @brief SPECIAL 核心属性组件 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SPECIAL")

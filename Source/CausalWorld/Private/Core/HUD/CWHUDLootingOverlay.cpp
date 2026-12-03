@@ -165,7 +165,7 @@ void UCWHUDLootingOverlay::LootItem(ACWHUD* HUD, int32 ItemIndex)
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	if (!GM || !GM->WorldSimulation || !GM->WorldState) return;
 
-	FCWItemStackContainer* CorpseCont = GM->WorldState->Containers.Find(ContainerID);
+	const FCWItemStackContainer* CorpseCont = GM->WorldState->FindContainer(ContainerID);
 	if (!CorpseCont || !CorpseCont->Stacks.IsValidIndex(ItemIndex)) return;
 
 	FCWItemStack TargetStack = CorpseCont->Stacks[ItemIndex];
@@ -197,7 +197,7 @@ void UCWHUDLootingOverlay::LootItem(ACWHUD* HUD, int32 ItemIndex)
 					{
 						UCWPreemptiveFactTracker::CaptureTheftFact(PlayerChar->SpecialStats, TargetStack.ItemID, TargetStack.OriginalOwnerID);
 					}
-					if (FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+					if (const FCWItemStackContainer* PlayerInv = GM->WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
 					{
 						PlayerChar->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
 					}
@@ -242,7 +242,7 @@ void UCWHUDLootingOverlay::LootAllItems(ACWHUD* HUD)
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	if (!GM || !GM->WorldSimulation || !GM->WorldState) return;
 
-	FCWItemStackContainer* CorpseCont = GM->WorldState->Containers.Find(ContainerID);
+	const FCWItemStackContainer* CorpseCont = GM->WorldState->FindContainer(ContainerID);
 	if (!CorpseCont) return;
 
 	int32 TotalTaken = 0;
@@ -282,7 +282,7 @@ void UCWHUDLootingOverlay::LootAllItems(ACWHUD* HUD)
 		{
 			if (PlayerChar->SpecialStats)
 			{
-				if (FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+				if (const FCWItemStackContainer* PlayerInv = GM->WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
 				{
 					PlayerChar->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
 				}
@@ -351,7 +351,7 @@ void UCWHUDLootingOverlay::DrawLootingModal(ACWHUD* HUD, float ScreenWidth, floa
 	// Fetch Container Items
 	UWorld* World = HUD->GetWorld();
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	FCWItemStackContainer* CorpseCont = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(ContainerID) : nullptr;
+	const FCWItemStackContainer* CorpseCont = (GM && GM->WorldState) ? GM->WorldState->FindContainer(ContainerID) : nullptr;
 
 	HUD->LootItemButtonRects.Empty();
 	float ItemY = ModalY + 58.0f;

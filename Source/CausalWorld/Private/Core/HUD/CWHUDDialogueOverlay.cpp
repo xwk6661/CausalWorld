@@ -273,7 +273,7 @@ void UCWHUDDialogueOverlay::ExecuteSceneInteractableOption(ACWHUD* HUD, int32 Op
 			{
 				if (PlayerChar && PlayerChar->SpecialStats)
 				{
-					if (const FCWItemStackContainer* InvCont = GM->WorldState->Containers.Find(PlayerInv))
+					if (const FCWItemStackContainer* InvCont = GM->WorldState->FindContainer(PlayerInv))
 					{
 						PlayerChar->SpecialStats->RecalculateCarryWeight(InvCont->Stacks);
 						PlayerChar->UpdateMovementConstraints();
@@ -348,6 +348,12 @@ void UCWHUDDialogueOverlay::OpenDialogue(ACWHUD* HUD, ACWNPCCharacter* InNPC)
 
 		if (HUD->CurrentDialogueNPC->DialogueSession && HUD->CurrentDialogueNPC->DialogueScript)
 		{
+			const FString NPCIDStr = HUD->CurrentDialogueNPC->NPCID.ToString();
+			const bool bIsMirehavenNPC = NPCIDStr == TEXT("NPC_InquisitorVael") ||
+				NPCIDStr == TEXT("NPC_AbbotCorvus") ||
+				NPCIDStr == TEXT("NPC_ApothecaryNera") ||
+				NPCIDStr == TEXT("NPC_CaravanMasterDorn");
+			HUD->CurrentDialogueNPC->DialogueSession->SetDynamicContextMode(bIsMirehavenNPC);
 			HUD->CurrentDialogueNPC->DialogueSession->StartSession(
 				HUD->CurrentDialogueNPC->DialogueScript,
 				HUD->CurrentDialogueNPC->CurrentDialogueNode,
@@ -735,7 +741,7 @@ void UCWHUDDialogueOverlay::ExecuteChannelOption(ACWHUD* HUD, int32 OptionIndex)
 			if (GM->WorldState)
 			{
 				const FName PlayerInvID(TEXT("Player_Inventory"));
-				if (FCWItemStackContainer* Inv = GM->WorldState->Containers.Find(PlayerInvID))
+				if (const FCWItemStackContainer* Inv = GM->WorldState->FindContainer(PlayerInvID))
 				{
 					for (const FCWItemStack& Stack : Inv->Stacks)
 					{
@@ -768,7 +774,7 @@ void UCWHUDDialogueOverlay::ExecuteChannelOption(ACWHUD* HUD, int32 OptionIndex)
 		{
 			if (GM->WorldState)
 			{
-				Seed = GM->WorldState->SaveGameSeed;
+				Seed = GM->WorldState->GetSaveGameSeed();
 			}
 		}
 	}
@@ -973,8 +979,10 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 	HUD->DrawLine(HistX, HistY + HistH, HistX + HistW, HistY + HistH, GoldBorder, 1.0f);
 	HUD->DrawText(FString::Printf(TEXT("记录 (%d)"), ActiveHistory.Num()), HUD->bShowDialogueHistory ? GoldTitle : FLinearColor(0.86f, 0.90f, 0.96f), HistX + 18.0f, HistY + 4.0f, nullptr, 0.86f);
 
-	// Interactive Tab Toggle Button [筹码组合盘 / 对白分支] (only for NPC dialogue)
-	if (!bIsSceneInteractableMode)
+	// Interactive Tab Toggle Button: 仅保留给非动态语境模式（修道院主链路已废除筹码组合盘）
+	const bool bShowOfferTrayButton = !bIsSceneInteractableMode &&
+		!(HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession && HUD->CurrentDialogueNPC->DialogueSession->IsUsingDynamicContextDialogue());
+	if (bShowOfferTrayButton)
 	{
 		const float TabW = 158.0f;
 		const float TabH = 26.0f;

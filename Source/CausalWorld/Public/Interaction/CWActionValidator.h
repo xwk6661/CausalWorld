@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "UObject/NoExportTypes.h"
 #include "Core/CWTypes.h"
+#include "AI/CWCognitiveTypes.h"
 #include "CWActionValidator.generated.h"
 
 class UCWWorldState;
@@ -72,4 +73,21 @@ public:
 		const UCWActionRuleSetDataAsset* RuleSet,
 		const FCWSemanticQueryContext& Context,
 		const FCWSevenSlotOutput& ProposedSlots);
+
+	// -----------------------------------------------------------------------
+	// v3.0 异步认知提案三层防护漏斗 (L1 Schema/Whitelist -> L2 Hard/Soft Gate -> L3 Sanitizer)
+	// -----------------------------------------------------------------------
+
+	/** @brief L1: 从模型原始 JSON 文本解析为 FCWCognitiveProposal（容错 Markdown 代码围栏） */
+	static bool ParseCognitiveProposalJson(const FString& RawJson, FCWCognitiveProposal& OutProposal, FString& OutError);
+
+	/** @brief L1 + L2 + L3 完整三层校验：硬门禁（职能/阈值/目标存活）+ 软门禁（防偷看真值 REJECT_EPISTEMIC_LEAK）+ 台词清洗 */
+	static FCWCognitiveVerdict ValidateCognitiveProposal(
+		const UCWWorldState* State,
+		const FCWCognitiveSnapshot& Snapshot,
+		const FString& RawJsonOrEmpty,
+		const FCWCognitiveProposal* PreParsedProposal = nullptr);
+
+	/** @brief L3: 台词安全与防出戏清洗（硬截断、过滤内部 ID 与元游戏词） */
+	static bool SanitizeCognitiveLine(const FString& RawLine, int32 MaxChars, FString& OutCleanLine);
 };

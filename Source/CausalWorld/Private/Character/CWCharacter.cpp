@@ -409,7 +409,7 @@ void ACWCharacter::BeginPlay()
 			if (SpecialStats && GM->WorldState)
 			{
 				const FName PlayerID(TEXT("Player"));
-				if (GM->WorldState->EntityHealth.Contains(PlayerID))
+				if (GM->WorldState->HasEntityHealth(PlayerID))
 				{
 					SpecialStats->CurrentHealth = GM->WorldState->GetEntityHealth(PlayerID, SpecialStats->GetMaxHealth());
 				}
@@ -419,10 +419,6 @@ void ACWCharacter::BeginPlay()
 					if (GM->WorldSimulation)
 					{
 						GM->WorldSimulation->SyncEntityHealth(PlayerID, SpecialStats->CurrentHealth);
-					}
-					else
-					{
-						GM->WorldState->SetEntityHealth(PlayerID, SpecialStats->CurrentHealth);
 					}
 				}
 				SpecialStats->OnSpecialStatsChanged.Broadcast();
@@ -501,6 +497,7 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::G, IE_Pressed, this, &ACWCharacter::OnToggleSlomo).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &ACWCharacter::OnToggleCombatDebug).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::N, IE_Pressed, this, &ACWCharacter::OnTogglePerceptionDebug).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::F8, IE_Pressed, this, &ACWCharacter::OnToggleCausalTelemetry).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::F9, IE_Pressed, this, &ACWCharacter::QuickLoadGame).bExecuteWhenPaused = true;
 
 	// 潜行模式按键绑定 (C / Left Control)
@@ -816,6 +813,16 @@ void ACWCharacter::OnToggleCharacterSheet()
 	if (AIHUD)
 	{
 		AIHUD->ToggleCharacterSheet();
+	}
+}
+
+void ACWCharacter::OnToggleCausalTelemetry()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD)
+	{
+		AIHUD->ToggleCausalTelemetry();
 	}
 }
 
@@ -1143,7 +1150,7 @@ void ACWCharacter::OnDropItem()
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	if (GM && GM->WorldState)
 	{
-		if (FCWItemStackContainer* Inv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+		if (const FCWItemStackContainer* Inv = GM->WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
 		{
 			if (Inv->Stacks.Num() > 0)
 			{

@@ -162,7 +162,7 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 	UWorld* World = HUD->GetWorld();
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 	const UCWWorldState* WS = GM ? GM->WorldState : nullptr;
-	const FCWItemStackContainer* Inv = WS ? WS->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
+	const FCWItemStackContainer* Inv = WS ? WS->FindContainer(FName(TEXT("Player_Inventory"))) : nullptr;
 	if (Stats && Inv)
 	{
 		Stats->RecalculateCarryWeight(Inv->Stacks);
@@ -255,10 +255,7 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 	int32 GuardBounty = 0;
 	if (WS)
 	{
-		if (const int32* BVal = WS->BountyLedger.Find(FName(TEXT("Player"))))
-		{
-			GuardBounty = *BVal;
-		}
+		GuardBounty = WS->GetBounty(FName(TEXT("Player")));
 	}
 	HUD->DrawRect(GuardBounty > 0 ? FLinearColor(0.22f, 0.05f, 0.06f, 0.90f) : FLinearColor(0.05f, 0.11f, 0.14f, 0.90f), CrestX, LeftY, CrestW, 56.0f);
 	HUD->DrawLine(CrestX, LeftY, CrestX + CrestW, LeftY, GuardBounty > 0 ? FLinearColor(0.95f, 0.30f, 0.30f) : FLinearColor(0.30f, 0.72f, 0.85f), 1.0f);

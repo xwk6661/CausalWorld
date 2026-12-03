@@ -8,6 +8,7 @@
 #include "CWWorldClockSubsystem.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWorldClockHourChangedSignature, int32, NewHour, int32, DayIndex);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnCrisisExpiredSignature);
 
 /**
  * @class UCWWorldClockSubsystem
@@ -78,6 +79,25 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "CW|WorldClock")
 	FOnWorldClockHourChangedSignature OnHourChanged;
 
+	/** @brief v3.0 危机倒计时（如黑盐修道院 5 分钟天亮封锁倒计时） */
+	UFUNCTION(BlueprintCallable, Category = "CW|CrisisClock")
+	void StartCrisisCountdown(float DurationSeconds = 300.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "CW|CrisisClock")
+	void StopCrisisCountdown();
+
+	UFUNCTION(BlueprintPure, Category = "CW|CrisisClock")
+	float GetCrisisRemainingSeconds() const { return CrisisRemainingSeconds; }
+
+	UFUNCTION(BlueprintPure, Category = "CW|CrisisClock")
+	bool IsCrisisActive() const { return bCrisisActive; }
+
+	UFUNCTION(BlueprintPure, Category = "CW|CrisisClock")
+	bool IsCrisisExpired() const { return bCrisisExpired; }
+
+	UPROPERTY(BlueprintAssignable, Category = "CW|CrisisClock")
+	FOnCrisisExpiredSignature OnCrisisExpired;
+
 private:
 	/** @brief 当前小时数，默认 14:00 (日间活跃时段) */
 	float CurrentHour = 14.0f;
@@ -96,4 +116,9 @@ private:
 
 	/** @brief 暂停开关 */
 	bool bClockPaused = false;
+
+	/** @brief 危机倒计时状态 */
+	bool bCrisisActive = false;
+	bool bCrisisExpired = false;
+	float CrisisRemainingSeconds = 300.0f;
 };

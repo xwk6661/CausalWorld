@@ -79,7 +79,7 @@ void UCWOfferTrayWidget::CollectCategorizedChips(
 		return ItemID == FName(TEXT("Item_Ration")) || ItemID == FName(TEXT("Item_Potion_Health"));
 	};
 
-	if (const FCWItemStackContainer* PlayerInv = WS->Containers.Find(FName(TEXT("Player_Inventory"))))
+	if (const FCWItemStackContainer* PlayerInv = WS->FindContainer(FName(TEXT("Player_Inventory"))))
 	{
 		for (const FCWItemStack& Stack : PlayerInv->Stacks)
 		{
@@ -90,7 +90,7 @@ void UCWOfferTrayWidget::CollectCategorizedChips(
 		}
 	}
 
-	for (const auto& FactPair : WS->GlobalFacts)
+	for (const auto& FactPair : WS->GetGlobalFacts())
 	{
 		const FString FactStr = FactPair.Key.ToString();
 		if (FactStr.StartsWith(TEXT("Item_")) || FactStr.StartsWith(TEXT("TopicFact_")))

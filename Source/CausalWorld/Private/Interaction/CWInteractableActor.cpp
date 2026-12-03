@@ -296,7 +296,7 @@ bool ACWInteractableActor::HasRequiredFact(const UCWWorldSimulation* Sim) const
 		return false;
 	}
 
-	for (const auto& Kvp : Sim->AuthoritativeState->GlobalFacts)
+	for (const auto& Kvp : Sim->AuthoritativeState->GetGlobalFacts())
 	{
 		if (Kvp.Value.AtomicTuple.ActionOrEffectTag == RequiredFactTag ||
 			Kvp.Value.NativeFuncTags.HasTag(RequiredFactTag))
@@ -314,7 +314,7 @@ bool ACWInteractableActor::HasRequiredKey(const UCWWorldSimulation* Sim) const
 		return false;
 	}
 
-	if (const FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
+	if (const FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->FindContainer(FName(TEXT("Player_Inventory"))))
 	{
 		for (const FCWItemStack& Stack : PlayerInv->Stacks)
 		{
@@ -451,7 +451,7 @@ void ACWInteractableActor::EnsureContainerInitialized(UCWWorldSimulation* Sim)
 	}
 
 	const FName SourceChestID = InteractableID.IsNone() ? FName(TEXT("Container_AlleyChest")) : InteractableID;
-	if (!Sim->AuthoritativeState->Containers.Contains(SourceChestID))
+	if (!Sim->AuthoritativeState->HasContainer(SourceChestID))
 	{
 		if (!ContainedItemID.IsNone() && ContainedItemCount > 0)
 		{
@@ -491,7 +491,7 @@ int32 ACWInteractableActor::GetRemainingContainerItemCount(const UCWWorldState* 
 	const FName SourceChestID = InteractableID.IsNone() ? FName(TEXT("Container_AlleyChest")) : InteractableID;
 	if (State)
 	{
-		if (const FCWItemStackContainer* Cont = State->Containers.Find(SourceChestID))
+		if (const FCWItemStackContainer* Cont = State->FindContainer(SourceChestID))
 		{
 			int32 Count = 0;
 			for (const FCWItemStack& Stk : Cont->Stacks)
@@ -690,7 +690,7 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 		if (Sim && Sim->AuthoritativeState)
 		{
 			const FName SourceChestID = InteractableID.IsNone() ? FName(TEXT("Container_AlleyChest")) : InteractableID;
-			if (const FCWItemStackContainer* ChestCont = Sim->AuthoritativeState->Containers.Find(SourceChestID))
+			if (const FCWItemStackContainer* ChestCont = Sim->AuthoritativeState->FindContainer(SourceChestID))
 			{
 				TArray<FCWItemStack> CopyStacks = ChestCont->Stacks;
 				for (const FCWItemStack& Stk : CopyStacks)
@@ -713,7 +713,7 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 				{
 					UCWPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
 				}
-				if (FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
+				if (const FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->FindContainer(FName(TEXT("Player_Inventory"))))
 				{
 					Interactor->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
 					Interactor->UpdateMovementConstraints();
@@ -787,7 +787,7 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 			{
 				if (Sim->DestroyItemWithTruth(PlayerInv, TargetItemToBurn, 1, TruthKey))
 				{
-					if (const FCWItemStackContainer* PlayerCont = Sim->AuthoritativeState->Containers.Find(PlayerInv))
+					if (const FCWItemStackContainer* PlayerCont = Sim->AuthoritativeState->FindContainer(PlayerInv))
 					{
 						if (Interactor->SpecialStats)
 						{
@@ -837,7 +837,7 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 				bUnlockedByKey = true;
 				if (Sim->AuthoritativeState)
 				{
-					if (const FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->Containers.Find(FName(TEXT("Player_Inventory"))))
+					if (const FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->FindContainer(FName(TEXT("Player_Inventory"))))
 					{
 						if (Interactor->SpecialStats)
 						{

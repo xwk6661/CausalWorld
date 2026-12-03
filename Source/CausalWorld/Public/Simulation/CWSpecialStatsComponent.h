@@ -379,7 +379,7 @@ public:
 
 	/** 当特定任务结案达成时，将底账中的恩怨沉淀归档至全局事实库 */
 	UFUNCTION(BlueprintCallable, Category = "Memory")
-	void ArchiveSettledMemories(FName QuestID, UCWWorldState* WorldState);
+	void ArchiveSettledMemories(FName QuestID, class UCWWorldSimulation* WorldSimulation);
 
 	/** 添加语义载荷条目 */
 	UFUNCTION(BlueprintCallable, Category = "Payloads")

@@ -16,6 +16,7 @@
 #include "Interaction/CWActionRuleSetDataAsset.h"
 #include "Interaction/CWInteractableActor.h"
 #include "AI/CWAIController.h"
+#include "AI/CWCognitiveScheduler.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWHUD.h"
 #include "Character/CWCharacter.h"
@@ -119,7 +120,7 @@ namespace
 			Ctx.PlayerCoins = GM->WorldState->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")));
 
 			// 仅向语义层暴露非涉密公开认知（NPCBeliefs + 已公开真相关闭键），严禁全量泄漏秘密 WorldTruth
-			for (const auto& Kvp : GM->WorldState->NPCBeliefs)
+			for (const auto& Kvp : GM->WorldState->GetNPCBeliefsMap())
 			{
 				Ctx.VisibleNPCBeliefs.Add(Kvp.Key, Kvp.Value);
 			}
@@ -134,7 +135,7 @@ namespace
 
 			// 组装玩家已掌握的事实与背包持有摘要（过滤内部 TopicFact_ 避免稀释 AI 注意力）
 			TArray<FString> KnownParts;
-			for (const auto& FP : GM->WorldState->GlobalFacts)
+			for (const auto& FP : GM->WorldState->GetGlobalFacts())
 			{
 				const FString KeyStr = FP.Key.ToString();
 				if (KeyStr.StartsWith(TEXT("TopicFact_")))
@@ -143,7 +144,7 @@ namespace
 				}
 				KnownParts.Add(FString::Printf(TEXT("Fact:%s(%s)"), *KeyStr, *FCWItemUtils::GetItemDisplayName(FP.Key).ToString()));
 			}
-			if (const FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+			if (const FCWItemStackContainer* PlayerInv = GM->WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
 			{
 				TArray<FString> InvNames;
 				for (const FCWItemStack& Stk : PlayerInv->Stacks)
@@ -158,7 +159,7 @@ namespace
 					KnownParts.Add(FString::Printf(TEXT("HeldItems:[%s]"), *FString::Join(InvNames, TEXT(", "))));
 				}
 			}
-			const int32 PlayerBounty = GM->WorldState->BountyLedger.FindRef(FName(TEXT("Player")));
+			const int32 PlayerBounty = GM->WorldState->GetBounty(FName(TEXT("Player")));
 			if (PlayerBounty > 0)
 			{
 				KnownParts.Add(FString::Printf(TEXT("PlayerBounty:%d"), PlayerBounty));
@@ -229,7 +230,7 @@ FCWPickpocketAttemptResult UCWSemanticNegotiationService::ExecutePlantItemAttemp
 	}
 
 	const FName PlayerInv(TEXT("Player_Inventory"));
-	const FCWItemStackContainer* PlayerCont = GM->WorldState->Containers.Find(PlayerInv);
+	const FCWItemStackContainer* PlayerCont = GM->WorldState->FindContainer(PlayerInv);
 	if (!PlayerCont || !PlayerCont->Stacks.IsValidIndex(PlayerInvIndex))
 	{
 		Result.bValidAttempt = true;
@@ -859,7 +860,7 @@ void UCWSemanticNegotiationService::SettleTwoBeatAction(UCWInteractionFlowDispat
 		TArray<TPair<FName, int32>> ContrabandStacks;
 		bool bFoundCipher = false;
 		bool bFoundPoison = false;
-		if (const FCWItemStackContainer* PocketCont = GM->WorldState->Containers.Find(TargetPocket))
+		if (const FCWItemStackContainer* PocketCont = GM->WorldState->FindContainer(TargetPocket))
 		{
 			for (const FCWItemStack& Stk : PocketCont->Stacks)
 			{
@@ -887,9 +888,20 @@ void UCWSemanticNegotiationService::SettleTwoBeatAction(UCWInteractionFlowDispat
 			}
 			if (bFoundPoison)
 			{
-				GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("true"));
+				GM->WorldSimulation->SetIsolatedNPCBelief(
+					ActingNPC->NPCID, FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("true"),
+					1.0f, ECWBeliefSource::PhysicalInspection, TargetID);
 			}
 			GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.Player.Exonerated")), TEXT("true"));
+			GM->WorldSimulation->EmitEvent(
+				FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Inspection.AnomalyFound")), false),
+				ActingNPC->NPCID, TargetID, TEXT("{\"FoundContraband\":true}"));
+			if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+			{
+				CogScheduler->NotifyTwoBeatInspectionSettled(
+					ActingNPC, TargetID, true,
+					FString::Printf(TEXT("Inspection on %s found contraband"), *TargetID.ToString()));
+			}
 			if (TargetNPC && !TargetNPC->IsDead())
 			{
 				TargetNPC->PlayGesture(FName(TEXT("Pain")), 1.15f);
@@ -957,7 +969,16 @@ void UCWSemanticNegotiationService::SettleTwoBeatAction(UCWInteractionFlowDispat
 		else
 		{
 			// 搜查无果：并未在兜里发现赃物，洗清或驳回指控
-			GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.CorvusCleared")), TEXT("true"));
+			GM->WorldSimulation->SetIsolatedNPCBelief(
+				ActingNPC->NPCID, FName(TEXT("Belief.Vael.CorvusCleared")), TEXT("true"),
+				1.0f, ECWBeliefSource::PhysicalInspection, TargetID);
+			GM->WorldSimulation->EmitEvent(
+				FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Inspection.Completed")), false),
+				ActingNPC->NPCID, TargetID, TEXT("{\"FoundContraband\":false}"));
+			if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+			{
+				CogScheduler->NotifyTwoBeatInspectionSettled(ActingNPC, TargetID, false, TEXT(""));
+			}
 			const FString ReceiptLine = GM->TextAssembler->AssembleBeat2Receipt(
 				ActingNPC->NPCID, FName(TEXT("Beat2_Inspect_Clean")), TargetID, ActingNPC->DialogueState);
 			if (ACWAIController* AI = ActingNPC->GetCWAIController())

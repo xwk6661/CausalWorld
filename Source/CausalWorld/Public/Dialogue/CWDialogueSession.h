@@ -114,6 +114,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dialogue|Runtime")
 	bool IsUsingFlatTopicCards() const;
 
+	/** @brief v3.0: 开启/查询“零分支树动态语境选项 + 预烘焙 GreetingBrief”模式 */
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|Runtime")
+	void SetDynamicContextMode(bool bEnabled);
+
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Runtime")
+	bool IsUsingDynamicContextDialogue() const { return bUseDynamicContextMode; }
+
+	/** @brief v3.0: 获取预烘焙 GreetingBrief (0ms) 或扁平规则库兜底开场白 */
+	FString ResolveDynamicOpeningText() const;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	bool bUseDynamicContextMode = false;
+
 	/** @brief 当前会话是否已结束 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
 	bool bIsEnded;
