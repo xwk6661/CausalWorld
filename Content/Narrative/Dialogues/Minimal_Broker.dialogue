@@ -1,0 +1,28 @@
+# ==============================================================================
+# Minimal_Broker.dialogue
+# 最小接入示例 · 交易 NPC（NPC_Min_Broker）
+# ==============================================================================
+
+:Greeting
+Speaker: 货栈掮客·玛尔塔
+Emotion: GREED
+Text: 稀客。我这儿什么都收，也什么都能卖——只要价钱合适。你手上要是有带印的、带锁的、来路说不清的东西，都可以摆出来谈谈。
+RevisitText: 「怎么，又有货要出手？」
+Tail: 我只认实货，不听故事。
+  * 【谈买卖 · 交割物件】把随身物件摆上柜台议价……
+    [channel 3]
+    [goto OpenTradeTray]
+  * 打听这院子里的风声
+    [channel 1]
+    [goto AskRumors]
+  * 告辞
+    [goto end]
+
+:AskRumors
+Speaker: 货栈掮客·玛尔塔
+Emotion: SUSPICIOUS
+Text: 风声？工头塞德里克这几天把库房锁得比棺材还紧，说账上少了三笔。要我说，东西没长腿，钥匙倒是有腿的。
+  * 回到刚才的话题
+    [goto Greeting]
+  * 告辞
+    [goto end]

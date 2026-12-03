@@ -1,4 +1,4 @@
-// Copyright CausalWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/CWGameModeBase.h"
 #include "Core/CWBenchmarkRunner.h"
@@ -599,3 +599,89 @@ void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
 	});
 }
 
+
+void UCWVisualProbeSubsystem::RunMinimalVisualProbe(ACWGameModeBase* GM)
+{
+	if (!GM) { return; }
+
+	UWorld* World = GM->GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PC || !PlayerChar)
+	{
+		UE_LOG(LogCW, Warning, TEXT("[MinimalProbe] 玩家尚未就绪，跳过探针。"));
+		return;
+	}
+
+	if (GEngine)
+	{
+		GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
+	}
+
+	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
+	TWeakObjectPtr<APlayerController> WeakPC(PC);
+
+	auto Snapshot = [](const FString& Label)
+	{
+		UE_LOG(LogCW, Warning, TEXT("[MinimalProbe] >>> Capture: %s"), *Label);
+		FScreenshotRequest::RequestScreenshot(Label, false, false);
+	};
+
+	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
+	{
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
+	};
+
+	auto StandInFrontOf = [WeakChar, WeakPC](const FVector& TargetLocation, float Distance, float HeightOffset)
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid())
+		{
+			return;
+		}
+		const FVector From = TargetLocation + FVector(0.0f, -Distance, HeightOffset);
+		WeakChar->SetActorLocation(From, false, nullptr, ETeleportType::TeleportPhysics);
+		const FRotator LookAt = (TargetLocation - From).Rotation();
+		WeakPC->SetControlRotation(FRotator(0.0f, LookAt.Yaw, 0.0f));
+	};
+
+	// 01：出生点默认视角（验证数据装配的地面与两名 NPC 是否按坐标落位）
+	ScheduleAt(0.9f, [Snapshot]() { Snapshot(TEXT("Minimal_01_Spawn")); });
+
+	// 02：走到上锁工具箱前（验证道具与交互提示由 JSON 驱动生成）
+	ScheduleAt(2.4f, [World, Snapshot, StandInFrontOf]()
+	{
+		for (TActorIterator<ACWInteractableActor> It(World); It; ++It)
+		{
+			if ((*It)->InteractableID == FName(TEXT("Chest_Min_Locked")))
+			{
+				StandInFrontOf((*It)->GetActorLocation(), 230.0f, 100.0f);
+				break;
+			}
+		}
+		Snapshot(TEXT("Minimal_02_LockedChest"));
+	});
+
+	// 03：面向授权 NPC（验证动作白名单与对话脚本均由数据注入）
+	ScheduleAt(4.0f, [World, Snapshot, StandInFrontOf]()
+	{
+		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		{
+			if ((*It)->NPCID == FName(TEXT("NPC_Min_Steward")))
+			{
+				StandInFrontOf((*It)->GetActorLocation(), 240.0f, 0.0f);
+				break;
+			}
+		}
+		Snapshot(TEXT("Minimal_03_Steward"));
+	});
+
+	ScheduleAt(5.4f, []()
+	{
+		UE_LOG(LogCW, Warning, TEXT("[MinimalProbe] 三机位截图抓取完毕。"));
+		if (FParse::Param(FCommandLine::Get(), TEXT("cwminimalprobeexit")))
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+	});
+}

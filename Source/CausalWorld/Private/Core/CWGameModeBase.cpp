@@ -1,7 +1,8 @@
-// Copyright CausalWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/CWGameModeBase.h"
 #include "Core/Scene/CWSceneSetupSubsystem.h"
+#include "Core/Scene/CWSceneDefinitionDataAsset.h"
 #include "Core/Scene/CWVisualProbeSubsystem.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Combat/CWCombatComponent.h"
@@ -257,6 +258,14 @@ void ACWGameModeBase::StartPlay()
 				RunMirehavenVisualProbe();
 			}
 		}
+		else if (MapName.Contains(TEXT("MinimalSandbox")))
+		{
+			SetupMinimalSandboxScene();
+			if (FParse::Param(FCommandLine::Get(), TEXT("cwminimalprobe")))
+			{
+				RunMinimalVisualProbe();
+			}
+		}
 		else
 		{
 #if WITH_EDITOR
@@ -397,4 +406,38 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 void ACWGameModeBase::RunMirehavenVisualProbe()
 {
 	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWVisualProbeSubsystem>()) { Sub->RunMirehavenVisualProbe(this); } }
+}
+bool ACWGameModeBase::SetupMinimalSandboxScene()
+{
+	UWorld* W = GetWorld();
+	if (!W)
+	{
+		return false;
+	}
+
+	// 通道一：优先使用编辑器烘焙 / 策划配置的 DataAsset
+	UCWSceneDefinitionDataAsset* Definition = LoadObject<UCWSceneDefinitionDataAsset>(
+		nullptr, TEXT("/Game/SceneDefs/DA_MinimalSandbox.DA_MinimalSandbox"));
+
+	// 通道二：资产缺失时回退读取 Content/SceneDefs/*.json（纯命令行 / CI 可复现）
+	if (!Definition)
+	{
+		FString LoadError;
+		Definition = UCWSceneDefinitionDataAsset::LoadFromJsonFile(this, TEXT("SceneDefs/MinimalSandbox.json"), LoadError);
+		if (!Definition)
+		{
+			UE_LOG(LogCW, Error, TEXT("[MinimalSandbox] 场景定义加载失败: %s"), *LoadError);
+			return false;
+		}
+	}
+
+	if (UCWSceneSetupSubsystem* Sub = W->GetSubsystem<UCWSceneSetupSubsystem>())
+	{
+		return Sub->SetupFromDefinition(this, Definition);
+	}
+	return false;
+}
+void ACWGameModeBase::RunMinimalVisualProbe()
+{
+	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWVisualProbeSubsystem>()) { Sub->RunMinimalVisualProbe(this); } }
 }

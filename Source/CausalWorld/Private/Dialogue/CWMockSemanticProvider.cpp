@@ -1,4 +1,4 @@
-// Copyright CausalWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWAgentMind.h"
@@ -291,6 +291,74 @@ FCWSevenSlotOutput UCWMockSemanticProvider::EvaluateDeterministic7Slot(const FCW
 		}
 
 		return Apply(TEXT("[T:REJECT][M:Node_None][E:HOSTILE][F:F_DENY_RULE][R:R_LOW_DISPOSITION][A:Verb.None][X:None]"));
+	}
+
+	// =========================================================================
+	// 5. 通用数据驱动兜底（任意非 Mirehaven 原型 NPC）
+	//
+	// 仅当该 NPC 由 UCWSceneDefinitionDataAsset 注入了非空动作白名单时生效：
+	// 这里只负责"提出一个语义合理的 7-Slot 提案"，是否真的放行仍由
+	// UCWActionValidator 的硬/软门禁按 RuleSet 与背包实况裁决，
+	// 因此不会放松任何既有安全边界（白名单外依然被 L2 拒绝）。
+	// =========================================================================
+	if (Context.AllowedVerbs.Num() > 0)
+	{
+		const bool bHasChip = Context.SelectedChipIDs.Num() > 0;
+		const FName FirstChip = bHasChip ? Context.SelectedChipIDs[0] : NAME_None;
+		const bool bHasTarget = !OptTarget.IsNone() && OptTarget != FName(TEXT("None"));
+
+		const bool bCanGrant = Context.AllowedVerbs.Contains(ECWWorldVerb::GrantAccess);
+		const bool bCanTransfer = Context.AllowedVerbs.Contains(ECWWorldVerb::TransferItem);
+		const bool bCanService = Context.AllowedVerbs.Contains(ECWWorldVerb::PerformService);
+		const bool bCanBelief = Context.AllowedVerbs.Contains(ECWWorldVerb::UpdateBelief);
+
+		// 揭发/指证：拥有认知写入权时更新局部信念
+		if (Context.Intent == ECWSocialIntent::ExposeOrAccuse && bCanBelief && bHasChip)
+		{
+			return Apply(FString::Printf(
+				TEXT("[T:DECISIVE][M:Node_Generic][E:ALERT][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.UpdateBelief][X:%s]"),
+				*(bHasTarget ? OptTarget.ToString() : FirstChip.ToString())));
+		}
+
+		// 委托服务：拥有服务权时执行（门禁会核对物证与职能）
+		if (Context.Intent == ECWSocialIntent::RequestService && bCanService && bHasChip)
+		{
+			return Apply(FString::Printf(
+				TEXT("[T:DECISIVE][M:Node_Generic][E:CALM][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.PerformService][X:%s]"),
+				*FirstChip.ToString()));
+		}
+
+		// 请求通行：必须出示至少一件凭据，且该 NPC 拥有放行权
+		if (Context.Intent == ECWSocialIntent::RequestAccess && bCanGrant)
+		{
+			if (bHasChip)
+			{
+				return Apply(FString::Printf(
+					TEXT("[T:DECISIVE][M:Node_Generic][E:COOPERATIVE][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.GrantAccess][X:%s]"),
+					*(bHasTarget ? OptTarget.ToString() : FirstChip.ToString())));
+			}
+			return Apply(TEXT("[T:PARTIAL][M:Node_Generic][E:DEFENSIVE][F:F_ASK_GAP][R:R_MISSING_EVIDENCE_OR_ITEM][A:Verb.None][X:None]"));
+		}
+
+		// 交易：有筹码即交割，无筹码则索要
+		if (Context.Intent == ECWSocialIntent::TradeOrOffer && bCanTransfer)
+		{
+			if (bHasChip && bHasTarget)
+			{
+				return Apply(FString::Printf(
+					TEXT("[T:LEVERAGE][M:Node_Generic][E:COOPERATIVE][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.TransferItem][X:%s]"),
+					*OptTarget.ToString()));
+			}
+			return Apply(TEXT("[T:PARTIAL][M:Node_Generic][E:SUSPICIOUS][F:F_ASK_GAP][R:R_INSUFFICIENT_RESOURCES][A:Verb.None][X:None]"));
+		}
+
+		// 无匹配权能：按职能越权拒绝
+		if (Context.Intent == ECWSocialIntent::IntimidateOrExtort || Context.Intent == ECWSocialIntent::ExposeOrAccuse)
+		{
+			return Apply(TEXT("[T:INVALID_AUTH][M:Node_Generic][E:DEFENSIVE][F:F_DENY_RULE][R:R_UNAUTHORIZED_ACTION][A:Verb.None][X:None]"));
+		}
+
+		return Apply(TEXT("[T:PARTIAL][M:Node_Generic][E:SUSPICIOUS][F:F_ASK_GAP][R:R_UNMET_PREREQUISITE][A:Verb.None][X:None]"));
 	}
 
 	return Apply(TEXT("[T:REJECT][M:Node_None][E:CALM][F:F_WRONG_NPC][R:G_REASON_NO_JURISDICTION][A:Verb.None][X:None]"));

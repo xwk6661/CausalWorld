@@ -476,6 +476,7 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 	const bool bIsMirehaven = MapName.Contains(TEXT("Mirehaven")) ||
 		(GM && GM->QuestSubsystem && GM->QuestSubsystem->RegisteredNodes.Contains(FName(TEXT("Q3_EscapeAbbey"))));
 	const bool bIsArena = MapName.Contains(TEXT("CombatArena"));
+	const bool bIsMinimal = MapName.Contains(TEXT("MinimalSandbox"));
 
 	const float CardW = bIsMirehaven ? 364.0f : 356.0f;
 	const float CardH = bIsMirehaven ? 168.0f : 148.0f;
@@ -627,6 +628,36 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 		HUD->DrawText(TEXT("对手状态：敏捷环绕待战"), FLinearColor(0.45f, 0.85f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
 		CurrentY += 22.0f;
 		HUD->DrawText(TEXT("[Q] 锁定对手  ·  [左键] 连击  ·  [F] 弹反"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+	}
+	else if (bIsMinimal)
+	{
+		HUD->DrawText(TEXT("最小接入示例 · 数据驱动沙盒"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
+		CurrentY += 26.0f;
+		HUD->DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
+		CurrentY += 10.0f;
+		HUD->DrawText(TEXT("装配来源：SceneDefs/MinimalSandbox.json"), FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		CurrentY += 22.0f;
+
+		FString GateStr = TEXT("库房门：需火漆印交涉，或取得库房钥匙");
+		FLinearColor GateColor(0.68f, 0.74f, 0.82f);
+		if (GM && GM->WorldState)
+		{
+			const bool bGateOpened = GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.GateUnlocked.Gate_Min_Storehouse")));
+			const bool bHasKey = GM->WorldState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_Min_StoreKey")), 1);
+			if (bGateOpened)
+			{
+				GateStr = TEXT("库房门：已放行");
+				GateColor = FLinearColor(0.42f, 0.96f, 0.58f, 1.0f);
+			}
+			else if (bHasKey)
+			{
+				GateStr = TEXT("库房门：已取得钥匙，可直接开启");
+				GateColor = FLinearColor(0.45f, 0.88f, 1.0f, 1.0f);
+			}
+		}
+		HUD->DrawText(GateStr, GateColor, CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		CurrentY += 22.0f;
+		HUD->DrawText(TEXT("[E] 交互 / 交涉  ·  [C] 潜行  ·  [F8] 因果遥测"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
 	}
 	else
 	{

@@ -1,4 +1,4 @@
-// Copyright CausalWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #pragma once
 
@@ -119,6 +119,18 @@ public:
 
 	/** @brief 《黑盐修道院》多机位视觉与机制校准探针 (-cwmirehavenprobe) */
 	void RunMirehavenVisualProbe();
+
+	/**
+	 * @brief 通用数据驱动最小接入示例场景装配
+	 *
+	 * 优先加载 /Game/SceneDefs/DA_MinimalSandbox 资产，缺失时回退读取
+	 * Content/SceneDefs/MinimalSandbox.json 构建瞬态定义，全程不依赖每关 C++ SceneBuilder。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Demo")
+	bool SetupMinimalSandboxScene();
+
+	/** @brief 最小接入示例三机位视觉探针 (-cwminimalprobe) */
+	void RunMinimalVisualProbe();
 
 	/**
 	 * @brief 监听单写者广播的实时世界事件并自动推进声明式任务图谱（DeclarativeQuestSubsystem）

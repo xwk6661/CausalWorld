@@ -1,0 +1,94 @@
+{
+  "SceneName": "MinimalSandbox",
+  "PlayerStart": { "Location": [0, -900, 100], "Yaw": 90 },
+  "Ground": { "Center": [0, 0, -25], "Extent": [1500, 1500] },
+  "StartingCoins": 40,
+  "CrisisSeconds": 0,
+  "WorldTruth": {
+    "Truth.Minimal.LedgerTaken": "false",
+    "Truth.Minimal.GateOpened": "false"
+  },
+  "NPCs": [
+    {
+      "NPCID": "NPC_Min_Steward",
+      "DisplayName": "工坊工头·塞德里克",
+      "Faction": "Faction.Guard",
+      "Location": [450, 250, 96],
+      "Yaw": 200,
+      "DialogueScript": "Narrative/Dialogues/Minimal_Steward.dialogue",
+      "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief"],
+      "ValidTargets": ["Gate_Min_Storehouse", "Chest_Min_Locked", "Item_Min_Seal", "Item_Min_Ledger"],
+      "InitialBeliefs": {
+        "Belief.Min.Steward.OnDuty": "true",
+        "Belief.Min.Steward.SuspectsTampering": "false"
+      },
+      "PocketItems": [
+        { "ItemID": "Item_Min_StoreKey", "Count": 1, "Weight": 0.2, "Value": 80 }
+      ]
+    },
+    {
+      "NPCID": "NPC_Min_Broker",
+      "DisplayName": "货栈掮客·玛尔塔",
+      "Faction": "Faction.Merchant",
+      "Location": [-450, 250, 96],
+      "Yaw": 160,
+      "DialogueScript": "Narrative/Dialogues/Minimal_Broker.dialogue",
+      "AllowedVerbs": ["TransferItem", "UpdateBelief"],
+      "ValidTargets": ["Item_Min_Seal", "Item_Min_Ledger"],
+      "InitialBeliefs": {
+        "Belief.Min.Broker.PaysForTrinkets": "true"
+      },
+      "PocketItems": [
+        { "ItemID": "Item_PlayerCoins", "Count": 30, "Weight": 0.01, "Value": 1 }
+      ]
+    }
+  ],
+  "Props": [
+    {
+      "PropID": "Chest_Min_Crate",
+      "Type": "Chest",
+      "DisplayName": "敞开的杂货木箱",
+      "InteractVerb": "查看",
+      "Location": [0, -420, 0],
+      "Yaw": 0,
+      "bIsLocked": false,
+      "PrimaryItem": { "ItemID": "Item_Min_Seal", "Count": 1, "Weight": 0.1, "Value": 40 },
+      "PrimaryItemName": "工坊火漆印",
+      "OwnerID": "Player",
+      "ExtraItems": [
+        { "ItemID": "Item_PlayerCoins", "Count": 12, "Weight": 0.01, "Value": 1 }
+      ],
+      "InspectionLead": "一只敞口的杂货木箱，刨花与麻绳之间压着一枚还带着余温的火漆印。",
+      "InvestigationPrompt": "翻检箱底的刨花与油纸",
+      "InvestigationResult": "【勘验结果】火漆印上的纹样与库房门锁的封印一致——这枚印应该就是通行凭据。",
+      "InvestigationFactID": "Fact_Min_CrateExamined"
+    },
+    {
+      "PropID": "Chest_Min_Locked",
+      "Type": "Chest",
+      "DisplayName": "上锁的工具箱",
+      "InteractVerb": "开启",
+      "Location": [0, 650, 0],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "RequiredKeyID": "Item_Min_StoreKey",
+      "bAllowLockpickItem": false,
+      "PrimaryItem": { "ItemID": "Item_Min_Ledger", "Count": 1, "Weight": 1.2, "Value": 120, "bStolen": true },
+      "PrimaryItemName": "工坊出入账册",
+      "OwnerID": "NPC_Min_Steward",
+      "InspectionLead": "一只上了铜锁的胡桃木工具箱，锁扣上留着被反复摩挲的亮痕。"
+    },
+    {
+      "PropID": "Gate_Min_Storehouse",
+      "Type": "WoodDoor",
+      "DisplayName": "库房木门",
+      "InteractVerb": "开启",
+      "Location": [650, 650, 0],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "RequiredKeyID": "Item_Min_StoreKey",
+      "bAllowLockpickItem": false,
+      "InspectionLead": "一扇包铁边的厚木门，门缝里透出陈年谷物的气味。"
+    }
+  ]
+}

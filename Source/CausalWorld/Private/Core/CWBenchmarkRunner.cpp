@@ -1,4 +1,4 @@
-// Copyright CausalWorld Project. All Rights Reserved.
+﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/CWBenchmarkRunner.h"
 #include "Core/Benchmark/CWBenchmarkSimulationSuite.h"
@@ -8,6 +8,7 @@
 #include "Core/Benchmark/CWBenchmarkCombatSuite.h"
 #include "Core/Benchmark/CWBenchmarkMirehavenSuite.h"
 #include "Core/Benchmark/CWBenchmarkCognitiveSuite.h"
+#include "Core/Benchmark/CWBenchmarkMinimalSuite.h"
 #include "Core/CWGameModeBase.h"
 #include "UI/CWInventoryWidget.h"
 #include "Combat/CWCombatComponent.h"
@@ -74,6 +75,28 @@ void UCWBenchmarkRunner::Initialize(ACWGameModeBase* InOwner)
 
 void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 {
+	if (Scenario.Equals(TEXT("minimal_sandbox"), ESearchCase::IgnoreCase))
+	{
+		const bool bMinimalPassed = UCWBenchmarkMinimalSuite::RunMinimalSuite(this);
+		const FString MinimalStatus = bMinimalPassed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   MINIMAL DATA-DRIVEN SANDBOX BENCHMARK RESULT: [%s]"), *MinimalStatus);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"MinimalDataDrivenSandbox\": %s\n}\n"),
+			*Scenario, *MinimalStatus, bMinimalPassed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_Minimal.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bMinimalPassed ? 0 : 1);
+		}
+		return;
+	}
+
 	if (Scenario.Equals(TEXT("step2_mirehaven"), ESearchCase::IgnoreCase))
 	{
 		const bool bStep2Passed = UCWBenchmarkMirehavenSuite::RunMirehavenSuite(this);
