@@ -1,0 +1,29 @@
+{
+	"TargetName": "CausalWorldEditor",
+	"Platform": "Win64",
+	"Configuration": "Development",
+	"TargetType": "Editor",
+	"IsTestTarget": false,
+	"Architecture": "x64",
+	"Launch": "$(ProjectDir)/Binaries/Win64/UnrealEditor.exe",
+	"LaunchCmd": "",
+	"Version": {
+		"MajorVersion": 5,
+		"MinorVersion": 6,
+		"PatchVersion": 1,
+		"Changelist": 44394996,
+		"CompatibleChangelist": 43139311,
+		"IsLicenseeVersion": 0,
+		"IsPromotedBuild": 0,
+		"BranchName": "++UE5+Release-5.6",
+		"BuildId": "43139311"
+	},
+	"BuildProducts": [
+		{ "Path": "$(ProjectDir)/Binaries/Win64/UnrealEditor-CausalWorld.dll", "Type": "RuntimeDependency" },
+		{ "Path": "$(ProjectDir)/Binaries/Win64/UnrealEditor-CausalWorld.pdb", "Type": "RuntimeDependency" },
+		{ "Path": "$(ProjectDir)/Binaries/Win64/UnrealEditor-CausalWorld.lib", "Type": "RuntimeDependency" }
+	],
+	"RuntimeDependencies": [],
+	"BuildPlugins": [],
+	"AdditionalProperties": {}
+}

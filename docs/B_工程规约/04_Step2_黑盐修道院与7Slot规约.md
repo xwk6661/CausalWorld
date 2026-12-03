@@ -72,7 +72,7 @@
 | **世界状态与认知** | 单写者血量、事实捕获与任务图谱已接线实机 | ✅ 已新增 `WorldTruth` / `NPCBeliefs` 双层隔离、$4 \times 4$ `RelationMatrix` 与 `Truth.DecoyTimer.*` |
 | **扒窃与反向塞物** | `MoveItem` 已下沉 `UCWInteractionFlowDispatcher`，仅单向扒窃 | ✅ 已开放背身 $\ge 78.5^\circ$ **双向转移 UI（`[Steal / Plant]`）**、`PlantItem` 与 `FCWItemStack::bIsPlanted` |
 | **动作门禁与两拍 BT** | `UCWActionValidator` 仅校验交易/盗窃；BT 与 `Tick` 已做互斥 | ✅ 已落地 `UCWActionRuleSetDataAsset`、`ValidateSemanticAction`、`ECWWorldVerb` 通用原语、两拍 `InspectTarget`/`DispatchMove`/`EngageHostile` 与 NPC 火并 |
-| **组合盘 UI 与台词** | Canvas / UMG 行囊已落地，对话为 `.dialogue` 与旧 Ch3 入口 | ✅ 已落地三张 CSV（`Content/Narrative/DataTables/DT_*.csv` + `UCWTextAssembler`）、**通用筹码组合盘（`UCWOfferTrayWidget` + `ACWHUD` 原生面板）**、Beat 0 沉思遮掩；⬜ **Step 3 待建**：`CWCausalTelemetryWidget` |
+| **组合盘 UI 与台词** | Canvas / UMG 行囊已落地，对话为 `.dialogue` 与旧 Ch3 入口 | ✅ 已落地三张 CSV（`Content/Narrative/DataTables/DT_*.csv` + `UCWTextAssembler`）、**通用筹码组合盘（`UCWOfferTrayWidget` + `ACWHUD` 原生面板）**、Beat 0 沉思遮掩；✅ **Step 3 已落地**：`UCWCausalTelemetryWidget`（`F8` / `cw.Telemetry.Toggle`，0-Tick + `UInvalidationBox`） |
 | **场景实体与地图** | 存在 `L_Town` 与 `L_CombatArena` | ✅ 已烘焙 `L_MirehavenAbbey.umap`（3 物理密封区 + `MI_Abbey_*`）；✅ 已实装 `Fireplace` / `Corpse` / `WoodDoor` / `VentHatch` 专用交互与 45s 掉包拆穿；可直接用 `Run_Mirehaven_Abbey.bat` / `Run_Mirehaven_Probe.bat` 游走验证 |
 
 ---
@@ -360,7 +360,7 @@ struct FCWNPCDialogueState
 | **3. 反向塞物与交互扩展** | `CWInteractionFlowDispatcher`, `CWHUDDialogueOverlay`, `CWInteractableActor` | ✅ 已落地 `[Steal / Plant]` 双向扒窃 UI、`FCWItemStack::bIsPlanted`、`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch` 专用交互与多恩 45s 掉包拆穿定时器 |
 | **4. 两拍 BT 演出与火并** | `CWAIController`, `CWNPCCharacter`, `CWBTTask*` | ✅ 已落地 Beat 0（`0.6s~0.8s` 沉思）及 `InspectTarget`、`DispatchMove`、`EngageHostile` 两拍执行；`RelationMatrix <= -50` 触发 NPC 火并 |
 | **5. 组合盘 UI 与三表台词** | `UI/`, `CWHUDOfferTrayOverlay`, `CWTextAssembler`, `Content/Narrative/DataTables/` | ✅ 已落地 `UCWOfferTrayWidget` + `ACWHUD` 原生组合盘与三表台词组装（`Scripts/lint_mirehaven_dialogue.py`）；⬜ **Step 3 待建**：`CWCausalTelemetryWidget` |
-| **6. 静态入图与双回归验真** | `CWGameModeBase`, `CWBenchmarkRunner`, `L_MirehavenAbbey`, `Run_*.bat` | ✅ 已烘焙 `L_MirehavenAbbey.umap`（`Scripts/bake_mirehaven_abbey.py`），落地 `-aiwscenario=step2_mirehaven`（TC-01~15）与 `-cwmirehavenprobe`（8 机位截图）；⬜ **Step 3 待建**：合编 Suite 15~17 |
+| **6. 静态入图与双回归验真** | `CWGameModeBase`, `CWBenchmarkRunner`, `L_MirehavenAbbey`, `Run_*.bat` | ✅ 已烘焙 `L_MirehavenAbbey.umap`（`Scripts/bake_mirehaven_abbey.py`），落地 `-aiwscenario=step2_mirehaven`（TC-01~15）与 `-cwmirehavenprobe`（9 机位截图）；✅ **Step 3 已落地**：`-aiwscenario=step3_cognitive`（Suites A/B/C，产物 `Regression_Summary_Step3.json`） |
 
 ## 7.2 15 组 AI 专项回归测试用例矩阵（TC-01 ~ TC-15）
 

@@ -12,7 +12,7 @@
 | **Step 1 基座清偿与实机接线** | 单写者血量权威同步、HUD/对白业务下沉 `UCWInteractionFlowDispatcher`、AI 行为树与 `Tick` 互斥、北门钥匙解锁与拒马碰撞收起、双设备编译隔离 | ✅ 已完成并双闭环验真（14/14 无头测试 + 9 机位视口截图） |
 | **Step 2 通用 7-Slot 与《黑盐修道院》** | 通用筹码组合盘（禁自由打字）、通用 7-Slot 协议 `[T][M][E][F][R][A][X]`、二段式门禁后置润色（`Direction 2` 主用 / `Direction 1` 本地确定性兜底）、两拍演出制、双层认知隔离及 4 NPC《黑盐修道院》（`L_MirehavenAbbey`） | ✅ 已完成并双闭环验真（`step2_mirehaven` PASS + 9 张视口探针） |
 | **UE C++ 架构重构与泛用 4 层 NPC 生态** | 严格一类一对同名 `.h/.cpp`、纯 PascalCase + `CW` 前缀；原生无缝蹲伏分层动画（`UCWCharacterAnimInstance` + `UpperBody`）；4 层泛用 NPC 生态与动态 NavMesh 两拍寻路；FNV/极乐迪斯科递进话题卡、打字机+对话记录、跨场景泛化主张及独立商业化 `[K]`/`[I]` 界面 | ✅ 已完成并双闭环验真 |
-| **Step 3 v3.0 异步事件驱动认知与三层门禁架构重构** | 编译期 Single-Writer `UCWWorldState`（`IsolatedNPCBeliefs` 零上帝视角隔离）；`UCWCognitiveScheduler`（Salience 显著性、8s 冷却、承诺期迟滞、Per-NPC Single-Flight、3.5s 硬超时、熔断器 `Closed/Open/HalfOpen`、`CognitiveEpoch + SeqID` 时序仲裁）与三层安全门禁（L1 白名单钳位 / L2 职能硬门禁与 `REJECT_EPISTEMIC_LEAK` / L3 出戏清洗）；修道院 5 分钟危机倒计时 + 扁平规则库 `CWDialogueRuleDB.csv` + 0ms 统一动态对话；`F8` / `cw.Telemetry.Toggle` 0-Tick `UCWCausalTelemetryWidget`（`UInvalidationBox`）；全模块共 **182 `.h/.cpp` + 3 `.cs`** | ✅ 已完成并双闭环验真（`tes_features` 14/14 + `step2_mirehaven` PASS + `step3_cognitive` Suites A/B/C PASS + 双关卡视觉探针） |
+| **Step 3 v3.0 异步事件驱动认知与三层门禁架构重构** | 编译期 Single-Writer `UCWWorldState`（`IsolatedNPCBeliefs` 零上帝视角隔离）；`UCWCognitiveScheduler`（Salience 显著性、8s 冷却、承诺期迟滞、Per-NPC Single-Flight、3.5s 硬超时、熔断器 `Closed/Open/HalfOpen`、`CognitiveEpoch + SeqID` 时序仲裁）与三层安全门禁（L1 白名单钳位 / L2 职能硬门禁与 `REJECT_EPISTEMIC_LEAK` / L3 出戏清洗）；修道院 5 分钟危机倒计时 + 扁平规则库 `CWDialogueRuleDB.csv` + 0ms 统一动态对话；`F8` / `cw.Telemetry.Toggle` 0-Tick `UCWCausalTelemetryWidget`（`UInvalidationBox`）；全模块共 **186 `.h/.cpp` + 3 `.cs`** | ✅ 已完成并双闭环验真（`tes_features` 14/14 + `step2_mirehaven` PASS + `step3_cognitive` Suites A/B/C PASS + 双关卡视觉探针） |
 | **离线 0.5B 语义路由器 POC** | Qwen2.5-0.5B 蒸馏、22,489 条教师标注与 W0~W6 门禁评测 | 🔒 已永久封存（不集成进客户端） |
 
 ---
@@ -73,10 +73,11 @@ Run_Combat_Arena.bat
 | **调试视图** | `N` / `B` / `G` | NPC 视锥与听觉圈可视化 / 战斗扫掠盒可视化 / 全局慢放切换 |
 
 ### 5. 自动化校验脚本（无需图形界面 / 多机位探针）
-* **全量无头回归测试**：运行 `Run_Immersion_Benchmark.bat`（`-nullrhi` 下依次跑通 Step 1 的 14 套基准套件 `-aiwscenario=tes_features`、Step 2 的 15 组修道院对抗用例 `-aiwscenario=step2_mirehaven` 与 Step 3 的 Suites A/B/C 认知隔离/时序竞态/熔断遥测回归 `-aiwscenario=step3_cognitive`，产物落盘于 `Saved/CausalWorld/`）。
+* **全量无头回归测试**：运行 `Run_Immersion_Benchmark.bat`（`-nullrhi` 下依次跑通 Step 1 的 14 套基准套件 `-aiwscenario=tes_features`、Step 2 的 15 组修道院对抗用例 `-aiwscenario=step2_mirehaven` 、Step 3 的 Suites A/B/C 认知隔离/时序竞态/熔断遥测回归 `-aiwscenario=step3_cognitive`，以及数据驱动最小示例 `-aiwscenario=minimal_sandbox`（单独脚本 `Run_Minimal_Test.bat`），产物落盘于 `Saved/CausalWorld/`）。
 * **Stage 0 离线认知 Prompt 探针**：运行 `python Scripts/probe_cognitive_planner.py`（验证 20 组修道院推演与对抗场景及 `<= 700` Token 预算）。
 * **修道院多机位视觉探针**：运行 `Run_Mirehaven_Probe.bat`（自动截取玩家视角、俯视角、侧向全景、三区道具、Plan A 传统对白、筹码组合盘与双向栽赃 UI 共 9 张图，保存于 `Saved/Screenshots/WindowsEditor/Mirehaven_01~08*.png`）。
 * **城镇沙盒 9 机位视觉探针**：运行 `Run_Sandbox_Probe.bat`（自动拉起 `L_Town` 窗口截取出生、对话运镜、宝箱、背包、开门及蹲伏全周期 9 张图，保存于 `Saved/Screenshots/WindowsEditor/Sandbox_01~09*.png`）。
+* **数据驱动最小示例**：`Run_Minimal_Sandbox.bat`（游玩）／`Run_Minimal_Probe.bat`（3 机位探针）／`Run_Minimal_Test.bat`（`-aiwscenario=minimal_sandbox`，TC-M01~M09）。整张关卡由 `Content/SceneDefs/MinimalSandbox.json` 装配，**不新增每关 C++ SceneBuilder**，详见 [08_最小接入示例](docs/B_工程规约/08_最小接入示例.md)。
 
 ---
 
