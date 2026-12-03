@@ -61,6 +61,14 @@ struct CAUSALWORLD_API FCWDialogueChoice
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	FName RequiredBeliefKey = NAME_None;
 
+	/** @brief 可选的前置认知键不得为 true（如已验毒后隐藏重复验毒引导） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	FName ForbiddenBeliefKey = NAME_None;
+
+	/** @brief 可选的最低银币持有量门槛 (Item_PlayerCoins >= RequiredMinCoins) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	int32 RequiredMinCoins = 0;
+
 	/** @brief 可选的前置属性阈值（如力量 Strength >= 6） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	int32 RequiredMinStatValue = 0;
@@ -115,6 +123,10 @@ struct CAUSALWORLD_API FCWDialogueNode
 	/** @brief B 段：核心剧情台词内容 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	FText DialogueText;
+
+	/** @brief 再次回到或重开此节点时的精简复用台词（避免重复整段开场白） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	FText RevisitText;
 
 	/** @brief C 段：个性口吻语尾 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")

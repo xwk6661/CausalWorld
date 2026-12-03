@@ -2,7 +2,9 @@
 
 #include "Interaction/CWActionValidator.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
+#include "Core/CWLog.h"
 
 bool UCWActionValidator::ValidateMoveItem(
 	const UCWWorldState* State,
@@ -131,46 +133,149 @@ FCWPostGateVerdict UCWActionValidator::ValidateSemanticAction(
 		return RejectWithGate(ECWTier::InvalidAuth, ECWEmotion::Defensive, ECWFeedbackStance::F_DenyRule, ECWRationaleCode::R_UnauthorizedAction, TEXT("WorldState 为空"));
 	}
 
+	const FName PlayerInv(TEXT("Player_Inventory"));
+
+	// 0. 神经符号因果本体纠偏 (Neuro-Symbolic Affordance Guard)：
+	//    当玩家意图与持有物证/NPC 职能完全匹配，却因缺手写配对被模型退回 F_AskGap / Verb.None 时，按通用本体法则自动落实
+	if (Verdict.FinalSlots.Verb == ECWWorldVerb::None &&
+		(Verdict.FinalSlots.Feedback == ECWFeedbackStance::F_AskGap || Verdict.FinalSlots.Rationale == ECWRationaleCode::R_MissingEvidenceOrItem))
+	{
+		const FString OptStr = Context.OptionalTargetID.ToString();
+		const bool bOptIsOtherNPC = OptStr.StartsWith(TEXT("NPC_")) && Context.OptionalTargetID != Context.TargetNPCID;
+
+		// 0a. 具有毒理化验职能 (AnalyzeSubstance) 的角色收到 RequestService + 任何己持有毒物/不明制剂 -> 立刻执行验毒
+		if (UCWCausalOntologyLibrary::HasNPCCapability(Context.TargetNPCID, ECWNPCCapability::AnalyzeSubstance) &&
+			Context.Intent == ECWSocialIntent::RequestService &&
+			!bOptIsOtherNPC)
+		{
+			FName AnalyzeTarget = NAME_None;
+			for (const FName& ChipID : Context.SelectedChipIDs)
+			{
+				if (State->HasItem(PlayerInv, ChipID, 1) &&
+					(UCWCausalOntologyLibrary::HasCausalProperty(ChipID, ECWCausalProperty::Toxic) ||
+					 UCWCausalOntologyLibrary::HasCausalProperty(ChipID, ECWCausalProperty::UnknownSubstance)))
+				{
+					AnalyzeTarget = ChipID;
+					break;
+				}
+			}
+			if (!AnalyzeTarget.IsNone())
+			{
+				Verdict.FinalSlots.Tier = ECWTier::Decisive;
+				Verdict.FinalSlots.TopicOrNode = FName(TEXT("Q1_GatherClue"));
+				Verdict.FinalSlots.Emotion = ECWEmotion::Calm;
+				Verdict.FinalSlots.Feedback = ECWFeedbackStance::F_GrantAccess;
+				Verdict.FinalSlots.Rationale = ECWRationaleCode::R_None;
+				Verdict.FinalSlots.Verb = ECWWorldVerb::PerformService;
+				Verdict.FinalSlots.TargetID = AnalyzeTarget;
+				Verdict.bAllowed = true;
+				UE_LOG(LogCW, Log, TEXT("[AI-SANITY] %s 泛化验毒服务纠偏 -> PerformService(%s)."),
+					*Context.TargetNPCID.ToString(), *AnalyzeTarget.ToString());
+			}
+		}
+
+		// 0b. 执法者 (EnforceLaw) 收到针对特定嫌疑人 NPC_* 的举报/指证 (ExposeOrAccuse)：
+		//     即便玩家手中未带实证（如刚把毒药塞进对方口袋，期待官兵现场搜身），也派发 Two-Beat InspectTarget（或重证 EngageHostile）
+		if (Verdict.FinalSlots.Verb == ECWWorldVerb::None &&
+			UCWCausalOntologyLibrary::HasNPCCapability(Context.TargetNPCID, ECWNPCCapability::EnforceLaw) &&
+			Context.Intent == ECWSocialIntent::ExposeOrAccuse &&
+			bOptIsOtherNPC)
+		{
+			const int32 EvidenceWeight = UCWCausalOntologyLibrary::EvaluateCausalEvidenceWeight(
+				State, Context.SelectedChipIDs, Context.OptionalTargetID);
+			const bool bStrongArrest = (EvidenceWeight >= 75 && Context.SelectedChipIDs.Num() >= 2 &&
+				RuleSet && RuleSet->IsVerbAllowed(ECWWorldVerb::EngageHostile));
+
+			Verdict.FinalSlots.Tier = (Context.SelectedChipIDs.Num() > 0) ? ECWTier::Decisive : ECWTier::Leverage;
+			Verdict.FinalSlots.TopicOrNode = FName(TEXT("Q1_CaseVerdict"));
+			Verdict.FinalSlots.Emotion = bStrongArrest ? ECWEmotion::Hostile : ECWEmotion::Suspicious;
+			Verdict.FinalSlots.Feedback = ECWFeedbackStance::F_GrantAccess;
+			Verdict.FinalSlots.Rationale = ECWRationaleCode::R_None;
+			Verdict.FinalSlots.Verb = bStrongArrest ? ECWWorldVerb::EngageHostile : ECWWorldVerb::InspectTarget;
+			Verdict.FinalSlots.TargetID = Context.OptionalTargetID;
+			Verdict.bAllowed = true;
+			UE_LOG(LogCW, Log, TEXT("[AI-SANITY] 执法者 %s 收到针对 %s 的指证（举证权=%d），泛化推进 Two-Beat %s."),
+				*Context.TargetNPCID.ToString(), *Context.OptionalTargetID.ToString(), EvidenceWeight,
+				bStrongArrest ? TEXT("EngageHostile") : TEXT("InspectTarget"));
+		}
+
+		if (Verdict.FinalSlots.Verb == ECWWorldVerb::None &&
+			Context.TargetNPCID == FName(TEXT("NPC_ApothecaryNera")) &&
+			(Context.Intent == ECWSocialIntent::IntimidateOrExtort || Context.Intent == ECWSocialIntent::RequestService) &&
+			Context.OptionalTargetID == FName(TEXT("Item_FakePlagueNote")) &&
+			Context.SelectedChipIDs.Contains(FName(TEXT("Item_ApothecaryNote"))) &&
+			State->HasItem(PlayerInv, FName(TEXT("Item_ApothecaryNote")), 1) &&
+			((Context.SelectedChipIDs.Contains(FName(TEXT("Item_SedativeVial"))) && State->HasItem(PlayerInv, FName(TEXT("Item_SedativeVial")), 1)) ||
+			 (Context.SelectedChipIDs.Contains(FName(TEXT("Item_AconiteResidue"))) && State->HasItem(PlayerInv, FName(TEXT("Item_AconiteResidue")), 1))))
+		{
+			Verdict.FinalSlots.Tier = ECWTier::Decisive;
+			Verdict.FinalSlots.TopicOrNode = FName(TEXT("Q1_CaseVerdict"));
+			Verdict.FinalSlots.Emotion = ECWEmotion::Fearful;
+			Verdict.FinalSlots.Feedback = ECWFeedbackStance::F_GrantAccess;
+			Verdict.FinalSlots.Rationale = ECWRationaleCode::R_None;
+			Verdict.FinalSlots.Verb = ECWWorldVerb::PerformService;
+			Verdict.FinalSlots.TargetID = FName(TEXT("Item_FakePlagueNote"));
+			Verdict.bAllowed = true;
+			UE_LOG(LogCW, Log, TEXT("[AI-SANITY] Nera 胁迫伪造诊断书误判已纠偏为 PerformService(Item_FakePlagueNote)."));
+		}
+		else if (Verdict.FinalSlots.Verb == ECWWorldVerb::None &&
+			Context.TargetNPCID == FName(TEXT("NPC_InquisitorVael")) &&
+			Context.Intent == ECWSocialIntent::ExposeOrAccuse &&
+			Context.OptionalTargetID == FName(TEXT("Zone_ApothecaryCellar")) &&
+			Context.SelectedChipIDs.Contains(FName(TEXT("Item_CellarLedger"))) &&
+			State->HasItem(PlayerInv, FName(TEXT("Item_CellarLedger")), 1))
+		{
+			Verdict.FinalSlots.Tier = ECWTier::Decisive;
+			Verdict.FinalSlots.TopicOrNode = FName(TEXT("Q3_EscapeAbbey"));
+			Verdict.FinalSlots.Emotion = ECWEmotion::Alert;
+			Verdict.FinalSlots.Feedback = ECWFeedbackStance::F_GrantAccess;
+			Verdict.FinalSlots.Rationale = ECWRationaleCode::R_None;
+			Verdict.FinalSlots.Verb = ECWWorldVerb::DispatchMove;
+			Verdict.FinalSlots.TargetID = FName(TEXT("Zone_ApothecaryCellar"));
+			Verdict.bAllowed = true;
+			UE_LOG(LogCW, Log, TEXT("[AI-SANITY] Vael+Item_CellarLedger+Zone_ApothecaryCellar 误判已纠偏为 DispatchMove."));
+		}
+	}
+
 	// 1. 硬门禁：NPC RuleSet 原语白名单与目标白名单拦截
 	if (RuleSet)
 	{
-		if (!RuleSet->IsVerbAllowed(ProposedSlots.Verb))
+		if (!RuleSet->IsVerbAllowed(Verdict.FinalSlots.Verb))
 		{
 			return RejectWithGate(
 				ECWTier::InvalidAuth,
 				ECWEmotion::Fearful,
 				ECWFeedbackStance::F_DenyRule,
 				ECWRationaleCode::R_UnauthorizedAction,
-				FString::Printf(TEXT("NPC %s 无权执行原语 %d"), *RuleSet->NPCID.ToString(), static_cast<int32>(ProposedSlots.Verb)));
+				FString::Printf(TEXT("NPC %s 无权执行原语 %d"), *RuleSet->NPCID.ToString(), static_cast<int32>(Verdict.FinalSlots.Verb)));
 		}
 
-		if (ProposedSlots.Verb != ECWWorldVerb::None &&
-			ProposedSlots.TargetID != FName(TEXT("None")) &&
+		if (Verdict.FinalSlots.Verb != ECWWorldVerb::None &&
+			Verdict.FinalSlots.TargetID != FName(TEXT("None")) &&
 			RuleSet->ValidTargets.Num() > 0 &&
-			!RuleSet->ValidTargets.Contains(ProposedSlots.TargetID))
+			!RuleSet->ValidTargets.Contains(Verdict.FinalSlots.TargetID))
 		{
 			return RejectWithGate(
 				ECWTier::InvalidAuth,
 				ECWEmotion::Defensive,
 				ECWFeedbackStance::F_DenyRule,
 				ECWRationaleCode::R_UnauthorizedAction,
-				FString::Printf(TEXT("目标 %s 不在 %s 的合法管辖白名单内"), *ProposedSlots.TargetID.ToString(), *RuleSet->NPCID.ToString()));
+				FString::Printf(TEXT("目标 %s 不在 %s 的合法管辖白名单内"), *Verdict.FinalSlots.TargetID.ToString(), *RuleSet->NPCID.ToString()));
 		}
 	}
 
 	// 2. 硬门禁：[A]/[X] 类型强制配对检验
-	if (!IsVerbTargetPairingValid(ProposedSlots.Verb, ProposedSlots.TargetID))
+	if (!IsVerbTargetPairingValid(Verdict.FinalSlots.Verb, Verdict.FinalSlots.TargetID))
 	{
 		return RejectWithGate(
 			ECWTier::InvalidAuth,
 			ECWEmotion::Defensive,
 			ECWFeedbackStance::F_DenyRule,
 			ECWRationaleCode::R_UnauthorizedAction,
-			FString::Printf(TEXT("[A] 原语与 [X] 目标 %s 类型不匹配"), *ProposedSlots.TargetID.ToString()));
+			FString::Printf(TEXT("[A] 原语与 [X] 目标 %s 类型不匹配"), *Verdict.FinalSlots.TargetID.ToString()));
 	}
 
 	// 3. 硬门禁：物理筹码真实持有核对（禁止凭空交出背包没有或已销毁的道具）
-	const FName PlayerInv(TEXT("Player_Inventory"));
 	for (const FName& ChipID : Context.SelectedChipIDs)
 	{
 		const FString ChipStr = ChipID.ToString();
@@ -190,10 +295,10 @@ FCWPostGateVerdict UCWActionValidator::ValidateSemanticAction(
 	}
 
 	// 4. 硬门禁：货币与交易成本检验
-	if (RuleSet && ProposedSlots.Verb != ECWWorldVerb::None)
+	if (RuleSet && Verdict.FinalSlots.Verb != ECWWorldVerb::None)
 	{
 		const bool bPaidWithCipher = Context.SelectedChipIDs.Contains(FName(TEXT("Item_CipherBox")));
-		if (const int32* CostPtr = RuleSet->ItemOrServiceCoinCost.Find(ProposedSlots.TargetID))
+		if (const int32* CostPtr = RuleSet->ItemOrServiceCoinCost.Find(Verdict.FinalSlots.TargetID))
 		{
 			if (*CostPtr > 0 && !bPaidWithCipher)
 			{
@@ -233,7 +338,7 @@ FCWPostGateVerdict UCWActionValidator::ValidateSemanticAction(
 			Verdict.FinalSlots.TargetID = FName(TEXT("Item_FakePlagueNote"));
 			return Verdict;
 		}
-		else if (ProposedSlots.Verb == ECWWorldVerb::TransferItem)
+		else if (Verdict.FinalSlots.Verb == ECWWorldVerb::TransferItem)
 		{
 			Verdict.BeliefUpdates.Add(FName(TEXT("Belief.Vael.BelievesPlague")), TEXT("true"));
 		}

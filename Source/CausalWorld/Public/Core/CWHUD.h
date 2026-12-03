@@ -6,12 +6,15 @@
 #include "GameFramework/HUD.h"
 #include "Core/CWTypes.h"
 #include "Dialogue/CWDialogueTypes.h"
+#include "Dialogue/CWDialogueSession.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
 #include "Core/CWSaveManager.h"
 #include "CWHUD.generated.h"
 
 class ACWNPCCharacter;
 class ACWInteractableActor;
 class UCWInventoryWidget;
+class UCWCharacterSheetWidget;
 
 /**
  * @enum ECWPauseSubMenuMode
@@ -121,6 +124,7 @@ class CAUSALWORLD_API ACWHUD : public AHUD
 	friend class UCWHUDDialogueOverlay;
 	friend class UCWHUDOfferTrayOverlay;
 	friend class UCWHUDInventoryOverlay;
+	friend class UCWHUDCharacterSheetOverlay;
 	friend class UCWHUDLootingOverlay;
 	friend class UCWHUDPauseOverlay;
 
@@ -203,20 +207,32 @@ public:
 	bool bHasNegotiationResult = false;
 
 	// ==========================================
-	// 背包与角色面板状态
+	// 随身行囊与独立角色面板状态
 	// ==========================================
 
-	/** @brief 背包与角色面板是否激活 */
+	/** @brief 独立背包面板是否激活 (快捷键 I / Tab) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Inventory")
 	bool bIsInventoryActive = false;
 
-	/** @brief 现代化 UMG 角色与背包控件类 (若配置则替代 Canvas 绘制，遵循现代 Slate 渲染树与 InvalidationBox) */
+	/** @brief 独立角色属性面板是否激活 (快捷键 K) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|CharacterSheet")
+	bool bIsCharacterSheetActive = false;
+
+	/** @brief 现代化 UMG 背包控件类 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI")
 	TSubclassOf<UCWInventoryWidget> InventoryWidgetClass;
 
 	/** @brief 当前处于激活状态的 UMG 背包控件实例 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|UI")
 	TObjectPtr<UCWInventoryWidget> ActiveInventoryWidget = nullptr;
+
+	/** @brief 现代化 UMG 独立角色属性面板类 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI")
+	TSubclassOf<UCWCharacterSheetWidget> CharacterSheetWidgetClass;
+
+	/** @brief 当前处于激活状态的 UMG 角色属性面板实例 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|UI")
+	TObjectPtr<UCWCharacterSheetWidget> ActiveCharacterSheetWidget = nullptr;
 
 	/** @brief 注册罗盘地标兴趣点 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Compass")
@@ -303,6 +319,25 @@ public:
 	/** @brief 获取背包面板是否开启 */
 	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
 	bool IsInventoryOpen() const { return bIsInventoryActive; }
+
+	/** @brief 切换独立角色属性面板 (K) */
+	UFUNCTION(BlueprintCallable, Category = "CW|CharacterSheet")
+	void ToggleCharacterSheet();
+
+	/** @brief 打开独立角色属性面板 */
+	UFUNCTION(BlueprintCallable, Category = "CW|CharacterSheet")
+	void OpenCharacterSheet();
+
+	/** @brief 关闭独立角色属性面板 */
+	UFUNCTION(BlueprintCallable, Category = "CW|CharacterSheet")
+	void CloseCharacterSheet();
+
+	/** @brief 绘制独立商业化 RPG 角色档案模态界面 */
+	void DrawCharacterSheetModal(float ScreenWidth, float ScreenHeight);
+
+	/** @brief 获取角色属性面板是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|CharacterSheet")
+	bool IsCharacterSheetOpen() const { return bIsCharacterSheetActive; }
 
 	/** @brief 获取文书阅读界面是否开启 */
 	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
@@ -460,7 +495,7 @@ public:
 
 	/** @brief 判定是否开启了任意模态窗口（用于移动与输入阻断） */
 	UFUNCTION(BlueprintPure, Category = "CW|HUD")
-	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive || bIsReadingDocument; }
+	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsCharacterSheetActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive || bIsReadingDocument; }
 
 	/** @brief 关闭所有模态界面状态，保障状态机单模态互斥 (P1-4) */
 	UFUNCTION(BlueprintCallable, Category = "CW|HUD")
@@ -534,6 +569,9 @@ private:
 
 	// Step 2 通用筹码组合盘交互命中包围盒
 	FBox2D OfferTrayTabToggleRect;
+	int32 OfferTrayChipCategory = 0; // 0 = 随身物证 (Items), 1 = 掌握情报 (Clues/Facts)
+	FBox2D OfferTrayCatItemsRect;
+	FBox2D OfferTrayCatCluesRect;
 	TArray<FBox2D> OfferTrayIntentRects;
 	TArray<FBox2D> OfferTrayChipRects;
 	TArray<FName> OfferTrayChipIDs;
@@ -542,9 +580,11 @@ private:
 	FBox2D OfferTrayChipNextRect;
 	TArray<FBox2D> OfferTrayTargetRects;
 	TArray<FName> OfferTrayTargetIDs;
+	TArray<FBox2D> OfferTrayProposalRects;
+	TArray<FCWCausalOfferProposal> OfferTrayProposals;
 	FBox2D OfferTraySubmitRect;
 
-	// 鼠标交互命中区域包围盒
+	/** @brief 鼠标交互命中区域包围盒 */
 	FBox2D OptionRects[3];
 	TArray<FBox2D> DynamicOptionRects;
 	TArray<bool> DynamicOptionEnabled;
@@ -557,11 +597,42 @@ private:
 	bool bDialogueScrollUpHovered = false;
 	bool bDialogueScrollDownHovered = false;
 
-	// 背包交互命中包围盒
+	// 打字机逐字呈现与对话日志审阅状态
+	FString DialogueTypewriterFullText;
+	int32 DialogueTypewriterVisibleCount = 0;
+	double DialogueTypewriterLastTickTime = 0.0;
+	bool bDialogueTypewriterComplete = true;
+	FBox2D DialogueSpeechBoxRect;
+	bool bShowDialogueHistory = false;
+	int32 DialogueHistoryScrollOffset = 0;
+	FBox2D DialogueHistoryToggleRect;
+	FBox2D DialogueHistoryUpRect;
+	FBox2D DialogueHistoryDownRect;
+	TArray<FCWDialogueHistoryEntry> FallbackDialogueHistory;
+
+	/** @brief 立即补全当前正在逐字输出的对话台词 */
+	void SkipDialogueTypewriter()
+	{
+		DialogueTypewriterVisibleCount = DialogueTypewriterFullText.Len();
+		bDialogueTypewriterComplete = true;
+	}
+
+	// 商业化分栏背包与角色面板交互命中包围盒
 	TArray<FBox2D> InventoryDropButtonRects;
 	int32 HoveredDropItemIndex = -1;
 	TArray<FBox2D> InventoryUseButtonRects;
 	int32 HoveredUseItemIndex = -1;
+	int32 InventoryCategoryFilter = 0; // 0=全部, 1=药剂补给, 2=文书密信, 3=物证钥匙, 4=财货器具
+	int32 SelectedInventorySlotIndex = 0;
+	int32 HoveredInventorySlotIndex = -1;
+	TArray<FBox2D> InventorySlotRects;
+	TArray<int32> InventorySlotBackingIndices;
+	TArray<FBox2D> InventoryCategoryTabRects;
+	FBox2D InventorySwitchToCharSheetRect;
+	FBox2D CharSheetSwitchToInventoryRect;
+	FBox2D InventoryInspectorUseRect;
+	FBox2D InventoryInspectorDropRect;
+	int32 InventoryInspectorSlotIndex = INDEX_NONE;
 
 	// 属性与技能加点交互命中包围盒
 	TMap<FName, FBox2D> StatPlusButtonRects;

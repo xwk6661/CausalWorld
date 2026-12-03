@@ -146,6 +146,22 @@ void UCWHUDOfferTrayOverlay::SubmitOfferTray(ACWHUD* HUD)
 	Ctx.OptionalTargetID = HUD->OfferTrayOptionalTarget;
 
 	HUD->bOfferTrayAwaitingResponse = true;
+	if (HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession)
+	{
+		static const TCHAR* IntentNames[6] = {
+			TEXT("请求通行"), TEXT("交易妥协"), TEXT("劝说周旋"), TEXT("施压要挟"), TEXT("揭发指证"), TEXT("委托事务")
+		};
+		const int32 IntentIdx = FMath::Clamp(static_cast<int32>(Ctx.Intent), 0, 5);
+		TArray<FString> ChipLabels;
+		for (const FName& Chip : Ctx.SelectedChipIDs)
+		{
+			ChipLabels.Add(FCWItemUtils::GetItemDisplayName(Chip).ToString());
+		}
+		const FString PlayerClaim = ChipLabels.Num() > 0
+			? FString::Printf(TEXT("【%s】出示了 %s"), IntentNames[IntentIdx], *FString::Join(ChipLabels, TEXT("、")))
+			: FString::Printf(TEXT("【%s】直接提出交涉"), IntentNames[IntentIdx]);
+		HUD->CurrentDialogueNPC->DialogueSession->AppendHistoryEntry(TEXT("你"), PlayerClaim, ECWEmotion::Calm, true);
+	}
 	TWeakObjectPtr<ACWHUD> WeakHUD(HUD);
 	TWeakObjectPtr<ACWNPCCharacter> WeakTargetNPC(HUD->CurrentDialogueNPC);
 	TWeakObjectPtr<UWorld> WeakWorld(World);
@@ -164,6 +180,14 @@ void UCWHUDOfferTrayOverlay::SubmitOfferTray(ACWHUD* HUD)
 
 			if (ACWNPCCharacter* TargetNPC = WeakTargetNPC.Get())
 			{
+				if (TargetNPC->DialogueSession)
+				{
+					TargetNPC->DialogueSession->AppendHistoryEntry(
+						TargetNPC->DisplayName.IsEmpty() ? TEXT("对方") : TargetNPC->DisplayName.ToString(),
+						DialogueLine,
+						Verdict.FinalSlots.Emotion,
+						false);
+				}
 				// 让 OfferTray 回执与 NPC 当场肢体语言联动
 				if (Verdict.FinalSlots.Feedback == ECWFeedbackStance::F_ExposeLie ||
 					Verdict.FinalSlots.Feedback == ECWFeedbackStance::F_DenyRule ||
@@ -177,7 +201,7 @@ void UCWHUDOfferTrayOverlay::SubmitOfferTray(ACWHUD* HUD)
 				}
 				else if (Verdict.bAllowed && Verdict.bRequiresTwoBeat)
 				{
-					TargetNPC->PlayGesture(FName(TEXT("Pointing_Gesture")), 1.20f);
+					TargetNPC->PlayGesture(FName(TEXT("Pointing_Gesture")), 1.20f, true);
 				}
 				else if (Verdict.bAllowed)
 				{

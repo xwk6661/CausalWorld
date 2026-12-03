@@ -139,7 +139,7 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	HUD->DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.78f), 0.f, 0.f, ScreenWidth, ScreenHeight);
 
 	const float MenuW = 460.0f;
-	const float MenuH = 550.0f;
+	const float MenuH = 568.0f;
 	const float MenuX = (ScreenWidth - MenuW) * 0.5f;
 	const float MenuY = (ScreenHeight - MenuH) * 0.5f;
 
@@ -180,24 +180,25 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	const FString Summary = FString::Printf(TEXT("生命 %.0f/%.0f  ·  耐力 %.0f/%.0f  ·  负重 %.1f/%.1f kg"), HP, MaxHP, AP, MaxAP, CurW, MaxW);
 	HUD->DrawText(Summary, FLinearColor(0.75f, 0.80f, 0.88f), MenuX + 42.0f, MenuY + 62.0f, nullptr, 0.94f);
 
-	// Menu Buttons
+	// Menu Buttons (8 independent RPG entries)
 	const TCHAR* BtnLabels[] = {
 		TEXT("继续游戏"),
+		TEXT("角色属性 [K]"),
+		TEXT("随身行囊 [I]"),
 		TEXT("储存进度"),
 		TEXT("读取进度"),
 		TEXT("快速保存"),
 		TEXT("快速读取 [F9]"),
-		TEXT("角色与行囊 [Tab]"),
 		TEXT("退出游戏")
 	};
 
 	HUD->PauseMenuButtonRects.Empty();
 	const float BtnW = 380.0f;
-	const float BtnH = 42.0f;
-	const float BtnSpacing = 9.0f;
-	float BtnY = MenuY + 92.0f;
+	const float BtnH = 39.0f;
+	const float BtnSpacing = 7.0f;
+	float BtnY = MenuY + 90.0f;
 
-	for (int32 i = 0; i < 7; ++i)
+	for (int32 i = 0; i < 8; ++i)
 	{
 		const float BtnX = MenuX + (MenuW - BtnW) * 0.5f;
 		HUD->PauseMenuButtonRects.Add(FBox2D(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH)));

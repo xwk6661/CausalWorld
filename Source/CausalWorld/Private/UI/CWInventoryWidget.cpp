@@ -137,37 +137,27 @@ void UCWInventoryWidget::GetInventoryItemsData(TArray<FCWInventoryItemUIData>& O
 	for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
 	{
 		const FCWItemStack& Stack = Inv->Stacks[i];
+		const FCWItemMetadata Meta = FCWItemUtils::GetItemMetadata(Stack.ItemID);
 		FCWInventoryItemUIData Data;
 		Data.SlotIndex = i;
 		Data.ItemID = Stack.ItemID;
-		Data.DisplayName = FCWItemUtils::GetItemDisplayName(Stack.ItemID);
+		Data.DisplayName = Meta.DisplayName;
 		Data.Count = Stack.Count;
 		Data.UnitWeight = Stack.UnitWeight;
 		Data.TotalWeight = Stack.UnitWeight * static_cast<float>(Stack.Count);
 		Data.UnitValue = Stack.UnitValue;
 		Data.bIsStolen = Stack.bIsStolen;
 		Data.OriginalOwnerID = Stack.OriginalOwnerID;
-
-		// 判定是否可消耗或阅读
-		const FName ID = Stack.ItemID;
-		Data.bCanUse = (ID == FName(TEXT("Item_HealthPotion")) ||
-						ID == FName(TEXT("Item_BreadRation")) ||
-						ID == FName(TEXT("Item_Bread")) ||
-						ID == FName(TEXT("Item_KunishLedger")) ||
-						ID == FName(TEXT("Clue_Secret_Ledger")) ||
-						ID == FName(TEXT("Item_DebtContract")) ||
-						ID == FName(TEXT("Item_TownClearance")) ||
-						ID == FName(TEXT("Item_PassagePermit")));
+		Data.Category = Meta.Category;
+		Data.Rarity = Meta.Rarity;
+		Data.IconGlyph = Meta.IconGlyph;
+		Data.IconColor = Meta.IconColor;
+		Data.bCanUse = Meta.bUsable;
+		Data.bReadable = Meta.bReadable;
 		Data.bCanDrop = true;
-
-		if (Data.bIsStolen)
-		{
-			Data.DescriptionText = FText::FromString(FString::Printf(TEXT("【脏物】原主: %s"), *Stack.OriginalOwnerID.ToString()));
-		}
-		else
-		{
-			Data.DescriptionText = FText::FromString(TEXT("合法私人物品"));
-		}
+		Data.DescriptionText = Data.bIsStolen
+			? FText::FromString(FString::Printf(TEXT("%s\n【脏物警示】原主：%s"), *Meta.Description.ToString(), *Stack.OriginalOwnerID.ToString()))
+			: Meta.Description;
 
 		OutItems.Add(Data);
 	}

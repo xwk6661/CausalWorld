@@ -628,6 +628,8 @@ void UCWAICombatTactics::StopContemplation(ACWAIController* AI)
 void UCWAICombatTactics::StartTwoBeatAction(ACWAIController* AI, ECWWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
 {
 	if (!AI) { return; }
+	AI->bIsContemplating = false;
+	AI->ContemplationRemaining = 0.0f;
 	AI->bTwoBeatActive = true;
 	AI->bTwoBeatArrived = false;
 	AI->TwoBeatVerb = InVerb;
@@ -638,7 +640,18 @@ void UCWAICombatTactics::StartTwoBeatAction(ACWAIController* AI, ECWWorldVerb In
 
 	// Beat-1 结束交涉锁，让 NPC 真正迈步前往现场
 	AI->CurrentDialoguePartner.Reset();
+	AI->bIsDwelling = false;
+	AI->ReleaseActiveSmartObjectSlot();
 	AI->EvaluateActivePackage();
+	AI->SetActionState(ECWAIActionState::Moving);
+
+	if (ACWNPCCharacter* NPC = AI->GetControlledNPC())
+	{
+		if (UCharacterMovementComponent* MoveComp = NPC->GetCharacterMovement())
+		{
+			MoveComp->MaxWalkSpeed = FMath::Max(MoveComp->MaxWalkSpeed, 260.0f);
+		}
+	}
 
 	UE_LOG(LogCW, Log, TEXT("[TwoBeat] 启动 Beat-1 物理行动: Verb=%d Target=%s Dest=%s"),
 		static_cast<int32>(AI->TwoBeatVerb), *AI->TwoBeatTargetID.ToString(), *AI->TwoBeatDestination.ToString());
@@ -726,12 +739,57 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 		// 若尚未停步，驱动走向目标现场
 		if (AI->AlertLevel != ECWAlertLevel::Hostile)
 		{
-			const FVector ToDest = (AI->TwoBeatDestination - NPC->GetActorLocation()).GetSafeNormal2D();
+			if (UCharacterMovementComponent* MoveComp = NPC->GetCharacterMovement())
+			{
+				if (MoveComp->MaxWalkSpeed < 240.0f)
+				{
+					MoveComp->MaxWalkSpeed = 260.0f;
+				}
+			}
+			AI->SetActionState(ECWAIActionState::Moving);
+
+			// 跨区直觉门廊兜底：当 NavMesh 未覆盖或动态构建未就绪导致直线撞墙时，按修道院门洞拓扑自动绕行
+			FVector SteerDest = AI->TwoBeatDestination;
+			bool bHasValidNavPath = false;
+			if (UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(AI->GetWorld()))
+			{
+				FNavLocation ProjectedLoc;
+				if (NavSys->ProjectPointToNavigation(AI->TwoBeatDestination, ProjectedLoc, FVector(200.f, 200.f, 300.f)))
+				{
+					bHasValidNavPath = true;
+				}
+			}
+
+			if (!bHasValidNavPath)
+			{
+				const FVector CurLoc = NPC->GetActorLocation();
+				const bool bStartHall = (CurLoc.X < 670.0f);
+				const bool bDestYard = (AI->TwoBeatDestination.X > 710.0f && AI->TwoBeatDestination.Y > -60.0f);
+				const bool bDestCellar = (AI->TwoBeatDestination.X > 710.0f && AI->TwoBeatDestination.Y <= -60.0f);
+				if (bStartHall && bDestYard)
+				{
+					const FVector YardArchway(690.0f, 437.0f, CurLoc.Z);
+					if (FVector::Dist2D(CurLoc, YardArchway) > 120.0f && CurLoc.X < 660.0f)
+					{
+						SteerDest = YardArchway;
+					}
+				}
+				else if (bStartHall && bDestCellar)
+				{
+					const FVector CellarArchway(690.0f, -299.0f, CurLoc.Z);
+					if (FVector::Dist2D(CurLoc, CellarArchway) > 120.0f && CurLoc.X < 660.0f)
+					{
+						SteerDest = CellarArchway;
+					}
+				}
+			}
+
+			const FVector ToDest = (SteerDest - NPC->GetActorLocation()).GetSafeNormal2D();
 			if (!ToDest.IsNearlyZero())
 			{
 				NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), ToDest.Rotation(), DeltaTime, 8.0f));
 			}
-			AI->DriveMovementTowards(AI->TwoBeatDestination, 160.0f, 1.0f, true);
+			AI->DriveMovementTowards(SteerDest, bHasValidNavPath ? 150.0f : 90.0f, 1.0f, bHasValidNavPath);
 		}
 		return;
 	}

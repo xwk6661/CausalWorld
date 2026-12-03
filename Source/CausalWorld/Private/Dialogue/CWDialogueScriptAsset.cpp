@@ -146,6 +146,14 @@ bool UCWDialogueScriptAsset::ParseScriptText(const FString& ScriptContent)
 				{
 					CurrentChoice->RequiredBeliefKey = FName(*Directive.Mid(15).TrimStartAndEnd());
 				}
+				else if (Directive.StartsWith(TEXT("require_not_belief ")))
+				{
+					CurrentChoice->ForbiddenBeliefKey = FName(*Directive.Mid(19).TrimStartAndEnd());
+				}
+				else if (Directive.StartsWith(TEXT("require_coins ")))
+				{
+					CurrentChoice->RequiredMinCoins = FCString::Atoi(*Directive.Mid(14).TrimStartAndEnd());
+				}
 				else if (Directive.StartsWith(TEXT("require_fact ")))
 				{
 					CurrentChoice->RequiredFactID = FName(*Directive.Mid(13).TrimStartAndEnd());
@@ -226,6 +234,10 @@ bool UCWDialogueScriptAsset::ParseScriptText(const FString& ScriptContent)
 		else if (Trimmed.StartsWith(TEXT("Text:")))
 		{
 			CurrentNode->DialogueText = FText::FromString(Trimmed.Mid(5).TrimStartAndEnd());
+		}
+		else if (Trimmed.StartsWith(TEXT("RevisitText:")))
+		{
+			CurrentNode->RevisitText = FText::FromString(Trimmed.Mid(12).TrimStartAndEnd());
 		}
 		else if (Trimmed.StartsWith(TEXT("Tail:")))
 		{

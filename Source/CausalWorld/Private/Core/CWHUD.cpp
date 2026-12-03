@@ -5,9 +5,11 @@
 #include "Core/HUD/CWHUDDialogueOverlay.h"
 #include "Core/HUD/CWHUDOfferTrayOverlay.h"
 #include "Core/HUD/CWHUDInventoryOverlay.h"
+#include "Core/HUD/CWHUDCharacterSheetOverlay.h"
 #include "Core/HUD/CWHUDLootingOverlay.h"
 #include "Core/HUD/CWHUDPauseOverlay.h"
 #include "UI/CWInventoryWidget.h"
+#include "UI/CWCharacterSheetWidget.h"
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
@@ -56,6 +58,7 @@ void ACWHUD::CloseAllModalStates()
 {
 	bIsDialogueActive = false;
 	bIsInventoryActive = false;
+	bIsCharacterSheetActive = false;
 	bIsLootingActive = false;
 	bIsPickpocketActive = false;
 	bIsPauseMenuActive = false;
@@ -72,6 +75,11 @@ void ACWHUD::CloseAllModalStates()
 	{
 		ActiveInventoryWidget->OnModalClosed();
 		ActiveInventoryWidget->RemoveFromParent();
+	}
+	if (ActiveCharacterSheetWidget && ActiveCharacterSheetWidget->IsInViewport())
+	{
+		ActiveCharacterSheetWidget->OnModalClosed();
+		ActiveCharacterSheetWidget->RemoveFromParent();
 	}
 }
 
@@ -367,38 +375,17 @@ void ACWHUD::DrawHUD()
 		// Draw Dialogue Modal ONLY
 		DrawDialogueNegotiationModal(ScreenWidth, ScreenHeight);
 	}
-	else if (bIsInventoryActive)
+	else if (bIsCharacterSheetActive)
 	{
-		// Update close button hover and item drop/use buttons hover
 		float MouseX = 0.f, MouseY = 0.f;
 		bCloseButtonHovered = false;
-		HoveredDropItemIndex = -1;
-		HoveredUseItemIndex = -1;
+		HoveredStatPlusName = NAME_None;
+		HoveredSkillPlusName = NAME_None;
 
 		if (PC && PC->GetMousePosition(MouseX, MouseY))
 		{
 			const FVector2D MousePos(MouseX, MouseY);
 			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
-
-			for (int32 i = 0; i < InventoryDropButtonRects.Num(); ++i)
-			{
-				if (InventoryDropButtonRects[i].bIsValid && InventoryDropButtonRects[i].IsInside(MousePos))
-				{
-					HoveredDropItemIndex = i;
-					break;
-				}
-			}
-
-			for (int32 i = 0; i < InventoryUseButtonRects.Num(); ++i)
-			{
-				if (InventoryUseButtonRects[i].bIsValid && InventoryUseButtonRects[i].IsInside(MousePos))
-				{
-					HoveredUseItemIndex = i;
-					break;
-				}
-			}
-
-			HoveredStatPlusName = NAME_None;
 			for (const auto& Pair : StatPlusButtonRects)
 			{
 				if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
@@ -407,8 +394,6 @@ void ACWHUD::DrawHUD()
 					break;
 				}
 			}
-
-			HoveredSkillPlusName = NAME_None;
 			for (const auto& Pair : SkillPlusButtonRects)
 			{
 				if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
@@ -419,7 +404,42 @@ void ACWHUD::DrawHUD()
 			}
 		}
 
-		// Draw Character & Inventory Sheet
+		DrawCharacterSheetModal(ScreenWidth, ScreenHeight);
+	}
+	else if (bIsInventoryActive)
+	{
+		// Update close button hover and item grid / inspector buttons hover
+		float MouseX = 0.f, MouseY = 0.f;
+		bCloseButtonHovered = false;
+		HoveredDropItemIndex = -1;
+		HoveredUseItemIndex = -1;
+		HoveredInventorySlotIndex = -1;
+
+		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		{
+			const FVector2D MousePos(MouseX, MouseY);
+			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
+
+			for (int32 i = 0; i < InventorySlotRects.Num(); ++i)
+			{
+				if (InventorySlotRects[i].bIsValid && InventorySlotRects[i].IsInside(MousePos))
+				{
+					HoveredInventorySlotIndex = i;
+					break;
+				}
+			}
+
+			if (InventoryInspectorUseRect.bIsValid && InventoryInspectorUseRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
+			{
+				HoveredUseItemIndex = InventoryInspectorSlotIndex;
+			}
+			if (InventoryInspectorDropRect.bIsValid && InventoryInspectorDropRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
+			{
+				HoveredDropItemIndex = InventoryInspectorSlotIndex;
+			}
+		}
+
+		// Draw Commercial RPG Inventory Grid + Inspector
 		DrawCharacterInventoryModal(ScreenWidth, ScreenHeight);
 	}
 	else
@@ -496,13 +516,21 @@ void ACWHUD::HandleMouseClick()
 				case 0: // 继续游戏 (Resume)
 					ClosePauseMenu();
 					break;
-				case 1: // 储存游戏 (Save Game Browser)
+				case 1: // 角色属性 (Character Sheet [K])
+					ClosePauseMenu();
+					OpenCharacterSheet();
+					break;
+				case 2: // 随身行囊 (Inventory [I])
+					ClosePauseMenu();
+					OpenInventory();
+					break;
+				case 3: // 储存游戏 (Save Game Browser)
 					OpenSaveGameBrowser();
 					break;
-				case 2: // 读取进度 (Load Game Browser)
+				case 4: // 读取进度 (Load Game Browser)
 					OpenLoadGameBrowser();
 					break;
-				case 3: // 快速保存 (Quick Save)
+				case 5: // 快速保存 (Quick Save)
 					if (SaveMgr)
 					{
 						SaveMgr->QuickSave();
@@ -512,7 +540,7 @@ void ACWHUD::HandleMouseClick()
 						PlayerChar->QuickSaveGame();
 					}
 					break;
-				case 4: // 快速读取 (Quick Load)
+				case 6: // 快速读取 (Quick Load)
 					ClosePauseMenu();
 					if (SaveMgr)
 					{
@@ -523,11 +551,7 @@ void ACWHUD::HandleMouseClick()
 						PlayerChar->QuickLoadGame();
 					}
 					break;
-				case 5: // 角色与行囊 (Inventory)
-					ClosePauseMenu();
-					OpenInventory();
-					break;
-				case 6: // 退出游戏 (Quit Game)
+				case 7: // 退出游戏 (Quit Game)
 					UKismetSystemLibrary::QuitGame(this, PC, EQuitPreference::Quit, false);
 					break;
 				default:
@@ -707,17 +731,19 @@ void ACWHUD::HandleMouseClick()
 		return;
 	}
 
-	// Case 3: Inventory is open
-	if (bIsInventoryActive)
+	// Case 2.8: Independent Character Sheet is open ([K])
+	if (bIsCharacterSheetActive)
 	{
-		// 1. Check Close button
 		if (bCloseButtonHovered || (CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos)))
 		{
-			CloseInventory();
+			CloseCharacterSheet();
 			return;
 		}
-
-		// Check Stat [+] buttons
+		if (CharSheetSwitchToInventoryRect.bIsValid && CharSheetSwitchToInventoryRect.IsInside(MousePos))
+		{
+			OpenInventory();
+			return;
+		}
 		for (const auto& Pair : StatPlusButtonRects)
 		{
 			if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
@@ -737,8 +763,6 @@ void ACWHUD::HandleMouseClick()
 				}
 			}
 		}
-
-		// Check Skill [+] buttons
 		for (const auto& Pair : SkillPlusButtonRects)
 		{
 			if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
@@ -758,36 +782,56 @@ void ACWHUD::HandleMouseClick()
 				}
 			}
 		}
+		return;
+	}
 
-		// 2. Check Item Use & Drop buttons
-		if (HoveredUseItemIndex >= 0)
+	// Case 3: Commercial Inventory is open ([I] / [Tab])
+	if (bIsInventoryActive)
+	{
+		if (bCloseButtonHovered || (CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos)))
 		{
-			UseInventoryItem(HoveredUseItemIndex);
+			CloseInventory();
 			return;
 		}
 
-		for (int32 i = 0; i < InventoryUseButtonRects.Num(); ++i)
+		if (InventorySwitchToCharSheetRect.bIsValid && InventorySwitchToCharSheetRect.IsInside(MousePos))
 		{
-			if (InventoryUseButtonRects[i].bIsValid && InventoryUseButtonRects[i].IsInside(MousePos))
+			OpenCharacterSheet();
+			return;
+		}
+
+		for (int32 i = 0; i < InventoryCategoryTabRects.Num(); ++i)
+		{
+			if (InventoryCategoryTabRects[i].bIsValid && InventoryCategoryTabRects[i].IsInside(MousePos))
 			{
-				UseInventoryItem(i);
+				InventoryCategoryFilter = i;
+				SelectedInventorySlotIndex = 0;
 				return;
 			}
 		}
 
-		if (HoveredDropItemIndex >= 0)
+		for (int32 i = 0; i < InventorySlotRects.Num(); ++i)
 		{
-			DropInventoryItem(HoveredDropItemIndex);
+			if (InventorySlotRects[i].bIsValid && InventorySlotRects[i].IsInside(MousePos))
+			{
+				if (InventorySlotBackingIndices.IsValidIndex(i) && InventorySlotBackingIndices[i] != INDEX_NONE)
+				{
+					SelectedInventorySlotIndex = InventorySlotBackingIndices[i];
+				}
+				return;
+			}
+		}
+
+		if (InventoryInspectorUseRect.bIsValid && InventoryInspectorUseRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
+		{
+			UseInventoryItem(InventoryInspectorSlotIndex);
 			return;
 		}
 
-		for (int32 i = 0; i < InventoryDropButtonRects.Num(); ++i)
+		if (InventoryInspectorDropRect.bIsValid && InventoryInspectorDropRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
 		{
-			if (InventoryDropButtonRects[i].bIsValid && InventoryDropButtonRects[i].IsInside(MousePos))
-			{
-				DropInventoryItem(i);
-				return;
-			}
+			DropInventoryItem(InventoryInspectorSlotIndex);
+			return;
 		}
 		return;
 	}
@@ -802,6 +846,37 @@ void ACWHUD::HandleMouseClick()
 			return;
 		}
 
+		// 1.2 Dialogue History Drawer Toggle
+		if (DialogueHistoryToggleRect.bIsValid && DialogueHistoryToggleRect.IsInside(MousePos))
+		{
+			bShowDialogueHistory = !bShowDialogueHistory;
+			DialogueHistoryScrollOffset = 0;
+			return;
+		}
+
+		// 1.3 When History Drawer is open, handle history scrolling and swallow clicks
+		if (bShowDialogueHistory)
+		{
+			if (DialogueHistoryUpRect.bIsValid && DialogueHistoryUpRect.IsInside(MousePos))
+			{
+				DialogueHistoryScrollOffset = FMath::Max(0, DialogueHistoryScrollOffset - 1);
+				return;
+			}
+			if (DialogueHistoryDownRect.bIsValid && DialogueHistoryDownRect.IsInside(MousePos))
+			{
+				DialogueHistoryScrollOffset++;
+				return;
+			}
+			return;
+		}
+
+		// 1.4 Click speech box to skip typewriter immediately if still typing
+		if (!bDialogueTypewriterComplete && DialogueSpeechBoxRect.bIsValid && DialogueSpeechBoxRect.IsInside(MousePos))
+		{
+			SkipDialogueTypewriter();
+			return;
+		}
+
 		// 1.5 Offer Tray mode toggle (only for NPC dialogue)
 		if (CurrentDialogueNPC && OfferTrayTabToggleRect.bIsValid && OfferTrayTabToggleRect.IsInside(MousePos))
 		{
@@ -812,6 +887,18 @@ void ACWHUD::HandleMouseClick()
 
 		if (bOfferTrayTabActive)
 		{
+			if (OfferTrayCatItemsRect.bIsValid && OfferTrayCatItemsRect.IsInside(MousePos))
+			{
+				OfferTrayChipCategory = 0;
+				OfferTrayChipPage = 0;
+				return;
+			}
+			if (OfferTrayCatCluesRect.bIsValid && OfferTrayCatCluesRect.IsInside(MousePos))
+			{
+				OfferTrayChipCategory = 1;
+				OfferTrayChipPage = 0;
+				return;
+			}
 			if (OfferTrayChipPrevRect.bIsValid && OfferTrayChipPrevRect.IsInside(MousePos))
 			{
 				OfferTrayChipPage = FMath::Max(0, OfferTrayChipPage - 1);
@@ -854,6 +941,18 @@ void ACWHUD::HandleMouseClick()
 				if (OfferTrayTargetRects[i].bIsValid && OfferTrayTargetRects[i].IsInside(MousePos) && OfferTrayTargetIDs.IsValidIndex(i))
 				{
 					OfferTrayOptionalTarget = OfferTrayTargetIDs[i];
+					return;
+				}
+			}
+
+			for (int32 i = 0; i < OfferTrayProposalRects.Num(); ++i)
+			{
+				if (OfferTrayProposalRects[i].bIsValid && OfferTrayProposalRects[i].IsInside(MousePos) && OfferTrayProposals.IsValidIndex(i))
+				{
+					const FCWCausalOfferProposal& Prop = OfferTrayProposals[i];
+					OfferTrayIntent = Prop.Intent;
+					OfferTraySelectedChips = Prop.ChipIDs;
+					OfferTrayOptionalTarget = Prop.OptionalTargetID;
 					return;
 				}
 			}
@@ -1058,6 +1157,26 @@ void ACWHUD::CloseInventory()
 void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 {
 	UCWHUDInventoryOverlay::DrawCharacterInventoryModal(this, ScreenWidth, ScreenHeight);
+}
+
+void ACWHUD::ToggleCharacterSheet()
+{
+	UCWHUDCharacterSheetOverlay::ToggleCharacterSheet(this);
+}
+
+void ACWHUD::OpenCharacterSheet()
+{
+	UCWHUDCharacterSheetOverlay::OpenCharacterSheet(this);
+}
+
+void ACWHUD::CloseCharacterSheet()
+{
+	UCWHUDCharacterSheetOverlay::CloseCharacterSheet(this);
+}
+
+void ACWHUD::DrawCharacterSheetModal(float ScreenWidth, float ScreenHeight)
+{
+	UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(this, ScreenWidth, ScreenHeight);
 }
 
 void ACWHUD::OpenDocumentReader(const FText& InTitle, const FText& InBody)

@@ -7,6 +7,7 @@
 #include "Simulation/CWTagMatcher.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
 #include "Dialogue/CWAgentMind.h"
@@ -131,11 +132,16 @@ namespace
 				Ctx.VisibleNPCBeliefs.Add(FName(TEXT("Truth.Vael.InCellar")), TEXT("true"));
 			}
 
-			// 组装玩家已掌握的事实与背包持有摘要（便于 AI 与门禁理解当前语境）
+			// 组装玩家已掌握的事实与背包持有摘要（过滤内部 TopicFact_ 避免稀释 AI 注意力）
 			TArray<FString> KnownParts;
 			for (const auto& FP : GM->WorldState->GlobalFacts)
 			{
-				KnownParts.Add(FString::Printf(TEXT("Fact:%s(%s)"), *FP.Key.ToString(), *FCWItemUtils::GetItemDisplayName(FP.Key).ToString()));
+				const FString KeyStr = FP.Key.ToString();
+				if (KeyStr.StartsWith(TEXT("TopicFact_")))
+				{
+					continue;
+				}
+				KnownParts.Add(FString::Printf(TEXT("Fact:%s(%s)"), *KeyStr, *FCWItemUtils::GetItemDisplayName(FP.Key).ToString()));
 			}
 			if (const FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
 			{
@@ -169,8 +175,13 @@ namespace
 				else if (AI->GetAlertLevel() == ECWAlertLevel::Suspicious) AlertStr = TEXT("Suspicious");
 			}
 			const FName RoleName = TargetNPC->SpecialStats ? TargetNPC->SpecialStats->RoleName : NAME_None;
-			Ctx.NPCSituationSummary = FString::Printf(TEXT("DisplayName=%s; Role=%s; Alert=%s"),
-				*TargetNPC->DisplayName.ToString(), *RoleName.ToString(), *AlertStr);
+			TArray<FString> CapStrs;
+			for (ECWNPCCapability Cap : UCWCausalOntologyLibrary::GetNPCCapabilities(TargetNPC->NPCID))
+			{
+				CapStrs.Add(UCWCausalOntologyLibrary::CapabilityToTagString(Cap));
+			}
+			Ctx.NPCSituationSummary = FString::Printf(TEXT("DisplayName=%s; Role=%s; Alert=%s; Caps=[%s]"),
+				*TargetNPC->DisplayName.ToString(), *RoleName.ToString(), *AlertStr, *FString::Join(CapStrs, TEXT(",")));
 
 			if (TargetNPC->ActionRuleSet)
 			{
@@ -401,19 +412,20 @@ FCWPostGateVerdict UCWSemanticNegotiationService::ApplyPostGateVerdict(UWorld* W
 
 	if (Verb == ECWWorldVerb::PerformService)
 	{
-		if (TargetID == FName(TEXT("Item_SedativeVial")))
+		if (UCWCausalOntologyLibrary::HasCausalProperty(TargetID, ECWCausalProperty::Toxic) ||
+			TargetID == FName(TEXT("Item_SedativeVial")) || TargetID == FName(TEXT("Item_AconiteResidue")))
 		{
-			// TC-01: 涅拉鉴毒 -> 揭示乌头碱毒液真相与玩家已知事实，推动 Vael 起疑
+			// 通用毒理分析原语：无论检验残余毒药瓶还是乌头碱残粉，均揭示剧毒真相并推动执法者起疑
 			GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Player.PoisonIsAconite")), TEXT("true"));
 			GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("true"));
 			FCWSemanticEntry PoisonFact;
 			PoisonFact.EntryID = FName(TEXT("Belief.Player.PoisonIsAconite"));
 			PoisonFact.PayloadType = ECWPayloadType::Clue;
-			PoisonFact.DisplayName = FText::FromString(TEXT("鉴毒结论：安神药水实为致命乌头碱"));
+			PoisonFact.DisplayName = FText::FromString(TEXT("鉴毒结论：物证确含致命乌头碱"));
 			PoisonFact.AtomicTuple.CategoryTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Cat.Clue")), false);
 			PoisonFact.AtomicTuple.SubjectEntityID = FName(TEXT("NPC_CaravanMasterDorn"));
 			PoisonFact.AtomicTuple.ActionOrEffectTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Service.Performed")), false);
-			PoisonFact.AtomicTuple.ObjectEntityID = FName(TEXT("Item_SedativeVial"));
+			PoisonFact.AtomicTuple.ObjectEntityID = TargetID;
 			GM->WorldSimulation->AddGlobalFact(PoisonFact);
 			if (GM->QuestSubsystem)
 			{
@@ -839,29 +851,39 @@ void UCWSemanticNegotiationService::SettleTwoBeatAction(UCWInteractionFlowDispat
 
 	if (Verb == ECWWorldVerb::InspectTarget)
 	{
-		// TC-03 vs TC-04 & 毒药栽赃闭环: 裁判官抵达目标身旁后，真实搜查随身口袋中的密匣与剧毒物证
+		// 通用 Beat-2 现场搜查：无论搜查科沃斯、多恩或任何嫌疑人，基于因果本体扫描一切违禁/毒物/赃物/栽赃物
 		ACWNPCCharacter* TargetNPC = FindNPCByID(World, TargetID);
 		ActingNPC->PlayGesture(FName(TEXT("Bow")), 1.35f);
 		const FName TargetPocket = TargetNPC ? TargetNPC->GetPocketContainerID() : FName(*FString::Printf(TEXT("Pocket_%s"), *TargetID.ToString()));
-		const bool bFoundCipher = GM->WorldState->HasItem(TargetPocket, FName(TEXT("Item_CipherBox")), 1);
-		const bool bFoundVial = GM->WorldState->HasItem(TargetPocket, FName(TEXT("Item_SedativeVial")), 1);
-		const bool bFoundResidue = GM->WorldState->HasItem(TargetPocket, FName(TEXT("Item_AconiteResidue")), 1);
-		const bool bFoundPoison = bFoundVial || bFoundResidue;
 
-		if (bFoundCipher || bFoundPoison)
+		TArray<TPair<FName, int32>> ContrabandStacks;
+		bool bFoundCipher = false;
+		bool bFoundPoison = false;
+		if (const FCWItemStackContainer* PocketCont = GM->WorldState->Containers.Find(TargetPocket))
 		{
-			// 搜出栽赃密匣或剧毒物证：没收赃物、洗脱玩家嫌疑并签发通行手谕
-			if (bFoundCipher)
+			for (const FCWItemStack& Stk : PocketCont->Stacks)
 			{
-				GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), FName(TEXT("Item_CipherBox")), 1);
+				if (Stk.Count > 0 && UCWCausalOntologyLibrary::IsContrabandOrIncriminating(Stk.ItemID, Stk.bIsPlanted))
+				{
+					ContrabandStacks.Emplace(Stk.ItemID, Stk.Count);
+					if (Stk.ItemID == FName(TEXT("Item_CipherBox")))
+					{
+						bFoundCipher = true;
+					}
+					if (UCWCausalOntologyLibrary::HasCausalProperty(Stk.ItemID, ECWCausalProperty::Toxic))
+					{
+						bFoundPoison = true;
+					}
+				}
 			}
-			if (bFoundVial)
+		}
+
+		if (ContrabandStacks.Num() > 0)
+		{
+			// 搜出任何违禁品、毒物或栽赃赃物：当场没收、洗脱玩家嫌疑并记录嫌疑人定罪事实
+			for (const TPair<FName, int32>& Pair : ContrabandStacks)
 			{
-				GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), FName(TEXT("Item_SedativeVial")), 1);
-			}
-			if (bFoundResidue)
-			{
-				GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), FName(TEXT("Item_AconiteResidue")), 1);
+				GM->WorldSimulation->MoveItem(TargetPocket, ActingNPC->GetPocketContainerID(), Pair.Key, Pair.Value);
 			}
 			if (bFoundPoison)
 			{
@@ -881,6 +903,15 @@ void UCWSemanticNegotiationService::SettleTwoBeatAction(UCWInteractionFlowDispat
 				ArrestFact.PayloadType = ECWPayloadType::WorldFact;
 				ArrestFact.DisplayName = FText::FromString(TEXT("修道院长科沃斯因藏匿赃物被当场拿下"));
 				GM->WorldSimulation->AddGlobalFact(ArrestFact);
+			}
+			else
+			{
+				FCWSemanticEntry CaughtFact;
+				CaughtFact.EntryID = FName(*FString::Printf(TEXT("Fact.%s.CaughtWithContraband"), *TargetID.ToString()));
+				CaughtFact.PayloadType = ECWPayloadType::WorldFact;
+				CaughtFact.DisplayName = FText::FromString(FString::Printf(TEXT("%s因口袋查获违禁赃物被当场拿获"),
+					TargetNPC ? *TargetNPC->DisplayName.ToString() : *TargetID.ToString()));
+				GM->WorldSimulation->AddGlobalFact(CaughtFact);
 			}
 			if (!GM->WorldState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_RoyalPass")), 1))
 			{
@@ -907,11 +938,20 @@ void UCWSemanticNegotiationService::SettleTwoBeatAction(UCWInteractionFlowDispat
 			else
 			{
 				const FString TargetLabel = TargetNPC ? TargetNPC->DisplayName.ToString() : TargetID.ToString();
-				ReceiptLine = FString::Printf(TEXT("停下，%s！你贴身口袋里藏着的剧毒证物作何解释？这位旅人嫌疑已清——卫兵，将人押下！"), *TargetLabel);
+				ReceiptLine = FString::Printf(TEXT("停下，%s！你贴身口袋里搜出的剧毒与违禁物证作何解释？这位旅人嫌疑已清——卫兵，将人押下！"), *TargetLabel);
 			}
 			if (ACWAIController* AI = ActingNPC->GetCWAIController())
 			{
 				AI->EmitBark(FText::FromString(ReceiptLine));
+				// 若被搜出真凶级违禁品（且非已降服目标），触发执法抓捕敌对姿态
+				if (bFoundPoison && TargetNPC && !TargetNPC->IsDead() && TargetID == FName(TEXT("NPC_CaravanMasterDorn")))
+				{
+					AI->TriggerHostileCombat(TargetNPC);
+					if (ACWAIController* SuspectAI = TargetNPC->GetCWAIController())
+					{
+						SuspectAI->TriggerHostileCombat(ActingNPC);
+					}
+				}
 			}
 		}
 		else

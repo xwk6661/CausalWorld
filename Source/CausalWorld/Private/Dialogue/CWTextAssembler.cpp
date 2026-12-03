@@ -114,6 +114,12 @@ void UCWTextAssembler::EnsureBuiltinTablesInitialized()
 	AddEntity(TEXT("Gate_StableExit"), TEXT("马厩撤离大门"), TEXT("马厩大门"), TEXT("那里"));
 	AddEntity(TEXT("Gate_BellTowerSecret"), TEXT("钟楼暗门"), TEXT("钟楼暗门"), TEXT("那里"));
 	AddEntity(TEXT("Gate_CellarVent"), TEXT("地窖通风栅栏"), TEXT("通风暗道"), TEXT("那里"));
+	AddEntity(TEXT("Gate_StudyDoor"), TEXT("偏殿书房门"), TEXT("偏殿书房门"), TEXT("那里"));
+	AddEntity(TEXT("Gate_MainGate"), TEXT("修道院正门"), TEXT("修道院正门"), TEXT("那里"));
+	AddEntity(TEXT("Zone_GreatHall"), TEXT("修道院大堂"), TEXT("大堂"), TEXT("那里"));
+	AddEntity(TEXT("Zone_Courtyard"), TEXT("修道院中庭"), TEXT("中庭"), TEXT("那里"));
+	AddEntity(TEXT("Zone_BellTower"), TEXT("钟楼礼拜堂"), TEXT("钟楼"), TEXT("那里"));
+	AddEntity(TEXT("Zone_StableYard"), TEXT("北院马厩"), TEXT("马厩"), TEXT("那里"));
 
 	auto AddL1 = [&](const TCHAR* RowId, int32 Prio, const TCHAR* NPC, const TCHAR* F, const TCHAR* R, const TCHAR* X, const TCHAR* Pool)
 	{
@@ -143,7 +149,7 @@ void UCWTextAssembler::EnsureBuiltinTablesInitialized()
 	AddL1(TEXT("L1_Nera_NoAuth"), 125, TEXT("NPC_ApothecaryNera"), TEXT("F_DENY_RULE"), TEXT("R_UNAUTHORIZED_ACTION"), TEXT("*"),
 		TEXT("我只是个配药商贩，哪来的权力拿人办案？要指证或抓凶，找大堂里佩剑的裁判官维尔去！||别把裁判所的拿人差事推给我！我无权抓捕任何人，找维尔裁判官禀报才对。"));
 	AddL1(TEXT("L1_Nera_AskGap"), 105, TEXT("NPC_ApothecaryNera"), TEXT("F_ASK_GAP"), TEXT("R_MISSING_EVIDENCE_OR_ITEM"), TEXT("*"),
-		TEXT("想鉴毒就把从尸体找到的【残余毒药瓶】递进交涉盘；要买开锁器或问通风口，备好银币再点目标就行！||我这儿不接空口白话——验毒交药瓶，买工具或借道拿银币来换。"));
+		TEXT("想要我验毒，把从尸体旁找到的【残余毒药瓶】拿出来让我当面检视；要买开锁器或问通风口，凑齐银币再开口。||我这儿不接空口白话——验毒得见药瓶，买工具或借道拿银币来换。"));
 
 	AddL1(TEXT("L1_Vael_FakePass"), 115, TEXT("NPC_InquisitorVael"), TEXT("F_GRANT_ACCESS"), TEXT("R_NONE"), TEXT("Item_RoyalPass"),
 		TEXT("原是急症瘟疫……既已出具药理诊断，本官便签发【王室特许路条】，速从马厩或正门离开吧！||既然确系突发疫病而非谋杀，手续齐全，拿着【王室特许路条】尽快离院。"));
@@ -421,6 +427,18 @@ FString UCWTextAssembler::AssembleFromVerdict(
 		{
 			const FString DecoyText = TEXT("嘿，看这铜扣手艺十有八九没错了！我先收下，【马厩后院木门】给你敞开——等老子过会儿验货可别出岔子！");
 			return SegAText.IsEmpty() ? DecoyText : FString::Printf(TEXT("%s\n%s"), *SegAText, *DecoyText);
+		}
+		if (BestL1RowID == FName(TEXT("L1_Nera_AskGap")) && PrimaryChipID == FName(TEXT("Item_SedativeVial")))
+		{
+			const FString VialAlreadyPresented = TEXT("药瓶我已经看到在你手上了——你是想托我当面验毒，还是另有别的打算？直说便是。");
+			return SegAText.IsEmpty() ? VialAlreadyPresented : FString::Printf(TEXT("%s\n%s"), *SegAText, *VialAlreadyPresented);
+		}
+		if (BestL1RowID == FName(TEXT("L1_Vael_ArrestDorn")) && S.Verb == ECWWorldVerb::InspectTarget)
+		{
+			const FString InspectDornLine = FormatTemplate(
+				TEXT("站着别动！既然你怀疑{RefPhrase}随身藏着禁物或毒药，本官这便过去当面搜查他口袋——若有虚言诬告，按圣座律法同罪！"),
+				S.TargetID, PrimaryChipID);
+			return SegAText.IsEmpty() ? InspectDornLine : FString::Printf(TEXT("%s\n%s"), *SegAText, *InspectDornLine);
 		}
 
 		TArray<FString> Pool;

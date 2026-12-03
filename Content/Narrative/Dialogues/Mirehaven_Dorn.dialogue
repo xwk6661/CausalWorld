@@ -7,27 +7,33 @@
 Speaker: 商队领队·多恩
 Emotion: GREED
 Text: 该死的封锁令，老子的车马和货物全砸在这鬼地方了！听着，【马厩后院木门】是我商队挑好的私密退路，锁死得严严实实，寻常铁丝休想撬开。谁要是能把那只【王室加密铁匣】弄来跟我成交，或者有本事帮我摆平大堂里那个爱管闲事的维尔，老子立刻抽栓放他一起走！
+RevisitText: 「怎么，弄到真家伙了，还是替老子摸清大堂那个老狗的动向了？」
 Tail: 别墨迹，老子走南闯北只认货和实惠。
   * 「我有只做工跟王室差不多的盒子……你看这【同款空木匣】成色如何？」
     [channel 1]
     [require Item_BlankDecoyBox]
+    [require_not_truth Truth.GateUnlocked.Gate_StableExit]
     [goto HaveDecoy]
   * 「别急，这只真正的【王室加密铁匣】就在我手上。」
     [channel 1]
     [require Item_CipherBox]
+    [require_not_truth Truth.GateUnlocked.Gate_StableExit]
     [goto HaveRealBox]
   * 「我在你货车药箱里闻到一股刺鼻的苦杏仁味，还翻到了这些【乌头碱残粉】。」
     [channel 1]
     [require Item_AconiteResidue]
+    [oneshot]
     [goto AskDornSupply]
   * 探听商队为什么这么急着撤离，以及马厩木门与维尔的局势
     [channel 1]
+    [oneshot]
     [goto AskDeal]
   * 打听商队这趟山道运的是什么货，昨天夜里又发生了什么
     [channel 1]
     [goto AskCaravanStory]
   * 问起多恩对维尔、科沃斯院长和草药商涅拉的看法
     [channel 1]
+    [oneshot]
     [goto AskOthers]
   * 【交易密匣 / 索取马厩通行】向多恩交付铁匣换取开门放行……
     [channel 3]
@@ -35,18 +41,14 @@ Tail: 别墨迹，老子走南闯北只认货和实惠。
   * 【传递风声 / 挑拨离间】拿药房单据、毒理实锤或风声试探多恩……
     [channel 3]
     [goto OpenAccuseTray]
+  * 懒得废话，先走一步
+    [goto end]
 
 :AskDeal
 Speaker: 商队领队·多恩
 Emotion: ALERT
 Text: 少打听不该问的底细！你只要知道，裁判官维尔那双鹰眼一直死盯着马厩方向——要是能把真铁匣交给我，我二话不说开马厩后门放你出山，再另赏你银币；要是你手里有能证明维尔已经盯上我的风声或公文，哼，老子不介意先下手把那条老狗掀翻！
 Tail: 记住，空着手可走不出我这扇马厩门。
-  * 【交易密匣 / 索取马厩通行】开启交涉盘提出交易……
-    [channel 3]
-    [goto OpenTradeTray]
-  * 【传递风声 / 挑拨离间】将维尔相关情报告知多恩……
-    [channel 3]
-    [goto OpenAccuseTray]
   * 回到刚才的话题
     [goto Greeting]
 
@@ -54,8 +56,10 @@ Tail: 记住，空着手可走不出我这扇马厩门。
 Speaker: 商队领队·多恩
 Emotion: SUSPICIOUS
 Text: 俺们这支队伍从南境盐场一路押货北上，明面上运的是粗盐与牲口草料，可真正让东家肯出三倍路费的，是帮山外金主拦截一件圣座急件。谁料山谷大雾比预想来得早了一整夜，那信使偏偏提前闯进大堂还暴毙当场——结果铁匣不知被谁顺走，倒把我们全堵死在了院里！
+RevisitText: 「昨夜的事我早就吐干净了，还有什么不放心的？」
   * 「你们早就知道王室信使会经过这里？」
     [channel 1]
+    [oneshot]
     [goto AskOthers]
   * 回到刚才的话题
     [goto Greeting]
@@ -80,21 +84,41 @@ Text: 妈的，谁准你翻老子的货车药箱？！山道湿寒，商队备�
 Speaker: 商队领队·多恩
 Emotion: GREED
 Text: 嘿，天色这么暗，这只匣子的轮廓与铜扣几乎跟王室货一模一样！你要是肯就这么拿它跟我成交，马厩木门我当下就能给你敞开——不过丑话说在前头，老子走远了自然会开锁验货，要是敢拿空匣子耍我……趁早跑远点！
-Tail: 进交涉盘选中【求通行】或【交易贿赂】把匣子递过来吧！
-  * 【交易密匣 / 索取马厩通行】立刻递出同款空木匣换取开门……
-    [channel 3]
-    [goto OpenAccessTray]
+Tail: 只要你现在肯把这只木匣交割过来，马厩后院木门马上抽栓！
+  * 「一手交匣，一手开门——这只匣子归你了，开马厩后门！」
+    [channel 1]
+    [require Item_BlankDecoyBox]
+    [event Act.Mirehaven.DeliverDecoyDorn]
+    [oneshot]
+    [goto StableOpenedDecoy]
   * 回到刚才的话题
     [goto Greeting]
+
+:StableOpenedDecoy
+Speaker: 商队领队·多恩
+Emotion: GREED
+Text: 哈哈，分量与铜扣十有八九没错了！【马厩后院木门】现在为你敞开——趁天色暗赶紧沿着后巷出山，回头老子可要开锁验货！
+  * 趁夜走向马厩后门
+    [exit]
 
 :HaveRealBox
 Speaker: 商队领队·多恩
 Emotion: COOPERATIVE
 AttitudePrefix: 多恩呼吸顿时粗重起来，脸上的焦躁一扫而空，搓着手连声叫好。
-Text: 好家伙！货真价实的王室火漆密封铁匣！这趟买卖只要做成，够咱们快活十年！别废话了，进交涉盘把铁匣正式交割给我，马厩后院木门立刻为你大开！
+Text: 好家伙！货真价实的王室火漆密封铁匣！这趟买卖只要做成，够咱们快活十年！别废话了，把铁匣正式交割给我，马厩后院木门立刻为你大开！
 Tail: 这可比去讨好那个死脑筋裁判官痛快多了！
-  * 【交易密匣 / 索取马厩通行】正式交付王室加密铁匣……
-    [channel 3]
-    [goto OpenAccessTray]
+  * 「铁匣归你了——现在抽栓，让我从马厩后院离开！」
+    [channel 1]
+    [require Item_CipherBox]
+    [event Act.Mirehaven.DeliverBoxDorn]
+    [oneshot]
+    [goto StableOpenedReal]
   * 回到刚才的话题
     [goto Greeting]
+
+:StableOpenedReal
+Speaker: 商队领队·多恩
+Emotion: COOPERATIVE
+Text: 爽快！东西我收妥了，【马厩后院木门】现已敞开，沿着后山小道尽管离去，别在维尔面前多嘴！
+  * 转身前往马厩
+    [exit]

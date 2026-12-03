@@ -2,11 +2,13 @@
 
 #include "Dialogue/CWDialogueSession.h"
 #include "Dialogue/CWDialogueScriptAsset.h"
+#include "Dialogue/CWTopicCardDataAsset.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Character/CWNPCCharacter.h"
+#include "AI/CWAIController.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWHUD.h"
 #include "Core/CWLog.h"
@@ -20,17 +22,44 @@ UCWDialogueSession::UCWDialogueSession()
 	TailCooldownTurns = 0;
 }
 
+void UCWDialogueSession::SetTopicCardAsset(UCWTopicCardDataAsset* InTopicCards)
+{
+	ActiveTopicCards = InTopicCards;
+}
+
+bool UCWDialogueSession::IsUsingFlatTopicCards() const
+{
+	return ActiveTopicCards != nullptr && ActiveTopicCards->Cards.Num() > 0 &&
+		CurrentNodeID == FName(TEXT("Greeting"));
+}
+
 void UCWDialogueSession::StartSession(
 	UCWDialogueScriptAsset* InScript,
 	FName EntryNodeID,
 	ACWNPCCharacter* InNPC,
 	APawn* InPlayer)
 {
+	if (ActiveScript != InScript)
+	{
+		ChoicesTaken.Empty();
+		VisitedNodes.Empty();
+	}
 	ActiveScript = InScript;
 	CachedNPC = InNPC;
 	CachedPlayer = InPlayer;
 	bIsEnded = false;
 	bPlayedTailInSession = false;
+	bIsRevisitToCurrentNode = false;
+	ActiveTopicResponseText.Empty();
+	bHasActiveTopicResponse = false;
+	ActiveTopicEmotion = ECWEmotion::Calm;
+	ActiveTopicBranchID = NAME_None;
+	ConversationHistory.Reset();
+
+	if (InNPC && InNPC->TopicCardAsset)
+	{
+		ActiveTopicCards = InNPC->TopicCardAsset;
+	}
 
 	if (!ActiveScript || ActiveScript->Nodes.Num() == 0)
 	{
@@ -57,9 +86,264 @@ const FCWDialogueNode* UCWDialogueSession::GetCurrentNode() const
 	return ActiveScript->FindNode(CurrentNodeID);
 }
 
+bool UCWDialogueSession::IsSubHubExhausted(const FCWDialogueChoice& Choice, TSet<FName>& VisitedCheckSet) const
+{
+	if (!ActiveScript || Choice.bIsExit || Choice.TargetNodeID.IsNone() || Choice.TargetNodeID == FName(TEXT("end")))
+	{
+		return false;
+	}
+	const FString TargetStr = Choice.TargetNodeID.ToString();
+	if (Choice.TargetNodeID == FName(TEXT("Greeting")) ||
+		Choice.TargetNodeID == CurrentNodeID ||
+		(TargetStr.StartsWith(TEXT("Open")) && TargetStr.EndsWith(TEXT("Tray"))))
+	{
+		return false;
+	}
+
+	// 只有在该子话题节点已经被玩家亲耳听取过（VisitedNodes）时，才判断其是否可自动收拢
+	if (!VisitedNodes.Contains(Choice.TargetNodeID))
+	{
+		return false;
+	}
+	if (VisitedCheckSet.Contains(Choice.TargetNodeID))
+	{
+		return true;
+	}
+	VisitedCheckSet.Add(Choice.TargetNodeID);
+
+	const FCWDialogueNode* TargetNode = ActiveScript->FindNode(Choice.TargetNodeID);
+	if (!TargetNode)
+	{
+		return true;
+	}
+
+	// 若目标节点内仍有未完结、未消费的非导航/非退出口子分支（或受银币门槛暂锁的未购买项），保留该子枢纽入口
+	FString IgnoredReason;
+	for (const FCWDialogueChoice& SubChoice : TargetNode->Choices)
+	{
+		if (SubChoice.bIsExit || SubChoice.TargetNodeID.IsNone() || SubChoice.TargetNodeID == FName(TEXT("end")))
+		{
+			continue;
+		}
+		const FString SubTargetStr = SubChoice.TargetNodeID.ToString();
+		if (SubChoice.TargetNodeID == FName(TEXT("Greeting")) ||
+			SubChoice.TargetNodeID == CurrentNodeID ||
+			SubChoice.TargetNodeID == Choice.TargetNodeID ||
+			(SubTargetStr.StartsWith(TEXT("Open")) && SubTargetStr.EndsWith(TEXT("Tray"))))
+		{
+			continue;
+		}
+
+		if (SubChoice.bOneShot && ChoicesTaken.Contains(SubChoice.ChoiceID))
+		{
+			continue;
+		}
+		// 若仅因暂缺银币被前置门槛拦下（尚未买断/执行），仍允许玩家存够钱后折返该话题
+		if (SubChoice.RequiredMinCoins > 0 && !CanChooseOption(SubChoice, IgnoredReason))
+		{
+			return false;
+		}
+		if (CanChooseOption(SubChoice, IgnoredReason) && !IsSubHubExhausted(SubChoice, VisitedCheckSet))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+void UCWDialogueSession::AppendHistoryEntry(const FString& SpeakerName, const FString& LineText, ECWEmotion Emotion, bool bIsPlayerLine)
+{
+	const FString Trimmed = LineText.TrimStartAndEnd();
+	if (Trimmed.IsEmpty())
+	{
+		return;
+	}
+
+	FCWDialogueHistoryEntry Entry;
+	Entry.SpeakerName = SpeakerName.IsEmpty() ? TEXT("对方") : SpeakerName;
+	Entry.LineText = Trimmed;
+	Entry.Emotion = Emotion;
+	Entry.bIsPlayerLine = bIsPlayerLine;
+	ConversationHistory.Add(MoveTemp(Entry));
+}
+
+bool UCWDialogueSession::HasEligibleChildTopics(FName ParentTopicID) const
+{
+	if (!IsUsingFlatTopicCards() || ParentTopicID.IsNone())
+	{
+		return false;
+	}
+
+	const UCWWorldState* WS = nullptr;
+	const UCWSpecialStatsComponent* Stats = nullptr;
+	if (APawn* Player = CachedPlayer.Get())
+	{
+		Stats = Player->FindComponentByClass<UCWSpecialStatsComponent>();
+		if (UWorld* World = Player->GetWorld())
+		{
+			if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+			{
+				WS = GM->WorldState;
+			}
+		}
+	}
+
+	for (const FCWDialogueTopicCard& Card : ActiveTopicCards->Cards)
+	{
+		if (Card.ParentTopicID != ParentTopicID)
+		{
+			continue;
+		}
+		if (Card.ConsumeMode == ECWTopicConsumeMode::Once && ChoicesTaken.Contains(Card.TopicID))
+		{
+			continue;
+		}
+		if (Card.ConsumeMode == ECWTopicConsumeMode::RepeatableUntilFact && !Card.ConsumeUntilKey.IsNone() && WS)
+		{
+			const FString KeyStr = Card.ConsumeUntilKey.ToString();
+			const bool bReached = KeyStr.StartsWith(TEXT("Truth.")) ? WS->IsWorldTruthTrue(Card.ConsumeUntilKey)
+				: (KeyStr.StartsWith(TEXT("Belief.")) ? WS->IsNPCBeliefTrue(Card.ConsumeUntilKey)
+				: WS->HasGlobalFact(Card.ConsumeUntilKey));
+			if (bReached)
+			{
+				continue;
+			}
+		}
+		if (!UCWTopicCardDataAsset::EvaluateConditionFormula(Card.ConditionFormula, WS, Stats, ChoicesTaken))
+		{
+			continue;
+		}
+		return true;
+	}
+	return false;
+}
+
 TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 {
 	TArray<FCWDialogueChoice> Result;
+
+	// FNV / 极乐迪斯科递进式话题卡模式：支持按 ParentTopicID 钻取子分支并展示“返回总纲”
+	if (IsUsingFlatTopicCards())
+	{
+		const UCWWorldState* WS = nullptr;
+		const UCWSpecialStatsComponent* Stats = nullptr;
+		if (APawn* Player = CachedPlayer.Get())
+		{
+			Stats = Player->FindComponentByClass<UCWSpecialStatsComponent>();
+			if (UWorld* World = Player->GetWorld())
+			{
+				if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+				{
+					WS = GM->WorldState;
+				}
+			}
+		}
+
+		auto IsCardEligible = [&](const FCWDialogueTopicCard& Card, bool bAllowReentryIfHasChildren) -> bool
+		{
+			const bool bAlreadyTakenOnce = (Card.ConsumeMode == ECWTopicConsumeMode::Once && ChoicesTaken.Contains(Card.TopicID));
+			if (bAlreadyTakenOnce)
+			{
+				if (bAllowReentryIfHasChildren && ActiveTopicBranchID.IsNone() && HasEligibleChildTopics(Card.TopicID))
+				{
+					return true;
+				}
+				return false;
+			}
+			if (Card.ConsumeMode == ECWTopicConsumeMode::RepeatableUntilFact && !Card.ConsumeUntilKey.IsNone() && WS)
+			{
+				const FString KeyStr = Card.ConsumeUntilKey.ToString();
+				const bool bReached = KeyStr.StartsWith(TEXT("Truth.")) ? WS->IsWorldTruthTrue(Card.ConsumeUntilKey)
+					: (KeyStr.StartsWith(TEXT("Belief.")) ? WS->IsNPCBeliefTrue(Card.ConsumeUntilKey)
+					: WS->HasGlobalFact(Card.ConsumeUntilKey));
+				if (bReached)
+				{
+					return false;
+				}
+			}
+			return UCWTopicCardDataAsset::EvaluateConditionFormula(Card.ConditionFormula, WS, Stats, ChoicesTaken);
+		};
+
+		TArray<const FCWDialogueTopicCard*> EligibleCards;
+		if (!ActiveTopicBranchID.IsNone())
+		{
+			for (const FCWDialogueTopicCard& Card : ActiveTopicCards->Cards)
+			{
+				if (Card.ParentTopicID == ActiveTopicBranchID && IsCardEligible(Card, false))
+				{
+					EligibleCards.Add(&Card);
+				}
+			}
+		}
+
+		const bool bInSubBranch = (!ActiveTopicBranchID.IsNone() && EligibleCards.Num() > 0);
+		if (!bInSubBranch)
+		{
+			EligibleCards.Reset();
+			for (const FCWDialogueTopicCard& Card : ActiveTopicCards->Cards)
+			{
+				if (Card.ParentTopicID.IsNone() && IsCardEligible(Card, true))
+				{
+					EligibleCards.Add(&Card);
+				}
+			}
+		}
+
+		EligibleCards.StableSort([this](const FCWDialogueTopicCard& A, const FCWDialogueTopicCard& B)
+		{
+			const bool bVisA = ChoicesTaken.Contains(A.TopicID);
+			const bool bVisB = ChoicesTaken.Contains(B.TopicID);
+			if (bVisA != bVisB)
+			{
+				return !bVisA; // 未谈过的鲜活话题优先于曾经谈过但仍有下文的分支入口
+			}
+			return A.Priority > B.Priority;
+		});
+
+		for (const FCWDialogueTopicCard* Card : EligibleCards)
+		{
+			FCWDialogueChoice C;
+			C.ChoiceID = Card->TopicID;
+			C.ChoiceText = Card->PromptText;
+			C.Channel = Card->Channel;
+			const FString EvtStr = Card->DispatchesEvent.ToString();
+			if (EvtStr.StartsWith(TEXT("Open")) && EvtStr.EndsWith(TEXT("Tray")))
+			{
+				C.TargetNodeID = Card->DispatchesEvent;
+			}
+			else if (EvtStr.Equals(TEXT("end"), ESearchCase::IgnoreCase))
+			{
+				C.bIsExit = true;
+				C.TargetNodeID = FName(TEXT("end"));
+			}
+			else
+			{
+				C.TargetNodeID = FName(*FString::Printf(TEXT("Topic_%s"), *Card->TopicID.ToString()));
+				C.EventOnSelect = Card->DispatchesEvent;
+			}
+			Result.Add(MoveTemp(C));
+		}
+
+		if (bInSubBranch)
+		{
+			FCWDialogueChoice ReturnChoice;
+			ReturnChoice.ChoiceID = FName(TEXT("Topic_ReturnHub"));
+			ReturnChoice.ChoiceText = FText::FromString(TEXT("← 换个话题（返回总纲）"));
+			ReturnChoice.bIsExit = false;
+			ReturnChoice.TargetNodeID = FName(TEXT("Greeting"));
+			Result.Add(ReturnChoice);
+		}
+
+		FCWDialogueChoice ExitChoice;
+		ExitChoice.ChoiceID = FName(TEXT("Topic_Leave"));
+		ExitChoice.ChoiceText = FText::FromString(TEXT("暂且告辞，我再四处查探"));
+		ExitChoice.bIsExit = true;
+		ExitChoice.TargetNodeID = FName(TEXT("end"));
+		Result.Add(ExitChoice);
+		return Result;
+	}
+
 	const FCWDialogueNode* Node = GetCurrentNode();
 	if (!Node)
 	{
@@ -70,6 +354,12 @@ TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 	{
 		// 过滤已被执行过的一次性选项 (OneShot)
 		if (Choice.bOneShot && ChoicesTaken.Contains(Choice.ChoiceID))
+		{
+			continue;
+		}
+		// 过滤子分支已全部耗尽且已读过的叙事子枢纽（极乐迪斯科式防重复）
+		TSet<FName> CycleGuard;
+		if (IsSubHubExhausted(Choice, CycleGuard))
 		{
 			continue;
 		}
@@ -149,6 +439,25 @@ bool UCWDialogueSession::CanChooseOption(const FCWDialogueChoice& Choice, FStrin
 		}
 	}
 
+	if (!Choice.ForbiddenBeliefKey.IsNone())
+	{
+		if (WS && WS->IsNPCBeliefTrue(Choice.ForbiddenBeliefKey))
+		{
+			OutDisabledReason = TEXT("相关认知已经查明");
+			return false;
+		}
+	}
+
+	if (Choice.RequiredMinCoins > 0)
+	{
+		const int32 Coins = WS ? WS->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins"))) : 0;
+		if (Coins < Choice.RequiredMinCoins)
+		{
+			OutDisabledReason = FString::Printf(TEXT("随身银币不足 (需 %d 枚，当前 %d 枚)"), Choice.RequiredMinCoins, Coins);
+			return false;
+		}
+	}
+
 	// 3. SPECIAL 核心属性与口才技能门槛检定
 	if (Choice.RequiredMinStatValue > 0 && !Choice.RequiredStatName.IsNone())
 	{
@@ -194,6 +503,119 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 		return false;
 	}
 
+	const FString NPCSpeakerName = CachedNPC.IsValid() && !CachedNPC->DisplayName.IsEmpty()
+		? CachedNPC->DisplayName.ToString()
+		: TEXT("对方");
+
+	// FNV / 极乐迪斯科递进式话题卡模式：记录历史、答复并按子分支钻取或返回总纲
+	if (IsUsingFlatTopicCards())
+	{
+		if (Choice.ChoiceID == FName(TEXT("Topic_ReturnHub")))
+		{
+			ActiveTopicBranchID = NAME_None;
+			ActiveTopicResponseText = TEXT("「说吧，你还想打听院里哪一桩事？」");
+			ActiveTopicEmotion = ECWEmotion::Calm;
+			bHasActiveTopicResponse = true;
+			AppendHistoryEntry(TEXT("你"), Choice.ChoiceText.ToString(), ECWEmotion::Calm, true);
+			AppendHistoryEntry(NPCSpeakerName, ActiveTopicResponseText, ActiveTopicEmotion, false);
+			if (const FCWDialogueNode* GreetNode = GetCurrentNode())
+			{
+				OnNodeChanged.Broadcast(*GreetNode);
+			}
+			return true;
+		}
+
+		if (Choice.bIsExit || Choice.TargetNodeID == FName(TEXT("end")))
+		{
+			EndSession();
+			return true;
+		}
+
+		for (const FCWDialogueTopicCard& Card : ActiveTopicCards->Cards)
+		{
+			if (Card.TopicID == Choice.ChoiceID)
+			{
+				const bool bWasTakenBefore = ChoicesTaken.Contains(Card.TopicID);
+				const bool bIsBranchReentry = (bWasTakenBefore && Card.ConsumeMode == ECWTopicConsumeMode::Once && HasEligibleChildTopics(Card.TopicID));
+				ChoicesTaken.Add(Card.TopicID);
+				VisitedNodes.Add(FName(*FString::Printf(TEXT("Topic_%s"), *Card.TopicID.ToString())));
+
+				ECWEmotion NPCMood = ECWEmotion::Calm;
+				if (ACWNPCCharacter* NPC = CachedNPC.Get())
+				{
+					ACWAIController* AI = NPC->GetCWAIController();
+					if (NPC->IsCombatActive() || (AI && AI->GetAlertLevel() == ECWAlertLevel::Hostile))
+					{
+						NPCMood = ECWEmotion::Hostile;
+					}
+					else if (AI && AI->GetAlertLevel() == ECWAlertLevel::Suspicious)
+					{
+						NPCMood = ECWEmotion::Alert;
+					}
+					else if (NPC->bHasYielded)
+					{
+						NPCMood = ECWEmotion::Cooperative;
+					}
+				}
+
+				ActiveTopicResponseText = UCWTopicCardDataAsset::PickCardResponseText(Card, NPCMood, bWasTakenBefore);
+				ActiveTopicEmotion = Card.ResponseEmotion;
+				bHasActiveTopicResponse = true;
+
+				AppendHistoryEntry(TEXT("你"), Card.PromptText.ToString(), ECWEmotion::Calm, true);
+				AppendHistoryEntry(NPCSpeakerName, ActiveTopicResponseText, ActiveTopicEmotion, false);
+
+				if (!bIsBranchReentry && Card.ProducesFacts.Num() > 0)
+				{
+					UWorld* World = CachedPlayer.IsValid() ? CachedPlayer->GetWorld()
+						: (CachedNPC.IsValid() ? CachedNPC->GetWorld() : nullptr);
+					if (ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr)
+					{
+						if (GM->WorldSimulation)
+						{
+							for (const FName& FactID : Card.ProducesFacts)
+							{
+								FCWSemanticEntry FactEntry = FCWSemanticEntry::MakeFact(
+									FactID,
+									FText::FromString(Card.PromptText.ToString()),
+									FGameplayTag(),
+									FName(TEXT("Player")),
+									FGameplayTag(),
+									Card.TopicID,
+									FGameplayTag());
+								GM->WorldSimulation->AddGlobalFact(FactEntry);
+							}
+						}
+					}
+				}
+
+				if (!bIsBranchReentry && !Card.DispatchesEvent.IsNone())
+				{
+					DispatchEvent(Card.DispatchesEvent);
+				}
+
+				// 递进分支切换：若该话题有合格子追问则钻入该分支；否则若当前分支已穷尽则折叠回总纲
+				if (HasEligibleChildTopics(Card.TopicID))
+				{
+					ActiveTopicBranchID = Card.TopicID;
+				}
+				else if (!ActiveTopicBranchID.IsNone() && !HasEligibleChildTopics(ActiveTopicBranchID))
+				{
+					ActiveTopicBranchID = NAME_None;
+				}
+
+				if (const FCWDialogueNode* GreetNode = GetCurrentNode())
+				{
+					OnNodeChanged.Broadcast(*GreetNode);
+				}
+				return true;
+			}
+		}
+		return false;
+	}
+
+	AppendHistoryEntry(TEXT("你"), Choice.ChoiceText.ToString(), ECWEmotion::Calm, true);
+
 	// 记录一次性选项
 	if (Choice.bOneShot)
 	{
@@ -220,10 +642,28 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 
 FString UCWDialogueSession::GetCurrentDialogueFullText() const
 {
+	if (IsUsingFlatTopicCards() && bHasActiveTopicResponse && !ActiveTopicResponseText.IsEmpty())
+	{
+		return ActiveTopicResponseText;
+	}
+
 	const FCWDialogueNode* Node = GetCurrentNode();
 	if (!Node)
 	{
 		return TEXT("");
+	}
+
+	// 再次折返或重开已听过的节点时：优先采用精简 RevisitText，不复读整段开场/叙事大段
+	if (bIsRevisitToCurrentNode)
+	{
+		if (!Node->RevisitText.IsEmpty())
+		{
+			return Node->RevisitText.ToString();
+		}
+		if (!Node->bIsExitNode && (Node->NodeID == FName(TEXT("Greeting")) || Node->Choices.Num() > 1))
+		{
+			return TEXT("「还有其他要谈的吗？」");
+		}
 	}
 
 	// C 段语尾抑制机制：若处于连续对话冷却中，不重复追加语尾口癖；传统 RPG 对话不自动强行前置（）情绪动作
@@ -237,6 +677,10 @@ FString UCWDialogueSession::GetCurrentDialogueFullText() const
 
 FString UCWDialogueSession::GetCurrentDialogueNarrativeCue() const
 {
+	if (IsUsingFlatTopicCards() && bHasActiveTopicResponse)
+	{
+		return TEXT("");
+	}
 	const FCWDialogueNode* Node = GetCurrentNode();
 	if (!Node || Node->CustomAttitudePrefix.IsEmpty())
 	{
@@ -267,6 +711,8 @@ void UCWDialogueSession::AdvanceToNode(FName NextNodeID)
 	}
 
 	CurrentNodeID = NextNodeID;
+	bIsRevisitToCurrentNode = VisitedNodes.Contains(NextNodeID);
+	VisitedNodes.Add(NextNodeID);
 
 	// C 段语尾防重复冷却管理
 	const FString CurrentTail = Node->TailText.ToString();
@@ -293,6 +739,11 @@ void UCWDialogueSession::AdvanceToNode(FName NextNodeID)
 	{
 		DispatchEvent(Node->EventOnEnter);
 	}
+
+	const FString NPCSpeaker = CachedNPC.IsValid() && !CachedNPC->DisplayName.IsEmpty()
+		? CachedNPC->DisplayName.ToString()
+		: TEXT("对方");
+	AppendHistoryEntry(NPCSpeaker, GetCurrentDialogueFullText(), Node->Emotion, false);
 
 	UE_LOG(LogCW, Log, TEXT("[DialogueSession] 状态机跳转至节点: %s"), *CurrentNodeID.ToString());
 	OnNodeChanged.Broadcast(*Node);

@@ -6,6 +6,8 @@
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
+#include "EngineUtils.h"
 
 UCWOfferTrayWidget::UCWOfferTrayWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -54,58 +56,112 @@ void UCWOfferTrayWidget::SelectOptionalTarget(FName NewTargetID)
 	OptionalTargetID = NewTargetID.IsNone() ? FName(TEXT("None")) : NewTargetID;
 }
 
-TArray<FName> UCWOfferTrayWidget::GetAvailableChipIDs() const
+int32 UCWOfferTrayWidget::GetChipRelevanceScore(FName TargetNPCID, FName ChipID)
 {
-	TArray<FName> Chips;
-	if (const UCWWorldState* WS = GetWorldState())
+	return UCWCausalOntologyLibrary::EvaluateChipRelevanceForCapabilities(TargetNPCID, ChipID);
+}
+
+void UCWOfferTrayWidget::CollectCategorizedChips(
+	const UCWWorldState* WS,
+	FName TargetNPCID,
+	TArray<FName>& OutItemChips,
+	TArray<FName>& OutClueChips)
+{
+	OutItemChips.Reset();
+	OutClueChips.Reset();
+	if (!WS)
 	{
-		if (const FCWItemStackContainer* PlayerInv = WS->Containers.Find(FName(TEXT("Player_Inventory"))))
+		return;
+	}
+
+	auto IsMundaneConsumable = [](FName ItemID) -> bool
+	{
+		return ItemID == FName(TEXT("Item_Ration")) || ItemID == FName(TEXT("Item_Potion_Health"));
+	};
+
+	if (const FCWItemStackContainer* PlayerInv = WS->Containers.Find(FName(TEXT("Player_Inventory"))))
+	{
+		for (const FCWItemStack& Stack : PlayerInv->Stacks)
 		{
-			for (const FCWItemStack& Stack : PlayerInv->Stacks)
+			if (Stack.Count > 0 && !IsMundaneConsumable(Stack.ItemID))
 			{
-				if (Stack.Count > 0)
-				{
-					Chips.AddUnique(Stack.ItemID);
-				}
+				OutItemChips.AddUnique(Stack.ItemID);
 			}
 		}
-
-		for (const auto& FactPair : WS->GlobalFacts)
-		{
-			Chips.AddUnique(FactPair.Key);
-		}
-
-		if (WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
-		{
-			Chips.AddUnique(FName(TEXT("Belief.Player.PoisonIsAconite")));
-		}
-		if (WS->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
-		{
-			Chips.AddUnique(FName(TEXT("Truth.CipherBox.Destroyed")));
-		}
 	}
-	return Chips;
+
+	for (const auto& FactPair : WS->GlobalFacts)
+	{
+		const FString FactStr = FactPair.Key.ToString();
+		if (FactStr.StartsWith(TEXT("Item_")) || FactStr.StartsWith(TEXT("TopicFact_")))
+		{
+			continue;
+		}
+		OutClueChips.AddUnique(FactPair.Key);
+	}
+
+	if (WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
+	{
+		OutClueChips.AddUnique(FName(TEXT("Belief.Player.PoisonIsAconite")));
+	}
+	if (WS->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
+	{
+		OutClueChips.AddUnique(FName(TEXT("Truth.CipherBox.Destroyed")));
+	}
+
+	auto SortByRelevance = [TargetNPCID](const FName& A, const FName& B) -> bool
+	{
+		const int32 SA = GetChipRelevanceScore(TargetNPCID, A);
+		const int32 SB = GetChipRelevanceScore(TargetNPCID, B);
+		if (SA != SB)
+		{
+			return SA > SB;
+		}
+		return A.LexicalLess(B);
+	};
+
+	OutItemChips.Sort(SortByRelevance);
+	OutClueChips.Sort(SortByRelevance);
+}
+
+TArray<FName> UCWOfferTrayWidget::GetAvailableChipIDs() const
+{
+	TArray<FName> Items;
+	TArray<FName> Clues;
+	const FName NPCID = TargetNPC.IsValid() ? TargetNPC->NPCID : NAME_None;
+	CollectCategorizedChips(GetWorldState(), NPCID, Items, Clues);
+	Items.Append(Clues);
+	return Items;
 }
 
 TArray<FName> UCWOfferTrayWidget::GetAvailableTargetIDs() const
 {
 	TArray<FName> Targets;
 	Targets.Add(FName(TEXT("None")));
-	Targets.Add(FName(TEXT("NPC_InquisitorVael")));
-	Targets.Add(FName(TEXT("NPC_AbbotCorvus")));
-	Targets.Add(FName(TEXT("NPC_ApothecaryNera")));
-	Targets.Add(FName(TEXT("NPC_CaravanMasterDorn")));
-	Targets.Add(FName(TEXT("Zone_ApothecaryCellar")));
-	Targets.Add(FName(TEXT("Gate_CellarVent")));
-	Targets.Add(FName(TEXT("Gate_BellTowerSecret")));
-	Targets.Add(FName(TEXT("Gate_StableExit")));
-	Targets.Add(FName(TEXT("Item_LockpickSet")));
+
+	const FName CurNPCID = TargetNPC.IsValid() ? TargetNPC->NPCID : NAME_None;
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		{
+			if (ACWNPCCharacter* OtherNPC = *It)
+			{
+				if (!OtherNPC->bIsDead && !OtherNPC->NPCID.IsNone() && OtherNPC->NPCID != CurNPCID)
+				{
+					Targets.AddUnique(OtherNPC->NPCID);
+				}
+			}
+		}
+	}
 
 	if (TargetNPC.IsValid() && TargetNPC->ActionRuleSet)
 	{
 		for (const FName& ValidT : TargetNPC->ActionRuleSet->ValidTargets)
 		{
-			Targets.AddUnique(ValidT);
+			if (!ValidT.IsNone() && ValidT != CurNPCID)
+			{
+				Targets.AddUnique(ValidT);
+			}
 		}
 	}
 	return Targets;

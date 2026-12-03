@@ -7,18 +7,25 @@
 Speaker: 裁判官·维尔
 Emotion: ALERT
 Text: 止步，旅人。黑盐修道院已经奉圣座密令全面封锁。昨夜王室急递信使暴毙于礼拜堂前，随身那只乌铁加密密匣也去向不明。在查明死因真相、或者追回密匣之前，正门与马厩木门一概不予放行。
+RevisitText: 「封锁令尚未解除。你可是查出了新眉目，还是有凭证、嫌犯要当面呈报？」
 Tail: 在封锁解除前，少在本官眼皮底下生出多余的事端。
   * 「我在堂前仔细勘验过信使遗体——他指甲发青、衣领带着马厩干草与苦杏仁味。」
     [channel 1]
     [require_fact Fact_Mirehaven_CorpseExamined]
+    [require_not_belief Belief.Vael.SuspectsPoison]
+    [oneshot]
     [goto CorpseFindings]
   * 「我在信使身旁取到了这瓶残余药水，你看得出端倪吗？」
     [channel 1]
     [require Item_SedativeVial]
+    [require_not_belief Belief.Player.PoisonIsAconite]
+    [oneshot]
     [goto FoundVial]
-  * 「药商涅拉已经亲口验证，信使绝非病死，而是死于乌头碱剧毒！」
+  * 「我已经确认了瓶底成分——信使绝非病死，而是死于乌头碱剧毒！」
     [channel 1]
     [require_belief Belief.Player.PoisonIsAconite]
+    [event Act.Mirehaven.ReportPoisonVael]
+    [oneshot]
     [goto PoisonConfirmed]
   * 「如果我手里正好拿到了那只王室加密铁匣呢？」
     [channel 1]
@@ -27,6 +34,7 @@ Tail: 在封锁解除前，少在本官眼皮底下生出多余的事端。
   * 「我在地窖暗箱里翻到了一本私酒账本，院长这些年可没少借圣座的名义走私。」
     [channel 1]
     [require Item_CellarLedger]
+    [require_not_truth Truth.Vael.InCellar]
     [goto MentionLedger]
   * 询问昨夜凶案经过，以及这批信使为何会在大雾夜赶来此地
     [channel 1]
@@ -43,21 +51,19 @@ Tail: 在封锁解除前，少在本官眼皮底下生出多余的事端。
   * 【指证嫌疑人】向维尔检举科沃斯、多恩或通报违禁藏匿点……
     [channel 3]
     [goto OpenAccuseTray]
+  * 暂且告辞，我再四下查探
+    [goto end]
 
 :AskCase
 Speaker: 裁判官·维尔
 Emotion: SUSPICIOUS
 Text: 这名信使原是王室枢密处派往黑盐山隘的密使，三日前自王都快马出发，按驿程昨晚只需在此换马歇脚便要继续北上。可他刚踏进大堂不过半刻钟，便口吐白沫栽倒在石柱旁。院里所有人都在同一屋檐下避雾——谁都没有不在场证明。
+RevisitText: 「凶案经过本官早有交代，你还有哪处节骨眼要细问？」
 Tail: 若非有人动了手脚，一名正值壮年的皇家信使怎会连剑都没拔就无声无息倒毙？
   * 问起信使随身携带的那只加密铁匣究竟干系何事
     [channel 1]
+    [oneshot]
     [goto AskCipherImportance]
-  * 询问院内其他三人的嫌疑与动向
-    [channel 1]
-    [goto AskOthers]
-  * 【指证嫌疑人】向维尔提交证据举报某人……
-    [channel 3]
-    [goto OpenAccuseTray]
   * 回到刚才的话题
     [goto Greeting]
 
@@ -74,12 +80,15 @@ Text: 那只乌铁匣子上压着王室火漆与圣座双印，里面装的是�
 Speaker: 裁判官·维尔
 Emotion: SUSPICIOUS
 Text: 院长科沃斯表面上阿弥陀佛、满口虔诚，可昨夜事发后第一时间就把自己偏殿书房反锁得严严实实，眼底全是躲闪；南侧地窖那个草药商涅拉最熟毒理，却一口咬定只是寻常风寒急症；至于北院马厩的商队领队多恩，天没亮就在套车拆棚，急着连夜破锁出山。
+RevisitText: 「关于院里这三个人，你还有谁的底细想细查？」
 Tail: 本官不信巧合，这三个人里至少有一个藏着见不得光的鬼胎。
   * 「你对院长科沃斯有什么具体怀疑？」
     [channel 1]
+    [oneshot]
     [goto AskAboutCorvus]
   * 「草药商涅拉和商队领队多恩之间有关联吗？」
     [channel 1]
+    [oneshot]
     [goto AskAboutNeraAndDorn]
   * 回到刚才的话题
     [goto Greeting]
@@ -106,17 +115,14 @@ Text: 涅拉虽是战乱时流落到此的草药师，平日靠给过路人配�
 Speaker: 裁判官·维尔
 Emotion: CALM
 Text: 这座黑盐修道院原是早年采盐驿站改建，三面绝壁，唯独东侧马厩木门与礼拜堂后的钟楼暗道能通向山谷小路。没有我亲笔签发的【王室特许路条】，马厩守哨与正门绝不放人；至于那扇钟楼暗门，铜锁归科沃斯掌管，但在本官眼皮底下，谅他也不敢擅自开锁放走任何人。
-Tail: 若你发现有人私藏赃物或违禁账本，直接去指证盘向我通报即可。
+RevisitText: 「山道与关隘规矩便是如此，还有何处想细究？」
+Tail: 若你发现了有人私藏赃物或违禁账本的实据，随时当面报与本官知晓即可。
   * 追问早年黑盐驿站的背景，为何如今荒废到这种地步
     [channel 1]
+    [oneshot]
     [goto AskAbbeyLore]
-  * 【出示物品 / 凭证交涉】提交现有线索或文书……
-    [channel 3]
-    [goto OpenOfferTray]
   * 回到刚才的话题
     [goto Greeting]
-  * 告辞
-    [goto end]
 
 :AskAbbeyLore
 Speaker: 裁判官·维尔
@@ -163,19 +169,40 @@ Speaker: 裁判官·维尔
 Emotion: CALM
 AttitudePrefix: 维尔的目光一下子锁在你手中的乌铁密匣上，紧绷的肩线松缓了几分。
 Text: 上面的王室火漆双印竟然完好无损！你从何处寻回这只铁匣的？若你愿意正式将【王室加密铁匣】交还圣座裁判所，本官不仅洗清你身上的所有嫌疑，还会即刻签发通行路条放你离院。
-Tail: 请切入交涉面板正式办理交割，圣座手续须得合规入账。
-  * 【出示物品 / 凭证交涉】正式归还王室密匣并申请通行路条……
-    [channel 3]
-    [goto OpenAccessTray]
+Tail: 只要你当面将密匣清点归还圣座，本官立刻开具通行路条。
+  * 「王室加密铁匣就在这里——请维尔阁下当面清点查收。」
+    [channel 1]
+    [require Item_CipherBox]
+    [event Act.Mirehaven.DeliverBoxVael]
+    [oneshot]
+    [goto CipherDeliveredConfirm]
   * 我再考虑一下怎么处置这只铁匣
     [goto Greeting]
+
+:CipherDeliveredConfirm
+Speaker: 裁判官·维尔
+Emotion: COOPERATIVE
+Text: 王室火漆完好如初！你为圣座立了大功——这份【王室特许路条】归你了，马厩与正门哨卡即刻对你放行！
+  * 收下路条，告辞离去
+    [exit]
 
 :MentionLedger
 Speaker: 裁判官·维尔
 Emotion: ALERT
-Text: 哼……地窖私酒账本？难怪科沃斯这些年修缮教堂总是哭穷，暗地里却把圣座豁免关卡税的便利做成了走私买卖。若你想让我亲自带人去南侧地窖查账核实，去指证面板把这本账和【药房地窖】指出来——本官会立刻动身下去清点。
-  * 【指证 / 通报违禁地点】正式把私酒账本与地窖线索呈交维尔……
-    [channel 3]
-    [goto OpenAccuseTray]
+Text: 哼……地窖私酒账本？难怪科沃斯这些年修缮教堂总是哭穷，暗地里却把圣座豁免关卡税的便利做成了走私买卖。若你想让我亲自带人去南侧地窖查账核实，把账本正式递给我便是——本官立刻动身下去清点。
+  * 「账本与南侧地窖的线索都在这儿——请你立刻带人下去核查！」
+    [channel 1]
+    [require Item_CellarLedger]
+    [require_not_truth Truth.Vael.InCellar]
+    [event Act.Mirehaven.InspectCellar]
+    [oneshot]
+    [goto CellarDispatchConfirm]
   * 回到刚才的话题
     [goto Greeting]
+
+:CellarDispatchConfirm
+Speaker: 裁判官·维尔
+Emotion: ALERT
+Text: 好！本官这就亲赴南侧【草药地窖】清点那些走私陈酿，大堂这会儿顾不上盯梢了——你自己行事多加小心。
+  * 目送维尔动身
+    [exit]

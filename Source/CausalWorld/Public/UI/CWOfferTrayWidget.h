@@ -66,6 +66,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|OfferTray")
 	TArray<FName> GetAvailableChipIDs() const;
 
+	/** @brief 按【随身物证/道具】与【掌握情报/线索】分类并按当前 NPC 相关性排序，过滤干粮伤药等无关消耗品 */
+	static void CollectCategorizedChips(
+		const class UCWWorldState* WS,
+		FName TargetNPCID,
+		TArray<FName>& OutItemChips,
+		TArray<FName>& OutClueChips);
+
+	/** @brief 判断筹码对当前对话 NPC 是否具有较高情景相关性（用于优先排序与视觉高亮） */
+	static int32 GetChipRelevanceScore(FName TargetNPCID, FName ChipID);
+
 	/** @brief 获取当前允许点选的可选目标实体 ID */
 	UFUNCTION(BlueprintPure, Category = "CW|OfferTray")
 	TArray<FName> GetAvailableTargetIDs() const;

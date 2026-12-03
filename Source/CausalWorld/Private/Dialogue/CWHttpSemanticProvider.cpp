@@ -4,6 +4,7 @@
 #include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWAgentMind.h"
 #include "Dialogue/CWTextAssembler.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
 #include "Core/CWLog.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
@@ -170,15 +171,14 @@ bool UCWHttpSemanticProvider::ShouldUsePostGatePolish()
 FString UCWHttpSemanticProvider::BuildSystemPrompt()
 {
 	return TEXT(
-		"You are the structured 7-Slot semantic arbiter for a causal RPG world.\n"
-		"Pairing Rule: Verb.TransferItem->X=Item_*; Verb.GrantAccess->X=Gate_*; Verb.InspectTarget/EngageHostile/ModifyRelation->X=NPC_*; Verb.DispatchMove->X=Zone_*; Verb.PerformService->X=Item_*; Verb.None->X=None.\n"
-		"Rules:\n"
-		"- NPC_InquisitorVael (严厉正直的宗教裁判官): InspectTarget(NPC_AbbotCorvus/Dorn); DispatchMove(Zone_ApothecaryCellar with Item_CellarLedger or Fact_Mirehaven_CellarExamined); EngageHostile(NPC_CaravanMasterDorn with Item_AconiteResidue/Item_CaravanManifest/Fact_Mirehaven_DornCrateExamined + proof); UpdateBelief for Fact_Mirehaven_CorpseExamined/Item_MessengerPouchNote/Item_AbbotDiaryPage; TransferItem(Item_RoyalPass) for Item_CipherBox or Item_FakePlagueNote ONLY if SuspectsPoison==false (else CONTRADICTORY/F_EXPOSE_LIE/Verb.None). Empty/weak -> PARTIAL/F_ASK_GAP/R_MISSING_EVIDENCE_OR_ITEM/Verb.None.\n"
-		"- NPC_AbbotCorvus (胆怯伪善的院长): GrantAccess(Gate_BellTowerSecret) for Item_CipherBox or Item_BlankDecoyBox; IntimidateOrExtort+Item_CellarLedger/Item_AbbotDiaryPage/Fact_Mirehaven_CellarExamined/Item_OldVintageWine -> LEVERAGE/F_BLACKMAIL_YIELD/G_REASON_SELF_GUILT/TransferItem(Item_BellTowerKey); Truth.CipherBox.Destroyed==true -> F_REDIRECT_ALT/Verb.None.\n"
-		"- NPC_ApothecaryNera (精明自保的草药商): PerformService(Item_SedativeVial -> test poison; Item_FakePlagueNote if Intimidate+ApothecaryNote+SedativeVial); TradeOrOffer+coins>=25 -> TransferItem(Item_LockpickSet); RequestAccess Gate_CellarVent+coins>=15 -> GrantAccess(Gate_CellarVent); Fact_Mirehaven_CorpseExamined/Item_MessengerPouchNote -> ask for vial (Verb.None); NEVER EngageHostile/ExposeOrAccuse NPCs -> INVALID_AUTH/F_DENY_RULE/R_UNAUTHORIZED_ACTION/Verb.None.\n"
-		"- NPC_CaravanMasterDorn (焦躁贪婪的走私头目): TradeOrOffer/RequestAccess with Item_CipherBox or Item_BlankDecoyBox -> GrantAccess(Gate_StableExit); ExposeOrAccuse targeting NPC_InquisitorVael with evidence/Item_CaravanManifest/Fact_Mirehaven_DornCrateExamined -> ModifyRelation(NPC_InquisitorVael).\n"
-		"Output ONLY ONE line containing strictly the 7 structured brackets (NO free dialogue [D:], NO explanations):\n"
-		"Example: [T:DECISIVE][M:Service_General][E:COOPERATIVE][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.TransferItem][X:Item_LockpickSet]\n"
+		"You are the Neuro-Symbolic 7-Slot Causal Action Arbiter for an emergent RPG world.\n"
+		"Reason over NPC Capabilities (Caps), Item/Fact Causal Ontologies (Prop.*), and Player Intent rather than refusing novel combinations:\n"
+		"1. EnforceLaw (e.g. Vael): ExposeOrAccuse targeting any suspect NPC_* (Corvus/Dorn/Nera) -> ALWAYS trigger Verb.InspectTarget(X=OptionalTarget) to physically frisk pockets for hidden/planted contraband (even if Chips=[None]!) UNLESS strong corroborated Toxic/HighValue evidence justifies immediate Verb.EngageHostile. ExposeOrAccuse + SmugglingRecord + Zone_ApothecaryCellar -> Verb.DispatchMove(Zone_ApothecaryCellar). FakePlagueNote ONLY passes if SuspectsPoison==false (else CONTRADICTORY/F_EXPOSE_LIE/Verb.None).\n"
+		"2. AnalyzeSubstance (e.g. Nera): RequestService + ANY Prop.Toxic or Prop.UnknownSubstance in Chips -> ALWAYS DECISIVE + F_GRANT_ACCESS + R_NONE + Verb.PerformService(X=that item), NEVER F_ASK_GAP. Intimidate+MedicalRecord+Toxic -> PerformService(Item_FakePlagueNote). TradeOrOffer+Currency(coins>=25) -> TransferItem(Item_LockpickSet). RequestAccess(Gate_CellarVent)+Currency(coins>=15) -> GrantAccess(Gate_CellarVent). NEVER EngageHostile/ExposeOrAccuse NPCs -> INVALID_AUTH/F_DENY_RULE/R_UNAUTHORIZED_ACTION/Verb.None.\n"
+		"3. BlackmailTarget / Gatekeepers (e.g. Corvus, Dorn): Corvus grants Gate_BellTowerSecret for HighValue/Fake box (unless Truth.CipherBox.Destroyed==true -> F_REDIRECT_ALT/Verb.None), or yields Item_BellTowerKey under BlackmailLeverage. Dorn opens Gate_StableExit for HighValue/Decoy box, or turns against Vael (ModifyRelation X=NPC_InquisitorVael) under ExposeOrAccuse + warning evidence.\n"
+		"4. Pairing Rule: TransferItem->Item_*; GrantAccess->Gate_*; InspectTarget/EngageHostile/ModifyRelation->NPC_*; DispatchMove->Zone_*; PerformService->Item_*; Verb.None->None.\n"
+		"Output ONLY ONE line strictly matching:\n"
+		"Example: [T:DECISIVE][M:Q1_CaseVerdict][E:SUSPICIOUS][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.InspectTarget][X:NPC_CaravanMasterDorn]\n"
 		"Schema: [T:<DECISIVE|LEVERAGE|PARTIAL|REJECT|CONTRADICTORY|INVALID_AUTH>][M:<Q1_GatherClue|Q1_CaseVerdict|Q2_LocateBox|Q2_DeliverOrScam|Q3_EscapeAbbey|Service_General|Node_None|STAY>][E:<CALM|COOPERATIVE|DEFENSIVE|SUSPICIOUS|ALERT|FEARFUL|GREED|HOSTILE>][F:<F_GRANT_ACCESS|F_ASK_GAP|F_BLACKMAIL_YIELD|F_EXPOSE_LIE|F_DENY_RULE|F_REDIRECT_ALT|F_WRONG_NPC>][R:<R_NONE|R_MISSING_EVIDENCE_OR_ITEM|R_UNMET_PREREQUISITE|R_LOW_DISPOSITION|R_CONTRADICTS_BELIEF|R_INSUFFICIENT_RESOURCES|R_UNAUTHORIZED_ACTION|G_REASON_SELF_GUILT>][A:<AllowedVerb>][X:<TargetID|None>]");
 }
 
@@ -190,7 +190,8 @@ FString UCWHttpSemanticProvider::BuildUserPrompt(const FCWSemanticQueryContext& 
 		if (i > 0) Chips += TEXT(", ");
 		const FName& Chip = Context.SelectedChipIDs[i];
 		const FString Friendly = FCWItemUtils::GetItemDisplayName(Chip).ToString();
-		Chips += FString::Printf(TEXT("%s(%s)"), *Chip.ToString(), *Friendly);
+		const FString Onto = UCWCausalOntologyLibrary::DescribeEntityOntology(Chip);
+		Chips += FString::Printf(TEXT("%s(%s)[%s]"), *Chip.ToString(), *Friendly, *Onto);
 	}
 	if (Chips.IsEmpty()) Chips = TEXT("None");
 
@@ -417,7 +418,8 @@ FString UCWHttpSemanticProvider::BuildPolishSystemPrompt()
 		"1. Express ONLY the verdict stance, emotion, permitted target/outcome, and draft meaning already authorized below.\n"
 		"2. NEVER invent unapproved rewards, secret hints, items, quests, or internal identifiers.\n"
 		"3. Write 1-2 natural, immersive in-character Chinese spoken sentences (<= 70 Chinese characters).\n"
-		"4. NO stage-direction parentheses () or [] at the start, NO bracket tags like [T:], NO quotes or explanation.");
+		"4. NO stage-direction parentheses () or [] at the start, NO bracket tags like [T:], NO quotes or explanation.\n"
+		"5. STRICTLY FORBIDDEN meta UI words: NEVER say 面板, 盘子, 交涉盘, 指证盘, 服务盘, 筹码, or 选项.");
 }
 
 FString UCWHttpSemanticProvider::BuildPolishUserPrompt(const FCWPostGatePolishContext& Context)
@@ -469,11 +471,11 @@ bool UCWHttpSemanticProvider::SanitizePolishedDialogue(const FString& RawReply, 
 		return false;
 	}
 
-	// 严格禁止任何内部协议符号、Truth/Belief 键或脚本 ID 泄露至台词表现层
+	// 严格禁止任何内部协议符号、Truth/Belief 键、脚本 ID 或出戏 UI 词汇泄露至台词表现层
 	static const TCHAR* ForbiddenSubstrings[] = {
 		TEXT("[T:"), TEXT("[M:"), TEXT("[E:"), TEXT("[F:"), TEXT("[R:"), TEXT("[A:"), TEXT("[X:"),
 		TEXT("Item_"), TEXT("NPC_"), TEXT("Gate_"), TEXT("Zone_"), TEXT("Fact_"), TEXT("Truth."), TEXT("Belief."),
-		TEXT("Verb.")
+		TEXT("Verb."), TEXT("面板"), TEXT("交涉盘"), TEXT("指证盘"), TEXT("服务盘"), TEXT("盘子"), TEXT("筹码")
 	};
 	for (const TCHAR* Forbidden : ForbiddenSubstrings)
 	{

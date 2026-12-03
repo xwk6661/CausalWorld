@@ -19,6 +19,11 @@
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
+#include "Interaction/CWActionRuleSetDataAsset.h"
+#include "Dialogue/CWTextAssembler.h"
+#include "EngineUtils.h"
+#include "UI/CWOfferTrayWidget.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Engine/Canvas.h"
 #include "GameFramework/PlayerController.h"
@@ -26,6 +31,117 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameplayTagContainer.h"
+
+namespace
+{
+	struct FCWOrderedChoiceEntry
+	{
+		int32 SessionIndex = INDEX_NONE;
+		FCWDialogueChoice Choice;
+		int32 Tier = 1; // 0=新解锁行动/条件线索, 1=未问过的常规询问, 2=曾谈过但尚有下文, 3=自由议事入口, 4=折返主枢纽, 5=告别离开
+		bool bVisitedTopic = false;
+	};
+
+	void BuildOrderedExecutableChoices(
+		UCWDialogueSession* Session,
+		TArray<FCWDialogueChoice>& OutChoices,
+		TArray<int32>& OutSessionIndices,
+		TArray<int32>& OutTiers,
+		TArray<bool>& OutVisitedTopics)
+	{
+		OutChoices.Reset();
+		OutSessionIndices.Reset();
+		OutTiers.Reset();
+		OutVisitedTopics.Reset();
+		if (!Session || Session->bIsEnded)
+		{
+			return;
+		}
+
+		TArray<FCWDialogueChoice> RawChoices = Session->GetAvailableChoices();
+		TArray<FCWOrderedChoiceEntry> Entries;
+		FString UnusedReason;
+
+		for (int32 i = 0; i < RawChoices.Num(); ++i)
+		{
+			const FCWDialogueChoice& C = RawChoices[i];
+			if (!Session->CanChooseOption(C, UnusedReason))
+			{
+				continue;
+			}
+
+			FCWOrderedChoiceEntry Entry;
+			Entry.SessionIndex = i;
+			Entry.Choice = C;
+
+			const FString TargetStr = C.TargetNodeID.ToString();
+			const bool bIsTray = (TargetStr.StartsWith(TEXT("Open")) && TargetStr.EndsWith(TEXT("Tray")));
+			const bool bIsExit = (C.bIsExit || C.TargetNodeID == FName(TEXT("end")));
+			const bool bIsReturn = (!bIsExit && ((C.ChoiceID == FName(TEXT("Topic_ReturnHub"))) || (C.TargetNodeID == FName(TEXT("Greeting")) && Session->CurrentNodeID != FName(TEXT("Greeting")))));
+			const bool bVisited = Session->IsUsingFlatTopicCards()
+				? Session->ChoicesTaken.Contains(C.ChoiceID)
+				: (!bIsExit && !bIsReturn && !bIsTray && !C.TargetNodeID.IsNone() && Session->VisitedNodes.Contains(C.TargetNodeID));
+			const bool bHasPriorityHook = Session->IsUsingFlatTopicCards()
+				? (!C.EventOnSelect.IsNone() || C.Channel == ECWInteractionChannel::Channel2_AttributeCheck || C.Channel == ECWInteractionChannel::Channel3_EvidenceLeverage)
+				: (!C.RequiredItemID.IsNone() || !C.RequiredFactID.IsNone() ||
+				!C.RequiredBeliefKey.IsNone() || !C.RequiredTruthKey.IsNone() ||
+				!C.EventOnSelect.IsNone() || C.Channel == ECWInteractionChannel::Channel2_AttributeCheck);
+
+			Entry.bVisitedTopic = bVisited;
+			if (bIsExit)
+			{
+				Entry.Tier = 5;
+			}
+			else if (bIsReturn)
+			{
+				Entry.Tier = 4;
+			}
+			else if (bIsTray)
+			{
+				Entry.Tier = 3;
+			}
+			else if (bVisited)
+			{
+				Entry.Tier = 2;
+			}
+			else if (bHasPriorityHook)
+			{
+				Entry.Tier = 0;
+			}
+			else
+			{
+				Entry.Tier = 1;
+			}
+
+			Entries.Add(MoveTemp(Entry));
+		}
+
+		// 极乐迪斯科排布规则：扁平黑板模式保留卡面权重序同时收拢 Tray/退出；传统节点树按 0~5 语义层级排序
+		if (Session->IsUsingFlatTopicCards())
+		{
+			Entries.StableSort([](const FCWOrderedChoiceEntry& A, const FCWOrderedChoiceEntry& B)
+			{
+				auto GroupRank = [](int32 Tier) -> int32 { return (Tier >= 3) ? Tier : 0; };
+				return GroupRank(A.Tier) < GroupRank(B.Tier);
+			});
+		}
+		else
+		{
+			Entries.StableSort([](const FCWOrderedChoiceEntry& A, const FCWOrderedChoiceEntry& B)
+			{
+				return A.Tier < B.Tier;
+			});
+		}
+
+		for (const FCWOrderedChoiceEntry& E : Entries)
+		{
+			OutChoices.Add(E.Choice);
+			OutSessionIndices.Add(E.SessionIndex);
+			OutTiers.Add(E.Tier);
+			OutVisitedTopics.Add(E.bVisitedTopic);
+		}
+	}
+}
 
 void UCWHUDDialogueOverlay::RebuildSceneInteractableOptions(ACWHUD* HUD)
 {
@@ -114,15 +230,16 @@ void UCWHUDDialogueOverlay::ExecuteSceneInteractableOption(ACWHUD* HUD, int32 Op
 	APlayerController* PC = HUD->GetOwningPlayerController();
 	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
 
-	if (ActionID == FName(TEXT("Investigate")))
-	{
-		FString ResultText;
-		const bool bFirstTime = Target->ExecuteInvestigation(PlayerChar, ResultText);
-		HUD->SceneDialogueBodyText = ResultText;
-		HUD->SceneDialogueCueText = (Target->InteractableType == ECWInteractableType::Corpse)
-			? TEXT("你拨开衣襟与泥污，逐寸审视着死者留下的蛛丝马迹。")
-			: TEXT("你俯身凑近仔细察看，捕捉到了此前容易忽略的细节。");
-		if (bFirstTime && !Target->InvestigationFactID.IsNone())
+		if (ActionID == FName(TEXT("Investigate")))
+		{
+			FString ResultText;
+			const bool bFirstTime = Target->ExecuteInvestigation(PlayerChar, ResultText);
+			HUD->SceneDialogueBodyText = ResultText;
+			HUD->SceneDialogueCueText = (Target->InteractableType == ECWInteractableType::Corpse)
+				? TEXT("你拨开衣襟与泥污，逐寸审视着死者留下的蛛丝马迹。")
+				: TEXT("你俯身凑近仔细察看，捕捉到了此前容易忽略的细节。");
+			HUD->FallbackDialogueHistory.Add({ TEXT("旁白"), ResultText, ECWEmotion::Calm, false });
+			if (bFirstTime && !Target->InvestigationFactID.IsNone())
 		{
 			HUD->ShowNotification(
 				FString::Printf(TEXT("【现场勘验】记下新线索：【%s】！"),
@@ -209,6 +326,15 @@ void UCWHUDDialogueOverlay::OpenDialogue(ACWHUD* HUD, ACWNPCCharacter* InNPC)
 	HUD->bOfferTrayAwaitingResponse = false;
 	HUD->LatestOfferTrayDialogue.Empty();
 	HUD->bOfferTrayTabActive = false;
+	HUD->OfferTrayChipCategory = 0;
+	HUD->OfferTrayChipPage = 0;
+	HUD->DialogueTypewriterFullText.Empty();
+	HUD->DialogueTypewriterVisibleCount = 0;
+	HUD->DialogueTypewriterLastTickTime = FPlatformTime::Seconds();
+	HUD->bDialogueTypewriterComplete = true;
+	HUD->bShowDialogueHistory = false;
+	HUD->DialogueHistoryScrollOffset = 0;
+	HUD->FallbackDialogueHistory.Reset();
 
 	APlayerController* PC = HUD->GetOwningPlayerController();
 	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
@@ -287,8 +413,16 @@ void UCWHUDDialogueOverlay::OpenInteractableDialogue(ACWHUD* HUD, ACWInteractabl
 	HUD->bCloseButtonHovered = false;
 	HUD->DialogueScrollOffset = 0;
 	HUD->bOfferTrayTabActive = false;
+	HUD->DialogueTypewriterFullText.Empty();
+	HUD->DialogueTypewriterVisibleCount = 0;
+	HUD->DialogueTypewriterLastTickTime = FPlatformTime::Seconds();
+	HUD->bDialogueTypewriterComplete = true;
+	HUD->bShowDialogueHistory = false;
+	HUD->DialogueHistoryScrollOffset = 0;
+	HUD->FallbackDialogueHistory.Reset();
 
 	HUD->SceneDialogueBodyText = InInteractable->GetSceneDescriptionText();
+	HUD->FallbackDialogueHistory.Add({ TEXT("旁白"), HUD->SceneDialogueBodyText, ECWEmotion::Calm, false });
 	if (InInteractable->InteractableType == ECWInteractableType::Corpse)
 	{
 		HUD->SceneDialogueCueText = TEXT("你停步蹲在信使身旁，借着大堂微弱烛火审视现场。");
@@ -339,6 +473,9 @@ void UCWHUDDialogueOverlay::CloseDialogue(ACWHUD* HUD)
 
 	HUD->bIsDialogueActive = false;
 	HUD->bOfferTrayAwaitingResponse = false;
+	HUD->bShowDialogueHistory = false;
+	HUD->DialogueTypewriterFullText.Empty();
+	HUD->bDialogueTypewriterComplete = true;
 	if (HUD->CurrentDialogueNPC)
 	{
 		if (ACWAIController* CWAI = HUD->CurrentDialogueNPC->GetCWAIController())
@@ -363,6 +500,8 @@ void UCWHUDDialogueOverlay::CloseDialogue(ACWHUD* HUD)
 	HUD->bOfferTrayAwaitingResponse = false;
 	HUD->LatestOfferTrayDialogue.Empty();
 	HUD->bOfferTrayTabActive = false;
+	HUD->OfferTrayChipCategory = 0;
+	HUD->OfferTrayChipPage = 0;
 	HUD->DynamicOptionRects.Empty();
 	HUD->DynamicOptionEnabled.Empty();
 	HUD->DynamicOptionDisabledReasons.Empty();
@@ -411,6 +550,12 @@ void UCWHUDDialogueOverlay::ScrollDialogueOptions(ACWHUD* HUD, int32 Delta)
 		return;
 	}
 
+	if (HUD->bShowDialogueHistory)
+	{
+		HUD->DialogueHistoryScrollOffset = FMath::Max(0, HUD->DialogueHistoryScrollOffset + Delta);
+		return;
+	}
+
 	int32 TotalChoices = 0;
 	if (HUD->CurrentDialogueInteractable)
 	{
@@ -419,15 +564,12 @@ void UCWHUDDialogueOverlay::ScrollDialogueOptions(ACWHUD* HUD, int32 Delta)
 	}
 	else if (HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession && !HUD->CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
-		TArray<FCWDialogueChoice> RawChoices = HUD->CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
-		FString UnusedReason;
-		for (const FCWDialogueChoice& C : RawChoices)
-		{
-			if (HUD->CurrentDialogueNPC->DialogueSession->CanChooseOption(C, UnusedReason))
-			{
-				TotalChoices++;
-			}
-		}
+		TArray<FCWDialogueChoice> OrderedChoices;
+		TArray<int32> SessionIndices;
+		TArray<int32> Tiers;
+		TArray<bool> VisitedFlags;
+		BuildOrderedExecutableChoices(HUD->CurrentDialogueNPC->DialogueSession, OrderedChoices, SessionIndices, Tiers, VisitedFlags);
+		TotalChoices = OrderedChoices.Num();
 	}
 
 	const int32 MaxVisible = FMath::Clamp(HUD->MaxVisibleDialogueChoices, 1, 4);
@@ -465,24 +607,20 @@ void UCWHUDDialogueOverlay::ExecuteChannelOption(ACWHUD* HUD, int32 OptionIndex)
 	// 1. Check if NPC has an active DialogueSession
 	if (HUD->CurrentDialogueNPC->DialogueSession && !HUD->CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
-		TArray<FCWDialogueChoice> RawChoices = HUD->CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
+		TArray<FCWDialogueChoice> OrderedChoices;
 		TArray<int32> ExecutableIndices;
-		FString UnusedReason;
-		for (int32 i = 0; i < RawChoices.Num(); ++i)
-		{
-			if (HUD->CurrentDialogueNPC->DialogueSession->CanChooseOption(RawChoices[i], UnusedReason))
-			{
-				ExecutableIndices.Add(i);
-			}
-		}
+		TArray<int32> Tiers;
+		TArray<bool> VisitedFlags;
+		BuildOrderedExecutableChoices(HUD->CurrentDialogueNPC->DialogueSession, OrderedChoices, ExecutableIndices, Tiers, VisitedFlags);
 
 		const int32 VisibleIdx = HUD->DialogueScrollOffset + (OptionIndex - 1);
-		if (!ExecutableIndices.IsValidIndex(VisibleIdx))
+		if (!ExecutableIndices.IsValidIndex(VisibleIdx) || !OrderedChoices.IsValidIndex(VisibleIdx))
 		{
 			return;
 		}
 		const int32 ChoiceIdx = ExecutableIndices[VisibleIdx];
-		const FName RedirectTarget = RawChoices[ChoiceIdx].TargetNodeID;
+		const FCWDialogueChoice ChosenCopy = OrderedChoices[VisibleIdx];
+		const FName RedirectTarget = ChosenCopy.TargetNodeID;
 		const FString RedirectStr = RedirectTarget.ToString();
 		if (RedirectStr.StartsWith(TEXT("Open")) && RedirectStr.EndsWith(TEXT("Tray")))
 		{
@@ -518,8 +656,9 @@ void UCWHUDDialogueOverlay::ExecuteChannelOption(ACWHUD* HUD, int32 OptionIndex)
 		bool bOk = HUD->CurrentDialogueNPC->DialogueSession->ChooseOption(ChoiceIdx);
 		if (bOk)
 		{
-			// 若玩家在声明式对白中选择 Channel 3（语义呈证/因果交涉），同步触发实机 AgentMind 路由与任务跳步评估
-			if (RawChoices[ChoiceIdx].Channel == ECWInteractionChannel::Channel3_EvidenceLeverage)
+			// 若玩家选择未配置显式 EventOnSelect 的 Channel 3 传统对白选项，同步评估旧版 AgentMind 路由
+			if (ChosenCopy.Channel == ECWInteractionChannel::Channel3_EvidenceLeverage &&
+				ChosenCopy.EventOnSelect.IsNone())
 			{
 				FString SemanticFeedback;
 				HUD->LatestNegotiationResult.Channel = ECWInteractionChannel::Channel3_EvidenceLeverage;
@@ -812,20 +951,40 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 	HUD->DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), ModalX + 16.0f, ModalY + 8.0f, 26.0f, 26.0f);
 	HUD->DrawText(BadgeChar, FLinearColor::White, ModalX + 22.0f, ModalY + 11.0f, nullptr, 1.00f);
 	HUD->DrawText(DisplayTitle, GoldTitle, ModalX + 52.0f, ModalY + 9.0f, nullptr, 1.22f);
-	HUD->DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), ModalX + 310.0f, ModalY + 12.0f, nullptr, 0.95f);
+	if (!bIsSceneInteractableMode && !HUD->bOfferTrayTabActive && HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession && !HUD->CurrentDialogueNPC->DialogueSession->ActiveTopicBranchID.IsNone())
+	{
+		SubtitleStr += TEXT("  ·  ↳ 深入追问中");
+	}
+	HUD->DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), ModalX + 290.0f, ModalY + 12.0f, nullptr, 0.92f);
+
+	const TArray<FCWDialogueHistoryEntry>& ActiveHistory = (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession)
+		? HUD->CurrentDialogueNPC->DialogueSession->ConversationHistory
+		: HUD->FallbackDialogueHistory;
+
+	// History Transcript Toggle Button [📜 记录 (N)]
+	const float HistW = 118.0f;
+	const float HistH = 26.0f;
+	const float CloseW = 104.0f;
+	const float HistX = ModalX + ModalW - CloseW - 14.0f - HistW - 10.0f;
+	const float HistY = ModalY + 8.0f;
+	HUD->DialogueHistoryToggleRect = FBox2D(FVector2D(HistX, HistY), FVector2D(HistX + HistW, HistY + HistH));
+	HUD->DrawRect(HUD->bShowDialogueHistory ? FLinearColor(0.24f, 0.40f, 0.56f, 0.95f) : FLinearColor(0.08f, 0.11f, 0.17f, 0.92f), HistX, HistY, HistW, HistH);
+	HUD->DrawLine(HistX, HistY, HistX + HistW, HistY, GoldBorder, 1.0f);
+	HUD->DrawLine(HistX, HistY + HistH, HistX + HistW, HistY + HistH, GoldBorder, 1.0f);
+	HUD->DrawText(FString::Printf(TEXT("记录 (%d)"), ActiveHistory.Num()), HUD->bShowDialogueHistory ? GoldTitle : FLinearColor(0.86f, 0.90f, 0.96f), HistX + 18.0f, HistY + 4.0f, nullptr, 0.86f);
 
 	// Interactive Tab Toggle Button [筹码组合盘 / 对白分支] (only for NPC dialogue)
 	if (!bIsSceneInteractableMode)
 	{
-		const float TabW = 166.0f;
+		const float TabW = 158.0f;
 		const float TabH = 26.0f;
-		const float TabX = ModalX + ModalW - 104.0f - TabW - 26.0f;
+		const float TabX = HistX - TabW - 10.0f;
 		const float TabY = ModalY + 8.0f;
 		HUD->OfferTrayTabToggleRect = FBox2D(FVector2D(TabX, TabY), FVector2D(TabX + TabW, TabY + TabH));
 		HUD->DrawRect(HUD->bOfferTrayTabActive ? FLinearColor(0.55f, 0.42f, 0.14f, 0.95f) : FLinearColor(0.10f, 0.15f, 0.24f, 0.92f), TabX, TabY, TabW, TabH);
 		HUD->DrawLine(TabX, TabY, TabX + TabW, TabY, GoldBorder, 1.0f);
 		HUD->DrawLine(TabX, TabY + TabH, TabX + TabW, TabY + TabH, GoldBorder, 1.0f);
-		HUD->DrawText(HUD->bOfferTrayTabActive ? TEXT("← 返回常规对话") : TEXT("表明来意 / 出示证物"), FLinearColor::White, TabX + 12.0f, TabY + 4.0f, nullptr, 0.88f);
+		HUD->DrawText(HUD->bOfferTrayTabActive ? TEXT("← 返回常规对话") : TEXT("当面呈递 · 议事"), FLinearColor::White, TabX + 14.0f, TabY + 4.0f, nullptr, 0.86f);
 	}
 	else
 	{
@@ -833,7 +992,6 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 	}
 
 	// Interactive Close Button [✕ 离开 (Esc)]
-	const float CloseW = 104.0f;
 	const float CloseH = 28.0f;
 	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
 	const float CloseY = ModalY + 7.0f;
@@ -857,6 +1015,53 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 
 	const float SpeechBoxY = ModalY + 50.0f;
 	const float SpeechBoxH = 152.0f;
+	HUD->DialogueSpeechBoxRect = FBox2D(FVector2D(ContentX, SpeechBoxY), FVector2D(ContentX + ContentW, SpeechBoxY + SpeechBoxH));
+	HUD->DialogueHistoryUpRect = FBox2D();
+	HUD->DialogueHistoryDownRect = FBox2D();
+
+	// 若处于【对话历史审阅模式】，接管对话气泡与选项区域展示可滚动发言时间线
+	if (HUD->bShowDialogueHistory)
+	{
+		const float HistPanelH = (ModalY + ModalH - 32.0f) - SpeechBoxY;
+		HUD->DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.96f), ContentX, SpeechBoxY, ContentW, HistPanelH);
+		HUD->DrawLine(ContentX, SpeechBoxY, ContentX + ContentW, SpeechBoxY, GoldBorder, 1.2f);
+		HUD->DrawText(TEXT("对话记录时间线（供回溯查证，再次点击右上角「记录」或按 [Esc] 返回）"), GoldTitle, ContentX + 14.0f, SpeechBoxY + 8.0f, nullptr, 0.92f);
+
+		const float UpBtnW = 30.0f;
+		const float UpBtnX = ContentX + ContentW - 72.0f;
+		const float DownBtnX = ContentX + ContentW - 36.0f;
+		const float NavY = SpeechBoxY + 6.0f;
+		HUD->DialogueHistoryUpRect = FBox2D(FVector2D(UpBtnX, NavY), FVector2D(UpBtnX + UpBtnW, NavY + 24.0f));
+		HUD->DialogueHistoryDownRect = FBox2D(FVector2D(DownBtnX, NavY), FVector2D(DownBtnX + UpBtnW, NavY + 24.0f));
+		HUD->DrawRect(FLinearColor(0.12f, 0.16f, 0.24f, 0.95f), UpBtnX, NavY, UpBtnW, 24.0f);
+		HUD->DrawText(TEXT("▲"), GoldTitle, UpBtnX + 8.0f, NavY + 2.0f, nullptr, 0.85f);
+		HUD->DrawRect(FLinearColor(0.12f, 0.16f, 0.24f, 0.95f), DownBtnX, NavY, UpBtnW, 24.0f);
+		HUD->DrawText(TEXT("▼"), GoldTitle, DownBtnX + 8.0f, NavY + 2.0f, nullptr, 0.85f);
+
+		const int32 MaxHistShow = 6;
+		const int32 MaxHistOffset = FMath::Max(0, ActiveHistory.Num() - MaxHistShow);
+		HUD->DialogueHistoryScrollOffset = FMath::Clamp(HUD->DialogueHistoryScrollOffset, 0, MaxHistOffset);
+		float EntryY = SpeechBoxY + 38.0f;
+		const float MaxEntryY = SpeechBoxY + HistPanelH - 28.0f;
+		if (ActiveHistory.Num() == 0)
+		{
+			HUD->DrawText(TEXT("本次交谈尚未留下文字记录。"), FLinearColor(0.62f, 0.68f, 0.78f), ContentX + 16.0f, EntryY + 12.0f, nullptr, 0.95f);
+		}
+		else
+		{
+			for (int32 idx = HUD->DialogueHistoryScrollOffset; idx < ActiveHistory.Num() && EntryY < MaxEntryY; ++idx)
+			{
+				const FCWDialogueHistoryEntry& E = ActiveHistory[idx];
+				const FLinearColor SpeakerCol = E.bIsPlayerLine ? FLinearColor(0.98f, 0.84f, 0.38f) : FLinearColor(0.55f, 0.85f, 0.98f);
+				const FLinearColor LineCol = E.bIsPlayerLine ? FLinearColor(0.96f, 0.93f, 0.84f) : FLinearColor(0.88f, 0.91f, 0.96f);
+				HUD->DrawText(FString::Printf(TEXT("[%s]"), *E.SpeakerName), SpeakerCol, ContentX + 16.0f, EntryY, nullptr, 0.90f);
+				const int32 UsedLines = HUD->DrawWrappedText(E.LineText, LineCol, ContentX + 128.0f, EntryY, ContentW - 148.0f, 22.0f, 0.94f);
+				EntryY += FMath::Max(28.0f, UsedLines * 22.0f + 8.0f);
+				HUD->DrawLine(ContentX + 16.0f, EntryY - 4.0f, ContentX + ContentW - 16.0f, EntryY - 4.0f, FLinearColor(0.22f, 0.26f, 0.34f, 0.6f), 1.0f);
+			}
+		}
+		return;
+	}
 
 	HUD->DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), ContentX, SpeechBoxY, ContentW, SpeechBoxH);
 
@@ -916,17 +1121,20 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		BodyText = HUD->CurrentDialogueNPC->DialogueSession->GetCurrentDialogueFullText();
 		if (ActiveNode)
 		{
-			if (ActiveNode->Emotion == ECWEmotion::Panic || ActiveNode->Emotion == ECWEmotion::Fearful)
+			const ECWEmotion CurEmo = HUD->CurrentDialogueNPC->DialogueSession->bHasActiveTopicResponse
+				? HUD->CurrentDialogueNPC->DialogueSession->ActiveTopicEmotion
+				: ActiveNode->Emotion;
+			if (CurEmo == ECWEmotion::Panic || CurEmo == ECWEmotion::Fearful)
 			{
 				AccentBarCol = FLinearColor(1.0f, 0.82f, 0.25f);
 				TextCol = FLinearColor(1.0f, 0.94f, 0.72f);
 			}
-			else if (ActiveNode->Emotion == ECWEmotion::Rage || ActiveNode->Emotion == ECWEmotion::Hostile)
+			else if (CurEmo == ECWEmotion::Rage || CurEmo == ECWEmotion::Hostile)
 			{
 				AccentBarCol = FLinearColor(0.95f, 0.30f, 0.30f);
 				TextCol = FLinearColor(1.0f, 0.72f, 0.72f);
 			}
-			else if (ActiveNode->NodeID == FName(TEXT("GateAlreadyOpen")) || ActiveNode->NodeID == FName(TEXT("PresentCandlestick")) || ActiveNode->NodeID == FName(TEXT("PresentPermit")))
+			else if (CurEmo == ECWEmotion::Cooperative || ActiveNode->NodeID == FName(TEXT("GateAlreadyOpen")) || ActiveNode->NodeID == FName(TEXT("PresentCandlestick")) || ActiveNode->NodeID == FName(TEXT("PresentPermit")))
 			{
 				AccentBarCol = FLinearColor(0.35f, 0.92f, 0.52f);
 				TextCol = FLinearColor(0.82f, 1.0f, 0.86f);
@@ -947,6 +1155,33 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		BodyText = TEXT("对方正打量着你，等待你开口。");
 	}
 
+	// 逐字打字机动画状态更新与防抖快进（约 48 字/秒）
+	if (BodyText != HUD->DialogueTypewriterFullText)
+	{
+		HUD->DialogueTypewriterFullText = BodyText;
+		HUD->DialogueTypewriterVisibleCount = 0;
+		HUD->DialogueTypewriterLastTickTime = FPlatformTime::Seconds();
+		HUD->bDialogueTypewriterComplete = BodyText.IsEmpty();
+	}
+	else if (!HUD->bDialogueTypewriterComplete)
+	{
+		const double NowSec = FPlatformTime::Seconds();
+		const int32 StepChars = FMath::FloorToInt((NowSec - HUD->DialogueTypewriterLastTickTime) * 48.0);
+		if (StepChars > 0)
+		{
+			HUD->DialogueTypewriterVisibleCount = FMath::Min(BodyText.Len(), HUD->DialogueTypewriterVisibleCount + StepChars);
+			HUD->DialogueTypewriterLastTickTime = NowSec;
+			if (HUD->DialogueTypewriterVisibleCount >= BodyText.Len())
+			{
+				HUD->bDialogueTypewriterComplete = true;
+			}
+		}
+	}
+
+	const FString RenderedBodyText = HUD->bDialogueTypewriterComplete
+		? BodyText
+		: (BodyText.Left(HUD->DialogueTypewriterVisibleCount) + TEXT(" ▌"));
+
 	HUD->DrawRect(AccentBarCol, ContentX, SpeechBoxY, 4.0f, SpeechBoxH);
 	float BodyStartY = SpeechBoxY + 10.0f;
 	if (!NarrativeCue.IsEmpty())
@@ -954,7 +1189,11 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		const int32 CueLines = HUD->DrawWrappedText(NarrativeCue, FLinearColor(0.76f, 0.72f, 0.56f, 0.95f), ContentX + 16.0f, BodyStartY, ContentW - 32.0f, 24.0f, 1.06f);
 		BodyStartY += (CueLines * 24.0f) + 4.0f;
 	}
-	HUD->DrawWrappedText(BodyText, TextCol, ContentX + 16.0f, BodyStartY, ContentW - 32.0f, 27.0f, 1.17f);
+	HUD->DrawWrappedText(RenderedBodyText, TextCol, ContentX + 16.0f, BodyStartY, ContentW - 32.0f, 27.0f, 1.17f);
+	if (!HUD->bDialogueTypewriterComplete)
+	{
+		HUD->DrawText(TEXT("▸ 点击文本区域快进全文"), FLinearColor(0.75f, 0.78f, 0.85f, 0.75f), ContentX + ContentW - 180.0f, SpeechBoxY + SpeechBoxH - 22.0f, nullptr, 0.78f);
+	}
 
 	// ==============================================================
 	// 4. Step 2 Universal Offer Tray OR Legacy Choice Cards
@@ -965,12 +1204,16 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 	HUD->DialogueScrollUpRect = FBox2D();
 	HUD->DialogueScrollDownRect = FBox2D();
 	HUD->OfferTrayIntentRects.Empty();
+	HUD->OfferTrayCatItemsRect = FBox2D();
+	HUD->OfferTrayCatCluesRect = FBox2D();
 	HUD->OfferTrayChipRects.Empty();
 	HUD->OfferTrayChipIDs.Empty();
 	HUD->OfferTrayChipPrevRect = FBox2D();
 	HUD->OfferTrayChipNextRect = FBox2D();
 	HUD->OfferTrayTargetRects.Empty();
 	HUD->OfferTrayTargetIDs.Empty();
+	HUD->OfferTrayProposalRects.Empty();
+	HUD->OfferTrayProposals.Empty();
 	HUD->OfferTraySubmitRect = FBox2D();
 
 	if (HUD->bOfferTrayTabActive)
@@ -978,7 +1221,7 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		float RowY = SpeechBoxY + SpeechBoxH + 10.0f;
 
 		// Row 1: 6 档交涉立场 [Intent]
-		HUD->DrawText(TEXT("1. 交涉立场:"), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
+		HUD->DrawText(TEXT("1. 当面来意:"), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
 		static const TCHAR* IntentLabels[6] = {
 			TEXT("请求通行"), TEXT("交易妥协"), TEXT("劝说周旋"), TEXT("施压要挟"), TEXT("揭发指证"), TEXT("委托事务")
 		};
@@ -996,117 +1239,162 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 			PillX += PillW + 6.0f;
 		}
 
-		// Row 2: 0~2 枚出示凭据 [Chips] (支持分页，避免 >10 项被吞掉，加宽卡片减少截断)
+		// Row 2 Header: 分类标签（随身物证 / 掌握情报）+ 已选凭据摘要 + 独立右侧翻页器
 		RowY += 34.0f;
-		HUD->DrawText(FString::Printf(TEXT("2. 出示凭据(%d/2):"), HUD->OfferTraySelectedChips.Num()), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
+		HUD->DrawText(FString::Printf(TEXT("2. 出示凭据(%d/2):"), HUD->OfferTraySelectedChips.Num()), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 3.0f, nullptr, 0.90f);
+
 		UWorld* World = HUD->GetWorld();
 		ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
 		APlayerController* PC = HUD->GetOwningPlayerController();
 		APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
 
-		TArray<FName> AvailChips;
-		if (GM && GM->WorldState)
+		TArray<FName> ItemChips, ClueChips;
+		const FName CurNPCID = HUD->CurrentDialogueNPC ? HUD->CurrentDialogueNPC->NPCID : NAME_None;
+		UCWOfferTrayWidget::CollectCategorizedChips(GM ? GM->WorldState : nullptr, CurNPCID, ItemChips, ClueChips);
+
+		const float CatTabX1 = ContentX + 128.0f;
+		const float CatTabW = 126.0f;
+		const float CatTabH = 22.0f;
+		const float CatTabX2 = CatTabX1 + CatTabW + 8.0f;
+		HUD->OfferTrayCatItemsRect = FBox2D(FVector2D(CatTabX1, RowY), FVector2D(CatTabX1 + CatTabW, RowY + CatTabH));
+		HUD->OfferTrayCatCluesRect = FBox2D(FVector2D(CatTabX2, RowY), FVector2D(CatTabX2 + CatTabW, RowY + CatTabH));
+
+		const bool bItemsTab = (HUD->OfferTrayChipCategory == 0);
+		HUD->DrawRect(bItemsTab ? FLinearColor(0.22f, 0.36f, 0.56f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.13f, 0.90f), CatTabX1, RowY, CatTabW, CatTabH);
+		HUD->DrawLine(CatTabX1, RowY, CatTabX1 + CatTabW, RowY, bItemsTab ? GoldTitle : FLinearColor(0.28f, 0.34f, 0.44f), 1.0f);
+		HUD->DrawText(FString::Printf(TEXT("随身物证 (%d)"), ItemChips.Num()), bItemsTab ? GoldTitle : FLinearColor(0.75f, 0.80f, 0.88f), CatTabX1 + 10.0f, RowY + 2.0f, nullptr, 0.80f);
+
+		HUD->DrawRect(!bItemsTab ? FLinearColor(0.22f, 0.36f, 0.56f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.13f, 0.90f), CatTabX2, RowY, CatTabW, CatTabH);
+		HUD->DrawLine(CatTabX2, RowY, CatTabX2 + CatTabW, RowY, !bItemsTab ? GoldTitle : FLinearColor(0.28f, 0.34f, 0.44f), 1.0f);
+		HUD->DrawText(FString::Printf(TEXT("掌握情报 (%d)"), ClueChips.Num()), !bItemsTab ? GoldTitle : FLinearColor(0.75f, 0.80f, 0.88f), CatTabX2 + 10.0f, RowY + 2.0f, nullptr, 0.80f);
+
+		// 显示当前已选凭据摘要（跨越分类页也不忘选了什么）
+		if (HUD->OfferTraySelectedChips.Num() > 0)
 		{
-			if (const FCWItemStackContainer* PlayerInv = GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))))
+			FString SelSummary = TEXT("已选: ");
+			for (int32 i = 0; i < HUD->OfferTraySelectedChips.Num(); ++i)
 			{
-				for (const FCWItemStack& Stk : PlayerInv->Stacks)
-				{
-					if (Stk.Count > 0)
-					{
-						AvailChips.AddUnique(Stk.ItemID);
-					}
-				}
+				if (i > 0) SelSummary += TEXT(" + ");
+				SelSummary += FCWItemUtils::GetItemDisplayName(HUD->OfferTraySelectedChips[i]).ToString();
 			}
-			for (const auto& FP : GM->WorldState->GlobalFacts)
-			{
-				AvailChips.AddUnique(FP.Key);
-			}
-			if (GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
-			{
-				AvailChips.AddUnique(FName(TEXT("Belief.Player.PoisonIsAconite")));
-			}
-			if (GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.CipherBox.Destroyed"))))
-			{
-				AvailChips.AddUnique(FName(TEXT("Truth.CipherBox.Destroyed")));
-			}
+			HUD->DrawText(SelSummary, FLinearColor(0.55f, 0.95f, 0.72f), CatTabX2 + CatTabW + 14.0f, RowY + 3.0f, nullptr, 0.80f);
 		}
 
+		const TArray<FName>& AvailChips = bItemsTab ? ItemChips : ClueChips;
 		const int32 ChipsPerPage = 8;
 		const int32 TotalChipPages = FMath::Max(1, FMath::DivideAndRoundUp(AvailChips.Num(), ChipsPerPage));
 		HUD->OfferTrayChipPage = FMath::Clamp(HUD->OfferTrayChipPage, 0, TotalChipPages - 1);
 		const int32 PageStartIdx = HUD->OfferTrayChipPage * ChipsPerPage;
 		const int32 PageEndIdx = FMath::Min(AvailChips.Num(), PageStartIdx + ChipsPerPage);
 
+		HUD->OfferTrayChipPrevRect = FBox2D();
+		HUD->OfferTrayChipNextRect = FBox2D();
 		if (TotalChipPages > 1)
 		{
-			const float PagerY = RowY + 28.0f;
 			const float BtnW = 26.0f;
 			const float BtnH = 22.0f;
-			HUD->OfferTrayChipPrevRect = FBox2D(FVector2D(ContentX, PagerY), FVector2D(ContentX + BtnW, PagerY + BtnH));
+			const float NextX = ContentX + ContentW - BtnW;
+			const float PrevX = NextX - 72.0f;
+			HUD->OfferTrayChipPrevRect = FBox2D(FVector2D(PrevX, RowY), FVector2D(PrevX + BtnW, RowY + BtnH));
 			HUD->DrawRect(HUD->OfferTrayChipPage > 0 ? FLinearColor(0.14f, 0.18f, 0.28f, 0.95f) : FLinearColor(0.05f, 0.06f, 0.09f, 0.7f),
-				ContentX, PagerY, BtnW, BtnH);
-			HUD->DrawText(TEXT("◀"), HUD->OfferTrayChipPage > 0 ? GoldTitle : FLinearColor(0.4f, 0.4f, 0.45f), ContentX + 6.0f, PagerY + 2.0f, nullptr, 0.80f);
+				PrevX, RowY, BtnW, BtnH);
+			HUD->DrawText(TEXT("◀"), HUD->OfferTrayChipPage > 0 ? GoldTitle : FLinearColor(0.4f, 0.4f, 0.45f), PrevX + 6.0f, RowY + 2.0f, nullptr, 0.80f);
 
 			HUD->DrawText(FString::Printf(TEXT("%d/%d"), HUD->OfferTrayChipPage + 1, TotalChipPages),
-				FLinearColor(0.75f, 0.80f, 0.88f), ContentX + BtnW + 8.0f, PagerY + 3.0f, nullptr, 0.80f);
+				FLinearColor(0.75f, 0.80f, 0.88f), PrevX + BtnW + 8.0f, RowY + 3.0f, nullptr, 0.80f);
 
-			const float NextX = ContentX + BtnW + 44.0f;
-			HUD->OfferTrayChipNextRect = FBox2D(FVector2D(NextX, PagerY), FVector2D(NextX + BtnW, PagerY + BtnH));
+			HUD->OfferTrayChipNextRect = FBox2D(FVector2D(NextX, RowY), FVector2D(NextX + BtnW, RowY + BtnH));
 			const bool bCanNext = (HUD->OfferTrayChipPage + 1 < TotalChipPages);
 			HUD->DrawRect(bCanNext ? FLinearColor(0.14f, 0.18f, 0.28f, 0.95f) : FLinearColor(0.05f, 0.06f, 0.09f, 0.7f),
-				NextX, PagerY, BtnW, BtnH);
-			HUD->DrawText(TEXT("▶"), bCanNext ? GoldTitle : FLinearColor(0.4f, 0.4f, 0.45f), NextX + 7.0f, PagerY + 2.0f, nullptr, 0.80f);
+				NextX, RowY, BtnW, BtnH);
+			HUD->DrawText(TEXT("▶"), bCanNext ? GoldTitle : FLinearColor(0.4f, 0.4f, 0.45f), NextX + 7.0f, RowY + 2.0f, nullptr, 0.80f);
 		}
 
-		float ChipX = ContentX + 126.0f;
-		float ChipY = RowY;
-		for (int32 Slot = 0; Slot < ChipsPerPage; ++Slot)
+		// Row 2 Grid: 固定高度双排四列宽卡槽，绝不挤压 Row 3
+		const float GridStartY = RowY + 28.0f;
+		const float ChipW = 228.0f;
+		const float ChipH = 25.0f;
+		float ChipX = ContentX;
+		float ChipY = GridStartY;
+		if (AvailChips.Num() == 0)
 		{
-			const int32 Idx = PageStartIdx + Slot;
-			if (Idx >= PageEndIdx)
-			{
-				break;
-			}
-			if (Slot == 4)
-			{
-				ChipX = ContentX + 126.0f;
-				ChipY += 30.0f;
-			}
-			const FName ChipID = AvailChips[Idx];
-			const float ChipW = 196.0f;
-			const float ChipH = 25.0f;
-			HUD->OfferTrayChipIDs.Add(ChipID);
-			HUD->OfferTrayChipRects.Add(FBox2D(FVector2D(ChipX, ChipY), FVector2D(ChipX + ChipW, ChipY + ChipH)));
-			const bool bSel = HUD->OfferTraySelectedChips.Contains(ChipID);
-			HUD->DrawRect(bSel ? FLinearColor(0.18f, 0.42f, 0.28f, 0.95f) : FLinearColor(0.05f, 0.07f, 0.11f, 0.92f), ChipX, ChipY, ChipW, ChipH);
-			HUD->DrawLine(ChipX, ChipY, ChipX + ChipW, ChipY, bSel ? FLinearColor(0.4f, 0.95f, 0.6f) : FLinearColor(0.25f, 0.32f, 0.42f), 1.0f);
-			FString ChipTitle = FCWItemUtils::GetItemDisplayName(ChipID).ToString();
-			if (ChipTitle.Len() > 14)
-			{
-				ChipTitle = ChipTitle.Left(13) + TEXT("…");
-			}
-			HUD->DrawText(ChipTitle, bSel ? FLinearColor(0.75f, 1.0f, 0.8f) : FLinearColor(0.85f, 0.88f, 0.94f), ChipX + 8.0f, ChipY + 4.0f, nullptr, 0.82f);
-			ChipX += ChipW + 8.0f;
+			HUD->DrawText(bItemsTab ? TEXT("随身暂无可呈递的物证或财物") : TEXT("暂未掌握与本案相关的公开情报"),
+				FLinearColor(0.55f, 0.60f, 0.68f), ContentX + 8.0f, GridStartY + 14.0f, nullptr, 0.84f);
 		}
-		if (AvailChips.Num() > 4 && PageEndIdx - PageStartIdx <= 4)
+		else
 		{
-			ChipY += 30.0f;
-		}
-		else if (AvailChips.Num() <= 4)
-		{
-			ChipY += 30.0f;
+			for (int32 Slot = 0; Slot < ChipsPerPage; ++Slot)
+			{
+				const int32 Idx = PageStartIdx + Slot;
+				if (Idx >= PageEndIdx)
+				{
+					break;
+				}
+				if (Slot == 4)
+				{
+					ChipX = ContentX;
+					ChipY = GridStartY + 29.0f;
+				}
+				const FName ChipID = AvailChips[Idx];
+				HUD->OfferTrayChipIDs.Add(ChipID);
+				HUD->OfferTrayChipRects.Add(FBox2D(FVector2D(ChipX, ChipY), FVector2D(ChipX + ChipW, ChipY + ChipH)));
+				const bool bSel = HUD->OfferTraySelectedChips.Contains(ChipID);
+				const bool bRelevant = UCWOfferTrayWidget::GetChipRelevanceScore(CurNPCID, ChipID) >= 2;
+				HUD->DrawRect(bSel ? FLinearColor(0.18f, 0.42f, 0.28f, 0.95f) : FLinearColor(0.05f, 0.07f, 0.11f, 0.92f), ChipX, ChipY, ChipW, ChipH);
+				HUD->DrawLine(ChipX, ChipY, ChipX + ChipW, ChipY, bSel ? FLinearColor(0.4f, 0.95f, 0.6f) : (bRelevant ? GoldBorder : FLinearColor(0.25f, 0.32f, 0.42f)), 1.0f);
+				if (bRelevant && !bSel)
+				{
+					HUD->DrawRect(GoldTitle, ChipX, ChipY + 3.0f, 3.0f, ChipH - 6.0f);
+				}
+				FString ChipTitle = FCWItemUtils::GetItemDisplayName(ChipID).ToString();
+				if (ChipTitle.Len() > 16)
+				{
+					ChipTitle = ChipTitle.Left(15) + TEXT("…");
+				}
+				HUD->DrawText(ChipTitle, bSel ? FLinearColor(0.75f, 1.0f, 0.8f) : (bRelevant ? FLinearColor(0.98f, 0.94f, 0.80f) : FLinearColor(0.85f, 0.88f, 0.94f)), ChipX + 9.0f, ChipY + 4.0f, nullptr, 0.82f);
+				ChipX += ChipW + 9.0f;
+			}
 		}
 
-		// Row 3: 动态指涉对象 [Target]（按探索进度解锁，不提前剧透未探查区域）
-		RowY = ChipY + 34.0f;
-		HUD->DrawText(TEXT("3. 指涉对象:"), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
+		// Row 3: 固定安全 Y 坐标，确保绝不会与 Row 2 重叠
+		RowY = GridStartY + 64.0f;
+		HUD->DrawText(TEXT("3. 牵涉对象:"), FLinearColor(0.85f, 0.75f, 0.45f), ContentX, RowY + 4.0f, nullptr, 0.90f);
 
 		TArray<TPair<FName, FString>> DynamicTargets;
 		DynamicTargets.Emplace(FName(TEXT("None")), TEXT("无指定"));
-		const FName CurNPCID = HUD->CurrentDialogueNPC ? HUD->CurrentDialogueNPC->NPCID : NAME_None;
-		if (CurNPCID != FName(TEXT("NPC_AbbotCorvus"))) { DynamicTargets.Emplace(FName(TEXT("NPC_AbbotCorvus")), TEXT("院长科沃斯")); }
-		if (CurNPCID != FName(TEXT("NPC_CaravanMasterDorn"))) { DynamicTargets.Emplace(FName(TEXT("NPC_CaravanMasterDorn")), TEXT("商队多恩")); }
-		if (CurNPCID != FName(TEXT("NPC_InquisitorVael"))) { DynamicTargets.Emplace(FName(TEXT("NPC_InquisitorVael")), TEXT("裁判官维尔")); }
+
+		auto ResolveTargetDisplay = [GM](FName EntityID, const FString& FallbackName) -> FString
+		{
+			if (GM && GM->TextAssembler)
+			{
+				const FString Resolved = GM->TextAssembler->ResolveEntityDisplayName(EntityID);
+				if (!Resolved.IsEmpty() && Resolved != EntityID.ToString())
+				{
+					return Resolved;
+				}
+			}
+			if (!FallbackName.IsEmpty())
+			{
+				return FallbackName;
+			}
+			return FCWItemUtils::GetItemDisplayName(EntityID).ToString();
+		};
+
+		TArray<FName> DiscoveredCandidateTargets;
+		if (UWorld* HUDWorld = HUD->GetWorld())
+		{
+			for (TActorIterator<ACWNPCCharacter> It(HUDWorld); It; ++It)
+			{
+				if (ACWNPCCharacter* OtherNPC = *It)
+				{
+					if (!OtherNPC->bIsDead && !OtherNPC->NPCID.IsNone() && OtherNPC->NPCID != CurNPCID)
+					{
+						DiscoveredCandidateTargets.AddUnique(OtherNPC->NPCID);
+						DynamicTargets.Emplace(OtherNPC->NPCID, ResolveTargetDisplay(OtherNPC->NPCID, OtherNPC->DisplayName.ToString()));
+					}
+				}
+			}
+		}
 
 		const UCWWorldState* WS = (GM && GM->WorldState) ? GM->WorldState : nullptr;
 		const FVector PlayerLoc = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
@@ -1118,26 +1406,45 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 				WS->HasGlobalFact(FName(TEXT("Fact_Mirehaven_CellarExamined"))) ||
 				WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))) ||
 				WS->IsWorldTruthTrue(FName(TEXT("Truth.Vael.InCellar")))));
-		if (bCellarKnown)
-		{
-			DynamicTargets.Emplace(FName(TEXT("Zone_ApothecaryCellar")), TEXT("草药地窖"));
-		}
-
 		const bool bVentKnown = (CurNPCID == FName(TEXT("NPC_ApothecaryNera"))) ||
 			(FVector::Dist(PlayerLoc, FVector(1357.0f, -506.0f, 0.0f)) < 500.0f) ||
 			(WS && (WS->IsWorldTruthTrue(FName(TEXT("Truth.Vent.Unlocked"))) ||
 				WS->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_LockpickSet")), 1)));
-		if (bVentKnown)
+
+		const UCWActionRuleSetDataAsset* CurrentRuleSet = HUD->CurrentDialogueNPC ? HUD->CurrentDialogueNPC->ActionRuleSet.Get() : nullptr;
+		if (CurrentRuleSet)
 		{
-			DynamicTargets.Emplace(FName(TEXT("Gate_CellarVent")), TEXT("地窖暗栅"));
-		}
-		else if (CurNPCID == FName(TEXT("NPC_CaravanMasterDorn")))
-		{
-			DynamicTargets.Emplace(FName(TEXT("Gate_StableExit")), TEXT("马厩木门"));
-		}
-		else if (CurNPCID == FName(TEXT("NPC_AbbotCorvus")))
-		{
-			DynamicTargets.Emplace(FName(TEXT("Gate_BellTowerSecret")), TEXT("钟楼暗道"));
+			for (const FName& ValidT : CurrentRuleSet->ValidTargets)
+			{
+				if (ValidT.IsNone() || ValidT == CurNPCID)
+				{
+					continue;
+				}
+				const FString TStr = ValidT.ToString();
+				if (TStr.StartsWith(TEXT("NPC_")) || TStr.StartsWith(TEXT("Guard_")))
+				{
+					DiscoveredCandidateTargets.AddUnique(ValidT);
+					const bool bAlreadyListed = DynamicTargets.ContainsByPredicate([ValidT](const TPair<FName, FString>& P) { return P.Key == ValidT; });
+					if (!bAlreadyListed)
+					{
+						DynamicTargets.Emplace(ValidT, ResolveTargetDisplay(ValidT, FString()));
+					}
+					continue;
+				}
+				if (TStr.StartsWith(TEXT("Zone_")) || TStr.StartsWith(TEXT("Gate_")))
+				{
+					if (ValidT == FName(TEXT("Zone_ApothecaryCellar")) && !bCellarKnown)
+					{
+						continue;
+					}
+					if (ValidT == FName(TEXT("Gate_CellarVent")) && !bVentKnown)
+					{
+						continue;
+					}
+					DiscoveredCandidateTargets.AddUnique(ValidT);
+					DynamicTargets.Emplace(ValidT, ResolveTargetDisplay(ValidT, FString()));
+				}
+			}
 		}
 
 		float TgtX = ContentX + 96.0f;
@@ -1151,6 +1458,43 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 			HUD->DrawRect(bSel ? FLinearColor(0.22f, 0.36f, 0.56f, 0.95f) : FLinearColor(0.05f, 0.07f, 0.11f, 0.92f), TgtX, RowY, TgtW, TgtH);
 			HUD->DrawText(DynamicTargets[i].Value, bSel ? GoldTitle : FLinearColor(0.82f, 0.86f, 0.92f), TgtX + 8.0f, RowY + 4.0f, nullptr, 0.82f);
 			TgtX += TgtW + 8.0f;
+		}
+
+		// Row 4: 动态因果快捷主张 (AI Affordance Proposals，一键自动装配 Intent + Chips + Target)
+		UCWCausalOntologyLibrary::BuildDynamicOfferProposals(
+			WS,
+			CurNPCID,
+			HUD->OfferTrayProposals,
+			CurrentRuleSet,
+			DiscoveredCandidateTargets,
+			GM ? GM->TextAssembler : nullptr);
+		if (HUD->OfferTrayProposals.Num() > 0)
+		{
+			const float PropY = RowY + 34.0f;
+			HUD->DrawText(TEXT("4. 快捷主张:"), FLinearColor(0.55f, 0.90f, 0.85f), ContentX, PropY + 4.0f, nullptr, 0.86f);
+			float PropX = ContentX + 96.0f;
+			const float PropW = 274.0f;
+			const float PropH = 24.0f;
+			for (int32 i = 0; i < HUD->OfferTrayProposals.Num() && i < 3; ++i)
+			{
+				const FCWCausalOfferProposal& Prop = HUD->OfferTrayProposals[i];
+				HUD->OfferTrayProposalRects.Add(FBox2D(FVector2D(PropX, PropY), FVector2D(PropX + PropW, PropY + PropH)));
+				const bool bMatchesProp = (HUD->OfferTrayIntent == Prop.Intent &&
+					HUD->OfferTrayOptionalTarget == Prop.OptionalTargetID &&
+					HUD->OfferTraySelectedChips == Prop.ChipIDs);
+				HUD->DrawRect(bMatchesProp ? FLinearColor(0.14f, 0.34f, 0.32f, 0.95f) : FLinearColor(0.04f, 0.07f, 0.10f, 0.92f),
+					PropX, PropY, PropW, PropH);
+				HUD->DrawLine(PropX, PropY, PropX + PropW, PropY,
+					bMatchesProp ? FLinearColor(0.42f, 0.95f, 0.85f) : FLinearColor(0.24f, 0.42f, 0.44f), 1.0f);
+				FString PropLabel = Prop.Label;
+				if (PropLabel.Len() > 19)
+				{
+					PropLabel = PropLabel.Left(18) + TEXT("…");
+				}
+				HUD->DrawText(PropLabel, bMatchesProp ? FLinearColor(0.75f, 1.0f, 0.94f) : FLinearColor(0.78f, 0.90f, 0.92f),
+					PropX + 8.0f, PropY + 3.0f, nullptr, 0.78f);
+				PropX += PropW + 8.0f;
+			}
 		}
 
 		// Submit / Cancel Bar
@@ -1170,6 +1514,8 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 
 	TArray<FCWDialogueChoice> Choices;
 	TArray<FString> CustomRightTags;
+	TArray<int32> ChoiceTiers;
+	TArray<bool> VisitedFlags;
 	if (bIsSceneInteractableMode)
 	{
 		RebuildSceneInteractableOptions(HUD);
@@ -1180,19 +1526,14 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 			SceneChoice.ChoiceText = FText::FromString(HUD->SceneDialogueActionLabels[i]);
 			Choices.Add(SceneChoice);
 			CustomRightTags.Add(HUD->SceneDialogueActionTags.IsValidIndex(i) ? HUD->SceneDialogueActionTags[i] : TEXT(""));
+			ChoiceTiers.Add(0);
+			VisitedFlags.Add(false);
 		}
 	}
 	else if (HUD->CurrentDialogueNPC->DialogueSession && !HUD->CurrentDialogueNPC->DialogueSession->bIsEnded)
 	{
-		TArray<FCWDialogueChoice> RawChoices = HUD->CurrentDialogueNPC->DialogueSession->GetAvailableChoices();
-		FString UnusedReason;
-		for (const FCWDialogueChoice& RawChoice : RawChoices)
-		{
-			if (HUD->CurrentDialogueNPC->DialogueSession->CanChooseOption(RawChoice, UnusedReason))
-			{
-				Choices.Add(RawChoice);
-			}
-		}
+		TArray<int32> UnusedIndices;
+		BuildOrderedExecutableChoices(HUD->CurrentDialogueNPC->DialogueSession, Choices, UnusedIndices, ChoiceTiers, VisitedFlags);
 	}
 
 	if (Choices.Num() == 0)
@@ -1269,11 +1610,29 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		HUD->DrawRect(bHovered ? FLinearColor(0.75f, 0.58f, 0.20f) : FLinearColor(0.10f, 0.13f, 0.19f), BadgeX, BadgeY, BadgeW, BadgeH);
 		HUD->DrawText(FString::Printf(TEXT("%d"), SlotIdx + 1), bHovered ? FLinearColor::Black : GoldTitle, BadgeX + 10.0f, BadgeY + 2.0f, nullptr, 1.15f);
 
-		// Choice Text (large, crisp 1.15x enlarged)
-		const FLinearColor TitleCol = bHovered ? GoldTitle : FLinearColor(0.95f, 0.96f, 0.98f);
+		// Choice Text (极乐迪斯科语义分层着色：新发现亮青金 / 曾谈待续银蓝 / 退出灰蓝)
+		const int32 Tier = ChoiceTiers.IsValidIndex(ChoiceIdx) ? ChoiceTiers[ChoiceIdx] : 1;
+		const bool bVisitedTopic = VisitedFlags.IsValidIndex(ChoiceIdx) && VisitedFlags[ChoiceIdx];
+		FLinearColor BaseTextCol = FLinearColor(0.95f, 0.96f, 0.98f);
+		if (!bIsSceneInteractableMode)
+		{
+			if (Tier == 0)
+			{
+				BaseTextCol = FLinearColor(0.98f, 0.90f, 0.62f);
+			}
+			else if (Tier == 2)
+			{
+				BaseTextCol = FLinearColor(0.68f, 0.74f, 0.84f);
+			}
+			else if (Tier >= 4)
+			{
+				BaseTextCol = FLinearColor(0.62f, 0.68f, 0.78f);
+			}
+		}
+		const FLinearColor TitleCol = bHovered ? GoldTitle : BaseTextCol;
 		HUD->DrawText(Choice.ChoiceText.ToString(), TitleCol, CardX + 54.0f, CardY + (CardH - 24.0f) * 0.5f, nullptr, 1.20f);
 
-		// Subtle RPG Tag on Right (only for attribute/evidence/scene options, never debug jargon)
+		// Subtle RPG Tag on Right (only for attribute/evidence/scene/revisit options)
 		FString TagStr;
 		FLinearColor TagCol = FLinearColor(0.65f, 0.72f, 0.80f);
 		if (bIsSceneInteractableMode && CustomRightTags.IsValidIndex(ChoiceIdx) && !CustomRightTags[ChoiceIdx].IsEmpty())
@@ -1291,6 +1650,11 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 			{
 				TagCol = FLinearColor(0.35f, 0.92f, 1.0f);
 			}
+		}
+		else if (!Choice.EventOnSelect.IsNone())
+		{
+			TagStr = TEXT("当场敲定");
+			TagCol = FLinearColor(0.38f, 0.92f, 0.82f);
 		}
 		else if (Choice.Channel == ECWInteractionChannel::Channel2_AttributeCheck)
 		{
@@ -1315,6 +1679,11 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 				TagStr = TEXT("出示信物");
 				TagCol = FLinearColor(0.42f, 0.88f, 0.62f);
 			}
+		}
+		else if (bVisitedTopic)
+		{
+			TagStr = TEXT("曾经谈过");
+			TagCol = FLinearColor(0.56f, 0.64f, 0.76f);
 		}
 
 		if (!TagStr.IsEmpty())

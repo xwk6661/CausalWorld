@@ -398,6 +398,7 @@ protected:
 	void OnInteract();
 	void OnDropItem();
 	void OnToggleInventory();
+	void OnToggleCharacterSheet();
 
 	// 类魂战斗核心按键
 	void OnLightAttack();

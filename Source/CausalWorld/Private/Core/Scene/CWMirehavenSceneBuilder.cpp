@@ -195,6 +195,10 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 				{
 					(*It)->ActionRuleSet = UCWActionRuleSetDataAsset::CreateMirehavenDefaultRuleSet(*It, InNPCID);
 				}
+				if (!(*It)->TopicCardAsset)
+				{
+					(*It)->InitializeDialogue();
+				}
 				return *It;
 			}
 		}
@@ -206,6 +210,11 @@ void UCWMirehavenSceneBuilder::BuildMirehavenScene(ACWGameModeBase* GM)
 			NPC->NPCID = InNPCID;
 			NPC->DisplayName = FText::FromString(DispName);
 			NPC->ActionRuleSet = UCWActionRuleSetDataAsset::CreateMirehavenDefaultRuleSet(NPC, InNPCID);
+			if (InNPCID == FName(TEXT("NPC_InquisitorVael"))) NPC->DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Vael.dialogue");
+			else if (InNPCID == FName(TEXT("NPC_AbbotCorvus"))) NPC->DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Corvus.dialogue");
+			else if (InNPCID == FName(TEXT("NPC_ApothecaryNera"))) NPC->DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Nera.dialogue");
+			else if (InNPCID == FName(TEXT("NPC_CaravanMasterDorn"))) NPC->DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Dorn.dialogue");
+			NPC->InitializeDialogue();
 			if (NPC->SpecialStats)
 			{
 				NPC->SpecialStats->RoleName = Faction;

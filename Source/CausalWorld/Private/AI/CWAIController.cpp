@@ -639,8 +639,19 @@ void ACWAIController::DriveMovementTowards(const FVector& TargetLocation, float 
 
 	if (bAllowNavMeshPathfinding)
 	{
+		UPathFollowingComponent* PFC = GetPathFollowingComponent();
+		if (PFC && PFC->GetStatus() == EPathFollowingStatus::Moving)
+		{
+			const FVector ActiveGoal = PFC->GetCurrentTargetLocation();
+			if (FVector::Dist2D(ActiveGoal, TargetLocation) <= 60.0f)
+			{
+				return;
+			}
+		}
+
 		const EPathFollowingRequestResult::Type MoveReq = MoveToLocation(TargetLocation, AcceptanceRadius, false, true, true, false);
-		if (MoveReq == EPathFollowingRequestResult::RequestSuccessful)
+		if (MoveReq == EPathFollowingRequestResult::RequestSuccessful ||
+			MoveReq == EPathFollowingRequestResult::AlreadyAtGoal)
 		{
 			return;
 		}
@@ -691,6 +702,9 @@ void ACWAIController::Tick(float DeltaTime)
 		}
 	}
 
+	const bool bTwoBeatMoving = (bTwoBeatActive && !bTwoBeatArrived &&
+		AlertLevel != ECWAlertLevel::Hostile && !CurrentDialoguePartner.IsValid());
+
 	if (bTwoBeatActive)
 	{
 		TickTwoBeatAction(DeltaTime);
@@ -704,11 +718,14 @@ void ACWAIController::Tick(float DeltaTime)
 		TickPerceptionFeedback(DeltaTime);
 	}
 
-	// 2. 周期性检查行为包堆栈抢占条件
-	EvaluateActivePackage();
+	// 2. Two-Beat 物理行动途中暂停 Sentry/WorkStation 抢占与归位拉扯，防止每帧打断 MoveToLocation
+	if (!bTwoBeatMoving)
+	{
+		EvaluateActivePackage();
+	}
 
-	// 3. 仅在非 BehaviorTree 接管模式下由 Tick 步进行为包位移，避免与 BTTask_CWExecutePackage 冲突
-	if (!bBTDriven && bHasActivePackage)
+	// 3. 仅在非 BehaviorTree 接管模式下由 Tick 步进行为包位移，避免与 BTTask_CWExecutePackage 或 Two-Beat 冲突
+	if (!bBTDriven && bHasActivePackage && !bTwoBeatMoving)
 	{
 		ExecuteCurrentPackage(DeltaTime);
 	}

@@ -27,6 +27,7 @@
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
+#include "Dialogue/CWTopicCardDataAsset.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Dialogue/CWDialogueTypes.h"
 #include "Dialogue/CWDialogueScriptAsset.h"
@@ -512,6 +513,20 @@ void ACWNPCCharacter::InitializeDialogue()
 	}
 
 	DialogueSession = NewObject<UCWDialogueSession>(this);
+
+	// 自动加载黑盐修道院或同前缀的扁平事实黑板话题清单 (Content/Narrative/Topics/Mirehaven_Topics.csv)
+	if (!TopicCardAsset && NPCID != NAME_None)
+	{
+		UCWTopicCardDataAsset* LoadedTopics = NewObject<UCWTopicCardDataAsset>(this);
+		if (LoadedTopics->LoadFromCSVFile(TEXT("Narrative/Topics/Mirehaven_Topics.csv"), NPCID))
+		{
+			TopicCardAsset = LoadedTopics;
+		}
+	}
+	if (TopicCardAsset)
+	{
+		DialogueSession->SetTopicCardAsset(TopicCardAsset);
+	}
 }
 
 
@@ -801,6 +816,17 @@ void ACWNPCCharacter::DispatchBehaviorPackage(ECWNPCBehaviorPackage NewPackage)
 			}
 		}
 		UE_LOG(LogCW, Display, TEXT("[NPC ActionPackage] %s 状态机转换为 Yield_OpenGate！"), *NPCID.ToString());
+		break;
+	}
+	case ECWNPCBehaviorPackage::Sentry_Idle:
+	{
+		bIsCombatActive = false;
+		if (MeleeWeaponMesh)
+		{
+			// 回到待命状态：放下兵刃垂于身侧
+			MeleeWeaponMesh->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
+			MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
+		}
 		break;
 	}
 	default:

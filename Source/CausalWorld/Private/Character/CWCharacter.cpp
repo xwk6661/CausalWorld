@@ -478,7 +478,7 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ACWCharacter::OnInteract).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ACWCharacter::OnDropItem).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::I, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
-	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &ACWCharacter::OnToggleCharacterSheet).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 
 	// 对话通道数字键快速选择
@@ -756,6 +756,11 @@ void ACWCharacter::OnKeyEscape()
 			AIHUD->CloseInventory();
 			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed inventory modal."));
 		}
+		else if (AIHUD->IsCharacterSheetOpen())
+		{
+			AIHUD->CloseCharacterSheet();
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed character sheet modal."));
+		}
 		else if (AIHUD->IsDialogueOpen())
 		{
 			AIHUD->CloseDialogue();
@@ -801,6 +806,16 @@ void ACWCharacter::OnToggleInventory()
 	if (AIHUD)
 	{
 		AIHUD->ToggleInventory();
+	}
+}
+
+void ACWCharacter::OnToggleCharacterSheet()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD)
+	{
+		AIHUD->ToggleCharacterSheet();
 	}
 }
 

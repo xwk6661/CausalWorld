@@ -7,14 +7,18 @@
 Speaker: 修道院长·科沃斯
 Emotion: SUSPICIOUS
 Text: 愿圣光佑护这位施主……真是不巧，赶上大雾封山又出了这桩无妄血案。裁判官维尔把整座修道院封得水泄不通，礼拜堂东侧确实有一道早年留下的【钟楼暗道】，可若不先搞清楚那只【王室加密铁匣】究竟落在谁手上，老衲实在不敢擅动圣座封锁啊。
+RevisitText: 「阿弥陀佛……施主可曾探明了密匣下落，抑或另有所嘱？」
 Tail: 圣座耳目就在堂前盯着，老衲也是身不由己……
   * 「我在堂前看过那具信使尸体——他中毒前似乎曾和院里的人接触过。」
     [channel 1]
     [require_fact Fact_Mirehaven_CorpseExamined]
+    [oneshot]
     [goto CorpseRumor]
   * 「我已经寻回了那只【王室加密铁匣】，我们来谈谈钟楼暗道吧。」
     [channel 1]
     [require Item_CipherBox]
+    [require_not_truth Truth.CipherBox.Destroyed]
+    [require_not_truth Truth.GateUnlocked.Gate_BellTowerSecret]
     [goto HaveBox]
   * 「我在地窖里翻到了这本藏酒账本，上面可全记着你的名讳呢，院长。」
     [channel 1]
@@ -23,6 +27,7 @@ Tail: 圣座耳目就在堂前盯着，老衲也是身不由己……
   * 「顺便告诉你一声，那只铁匣已经被我扔进壁炉彻底烧毁了。」
     [channel 1]
     [require_truth Truth.CipherBox.Destroyed]
+    [oneshot]
     [goto BoxDestroyed]
   * 打听修道院这些年的窘境，以及院长与王室铁匣之间的隐情
     [channel 1]
@@ -36,18 +41,19 @@ Tail: 圣座耳目就在堂前盯着，老衲也是身不由己……
   * 【暗中施压 / 勒索】拿出抓到的把柄逼院长让步……
     [channel 3]
     [goto OpenExtortTray]
+  * 告辞，老衲莫送
+    [goto end]
 
 :AskBoxAndRumor
 Speaker: 修道院长·科沃斯
 Emotion: CALM
 Text: 唉，施主有所不知。自打盐矿塌方后，圣座把香火拨款裁了七成，院里十几个老修士连过冬炭火都买不起。老衲也是被逼急了，才把地窖拿来存几桶陈酿贴补用度……至于那只铁匣，听说里面夹着圣座清查边境驿站的密单！若能替老衲消除这桩大祸，哪怕弄个假匣子把多恩打发走，我也愿意为你开启钟楼暗道。
+RevisitText: 「关于本院难处与这几道门锁，施主还有何疑问？」
 Tail: 不过提前说清，钟楼铜门与马厩后门锁扣极沉，寻常铁丝根本撬不开。
   * 追问偏殿书房门与钟楼暗道的具体构造
     [channel 1]
+    [oneshot]
     [goto AskStudyAndBellTower]
-  * 【出示物品 / 凭证交涉】向院长交付物件或提议……
-    [channel 3]
-    [goto OpenOfferTray]
   * 回到刚才的话题
     [goto Greeting]
 
@@ -64,8 +70,10 @@ Text: 钟楼暗道原本是两百年前防备山贼修的逃生通道，出了�
 Speaker: 修道院长·科沃斯
 Emotion: SUSPICIOUS
 Text: 维尔那位大人眼里容不下沙子，可他真正在意的只有圣座颜面与密匣下落；南边地窖的涅拉姑娘是几年前逃荒来的，药理精通却胆小自保，只要不动她的银币和安稳日子，什么话都肯往肚里咽；唯独院外那位多恩……带着一身煞气和成箱不知名的药草，昨夜信使倒下前，他的人就在大堂门口晃过！
+RevisitText: 「院里那几人各怀心事，施主可还有别的事相询？」
   * 「听起来你很忌惮多恩，为什么不敢直接跟维尔挑明？」
     [channel 1]
+    [oneshot]
     [goto AskWhySilent]
   * 回到刚才的话题
     [goto Greeting]
@@ -88,13 +96,27 @@ Text: 什、什么马厩干草味和中毒青紫？老衲半夜听见堂前惊�
 Speaker: 修道院长·科沃斯
 Emotion: PANIC
 AttitudePrefix: 科沃斯看见铁匣的一瞬呼吸猛地一滞，飞快朝大堂维尔的方向瞥了一眼。
-Text: 你居然真的弄到手了？！快收好，千万别让裁判官瞧见！只要你现在愿意在交涉盘里把它正式交给我妥善处置，我立刻为你解开【钟楼暗道木门】，送你悄无声息离开黑盐山谷！
+Text: 你居然真的弄到手了？！快收好，千万别让裁判官瞧见！只要你现在愿意把它正式交给我妥善处置，我立刻为你解开【钟楼暗道木门】，送你悄无声息离开黑盐山谷！
 Tail: 动作快些，这东西多留在堂前一刻就多一分祸端！
-  * 【出示物品 / 凭证交涉】交付密匣并开启钟楼暗道……
+  * 「既然说好了互不相欠，这只王室铁匣交给你——替我开启钟楼暗道吧。」
+    [channel 1]
+    [require Item_CipherBox]
+    [require_not_truth Truth.CipherBox.Destroyed]
+    [event Act.Mirehaven.DeliverBoxCorvus]
+    [oneshot]
+    [goto BellDoorOpenedConfirm]
+  * 【另提交换条件 / 改谈别的事】当面细谈处置方案……
     [channel 3]
     [goto OpenAccessTray]
   * 我先留着这东西，待会儿再说
     [goto Greeting]
+
+:BellDoorOpenedConfirm
+Speaker: 修道院长·科沃斯
+Emotion: COOPERATIVE
+Text: 阿弥陀佛……既有你把那匣中之患妥善了结，【钟楼暗道木门】已为你开启，施主请自礼拜堂东侧静静离开！
+  * 告辞离去
+    [exit]
 
 :MentionLedger
 Speaker: 修道院长·科沃斯
@@ -102,10 +124,23 @@ Emotion: PANIC
 AttitudePrefix: 院长脸上的血色瞬间褪尽，嘴唇哆嗦着攥紧了胸前木圣徽。
 Text: 嘘……嘘！！你、你怎么把地窖那本私酒账本翻出来了？！这事要是捅到维尔面前，我半辈子的清誉和修道院都要被查封……有话好商量，你究竟想让我交出什么？
 Tail: 别在堂前大声喧哗，求你……
-  * 【暗中施压 / 勒索】直接拿账本要挟他交出【钟楼暗道铜匙】……
+  * 「想要我封口不捅到维尔面前，现在就把【钟楼暗道铜匙】交出来！」
+    [channel 1]
+    [require Item_CellarLedger]
+    [event Act.Mirehaven.ExtortCorvusKey]
+    [oneshot]
+    [goto ExtortedKeyConfirm]
+  * 【另有他求】拿账本逼他交出别的条件……
     [channel 3]
     [goto OpenExtortTray]
   * 先放你一马，换个话题吧
+    [goto Greeting]
+
+:ExtortedKeyConfirm
+Speaker: 修道院长·科沃斯
+Emotion: FEARFUL
+Text: 别、别让维尔瞧见那本账！这把【钟楼暗道铜匙】给你——自己从礼拜堂东门偷偷去开锁吧，千万替老衲遮掩！
+  * 收下铜匙，回头再说
     [goto Greeting]
 
 :BoxDestroyed

@@ -455,7 +455,7 @@ void UCWHUDCompassRenderer::DrawControlsHelp(ACWHUD* HUD, float ScreenWidth, flo
 	CurrentY += 17.0f;
 	HUD->DrawText(TEXT("• [W/A/S/D] 角色移动 | [CapsLock] 步行/慢跑 | [ [ / ] ] 微调移速"), FLinearColor(0.85f, 0.88f, 0.92f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
-	HUD->DrawText(TEXT("• [C] 潜行下蹲绕背扒窃 | [E] 拾取/交涉 | [Tab] SPECIAL行囊"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
+	HUD->DrawText(TEXT("• [C] 潜行下蹲绕背扒窃 | [E] 拾取/交涉 | [K] 角色属性 | [I/Tab] 行囊"), FLinearColor(0.8f, 0.85f, 0.9f, 0.9f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 	CurrentY += 17.0f;
 	HUD->DrawText(TEXT("• [G] 慢放模式 (0.2x/0.05x) | [B] 碰撞箱可视化 | [N] 感知图例"), FLinearColor(0.2f, 0.95f, 0.85f, 0.95f), LeftX + 12.0f, CurrentY, nullptr, 0.76f);
 }
@@ -600,7 +600,7 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 		CurrentY += 22.0f;
 		HUD->DrawText(ClueLine, ClueColor, CardX + 14.0f, CurrentY, nullptr, 0.83f);
 		CurrentY += 22.0f;
-		HUD->DrawText(TEXT("[E] 交互 / 交谈  ·  [C] 潜行蹲伏  ·  [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.78f);
+		HUD->DrawText(TEXT("[E] 交互 / 交谈  ·  [C] 潜行蹲伏  ·  [K] 属性  ·  [I] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.76f);
 	}
 	else if (bIsArena)
 	{
@@ -662,7 +662,7 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 		HUD->DrawText(HeldStr, HeldColor, CardX + 14.0f, CurrentY, nullptr, 0.92f);
 		CurrentY += 22.0f;
 
-		HUD->DrawText(TEXT("对准人物或物件按 [E] 交互  ·  [Tab] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.90f);
+		HUD->DrawText(TEXT("对准人物或物件按 [E] 交互  ·  [K] 属性  ·  [I] 行囊"), FLinearColor(0.75f, 0.82f, 0.90f, 0.95f), CardX + 14.0f, CurrentY, nullptr, 0.86f);
 	}
 
 	// Perception Debug Legend Card (when N/F3 visualizer is active)

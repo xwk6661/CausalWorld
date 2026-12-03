@@ -14,6 +14,7 @@ class UCWSpecialStatsComponent;
 class UCWSmartObjectComponent;
 class UStaticMeshComponent;
 class UCWDialogueScriptAsset;
+class UCWTopicCardDataAsset;
 class UCWDialogueSession;
 class UAnimMontage;
 class UAnimSequenceBase;
@@ -382,6 +383,10 @@ public:
 	/** @brief 关联的对白脚本资源 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	TObjectPtr<UCWDialogueScriptAsset> DialogueScript;
+
+	/** @brief 扁平事实黑板话题卡清单（若装配则以《极乐迪斯科》扁平枢纽自动取代手写嵌套跳转） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
+	TObjectPtr<UCWTopicCardDataAsset> TopicCardAsset;
 
 	/** @brief 活跃的对话会话运行实例 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")

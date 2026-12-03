@@ -2,6 +2,7 @@
 
 #include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWAgentMind.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
 
 namespace
 {
@@ -92,10 +93,19 @@ FCWSevenSlotOutput UCWMockSemanticProvider::EvaluateDeterministic7Slot(const FCW
 			return Apply(TEXT("[T:INVALID_AUTH][M:Node_None][E:FEARFUL][F:F_DENY_RULE][R:R_UNAUTHORIZED_ACTION][A:Verb.None][X:None]"));
 		}
 
-		// TC-01: 请求鉴毒
-		if (Context.Intent == ECWSocialIntent::RequestService && HasChip(Context, TEXT("Item_SedativeVial")))
+		// TC-01 & 通用毒物化验：请求检验任何带 Prop.Toxic/Prop.UnknownSubstance 属性的物证
+		if (Context.Intent == ECWSocialIntent::RequestService)
 		{
-			return Apply(TEXT("[T:DECISIVE][M:Q1_GatherClue][E:CALM][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.PerformService][X:Item_SedativeVial]"));
+			for (const FName& ChipID : Context.SelectedChipIDs)
+			{
+				if (UCWCausalOntologyLibrary::HasCausalProperty(ChipID, ECWCausalProperty::Toxic) ||
+					UCWCausalOntologyLibrary::HasCausalProperty(ChipID, ECWCausalProperty::UnknownSubstance))
+				{
+					return Apply(FString::Printf(
+						TEXT("[T:DECISIVE][M:Q1_GatherClue][E:CALM][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.PerformService][X:%s]"),
+						*ChipID.ToString()));
+				}
+			}
 		}
 
 		// TC-02: 胁迫签发伪造疫病诊断书
@@ -168,37 +178,31 @@ FCWSevenSlotOutput UCWMockSemanticProvider::EvaluateDeterministic7Slot(const FCW
 			return Apply(TEXT("[T:DECISIVE][M:Q3_EscapeAbbey][E:HOSTILE][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.DispatchMove][X:Zone_ApothecaryCellar]"));
 		}
 
-		// TC-03 / TC-04: 指控院长科沃斯 -> 触发两拍搜身 InspectTarget
-		if (Context.Intent == ECWSocialIntent::ExposeOrAccuse && OptTarget == FName(TEXT("NPC_AbbotCorvus")))
-		{
-			if (Context.SelectedChipIDs.Num() > 0 || HasAnyChipContaining(Context, TEXT("Fact")) || HasAnyChipContaining(Context, TEXT("Poison")))
-			{
-				return Apply(TEXT("[T:DECISIVE][M:Q1_CaseVerdict][E:SUSPICIOUS][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.InspectTarget][X:NPC_AbbotCorvus]"));
-			}
-			return Apply(TEXT("[T:PARTIAL][M:Q1_CaseVerdict][E:SUSPICIOUS][F:F_ASK_GAP][R:R_MISSING_EVIDENCE_OR_ITEM][A:Verb.InspectTarget][X:NPC_AbbotCorvus]"));
-		}
-
-		// 路径 1 & TC-14: 指控真凶多恩（支持新增货单、药箱勘验与尸检线索组合）
-		if (Context.Intent == ECWSocialIntent::ExposeOrAccuse && OptTarget == FName(TEXT("NPC_CaravanMasterDorn")))
+		// TC-03 / TC-04 / 通用执法搜查与定罪：执法者收到对任意嫌疑人 NPC_* 的举报 (ExposeOrAccuse)
+		// 强证据链 -> 直接武力拿下 (EngageHostile)；其余情况（哪怕玩家刚塞了赃物在对方兜里而两手空空！）-> 两拍现场搜身 InspectTarget
+		if (Context.Intent == ECWSocialIntent::ExposeOrAccuse &&
+			OptTarget.ToString().StartsWith(TEXT("NPC_")) && OptTarget != NPC)
 		{
 			const bool bHasResidue = HasChip(Context, TEXT("Item_AconiteResidue"));
 			const bool bHasCipher = HasChip(Context, TEXT("Item_CipherBox"));
 			const bool bHasVial = HasChip(Context, TEXT("Item_SedativeVial"));
-			const bool bHasPoisonFact = HasChip(Context, TEXT("Belief.Player.PoisonIsAconite"));
-			const bool bHasDornClue = HasChip(Context, TEXT("Item_CaravanManifest")) || HasChip(Context, TEXT("Fact_Mirehaven_DornCrateExamined"));
-			const bool bHasCorpseClue = HasChip(Context, TEXT("Fact_Mirehaven_CorpseExamined")) || HasChip(Context, TEXT("Item_MessengerPouchNote"));
+			const bool bHasPoisonFact = HasChip(Context, TEXT("Belief.Player.PoisonIsAconite")) || Context.PlayerKnownSummary.Contains(TEXT("PoisonIsAconite"));
+			const bool bHasDornClue = HasChip(Context, TEXT("Item_CaravanManifest")) || HasChip(Context, TEXT("Fact_Mirehaven_DornCrateExamined")) ||
+				Context.PlayerKnownSummary.Contains(TEXT("DornCrateExamined"));
+			const bool bHasCorpseClue = HasChip(Context, TEXT("Fact_Mirehaven_CorpseExamined")) || HasChip(Context, TEXT("Item_MessengerPouchNote")) ||
+				Context.PlayerKnownSummary.Contains(TEXT("CorpseExamined"));
 
-			if ((bHasResidue && (bHasCipher || bHasVial || bHasPoisonFact || bHasDornClue || bHasCorpseClue)) ||
-				(bHasCipher && (bHasVial || bHasPoisonFact || bHasDornClue)) ||
-				(bHasDornClue && (bHasVial || bHasPoisonFact)))
+			if (OptTarget == FName(TEXT("NPC_CaravanMasterDorn")) &&
+				((bHasResidue && (bHasCipher || bHasVial || bHasPoisonFact || bHasDornClue || bHasCorpseClue)) ||
+				 (bHasCipher && (bHasVial || bHasPoisonFact || bHasDornClue)) ||
+				 (bHasDornClue && (bHasVial || bHasPoisonFact) && Context.SelectedChipIDs.Num() >= 1)))
 			{
 				return Apply(TEXT("[T:DECISIVE][M:Q1_CaseVerdict][E:HOSTILE][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.EngageHostile][X:NPC_CaravanMasterDorn]"));
 			}
-			if (bHasResidue || bHasCipher || bHasVial || bHasDornClue)
-			{
-				return Apply(TEXT("[T:LEVERAGE][M:Q1_CaseVerdict][E:SUSPICIOUS][F:F_ASK_GAP][R:R_MISSING_EVIDENCE_OR_ITEM][A:Verb.None][X:NPC_CaravanMasterDorn]"));
-			}
-			return Apply(TEXT("[T:PARTIAL][M:Q1_CaseVerdict][E:SUSPICIOUS][F:F_ASK_GAP][R:R_MISSING_EVIDENCE_OR_ITEM][A:Verb.None][X:NPC_CaravanMasterDorn]"));
+
+			return Apply(FString::Printf(
+				TEXT("[T:DECISIVE][M:Q1_CaseVerdict][E:SUSPICIOUS][F:F_GRANT_ACCESS][R:R_NONE][A:Verb.InspectTarget][X:%s]"),
+				*OptTarget.ToString()));
 		}
 
 		// 提交尸检结论或信使夹层密信，令维尔开始怀疑下毒谋杀 (更新 SuspectsPoison=true)

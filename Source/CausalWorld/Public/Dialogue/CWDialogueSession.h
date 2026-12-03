@@ -10,9 +10,32 @@
 class ACWNPCCharacter;
 class APawn;
 class UCWDialogueScriptAsset;
+class UCWTopicCardDataAsset;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDialogueNodeChanged, const FCWDialogueNode&, CurrentNode);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDialogueSessionEnded);
+
+/**
+ * @struct FCWDialogueHistoryEntry
+ * @brief 单条对话历史记录（供 FNV / 极乐迪斯科式对话日志回顾）
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWDialogueHistoryEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|History")
+	FString SpeakerName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|History")
+	FString LineText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|History")
+	ECWEmotion Emotion = ECWEmotion::Calm;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|History")
+	bool bIsPlayerLine = false;
+};
 
 /**
  * @class UCWDialogueSession
@@ -40,9 +63,56 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
 	FName CurrentNodeID;
 
-	/** @brief 本次会话中已被选中的一次性选项集合 */
+	/** @brief 本次及历史会话中已被选中的一次性选项集合 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
 	TSet<FName> ChoicesTaken;
+
+	/** @brief 已经访问听取过台词的节点集合（防止折返或重开对话时复读相同开场白） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	TSet<FName> VisitedNodes;
+
+	/** @brief 当前停留节点是否为非首次进入（用于切换 RevisitText 或精简枢纽提示） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	bool bIsRevisitToCurrentNode = false;
+
+	/** @brief 可选的扁平事实黑板话题卡集合（开启后替代手写多层树状跳转） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	TObjectPtr<UCWTopicCardDataAsset> ActiveTopicCards;
+
+	/** @brief 扁平话题卡当前答复文本（在主枢纽内原地更新展示） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	FString ActiveTopicResponseText;
+
+	/** @brief 扁平话题卡当前答复情绪 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	ECWEmotion ActiveTopicEmotion = ECWEmotion::Calm;
+
+	/** @brief 是否正在显示某张扁平话题卡的答复 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	bool bHasActiveTopicResponse = false;
+
+	/** @brief 当前钻取中的话题分支父 ID（NAME_None 表示处于根部总纲，非空时呈现 FNV/极乐迪斯科式子话题递进） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	FName ActiveTopicBranchID = NAME_None;
+
+	/** @brief 本次会话按时间顺序记录的完整对话日志 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
+	TArray<FCWDialogueHistoryEntry> ConversationHistory;
+
+	/** @brief 向对话记录追加一条发言 */
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|History")
+	void AppendHistoryEntry(const FString& SpeakerName, const FString& LineText, ECWEmotion Emotion = ECWEmotion::Calm, bool bIsPlayerLine = false);
+
+	/** @brief 查询指定父话题下是否仍有未耗尽的合格子追问 */
+	bool HasEligibleChildTopics(FName ParentTopicID) const;
+
+	/** @brief 绑定扁平事实黑板话题卡清单 */
+	UFUNCTION(BlueprintCallable, Category = "Dialogue|Runtime")
+	void SetTopicCardAsset(UCWTopicCardDataAsset* InTopicCards);
+
+	/** @brief 当前是否处于扁平话题卡枢纽模式 */
+	UFUNCTION(BlueprintPure, Category = "Dialogue|Runtime")
+	bool IsUsingFlatTopicCards() const;
 
 	/** @brief 当前会话是否已结束 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue|Runtime")
@@ -119,6 +189,7 @@ private:
 	TWeakObjectPtr<ACWNPCCharacter> CachedNPC;
 	TWeakObjectPtr<APawn> CachedPlayer;
 
+	bool IsSubHubExhausted(const FCWDialogueChoice& Choice, TSet<FName>& VisitedCheckSet) const;
 	void AdvanceToNode(FName NextNodeID);
 	void DispatchEvent(FName EventTag);
 };

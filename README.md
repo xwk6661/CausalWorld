@@ -11,7 +11,7 @@
 | **M1 城镇沙盒与战斗基座** | `L_Town` 6 大 NPC 生态、守卫视线联防、潜行背身扒窃、尸体搜刮、过肩特写运镜、多槽位存档、以及 `L_CombatArena` 纯徒手类魂格斗引擎 | ✅ 已完成 |
 | **Step 1 基座清偿与实机接线** | 单写者血量权威同步、HUD/对白业务下沉 `UCWInteractionFlowDispatcher`、AI 行为树与 `Tick` 互斥、北门钥匙解锁与拒马碰撞收起、双设备编译隔离 | ✅ 已完成并双闭环验真（14/14 无头测试 + 9 机位视口截图） |
 | **Step 2 通用 7-Slot 与《黑盐修道院》** | 通用筹码组合盘（禁自由打字）、通用 7-Slot 协议 `[T][M][E][F][R][A][X]`、二段式门禁后置润色（`Direction 2` 主用 / `Direction 1` 本地确定性兜底）、两拍演出制、双层认知隔离及 4 NPC《黑盐修道院》（`L_MirehavenAbbey`） | ✅ 已完成并双闭环验真（`step2_mirehaven` PASS + 9 张视口探针） |
-| **UE C++ 架构重构与泛用 4 层 NPC 生态** | 严格一类一对同名 `.h/.cpp`、纯 PascalCase + `CW` 前缀（**165 `.h/.cpp` + 3 `.cs`**）；原生无缝蹲伏分层动画（`UCWCharacterAnimInstance` + `UpperBody`）；4 层泛用 NPC 生态（`CWWorldClockSubsystem` + `CWSmartObjectRegistrySubsystem` + `CWKnowledgePropagationSubsystem` + `CWTerritoryEscalationComponent` + 7 组 Mixamo 工位/动作重烘焙） | ✅ 已完成并双闭环验真（0 错误 + 14/14 & `step2_mirehaven` PASS + 双关卡视口探针） |
+| **UE C++ 架构重构与泛用 4 层 NPC 生态** | 严格一类一对同名 `.h/.cpp`、纯 PascalCase + `CW` 前缀（**173 `.h/.cpp` + 3 `.cs`**）；原生无缝蹲伏分层动画（`UCWCharacterAnimInstance` + `UpperBody`）；4 层泛用 NPC 生态与动态 NavMesh 两拍寻路；FNV/极乐迪斯科递进话题卡、打字机+对话记录、跨场景泛化主张及独立商业化 `[K]`/`[I]` 界面 | ✅ 已完成并双闭环验真（0 错误 + 14/14 & `step2_mirehaven` PASS + 双关卡视口探针） |
 | **Step 3 Telemetry HUD 与验收成片** | 动静分离因果监视看板（`CWCausalTelemetryWidget` + `UInvalidationBox`）、Suite 15~17 回归扩容、Unreal Insights 抓帧与 2 分钟实机演示成片 | ⬜ 待开工 |
 | **离线 0.5B 语义路由器 POC** | Qwen2.5-0.5B 蒸馏、22,489 条教师标注与 W0~W6 门禁评测 | 🔒 已永久封存（不集成进客户端） |
 
@@ -59,7 +59,8 @@ Run_Combat_Arena.bat
 | **交互与界面** | `E` | 通用交互（拾取物品 / 对话或进入筹码组合盘 / 开箱 / 读告示 / 焚毁物品 / 开门 / 尸体勘验） |
 | | `Ctrl + E` | 潜行背身接近 NPC 发起扒窃，并在面板内切换 **[扒窃 Steal / 栽赃塞入 Plant]** |
 | | `1 / 2 / 3 / 4` | 对话界面选择分支方案 |
-| | `Tab` / `I` / `K` | 打开或关闭角色属性（SPECIAL 加点）与随身行囊面板 |
+| | `K` | 打开或关闭独立【角色档案与属性加点】三栏面板（S.P.E.C.I.A.L.、7 大技能与声誉悬赏） |
+| | `I` / `Tab` | 打开或关闭独立【随身行囊】商业化网格面板（分类筛选、矢量占位图标、物品详述、使用/研读与丢弃） |
 | | `R` | 搜刮界面【全部拿走】/ 平时丢弃行囊物品为物理刚体 |
 | | `Esc` / `F9` | 取消等待中的异步语义请求 / 打开系统暂停菜单（存读档、背包、退出）/ 快捷读取最新存档 |
 | | `cw.Semantic.UseMock 0/1` | 控制台切换 Step 2 第三方异步 HTTP 大模型 API（`0`）与本地确定性 Mock（`1`） |

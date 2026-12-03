@@ -2,6 +2,7 @@
 
 #include "Interaction/CWWorldActionService.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
+#include "Interaction/CWSemanticNegotiationService.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Simulation/CWTagMatcher.h"
@@ -246,9 +247,210 @@ FCWInventoryUseResult UCWWorldActionService::ExecuteUseInventoryItem(UWorld* Wor
 		OutResult.NotificationColor = FLinearColor(0.95f, 0.78f, 0.28f);
 		OutResult.NotificationDuration = 4.0f;
 	}
+	else if (ItemID == FName(TEXT("Item_ApothecaryNote")))
+	{
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【草药房出库单】"));
+		OutResult.DocumentContent = FText::FromString(TEXT(
+			"【黑盐草药房 · 近期药料流向单】\n\n"
+			"经手人：草药商 涅拉\n"
+			"1. 初七：向王室驿站信使常规配售【无色安神水】三支。\n"
+			"2. 初八（注记涂改）：『商队头目多恩派伙计再三打探，如何用粗盐遮掩生乌头苦味……已被我敷衍推拒。』\n"
+			"3. 附言：若有人敢拿这页出库单向宗教裁判所举报，圣座刑讯室定会先拿我这小药房顶罪！"
+		));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_FakePlagueNote")))
+	{
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【伪造疫病诊断书】"));
+		OutResult.DocumentContent = FText::FromString(TEXT(
+			"【黑盐修道院草药房 · 急症诊断书】\n\n"
+			"诊断结论：『昨夜过境信使确系寒雾诱发急性瘴疠猝死，胸腔积痰、口唇发绀，并无外力投毒之兆。』\n"
+			"署名：草药商 涅拉（盖草药房干草火漆）\n\n"
+			"（暗忖：只要裁判官维尔尚未查明下毒实情，这份文书便足以迫使圣座撤除封锁、签发路条；若维尔早已怀疑谋杀，贸然呈上只会被当场拆穿！）"
+		));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_RoyalPass")))
+	{
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【王室特许路条】"));
+		OutResult.DocumentContent = FText::FromString(TEXT(
+			"【圣座宗教裁判所 · 特别通行令】\n\n"
+			"奉裁判官 维尔 阁下亲笔签署：\n"
+			"兹准许持令者即时通行黑盐修道院正门及马厩撤离大门，沿黑盐山谷关卡一概放行，任何守哨不得留难。\n\n"
+			"签押：宗教裁判所驻黑盐山谷特使 维尔（双绶火漆印）"
+		));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_SedativeVial")))
+	{
+		const int32 CurInt = Stats->Intelligence;
+		const int32 CurObs = Stats->GetObservation();
+		const int32 CurLvl = Stats->CharacterLevel;
+		const bool bAlreadyKnown = GM->WorldState->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite")));
+
+		if (bAlreadyKnown || CurInt >= 7 || CurObs >= 45 || CurLvl >= 2)
+		{
+			if (!bAlreadyKnown)
+			{
+				GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Player.PoisonIsAconite")), TEXT("true"));
+
+				FCWSemanticEntry PoisonFact;
+				PoisonFact.EntryID = FName(TEXT("Belief.Player.PoisonIsAconite"));
+				PoisonFact.PayloadType = ECWPayloadType::Clue;
+				PoisonFact.DisplayName = FText::FromString(TEXT("鉴毒结论：安神药水实为致命乌头碱"));
+				PoisonFact.AtomicTuple.CategoryTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Cat.Clue")), false);
+				PoisonFact.AtomicTuple.SubjectEntityID = FName(TEXT("Player"));
+				PoisonFact.AtomicTuple.ActionOrEffectTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Service.Performed")), false);
+				PoisonFact.AtomicTuple.ObjectEntityID = FName(TEXT("Item_SedativeVial"));
+				GM->WorldSimulation->AddGlobalFact(PoisonFact);
+
+				Stats->AddXP(35);
+				Stats->OnSpecialStatsChanged.Broadcast();
+			}
+
+			OutResult.bOpenDocument = true;
+			OutResult.DocumentTitle = FText::FromString(TEXT("【随身药理自检：残余毒药瓶】"));
+			OutResult.DocumentContent = FText::FromString(FString::Printf(TEXT(
+				"【自行鉴毒成功】（智力 %d / 观察 %d / 等级 %d）\n\n"
+				"你拔开软木塞迎着烛光细察瓶底沉积的灰白细晶，以指腹轻蘸一丝在舌尖外缘试探——半息之间舌面微麻，紧跟着一股苦杏仁辛辣苦韵直冲鼻腔。\n\n"
+				"结论：这并非普通镇静安神药水，而是被人暗中掺入了高浓度【乌头碱】结晶！信使确系蓄意投毒致死。\n%s"),
+				CurInt, CurObs, CurLvl,
+				bAlreadyKnown ? TEXT("（你已确知此项毒理实据，可直接向裁判官·维尔当面汇报！）")
+				              : TEXT("（已记录关键线索【鉴毒结论：乌头碱】，经验 +35 XP！现在可直接去向裁判官·维尔指证毒杀！）")));
+			OutResult.NotificationMsg = bAlreadyKnown
+				? TEXT("【复检药瓶】瓶底灰白结晶确系致命乌头碱。")
+				: TEXT("【药理鉴识成功】自主查明乌头碱剧毒！获得关键线索与 35 XP！");
+			OutResult.NotificationColor = FLinearColor(0.28f, 0.96f, 0.65f);
+			OutResult.NotificationDuration = 4.5f;
+			return OutResult;
+		}
+		else
+		{
+			OutResult.NotificationMsg = FString::Printf(
+				TEXT("【药理鉴识不足】瓶底泛着苦杏仁异味（当前智力 %d / 观察 %d / 等级 %d，需 智力≥7 或 观察≥45 或 等级≥2 才可自行定性，也可请药商【涅拉】检验）。"),
+				CurInt, CurObs, CurLvl);
+			OutResult.NotificationColor = FLinearColor(1.0f, 0.78f, 0.25f);
+			OutResult.NotificationDuration = 5.0f;
+			return OutResult;
+		}
+	}
+	else if (ItemID == FName(TEXT("Item_AconiteResidue")))
+	{
+		const int32 CurInt = Stats->Intelligence;
+		const int32 CurObs = Stats->GetObservation();
+		const int32 CurLvl = Stats->CharacterLevel;
+		if (CurInt >= 6 || CurObs >= 40 || CurLvl >= 2)
+		{
+			const bool bFirstInspect = !GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.Player.ExaminedAconiteResidue")));
+			if (bFirstInspect)
+			{
+				GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.Player.ExaminedAconiteResidue")), TEXT("true"));
+				Stats->AddXP(25);
+				Stats->OnSpecialStatsChanged.Broadcast();
+			}
+			OutResult.bOpenDocument = true;
+			OutResult.DocumentTitle = FText::FromString(TEXT("【物证勘察：乌头碱残粉】"));
+			OutResult.DocumentContent = FText::FromString(FString::Printf(TEXT(
+				"【物证细查】（智力 %d / 观察 %d）\n\n"
+				"你在纸包折痕里拨开细碎毒粉，发现浅褐色结晶颗粒之间竟然均匀混杂着少量【粗盐晶粒】。\n"
+				"普通药房研磨绝不会往剧毒草乌里掺入粗盐——分明有人试图借助粗盐压制乌头碱入水后的苦涩味道，这与商队运盐货箱的特征完全吻合！%s"),
+				CurInt, CurObs,
+				bFirstInspect ? TEXT("\n\n（经验 +25 XP！）") : TEXT("")));
+			OutResult.NotificationMsg = bFirstInspect
+				? TEXT("【物证勘察】发现毒粉中混有粗盐晶粒！获得 25 XP！")
+				: TEXT("【物证勘察】细晶中确混有商队粗盐颗粒。");
+			OutResult.NotificationColor = FLinearColor(0.35f, 0.92f, 0.75f);
+			OutResult.NotificationDuration = 4.5f;
+			return OutResult;
+		}
+		OutResult.NotificationMsg = FString::Printf(
+			TEXT("【勘察受限】这包深色粉末气味刺鼻（需 智力≥6 或 观察≥40 或 等级≥2 才可辨明其中掺盐手法，当前 智力 %d / 观察 %d）。"),
+			CurInt, CurObs);
+		OutResult.NotificationColor = FLinearColor(1.0f, 0.78f, 0.25f);
+		OutResult.NotificationDuration = 4.5f;
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_CipherBox")))
+	{
+		const bool bHasLockpick = GM->WorldState->HasItem(PlayerInvID, FName(TEXT("Item_LockpickSet")), 1);
+		const int32 CurAgi = Stats->Agility;
+		const int32 CurLock = Stats->GetLockpick();
+		const int32 CurSleight = Stats->GetSleight();
+
+		if (bHasLockpick && (CurAgi >= 6 || CurLock >= 40 || CurSleight >= 40))
+		{
+			const bool bFirstPeek = !GM->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.Player.PeekedCipherBox")));
+			if (bFirstPeek)
+			{
+				GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.Player.PeekedCipherBox")), TEXT("true"));
+				Stats->AddXP(30);
+				Stats->OnSpecialStatsChanged.Broadcast();
+			}
+			OutResult.bOpenDocument = true;
+			OutResult.DocumentTitle = FText::FromString(TEXT("【加密密匣 · 夹层暗窥记录】"));
+			OutResult.DocumentContent = FText::FromString(FString::Printf(TEXT(
+				"【未毁火漆 · 技巧探视成功】（敏捷 %d / 开锁 %d）\n\n"
+				"你用万能开锁器的细针抵住铁匣底部侧簧，在不惊动正面王室双火漆的前提下，借着缝隙看清了内夹羊皮纸摘要：\n"
+				"1. 【黑盐山隘冬防调防表】——标注了王室驻军北撤时限与关防口令。\n"
+				"2. 【边境税吏清查密单】——点名核查黑盐修道院过去三年的免税车队往来。\n\n"
+				"怪不得科沃斯害怕、多恩不惜下毒拦截、维尔又拼死要追回！如何处置此匣（归还维尔、交易科沃斯/多恩，或投入壁炉销毁），全在你一念之间。%s"),
+				CurAgi, CurLock,
+				bFirstPeek ? TEXT("\n\n（经验 +30 XP！）") : TEXT("")));
+			OutResult.NotificationMsg = bFirstPeek
+				? TEXT("【暗簧探秘】不毁火漆看清密匣内容！获得 30 XP！")
+				: TEXT("【暗簧探秘】你已掌握这只加密铁匣内的军事与查税密单。");
+			OutResult.NotificationColor = FLinearColor(0.32f, 0.90f, 1.0f);
+			OutResult.NotificationDuration = 4.5f;
+			return OutResult;
+		}
+
+		OutResult.bOpenDocument = true;
+		OutResult.DocumentTitle = FText::FromString(TEXT("【王室加密铁匣】"));
+		OutResult.DocumentContent = FText::FromString(FString::Printf(TEXT(
+			"一只沉甸甸的黑铁秘匣，正面死死压着王室与圣座双火漆印。\n\n"
+			"%s"),
+			bHasLockpick
+				? *FString::Printf(TEXT("你尝试用开锁工具探查底部暗簧，但机括极紧（需 敏捷≥6 或 开锁≥40 方可在不损毁火漆的情况下窥见内文，当前 敏捷 %d / 开锁 %d）。你亦可直接将其呈交维尔、与科沃斯/多恩做交易，或投入大堂炽热壁炉烧毁。"), CurAgi, CurLock)
+				: TEXT("严丝合缝的乌铁暗锁寻常力道打不开（若备有【万能开锁工具】或可窥探其中夹层）。你可直接将它呈交维尔换取路条、用来换取暗道或马厩放行，或靠近大堂炽热壁炉销毁。") ));
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_BlankDecoyBox")))
+	{
+		OutResult.NotificationMsg = TEXT("【检视同款空木匣】外观雕扣几乎足以乱真，但掂起来比真铁匣轻了不少——趁夜色或许能骗过急着撤离的多恩，但一旦开盒验货就会穿帮！");
+		OutResult.NotificationColor = FLinearColor(0.92f, 0.80f, 0.35f);
+		OutResult.NotificationDuration = 4.5f;
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_LockpickSet")))
+	{
+		OutResult.NotificationMsg = FString::Printf(
+			TEXT("【精工开锁工具】（当前开锁 %d / 潜行 %d）靠近带锁房门或地窖铁栅，蹲伏 [C] 避开守卫视线后按 [E] 即可尝试撬锁。"),
+			Stats->GetLockpick(), Stats->GetSneak());
+		OutResult.NotificationColor = FLinearColor(0.55f, 0.88f, 1.0f);
+		OutResult.NotificationDuration = 4.0f;
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_BellTowerKey")) || ItemID == FName(TEXT("Item_StudyKey")) ||
+		ItemID == FName(TEXT("Item_StableKey")) || ItemID == FName(TEXT("Item_GateKey")))
+	{
+		OutResult.NotificationMsg = FString::Printf(TEXT("【随身钥匙】%s 齿纹规整，走近对应的锁闭房门按 [E] 即可直接开启。"), *FCWItemUtils::GetItemDisplayName(ItemID).ToString());
+		OutResult.NotificationColor = FLinearColor(0.95f, 0.82f, 0.35f);
+		OutResult.NotificationDuration = 3.5f;
+		return OutResult;
+	}
+	else if (ItemID == FName(TEXT("Item_PlayerCoins")) || ItemID == FName(TEXT("Item_GoldCoin")))
+	{
+		OutResult.NotificationMsg = FString::Printf(TEXT("【行囊钱币】共计 %d 枚，可用于向草药商购买道具、打点暗道或与商贩交易。"), Inv->Stacks[ItemIndex].Count);
+		OutResult.NotificationColor = FLinearColor(1.0f, 0.85f, 0.25f);
+		OutResult.NotificationDuration = 3.5f;
+		return OutResult;
+	}
 	else
 	{
-		OutResult.NotificationMsg = FString::Printf(TEXT("【物品提示】%s 可在交涉筹码盘中作为凭证/物证使用，或留作潜行与解锁道具。"), *FCWItemUtils::GetItemDisplayName(ItemID).ToString());
+		OutResult.NotificationMsg = FString::Printf(TEXT("【物品端详】你仔细查看了【%s】，暂未发现可独立开启或服用的机关，可随身携带以作凭证或线索。"), *FCWItemUtils::GetItemDisplayName(ItemID).ToString());
 		OutResult.NotificationColor = FLinearColor(0.8f, 0.8f, 0.8f);
 		OutResult.NotificationDuration = 3.0f;
 		return OutResult;
@@ -438,6 +640,88 @@ bool UCWWorldActionService::HandleDialogueWorldEvent(UWorld* World,
 	if (!GM || !GM->WorldSimulation || !GM->WorldState)
 	{
 		return false;
+	}
+
+	// Step 2 黑盐修道院：从传统对白直达因果行动的统一收口 (与 OfferTray 走完全相同的 7-Slot 因果执行器)
+	auto DispatchMirehavenDirectAction = [&](ECWSocialIntent Intent, const TArray<FName>& Chips, FName OptTarget, const FString& SuccessMsg, const FLinearColor& SuccessCol) -> bool
+	{
+		if (!SourceNPC)
+		{
+			return false;
+		}
+		FCWSemanticQueryContext Ctx;
+		Ctx.TargetNPCID = SourceNPC->NPCID;
+		Ctx.Intent = Intent;
+		Ctx.SelectedChipIDs = Chips;
+		Ctx.OptionalTargetID = OptTarget;
+
+		FString ControlledLine;
+		const FCWPostGateVerdict Verdict = UCWSemanticNegotiationService::ExecuteOfferTraySync(World, SourceNPC, Ctx, ControlledLine);
+		if (Verdict.bAllowed)
+		{
+			OutNotificationMsg = SuccessMsg;
+			OutNotificationColor = SuccessCol;
+			OutNotificationDuration = 5.0f;
+			return true;
+		}
+		OutNotificationMsg = ControlledLine.IsEmpty() ? TEXT("当前条件尚不满足，无法敲定此事。") : ControlledLine;
+		OutNotificationColor = FLinearColor(1.0f, 0.45f, 0.28f);
+		OutNotificationDuration = 4.0f;
+		return false;
+	};
+
+	if (EventTag == FName(TEXT("Act.Mirehaven.TestVial")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::RequestService, { FName(TEXT("Item_SedativeVial")) }, FName(TEXT("Item_SedativeVial")),
+			TEXT("【毒理确证】涅拉已辨明残液为致命乌头碱！维尔对凶案下毒起疑。"), FLinearColor(0.25f, 0.95f, 0.72f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.BuyLockpick")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::TradeOrOffer, { FName(TEXT("Item_PlayerCoins")) }, FName(TEXT("Item_LockpickSet")),
+			TEXT("【交易达成】支付 25 枚银币，购得【万能开锁工具】！"), FLinearColor(0.3f, 0.95f, 0.48f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.OpenVent")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::RequestAccess, { FName(TEXT("Item_PlayerCoins")) }, FName(TEXT("Gate_CellarVent")),
+			TEXT("【暗道松锁】支付 15 枚银币，地窖东角潜行铁栅暗栓已解开！"), FLinearColor(0.3f, 0.95f, 0.75f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.InspectCellar")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::ExposeOrAccuse, { FName(TEXT("Item_CellarLedger")) }, FName(TEXT("Zone_ApothecaryCellar")),
+			TEXT("【行动触发】裁判官·维尔正前往南侧药房地窖核查私酒！"), FLinearColor(0.95f, 0.80f, 0.25f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.DeliverBoxVael")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::RequestAccess, { FName(TEXT("Item_CipherBox")) }, FName(TEXT("Item_RoyalPass")),
+			TEXT("【交割完成】王室密匣已归还裁判所，获签【王室特许路条】！"), FLinearColor(0.3f, 0.92f, 1.0f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.DeliverBoxCorvus")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::RequestAccess, { FName(TEXT("Item_CipherBox")) }, FName(TEXT("Gate_BellTowerSecret")),
+			TEXT("【交易达成】科沃斯院长已解开礼拜堂【钟楼暗道木门】！"), FLinearColor(0.35f, 0.95f, 0.6f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.ExtortCorvusKey")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::IntimidateOrExtort, { FName(TEXT("Item_CellarLedger")) }, FName(TEXT("Item_BellTowerKey")),
+			TEXT("【勒索得手】获得【钟楼暗道铜匙】，可自行开启礼拜堂东门！"), FLinearColor(0.95f, 0.78f, 0.28f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.DeliverBoxDorn")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::TradeOrOffer, { FName(TEXT("Item_CipherBox")) }, FName(TEXT("Gate_StableExit")),
+			TEXT("【交易达成】交付王室密匣，【马厩后院木门】已为你抽栓放行！"), FLinearColor(0.35f, 0.95f, 0.55f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.DeliverDecoyDorn")))
+	{
+		return DispatchMirehavenDirectAction(ECWSocialIntent::TradeOrOffer, { FName(TEXT("Item_BlankDecoyBox")) }, FName(TEXT("Gate_StableExit")),
+			TEXT("【诱饵脱身】多恩收下空木匣并打开马厩后门，趁他未开箱验货前尽快离开！"), FLinearColor(1.0f, 0.75f, 0.25f));
+	}
+	else if (EventTag == FName(TEXT("Act.Mirehaven.ReportPoisonVael")))
+	{
+		GM->WorldSimulation->SetNPCBelief(FName(TEXT("Belief.Vael.SuspectsPoison")), TEXT("true"));
+		OutNotificationMsg = TEXT("【当堂禀报】维尔已确信信使遭乌头碱毒杀，正严查院内嫌犯！");
+		OutNotificationColor = FLinearColor(1.0f, 0.82f, 0.25f);
+		OutNotificationDuration = 4.5f;
+		return true;
 	}
 
 	if (EventTag == FName(TEXT("Act.Item.Fenced")))

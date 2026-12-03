@@ -27,6 +27,10 @@
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Dialogue/CWDialogueTypes.h"
+#include "Dialogue/CWDialogueScriptAsset.h"
+#include "Dialogue/CWDialogueSession.h"
+#include "Dialogue/CWTopicCardDataAsset.h"
+#include "Simulation/CWCausalOntologyLibrary.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "AI/CWAIController.h"
@@ -684,6 +688,385 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 			}
 		}
 		UE_LOG(LogCW, Display, TEXT("  ✔ Layer 4 TerritoryEscalation 非语言四级驱离与自愈降级 PASS"));
+	}
+
+	// =========================================================================
+	// 6. 纠偏保护 / OfferTray 分类排序 / RPG 物品阅读与自主鉴毒闭环验收
+	// =========================================================================
+	{
+		// 6a. Nera RequestService + Item_SedativeVial 在模型误归类为 F_AskGap + Verb.None 时必须触发 [AI-SANITY] 纠偏
+		Sim->AddItemStack(PlayerInv, FCWItemStack(FName(TEXT("Item_SedativeVial")), 1, false, FName(TEXT("Player")), 0.2f, 10));
+		FCWSemanticQueryContext SanityCtx;
+		SanityCtx.TargetNPCID = FName(TEXT("NPC_ApothecaryNera"));
+		SanityCtx.Intent = ECWSocialIntent::RequestService;
+		SanityCtx.SelectedChipIDs = { FName(TEXT("Item_SedativeVial")) };
+		SanityCtx.OptionalTargetID = FName(TEXT("None"));
+
+		FCWSevenSlotOutput MisclassifiedByLLM;
+		MisclassifiedByLLM.Tier = ECWTier::Partial;
+		MisclassifiedByLLM.TopicOrNode = FName(TEXT("Q1_GatherClue"));
+		MisclassifiedByLLM.Emotion = ECWEmotion::Suspicious;
+		MisclassifiedByLLM.Feedback = ECWFeedbackStance::F_AskGap;
+		MisclassifiedByLLM.Rationale = ECWRationaleCode::R_MissingEvidenceOrItem;
+		MisclassifiedByLLM.Verb = ECWWorldVerb::None;
+		MisclassifiedByLLM.TargetID = FName(TEXT("None"));
+
+		const FCWPostGateVerdict Repaired = UCWActionValidator::ValidateSemanticAction(WS, Nera->ActionRuleSet, SanityCtx, MisclassifiedByLLM);
+		if (!Repaired.bAllowed || Repaired.FinalSlots.Verb != ECWWorldVerb::PerformService || Repaired.FinalSlots.TargetID != FName(TEXT("Item_SedativeVial")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[SanityGuard] Nera RequestService+Item_SedativeVial 误判纠偏失败! Verb=%d Target=%s"),
+				static_cast<int32>(Repaired.FinalSlots.Verb), *Repaired.FinalSlots.TargetID.ToString());
+			return false;
+		}
+
+		// TextAssembler 防呆：即便强行传 F_AskGap + PrimaryChipID=Item_SedativeVial，也绝不能输出“递进交涉盘”
+		FCWPostGateVerdict ForcedGap;
+		ForcedGap.FinalSlots = MisclassifiedByLLM;
+		FCWNPCDialogueState TmpDlg;
+		const FString SafeLine = Owner->TextAssembler->AssembleFromVerdict(FName(TEXT("NPC_ApothecaryNera")), ForcedGap, FName(TEXT("Item_SedativeVial")), TmpDlg);
+		if (SafeLine.Contains(TEXT("交涉盘")) || SafeLine.Contains(TEXT("盘子")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Immersion] TextAssembler 仍残留出戏词汇: %s"), *SafeLine);
+			return false;
+		}
+
+		// 6b. OfferTray 分类过滤：过滤干粮/伤药并按对话 NPC 相关性排序
+		Sim->AddItemStack(PlayerInv, FCWItemStack(FName(TEXT("Item_Ration")), 2, false, FName(TEXT("Player")), 0.5f, 5));
+		Sim->AddItemStack(PlayerInv, FCWItemStack(FName(TEXT("Item_Potion_Health")), 1, false, FName(TEXT("Player")), 0.5f, 20));
+		TArray<FName> ItemChips, ClueChips;
+		UCWOfferTrayWidget::CollectCategorizedChips(WS, FName(TEXT("NPC_ApothecaryNera")), ItemChips, ClueChips);
+		if (ItemChips.Contains(FName(TEXT("Item_Ration"))) || ItemChips.Contains(FName(TEXT("Item_Potion_Health"))) ||
+			!ItemChips.Contains(FName(TEXT("Item_SedativeVial"))) || ItemChips[0] != FName(TEXT("Item_SedativeVial")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[OfferTray] 物品过滤或 Nera 相关性置顶失败! First=%s Count=%d"),
+				ItemChips.Num() > 0 ? *ItemChips[0].ToString() : TEXT("None"), ItemChips.Num());
+			return false;
+		}
+
+		// 6c. RPG 背包功能化：文书阅读 + 智力不够拦阻 vs 达标自主鉴毒 + 经验奖励
+		if (PlayerChar && PlayerChar->SpecialStats)
+		{
+			auto FindSlot = [WS, PlayerInv](FName TargetItem) -> int32
+			{
+				if (const FCWItemStackContainer* Inv = WS->Containers.Find(PlayerInv))
+				{
+					for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
+					{
+						if (Inv->Stacks[i].ItemID == TargetItem) return i;
+					}
+				}
+				return INDEX_NONE;
+			};
+
+			Sim->SetNPCBelief(FName(TEXT("Belief.Player.PoisonIsAconite")), TEXT("false"));
+			PlayerChar->SpecialStats->CharacterLevel = 1;
+			PlayerChar->SpecialStats->Intelligence = 5;
+			PlayerChar->SpecialStats->SkillLevelUpPoints.Remove(FName(TEXT("Observation")));
+			const int32 VialIdx = FindSlot(FName(TEXT("Item_SedativeVial")));
+			const FCWInventoryUseResult FailUse = UCWInteractionFlowDispatcher::ExecuteUseInventoryItem(World, VialIdx);
+			if (FailUse.bOpenDocument || WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
+			{
+				UE_LOG(LogCW, Error, TEXT("[RPGItem] 低智力/低等级时不应允许自行鉴毒成功!"));
+				return false;
+			}
+
+			const int32 XPBefore = PlayerChar->SpecialStats->CurrentXP;
+			PlayerChar->SpecialStats->Intelligence = 7;
+			const FCWInventoryUseResult PassUse = UCWInteractionFlowDispatcher::ExecuteUseInventoryItem(World, VialIdx);
+			if (!PassUse.bOpenDocument || !WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))) ||
+				PlayerChar->SpecialStats->CurrentXP <= XPBefore)
+			{
+				UE_LOG(LogCW, Error, TEXT("[RPGItem] 智力>=7 自主鉴毒应开启记录、写入认知并奖励 XP!"));
+				return false;
+			}
+
+			Sim->AddItemStack(PlayerInv, FCWItemStack(FName(TEXT("Item_ApothecaryNote")), 1, false, FName(TEXT("Player")), 0.1f, 0));
+			const int32 NoteIdx = FindSlot(FName(TEXT("Item_ApothecaryNote")));
+			const FCWInventoryUseResult NoteUse = UCWInteractionFlowDispatcher::ExecuteUseInventoryItem(World, NoteIdx);
+			if (!NoteUse.bOpenDocument)
+			{
+				UE_LOG(LogCW, Error, TEXT("[RPGItem] 阅读药房出库单未弹出文书界面!"));
+				return false;
+			}
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ Nera 纠偏保护 / OfferTray 分类过滤 / RPG 物品自检与文书阅读 PASS"));
+
+		// 6d. 极乐迪斯科式防复读与子枢纽耗尽自动收起校验
+		UCWDialogueScriptAsset* VaelScript = NewObject<UCWDialogueScriptAsset>(Runner);
+		if (!VaelScript->LoadFromFile(TEXT("Narrative/Dialogues/Mirehaven_Vael.dialogue")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] 加载 Mirehaven_Vael.dialogue 失败!"));
+			return false;
+		}
+		UCWDialogueSession* VaelSession = NewObject<UCWDialogueSession>(Runner);
+		VaelSession->StartSession(VaelScript, FName(TEXT("Greeting")), nullptr, PlayerChar);
+		const FString FirstGreet = VaelSession->GetCurrentDialogueFullText();
+		if (!FirstGreet.Contains(TEXT("止步，旅人")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] 首次 Greeting 未展示开场白!"));
+			return false;
+		}
+
+		auto FindTargetChoiceIdx = [VaelSession](FName TargetNode) -> int32
+		{
+			const TArray<FCWDialogueChoice> Choices = VaelSession->GetAvailableChoices();
+			for (int32 i = 0; i < Choices.Num(); ++i)
+			{
+				if (Choices[i].TargetNodeID == TargetNode) return i;
+			}
+			return INDEX_NONE;
+		};
+
+		// 1) 进入 AskOthers -> 仅问 AskAboutCorvus -> 折返 Greeting（应切换 RevisitText，且 AskOthers 仍因未问完保留）
+		const int32 AskOthersIdx1 = FindTargetChoiceIdx(FName(TEXT("AskOthers")));
+		if (AskOthersIdx1 == INDEX_NONE || !VaelSession->ChooseOption(AskOthersIdx1))
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] 无法进入 AskOthers!"));
+			return false;
+		}
+		const int32 AboutCorvusIdx = FindTargetChoiceIdx(FName(TEXT("AskAboutCorvus")));
+		if (AboutCorvusIdx == INDEX_NONE || !VaelSession->ChooseOption(AboutCorvusIdx))
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] 无法进入 AskAboutCorvus!"));
+			return false;
+		}
+		const int32 ReturnGreetIdx1 = FindTargetChoiceIdx(FName(TEXT("Greeting")));
+		VaelSession->ChooseOption(ReturnGreetIdx1);
+		const FString RevisitGreet = VaelSession->GetCurrentDialogueFullText();
+		if (RevisitGreet.Contains(TEXT("止步，旅人")) || !RevisitGreet.Contains(TEXT("封锁令尚未解除")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] 折返 Greeting 仍在复读开场白或未使用 RevisitText! Text=%s"), *RevisitGreet);
+			return false;
+		}
+		if (FindTargetChoiceIdx(FName(TEXT("AskOthers"))) == INDEX_NONE)
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] AskOthers 仍有未读子选项 AskAboutNeraAndDorn，不应过早隐藏!"));
+			return false;
+		}
+
+		// 2) 再进入 AskOthers 完成 AskAboutNeraAndDorn -> 折返 Greeting -> AskOthers 应自动收起消失
+		VaelSession->ChooseOption(FindTargetChoiceIdx(FName(TEXT("AskOthers"))));
+		if (FindTargetChoiceIdx(FName(TEXT("AskAboutCorvus"))) != INDEX_NONE)
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] 问过的 AskAboutCorvus 不应再次出现!"));
+			return false;
+		}
+		VaelSession->ChooseOption(FindTargetChoiceIdx(FName(TEXT("AskAboutNeraAndDorn"))));
+		VaelSession->ChooseOption(FindTargetChoiceIdx(FName(TEXT("Greeting"))));
+		if (FindTargetChoiceIdx(FName(TEXT("AskOthers"))) != INDEX_NONE)
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] AskOthers 子选项已全部耗尽，返回 Greeting 后应自动收起!"));
+			return false;
+		}
+
+		// 3) 重开新会话 StartSession 必须保留历史已访问与已消耗节点
+		VaelSession->StartSession(VaelScript, FName(TEXT("Greeting")), nullptr, PlayerChar);
+		if (VaelSession->GetCurrentDialogueFullText().Contains(TEXT("止步，旅人")) ||
+			FindTargetChoiceIdx(FName(TEXT("AskOthers"))) != INDEX_NONE)
+		{
+			UE_LOG(LogCW, Error, TEXT("[DialogueFlow] 重开对话后丢失已访问记录，导致复读或旧问题复活!"));
+			return false;
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ 极乐迪斯科式对白防复读与子枢纽耗尽自动收起 PASS"));
+
+		// 6e. 通用因果本体架构验收：
+		//     1) 偷塞 Item_AconiteResidue 进多恩口袋 -> 无实物呈交指证多恩 -> 触发 InspectTarget(Dorn) 搜出毒粉洗清嫌疑
+		Sim->SetWorldTruth(FName(TEXT("Truth.Player.Exonerated")), TEXT("false"));
+		Sim->RemoveItemStack(PlayerInv, FName(TEXT("Item_RoyalPass")), 99);
+		Sim->RemoveItemStack(PlayerInv, FName(TEXT("Item_AconiteResidue")), 99);
+		Sim->RemoveItemStack(Dorn->GetPocketContainerID(), FName(TEXT("Item_AconiteResidue")), 99);
+
+		GivePlayerItem(FName(TEXT("Item_AconiteResidue")), 1, true);
+		if (PlayerChar)
+		{
+			Vael->SetActorLocation(FVector(380.f, -40.f, 92.f));
+			Dorn->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+			Vael->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+			Dorn->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Sentry_Idle);
+			Vael->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Sentry_Idle);
+			Vael->bHasYielded = false;
+			Dorn->SetActorRotation(FRotator(0.f, 0.f, 0.f));
+			PlayerChar->SetActorLocation(Dorn->GetActorLocation() - FVector(160.f, 0.f, 0.f));
+			PlayerChar->bIsStealthMode = true;
+
+			int32 ResidueIdx = INDEX_NONE;
+			if (const FCWItemStackContainer* PInvCont = WS->Containers.Find(PlayerInv))
+			{
+				for (int32 i = 0; i < PInvCont->Stacks.Num(); ++i)
+				{
+					if (PInvCont->Stacks[i].ItemID == FName(TEXT("Item_AconiteResidue"))) { ResidueIdx = i; break; }
+				}
+			}
+			const FCWPickpocketAttemptResult PlantPoisonRes = UCWInteractionFlowDispatcher::ExecutePlantItemAttempt(World, Dorn, ResidueIdx);
+			PlayerChar->bIsStealthMode = false;
+			if (!PlantPoisonRes.bSuccess || !WS->HasItem(Dorn->GetPocketContainerID(), FName(TEXT("Item_AconiteResidue")), 1))
+			{
+				UE_LOG(LogCW, Error, TEXT("[CausalOntology] 潜行将乌头碱残粉放入多恩口袋失败!"));
+				return false;
+			}
+
+			// 测试在“两手空空且模型哪怕误回 F_AskGap”的情况下，对 Vael 指证 Dorn 仍必触发 Two-Beat InspectTarget 并当场搜出毒粉！
+			FString InspectDornLine;
+			FCWPostGateVerdict InspectDornV = SubmitTray(Vael, ECWSocialIntent::ExposeOrAccuse, {}, FName(TEXT("NPC_CaravanMasterDorn")), InspectDornLine);
+			if (!InspectDornV.bAllowed || !InspectDornV.bRequiresTwoBeat || InspectDornV.FinalSlots.Verb != ECWWorldVerb::InspectTarget)
+			{
+				UE_LOG(LogCW, Error, TEXT("[CausalOntology] 指证多恩未能发起 Two-Beat InspectTarget 搜身! Verb=%d"),
+					static_cast<int32>(InspectDornV.FinalSlots.Verb));
+				return false;
+			}
+			if (ACWAIController* VaelAI = Vael->GetCWAIController())
+			{
+				VaelAI->ForceCompleteTwoBeatArrival();
+			}
+			if (!WS->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated"))) ||
+				!WS->HasItem(PlayerInv, FName(TEXT("Item_RoyalPass")), 1) ||
+				!WS->HasGlobalFact(FName(TEXT("Fact.NPC_CaravanMasterDorn.CaughtWithContraband"))))
+			{
+				UE_LOG(LogCW, Error, TEXT("[CausalOntology] Beat-2 搜查多恩口袋未捕获毒粉或未洗清玩家嫌疑!"));
+				return false;
+			}
+			Dorn->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+			Vael->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+			Dorn->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Sentry_Idle);
+			Vael->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Sentry_Idle);
+			Vael->bHasYielded = false;
+		}
+
+		//     2) 通用毒物化验 (Nera + Item_AconiteResidue -> PerformService) & 动态快捷主张生成
+		GivePlayerItem(FName(TEXT("Item_AconiteResidue")), 1, true);
+		Sim->SetNPCBelief(FName(TEXT("Belief.Player.PoisonIsAconite")), TEXT("false"));
+		{
+			FString ResidueLine;
+			const FCWPostGateVerdict ResidueTestV = SubmitTray(Nera, ECWSocialIntent::RequestService, { FName(TEXT("Item_AconiteResidue")) }, FName(TEXT("None")), ResidueLine);
+			if (!ResidueTestV.bAllowed || ResidueTestV.FinalSlots.Verb != ECWWorldVerb::PerformService ||
+				!WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite"))))
+			{
+				UE_LOG(LogCW, Error, TEXT("[CausalOntology] 泛化验毒原语(Item_AconiteResidue)失败!"));
+				return false;
+			}
+			TArray<FCWCausalOfferProposal> DynProposals;
+			UCWCausalOntologyLibrary::BuildDynamicOfferProposals(WS, FName(TEXT("NPC_InquisitorVael")), DynProposals);
+			if (DynProposals.Num() == 0)
+			{
+				UE_LOG(LogCW, Error, TEXT("[CausalOntology] BuildDynamicOfferProposals 未能生成动态快捷主张!"));
+				return false;
+			}
+		}
+
+		//     3) 扁平事实黑板话题卡 (UCWTopicCardDataAsset + 布尔条件求值 + 原地答复消费与后续解锁)
+		if (!Vael->TopicCardAsset || Vael->TopicCardAsset->Cards.Num() == 0)
+		{
+			UE_LOG(LogCW, Error, TEXT("[TopicCards] 维尔未自动装配扁平事实黑板话题卡!"));
+			return false;
+		}
+		{
+			UCWDialogueSession* FlatSession = NewObject<UCWDialogueSession>(Runner);
+			FlatSession->SetTopicCardAsset(Vael->TopicCardAsset);
+			FlatSession->StartSession(Vael->DialogueScript, FName(TEXT("Greeting")), Vael, PlayerChar);
+			if (!FlatSession->IsUsingFlatTopicCards())
+			{
+				UE_LOG(LogCW, Error, TEXT("[TopicCards] DialogueSession 未进入扁平话题卡模式!"));
+				return false;
+			}
+			const TArray<FCWDialogueChoice> InitialCards = FlatSession->GetAvailableChoices();
+			int32 AskCaseCardIdx = INDEX_NONE;
+			for (int32 i = 0; i < InitialCards.Num(); ++i)
+			{
+				if (InitialCards[i].ChoiceID == FName(TEXT("Vael_AskCase"))) { AskCaseCardIdx = i; break; }
+				if (InitialCards[i].ChoiceID == FName(TEXT("Vael_AskCipherImportance")))
+				{
+					UE_LOG(LogCW, Error, TEXT("[TopicCards] 未问过 AskCase 前不应该出现 Visited(Vael_AskCase) 依赖卡!"));
+					return false;
+				}
+			}
+			if (AskCaseCardIdx == INDEX_NONE || !FlatSession->ChooseOption(AskCaseCardIdx))
+			{
+				UE_LOG(LogCW, Error, TEXT("[TopicCards] 选中扁平话题卡 Vael_AskCase 失败!"));
+				return false;
+			}
+			// 听完后留在主枢纽原地展示回答，无需点“回到刚才的话题”，AskCase 自动消失且自动解锁 AskCipherImportance！
+			const FString FlatRespText = FlatSession->GetCurrentDialogueFullText();
+			if (FlatSession->CurrentNodeID != FName(TEXT("Greeting")) ||
+				!FlatSession->bHasActiveTopicResponse ||
+				!FlatRespText.Contains(TEXT("枢密处")))
+			{
+				UE_LOG(LogCW, Error, TEXT("[TopicCards] 扁平话题卡答复后未原地展示文本并停留 Greeting! Node=%s bResp=%d Combat=%d Yield=%d Alert=%d Text=%s"),
+					*FlatSession->CurrentNodeID.ToString(),
+					FlatSession->bHasActiveTopicResponse ? 1 : 0,
+					Vael->IsCombatActive() ? 1 : 0,
+					Vael->bHasYielded ? 1 : 0,
+					Vael->GetCWAIController() ? static_cast<int32>(Vael->GetCWAIController()->GetAlertLevel()) : -1,
+					*FlatRespText);
+				return false;
+			}
+			const TArray<FCWDialogueChoice> AfterCards = FlatSession->GetAvailableChoices();
+			bool bFoundCipherFollowup = false;
+			for (const FCWDialogueChoice& C : AfterCards)
+			{
+				if (C.ChoiceID == FName(TEXT("Vael_AskCase")))
+				{
+					UE_LOG(LogCW, Error, TEXT("[TopicCards] Once 话题卡 Vael_AskCase 答完后未自动隐藏!"));
+					return false;
+				}
+				if (C.ChoiceID == FName(TEXT("Vael_AskCipherImportance")))
+				{
+					bFoundCipherFollowup = true;
+				}
+			}
+			if (!bFoundCipherFollowup)
+			{
+				UE_LOG(LogCW, Error, TEXT("[TopicCards] 听完 AskCase 后未能通过 Visited(...) 自动解锁 AskCipherImportance!"));
+				return false;
+			}
+
+			// 验证运行时情绪变体 (Variant_Hostile): 将维尔设为敌对警觉后点选 AskCipherImportance，应返回强硬变体台词
+			Vael->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Hostile);
+			int32 CipherIdx = INDEX_NONE;
+			for (int32 i = 0; i < AfterCards.Num(); ++i)
+			{
+				if (AfterCards[i].ChoiceID == FName(TEXT("Vael_AskCipherImportance"))) { CipherIdx = i; break; }
+			}
+			if (CipherIdx == INDEX_NONE || !FlatSession->ChooseOption(CipherIdx) ||
+				!FlatSession->GetCurrentDialogueFullText().Contains(TEXT("割下来")))
+			{
+				UE_LOG(LogCW, Error, TEXT("[TopicCards] 维尔敌对态下 Variant_Hostile 情绪变体未生效! Text=%s"),
+					*FlatSession->GetCurrentDialogueFullText());
+				return false;
+			}
+			Vael->GetCWAIController()->SetAlertLevel(ECWAlertLevel::Normal);
+
+			// 验证 FNV/极乐迪斯科递进分支 Drill-down + 对话记录追踪 + 返回总纲状态机
+			if (FlatSession->ConversationHistory.Num() < 5)
+			{
+				UE_LOG(LogCW, Error, TEXT("[DialogueHistory] 对话历史未正确记录 Greeting + 玩家/NPC 回合! Count=%d"),
+					FlatSession->ConversationHistory.Num());
+				return false;
+			}
+		}
+
+		//     4) 跨场景泛化主张生成器 (自定义 RuleSet，不依赖黑盐修道院硬编码 NPCID) + 物品描述/图标元数据
+		{
+			UCWActionRuleSetDataAsset* GenericRuleSet = NewObject<UCWActionRuleSetDataAsset>(Runner);
+			GenericRuleSet->NPCID = FName(TEXT("NPC_GenericInspector"));
+			GenericRuleSet->AllowedVerbs = { ECWWorldVerb::InspectTarget, ECWWorldVerb::PerformService };
+			GenericRuleSet->ValidTargets = { FName(TEXT("NPC_SuspiciousMerchant")) };
+			TArray<FCWCausalOfferProposal> GenericProposals;
+			UCWCausalOntologyLibrary::BuildDynamicOfferProposals(
+				WS, FName(TEXT("NPC_GenericInspector")), GenericProposals, GenericRuleSet, { FName(TEXT("NPC_SuspiciousMerchant")) });
+			if (GenericProposals.Num() == 0)
+			{
+				UE_LOG(LogCW, Error, TEXT("[CausalOntology] 泛化 RuleSet 主张推导失败!"));
+				return false;
+			}
+
+			const FCWItemMetadata VialMeta = FCWItemUtils::GetItemMetadata(FName(TEXT("Item_SedativeVial")));
+			if (VialMeta.Description.IsEmpty() || VialMeta.IconGlyph.IsEmpty() || !VialMeta.bUsable)
+			{
+				UE_LOG(LogCW, Error, TEXT("[ItemMeta] 残余毒药瓶物品描述或占位图标元数据缺失!"));
+				return false;
+			}
+		}
+		UE_LOG(LogCW, Display, TEXT("  ✔ 通用因果本体(跨场景泛化主张/搜身/验毒)、FNV递进分支+日志、物品元数据 PASS"));
 	}
 
 	if (bSpawnedTempPlayer && PlayerChar)

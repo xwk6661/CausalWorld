@@ -10,6 +10,7 @@
 class UInvalidationBox;
 class UProgressBar;
 class UTextBlock;
+class UTexture2D;
 
 /**
  * @struct FCWInventoryItemUIData
@@ -60,11 +61,35 @@ struct FCWInventoryItemUIData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
 	bool bCanUse = false;
 
+	/** @brief 是否为可阅读文书 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
+	bool bReadable = false;
+
 	/** @brief 是否允许丢弃至地面 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
 	bool bCanDrop = true;
 
-	/** @brief 类别/描述概要 */
+	/** @brief 物品大类（消耗品/文书/物证/器具） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
+	ECWItemCategory Category = ECWItemCategory::Misc;
+
+	/** @brief 物品稀有度 / 剧情关键度 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
+	ECWItemRarity Rarity = ECWItemRarity::Common;
+
+	/** @brief 占位图标字符印记 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
+	FString IconGlyph = TEXT("物");
+
+	/** @brief 占位图标徽章色调 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
+	FLinearColor IconColor = FLinearColor(0.55f, 0.62f, 0.72f, 1.0f);
+
+	/** @brief 可选外部图标纹理资产槽位（留空时采用占位图标绘制） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
+	TObjectPtr<UTexture2D> IconTexture = nullptr;
+
+	/** @brief 物品详细描述 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
 	FText DescriptionText;
 };

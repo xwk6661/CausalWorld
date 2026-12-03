@@ -53,6 +53,9 @@ void UCWHUDInventoryOverlay::OpenInventory(ACWHUD* HUD)
 	HUD->CloseAllModalStates();
 	HUD->bIsInventoryActive = true;
 	HUD->bCloseButtonHovered = false;
+	HUD->InventoryCategoryFilter = 0;
+	HUD->SelectedInventorySlotIndex = 0;
+	HUD->HoveredInventorySlotIndex = -1;
 
 	// Seamless inventory modal - world ticks smoothly without pause stutter
 
@@ -230,335 +233,350 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 {
 	if (!HUD) { return; }
 
-	// 若存在处于视口中的现代 UMG 控件，直接旁路穿透，彻底消除过时 HUD->Canvas 绘制消耗与冲突
+	// 若存在处于视口中的现代 UMG 控件，直接旁路穿透
 	if (HUD->ActiveInventoryWidget && HUD->ActiveInventoryWidget->IsInViewport())
 	{
 		return;
 	}
 
-	const float ModalW = 940.0f;
-	const float ModalH = 520.0f;
+	const float ModalW = 1040.0f;
+	const float ModalH = 600.0f;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Backdrop shadow & body (Unified Obsidian + Warm Gold)
-	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.96f), ModalX, ModalY, ModalW, ModalH);
-
-	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.94f);
 	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
+	const FLinearColor SubPanelBg(0.016f, 0.022f, 0.036f, 0.94f);
+
+	// 1. 商业级全屏暗角 + 行囊面板框架
+	HUD->DrawRect(FLinearColor(0.005f, 0.008f, 0.015f, 0.65f), 0.f, 0.f, ScreenWidth, ScreenHeight);
+	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.82f), ModalX + 7.0f, ModalY + 7.0f, ModalW, ModalH);
+	HUD->DrawRect(FLinearColor(0.024f, 0.031f, 0.048f, 0.98f), ModalX, ModalY, ModalW, ModalH);
 	HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
 	HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 	HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
 	HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 
-	// 1. Header Banner
-	const float HeaderH = 44.0f;
-	HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+	// 2. 顶部导航标签 ([I] 随身行囊 vs [K] 角色档案)
+	const float HeaderH = 48.0f;
+	HUD->DrawRect(FLinearColor(0.042f, 0.058f, 0.092f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
 	HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
 
-	HUD->DrawText(TEXT("角色属性与随身行囊"),
-		GoldTitle, ModalX + 20.0f, ModalY + 11.0f, nullptr, 1.18f);
+	const float TabY = ModalY + 9.0f;
+	const float TabW = 166.0f;
+	const float TabH = 30.0f;
+	const float CharTabX = ModalX + 18.0f;
+	HUD->InventorySwitchToCharSheetRect = FBox2D(FVector2D(CharTabX, TabY), FVector2D(CharTabX + TabW, TabY + TabH));
+	HUD->DrawRect(FLinearColor(0.08f, 0.11f, 0.17f, 0.94f), CharTabX, TabY, TabW, TabH);
+	HUD->DrawLine(CharTabX, TabY, CharTabX + TabW, TabY, FLinearColor(0.35f, 0.42f, 0.55f), 1.0f);
+	HUD->DrawText(TEXT("切换：角色档案 [K]"), FLinearColor(0.80f, 0.86f, 0.94f), CharTabX + 16.0f, TabY + 6.0f, nullptr, 0.94f);
 
-	// Close Button [✕ 关闭]
-	const float CloseW = 104.0f;
-	const float CloseH = 28.0f;
-	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
-	const float CloseY = ModalY + 8.0f;
-	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
+	const float InvTabX = CharTabX + TabW + 10.0f;
+	HUD->DrawRect(FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), InvTabX, TabY, TabW, TabH);
+	HUD->DrawLine(InvTabX, TabY, InvTabX + TabW, TabY, GoldTitle, 1.6f);
+	HUD->DrawText(TEXT("随身行囊与装备 [I]"), FLinearColor::White, InvTabX + 14.0f, TabY + 6.0f, nullptr, 0.96f);
 
-	const FLinearColor CloseBgCol = HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
-	HUD->DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
-	HUD->DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 12.0f, CloseY + 5.0f, nullptr, 0.90f);
+	const float CloseW = 108.0f;
+	const float CloseH = 30.0f;
+	const float CloseX = ModalX + ModalW - CloseW - 16.0f;
+	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, TabY), FVector2D(CloseX + CloseW, TabY + CloseH));
+	HUD->DrawRect(HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.92f), CloseX, TabY, CloseW, CloseH);
+	HUD->DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 12.0f, TabY + 6.0f, nullptr, 0.92f);
 
-	// Fetch Player Stats & Inventory
 	APlayerController* PC = HUD->GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	UCWSpecialStatsComponent* Stats = Pawn ? Pawn->FindComponentByClass<UCWSpecialStatsComponent>() : nullptr;
-
 	UWorld* World = HUD->GetWorld();
 	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	FCWItemStackContainer* Inv = (GM && GM->WorldState) ? GM->WorldState->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
-
+	const UCWWorldState* WS = GM ? GM->WorldState : nullptr;
+	const FCWItemStackContainer* Inv = WS ? WS->Containers.Find(FName(TEXT("Player_Inventory"))) : nullptr;
 	if (Stats && Inv)
 	{
 		Stats->RecalculateCarryWeight(Inv->Stacks);
 	}
 
-	// 2. Left Column: SPECIAL Attributes & Survival Derived Stats (Width: 420px)
-	const float LeftX = ModalX + 18.0f;
-	const float LeftW = 420.0f;
-	const float BodyY = ModalY + 52.0f;
+	const float CurW = Stats ? Stats->CurrentCarryWeight : 0.0f;
+	const float MaxW = Stats ? Stats->GetMaxCarryWeight() : 150.0f;
+	const bool bOver = Stats ? Stats->IsOverencumbered() : false;
+	const int32 CoinsCount = WS ? WS->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins"))) : 0;
+	HUD->DrawText(FString::Printf(TEXT("随身银币: %d   ·   负重: %.1f / %.1f kg%s"), CoinsCount, CurW, MaxW, bOver ? TEXT(" (已超重!)") : TEXT("")),
+		bOver ? FLinearColor(1.0f, 0.42f, 0.42f) : GoldTitle, InvTabX + TabW + 28.0f, TabY + 6.0f, nullptr, 0.92f);
 
-	HUD->DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), LeftX, BodyY, LeftW, 420.0f);
-	HUD->DrawLine(LeftX, BodyY, LeftX + LeftW, BodyY, GoldBorder, 1.2f);
-
-	float CurY = BodyY + 10.0f;
-	HUD->DrawText(TEXT("基础属性与衍生能力"), GoldTitle, LeftX + 12.0f, CurY, nullptr, 1.02f);
-	CurY += 24.0f;
-
-	if (Stats)
+	// 3. 物品大类筛选标签栏 (全部 / 药剂补给 / 文书密信 / 物证钥匙 / 财货器具)
+	const float FilterY = ModalY + HeaderH + 10.0f;
+	const float FilterH = 26.0f;
+	static const TCHAR* FilterNames[5] = { TEXT("全部物品"), TEXT("药剂补给"), TEXT("文书密信"), TEXT("物证钥匙"), TEXT("财货器具") };
+	HUD->InventoryCategoryTabRects.Empty();
+	float FilterX = ModalX + 18.0f;
+	for (int32 f = 0; f < 5; ++f)
 	{
-		HUD->StatPlusButtonRects.Empty();
-		HUD->SkillPlusButtonRects.Empty();
+		const float FW = 104.0f;
+		HUD->InventoryCategoryTabRects.Add(FBox2D(FVector2D(FilterX, FilterY), FVector2D(FilterX + FW, FilterY + FilterH)));
+		const bool bCatSel = (HUD->InventoryCategoryFilter == f);
+		HUD->DrawRect(bCatSel ? FLinearColor(0.20f, 0.34f, 0.54f, 0.96f) : FLinearColor(0.05f, 0.07f, 0.11f, 0.92f), FilterX, FilterY, FW, FilterH);
+		HUD->DrawLine(FilterX, FilterY, FilterX + FW, FilterY, bCatSel ? GoldTitle : FLinearColor(0.26f, 0.32f, 0.44f), 1.0f);
+		HUD->DrawText(FilterNames[f], bCatSel ? GoldTitle : FLinearColor(0.78f, 0.84f, 0.92f), FilterX + 16.0f, FilterY + 4.0f, nullptr, 0.84f);
+		FilterX += FW + 8.0f;
+	}
 
-		HUD->DrawText(FString::Printf(TEXT("• 角色等级: Lv.%d  |  经验: %d/%d  |  属性点: %d  |  技能点: %d"),
-			Stats->CharacterLevel, Stats->CurrentXP, Stats->CharacterLevel * 100,
-			Stats->UnassignedStatPoints, Stats->UnassignedSkillPoints),
-			FLinearColor(1.0f, 0.9f, 0.45f), LeftX + 12.0f, CurY, nullptr, 0.82f);
-		CurY += 20.0f;
+	const float BodyY = FilterY + FilterH + 10.0f;
+	const float BodyH = ModalH - (BodyY - ModalY) - 32.0f;
 
-		// Attribute rows with interactive [+] buttons
-		const FName AttrKeys[] = {
-			FName(TEXT("Strength")), FName(TEXT("Perception")), FName(TEXT("Endurance")),
-			FName(TEXT("Charisma")), FName(TEXT("Intelligence")), FName(TEXT("Agility")), FName(TEXT("Luck"))
-		};
-		const int32 AttrVals[] = {
-			Stats->Strength, Stats->Perception, Stats->Endurance,
-			Stats->Charisma, Stats->Intelligence, Stats->Agility, Stats->Luck
-		};
-		const FString AttrDescs[] = {
-			FString::Printf(TEXT("[S] 力量: %2d (伤害+%.0f | 负重+%.0f)"), Stats->Strength, Stats->GetMeleeDamage(), Stats->GetMaxCarryWeight()),
-			FString::Printf(TEXT("[P] 感知: %2d (视听精度 & 识破伪证)"), Stats->Perception),
-			FString::Printf(TEXT("[E] 耐力: %2d (生命上限: %.0f HP)"), Stats->Endurance, Stats->GetMaxHealth()),
-			FString::Printf(TEXT("[C] 魅力: %2d (口才: %d | 议价: %d)"), Stats->Charisma, Stats->GetSpeech(), Stats->GetBarter()),
-			FString::Printf(TEXT("[I] 智力: %2d (战术推演 & 线索研判)"), Stats->Intelligence),
-			FString::Printf(TEXT("[A] 敏捷: %2d (行动AP: %.0f | 潜行: %d)"), Stats->Agility, Stats->GetMaxActionPoints(), Stats->GetSneak()),
-			FString::Printf(TEXT("[L] 幸运: %2d (暴击率: %.1f%% | 投骰加成)"), Stats->Luck, Stats->GetCriticalChance())
-		};
-
-		for (int32 i = 0; i < 7; ++i)
+	// 4. 筛选可见物品堆叠列表（保留原始 BackingIndex）
+	TArray<int32> FilteredIndices;
+	if (Inv)
+	{
+		for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
 		{
-			HUD->DrawText(AttrDescs[i], FLinearColor(0.85f, 0.9f, 0.95f), LeftX + 12.0f, CurY, nullptr, 0.74f);
-
-			if (Stats->UnassignedStatPoints > 0 && AttrVals[i] < 10)
+			if (Inv->Stacks[i].Count <= 0)
 			{
-				const float BtnW = 46.0f;
-				const float BtnH = 15.0f;
-				const float BtnX = LeftX + LeftW - BtnW - 14.0f;
-				const float BtnY = CurY + 1.0f;
-				const FBox2D BtnBox(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH));
-				HUD->StatPlusButtonRects.Add(AttrKeys[i], BtnBox);
-
-				const bool bHov = (HUD->HoveredStatPlusName == AttrKeys[i]);
-				HUD->DrawRect(bHov ? FLinearColor(0.95f, 0.75f, 0.15f, 0.95f) : FLinearColor(0.28f, 0.38f, 0.15f, 0.85f), BtnX, BtnY, BtnW, BtnH);
-				HUD->DrawText(TEXT("+加点"), FLinearColor::White, BtnX + 6.0f, BtnY + 1.0f, nullptr, 0.68f);
+				continue;
 			}
-			CurY += 17.0f;
-		}
-
-		CurY += 4.0f;
-		HUD->DrawLine(LeftX + 12.0f, CurY, LeftX + LeftW - 12.0f, CurY, FLinearColor(0.2f, 0.4f, 0.6f, 0.4f), 1.0f);
-		CurY += 6.0f;
-
-		// Skills Section (7 Derived RPG Skills)
-		HUD->DrawText(TEXT("◆ 核心派生技能 (7大博弈与探索技能)"), FLinearColor(0.35f, 0.85f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.80f);
-		CurY += 18.0f;
-
-		const FName SkillKeys[] = {
-			FName(TEXT("Speech")), FName(TEXT("Barter")), FName(TEXT("Sneak")),
-			FName(TEXT("Lockpick")), FName(TEXT("Sleight")), FName(TEXT("Melee")), FName(TEXT("Observation"))
-		};
-		const TCHAR* SkillChinese[] = {
-			TEXT("口才"), TEXT("议价"), TEXT("潜行"), TEXT("开锁"), TEXT("妙手"), TEXT("近战"), TEXT("侦测")
-		};
-
-		for (int32 s = 0; s < 7; ++s)
-		{
-			const int32 SkVal = Stats->GetDerivedSkill(SkillKeys[s]);
-			const FString SkStr = FString::Printf(TEXT("• %s (%s): %2d"), SkillChinese[s], *SkillKeys[s].ToString(), SkVal);
-			HUD->DrawText(SkStr, FLinearColor(0.80f, 0.90f, 0.85f), LeftX + 12.0f, CurY, nullptr, 0.73f);
-
-			if (Stats->UnassignedSkillPoints > 0 && SkVal < 100)
+			const FCWItemMetadata Meta = FCWItemUtils::GetItemMetadata(Inv->Stacks[i].ItemID);
+			if (HUD->InventoryCategoryFilter == 0 ||
+				(HUD->InventoryCategoryFilter == 1 && Meta.Category == ECWItemCategory::Consumable) ||
+				(HUD->InventoryCategoryFilter == 2 && Meta.Category == ECWItemCategory::Document) ||
+				(HUD->InventoryCategoryFilter == 3 && Meta.Category == ECWItemCategory::Evidence) ||
+				(HUD->InventoryCategoryFilter == 4 && Meta.Category == ECWItemCategory::Misc))
 			{
-				const float BtnW = 46.0f;
-				const float BtnH = 15.0f;
-				const float BtnX = LeftX + LeftW - BtnW - 14.0f;
-				const float BtnY = CurY + 1.0f;
-				const FBox2D BtnBox(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH));
-				HUD->SkillPlusButtonRects.Add(SkillKeys[s], BtnBox);
-
-				const bool bHov = (HUD->HoveredSkillPlusName == SkillKeys[s]);
-				HUD->DrawRect(bHov ? FLinearColor(0.2f, 0.85f, 0.45f, 0.95f) : FLinearColor(0.12f, 0.35f, 0.25f, 0.85f), BtnX, BtnY, BtnW, BtnH);
-				HUD->DrawText(TEXT("+提升"), FLinearColor::White, BtnX + 6.0f, BtnY + 1.0f, nullptr, 0.68f);
+				FilteredIndices.Add(i);
 			}
-			CurY += 16.0f;
-		}
-
-		CurY += 4.0f;
-		HUD->DrawLine(LeftX + 12.0f, CurY, LeftX + LeftW - 12.0f, CurY, FLinearColor(0.2f, 0.4f, 0.6f, 0.4f), 1.0f);
-		CurY += 6.0f;
-
-		// Carry Weight Meter
-		const float MaxW = Stats->GetMaxCarryWeight();
-		const float CurW = Stats->CurrentCarryWeight;
-		const bool bOver = Stats->IsOverencumbered();
-
-		HUD->DrawText(TEXT("◆ 角色负重状态 (Carry Weight)"), FLinearColor(0.35f, 0.85f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.88f);
-		CurY += 20.0f;
-
-		const float BarX = LeftX + 12.0f;
-		const float BarW = 280.0f;
-		const float BarH = 14.0f;
-		const float Ratio = FMath::Clamp(CurW / FMath::Max(1.0f, MaxW), 0.0f, 1.0f);
-
-		HUD->DrawRect(FLinearColor(0.08f, 0.1f, 0.15f), BarX, CurY, BarW, BarH);
-		HUD->DrawRect(bOver ? FLinearColor(1.0f, 0.25f, 0.25f) : FLinearColor(0.3f, 0.85f, 0.45f), BarX, CurY, BarW * Ratio, BarH);
-		HUD->DrawLine(BarX, CurY, BarX + BarW, CurY, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
-		HUD->DrawLine(BarX, CurY + BarH, BarX + BarW, CurY + BarH, FLinearColor(0.3f, 0.6f, 0.9f), 1.0f);
-
-		const FString WeightStr = FString::Printf(TEXT("%.1f / %.1f kg"), CurW, MaxW);
-		HUD->DrawText(WeightStr, FLinearColor::White, BarX + BarW + 10.0f, CurY - 1.0f, nullptr, 0.82f);
-		CurY += 22.0f;
-
-		if (bOver)
-		{
-			HUD->DrawText(TEXT("【已超重！移动降为步行 · 禁止起跳 (按[R]可丢弃)】"), FLinearColor(1.0f, 0.35f, 0.35f), LeftX + 12.0f, CurY, nullptr, 0.78f);
-		}
-		else
-		{
-			HUD->DrawText(TEXT("【负重健康 · 动作自如 · 全速奔跑】"), FLinearColor(0.4f, 1.0f, 0.55f), LeftX + 12.0f, CurY, nullptr, 0.78f);
-		}
-		CurY += 24.0f;
-
-		// Bounty Status
-		int32 GuardBounty = 0;
-		if (GM && GM->WorldState)
-		{
-			if (int32* BVal = GM->WorldState->BountyLedger.Find(FName(TEXT("Player"))))
-			{
-				GuardBounty = *BVal;
-			}
-		}
-
-		if (GuardBounty > 0)
-		{
-			HUD->DrawText(FString::Printf(TEXT("【通缉状态 · 守卫悬赏: %d 金币 (遇哨卫盘查)】"), GuardBounty),
-				FLinearColor(1.0f, 0.3f, 0.3f), LeftX + 12.0f, CurY, nullptr, 0.85f);
-		}
-		else
-		{
-			HUD->DrawText(TEXT("【全城清白之身 · 无犯罪悬赏登记】"), FLinearColor(0.45f, 0.9f, 1.0f), LeftX + 12.0f, CurY, nullptr, 0.82f);
 		}
 	}
 
-	// 3. Right Column: Inventory Items List (Width: 460px)
-	const float RightX = LeftX + LeftW + 18.0f;
-	const float RightW = ModalW - LeftW - 54.0f;
+	// 保证 SelectedInventorySlotIndex 始终指向当前有效筛选条目之一
+	if (FilteredIndices.Num() > 0 && !FilteredIndices.Contains(HUD->SelectedInventorySlotIndex))
+	{
+		HUD->SelectedInventorySlotIndex = FilteredIndices[0];
+	}
+	else if (FilteredIndices.Num() == 0)
+	{
+		HUD->SelectedInventorySlotIndex = INDEX_NONE;
+	}
 
-	HUD->DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), RightX, BodyY, RightW, 420.0f);
-	HUD->DrawLine(RightX, BodyY, RightX + RightW, BodyY, GoldBorder, 1.2f);
+	auto GetRarityColor = [](ECWItemRarity Rarity) -> FLinearColor
+	{
+		switch (Rarity)
+		{
+		case ECWItemRarity::KeyItem:  return FLinearColor(0.98f, 0.78f, 0.24f, 1.0f);
+		case ECWItemRarity::Rare:     return FLinearColor(0.32f, 0.72f, 1.00f, 1.0f);
+		case ECWItemRarity::Uncommon: return FLinearColor(0.32f, 0.88f, 0.50f, 1.0f);
+		default:                      return FLinearColor(0.45f, 0.50f, 0.58f, 0.90f);
+		}
+	};
 
-	float ItemY = BodyY + 10.0f;
-	HUD->DrawText(TEXT("随身物品清单"), GoldTitle, RightX + 12.0f, ItemY, nullptr, 1.02f);
-	ItemY += 24.0f;
+	auto GetRarityLabel = [](ECWItemRarity Rarity) -> const TCHAR*
+	{
+		switch (Rarity)
+		{
+		case ECWItemRarity::KeyItem:  return TEXT("关键要物");
+		case ECWItemRarity::Rare:     return TEXT("珍稀物事");
+		case ECWItemRarity::Uncommon: return TEXT("精良物件");
+		default:                      return TEXT("寻常杂物");
+		}
+	};
 
+	auto GetCategoryLabel = [](ECWItemCategory Cat) -> const TCHAR*
+	{
+		switch (Cat)
+		{
+		case ECWItemCategory::Consumable: return TEXT("药剂与补给");
+		case ECWItemCategory::Document:   return TEXT("文书与密信");
+		case ECWItemCategory::Evidence:   return TEXT("物证与钥匙");
+		default:                          return TEXT("财货与器具");
+		}
+	};
+
+	// ==============================================================
+	// 左栏 (580px): 5x4 商业级物品槽位网格（占位图标 + 稀有度边框 + 堆叠角标）
+	// ==============================================================
+	const float GridPanelX = ModalX + 18.0f;
+	const float GridPanelW = 580.0f;
+	HUD->DrawRect(SubPanelBg, GridPanelX, BodyY, GridPanelW, BodyH);
+	HUD->DrawLine(GridPanelX, BodyY, GridPanelX + GridPanelW, BodyY, GoldBorder, 1.2f);
+
+	HUD->InventorySlotRects.Empty();
+	HUD->InventorySlotBackingIndices.Empty();
 	HUD->InventoryDropButtonRects.Empty();
 	HUD->InventoryUseButtonRects.Empty();
+	HUD->InventoryInspectorUseRect = FBox2D();
+	HUD->InventoryInspectorDropRect = FBox2D();
+	HUD->InventoryInspectorSlotIndex = HUD->SelectedInventorySlotIndex;
 
-	if (Inv && Inv->Stacks.Num() > 0)
+	const int32 GridCols = 5;
+	const int32 GridRows = 4;
+	const float SlotW = 102.0f;
+	const float SlotH = 104.0f;
+	const float SlotGapX = 10.0f;
+	const float SlotGapY = 10.0f;
+	const float GridOriginX = GridPanelX + 15.0f;
+	const float GridOriginY = BodyY + 14.0f;
+
+	for (int32 Slot = 0; Slot < GridCols * GridRows; ++Slot)
 	{
-		HUD->InventoryUseButtonRects.Init(FBox2D(), Inv->Stacks.Num());
+		const int32 Col = Slot % GridCols;
+		const int32 Row = Slot / GridCols;
+		const float SX = GridOriginX + Col * (SlotW + SlotGapX);
+		const float SY = GridOriginY + Row * (SlotH + SlotGapY);
+		const FBox2D SlotRect(FVector2D(SX, SY), FVector2D(SX + SlotW, SY + SlotH));
+		HUD->InventorySlotRects.Add(SlotRect);
 
-		for (int32 i = 0; i < Inv->Stacks.Num(); ++i)
+		const int32 BackingIdx = FilteredIndices.IsValidIndex(Slot) ? FilteredIndices[Slot] : INDEX_NONE;
+		HUD->InventorySlotBackingIndices.Add(BackingIdx);
+
+		if (BackingIdx == INDEX_NONE || !Inv || !Inv->Stacks.IsValidIndex(BackingIdx))
 		{
-			const FCWItemStack& Stack = Inv->Stacks[i];
-			const float RowH = 36.0f;
-			const float RowX = RightX + 8.0f;
-			const float RowW = RightW - 16.0f;
+			// 空格位商业暗格
+			HUD->DrawRect(FLinearColor(0.025f, 0.033f, 0.052f, 0.72f), SX, SY, SlotW, SlotH);
+			HUD->DrawLine(SX, SY, SX + SlotW, SY, FLinearColor(0.16f, 0.20f, 0.28f, 0.65f), 1.0f);
+			HUD->DrawLine(SX, SY + SlotH, SX + SlotW, SY + SlotH, FLinearColor(0.16f, 0.20f, 0.28f, 0.65f), 1.0f);
+			continue;
+		}
 
-			const bool bItemHovered = (HUD->HoveredDropItemIndex == i || HUD->HoveredUseItemIndex == i);
-			const FLinearColor RowBgCol = bItemHovered ? FLinearColor(0.06f, 0.11f, 0.18f, 0.95f) : FLinearColor(0.04f, 0.07f, 0.12f, 0.85f);
-			HUD->DrawRect(RowBgCol, RowX, ItemY, RowW, RowH);
+		const FCWItemStack& Stack = Inv->Stacks[BackingIdx];
+		const FCWItemMetadata Meta = FCWItemUtils::GetItemMetadata(Stack.ItemID);
+		const FLinearColor RarityCol = GetRarityColor(Meta.Rarity);
+		const bool bIsSelected = (HUD->SelectedInventorySlotIndex == BackingIdx);
+		const bool bIsHovered = (HUD->HoveredInventorySlotIndex == Slot);
 
-			if (bItemHovered)
-			{
-				HUD->DrawLine(RowX, ItemY, RowX + RowW, ItemY, FLinearColor(0.35f, 0.7f, 1.0f, 0.5f), 1.0f);
-				HUD->DrawLine(RowX, ItemY + RowH, RowX + RowW, ItemY + RowH, FLinearColor(0.35f, 0.7f, 1.0f, 0.5f), 1.0f);
-			}
+		const FLinearColor SlotBg = bIsSelected
+			? FLinearColor(0.11f, 0.16f, 0.25f, 0.98f)
+			: (bIsHovered ? FLinearColor(0.07f, 0.11f, 0.18f, 0.96f) : FLinearColor(0.036f, 0.048f, 0.074f, 0.94f));
+		const FLinearColor RimCol = bIsSelected ? GoldTitle : (bIsHovered ? FLinearColor::White : RarityCol);
+		const float RimThick = bIsSelected ? 2.2f : 1.3f;
 
-			const FString ItemNameStr = FCWItemUtils::GetItemDisplayName(Stack.ItemID).ToString();
+		HUD->DrawRect(SlotBg, SX, SY, SlotW, SlotH);
+		HUD->DrawLine(SX, SY, SX + SlotW, SY, RimCol, RimThick);
+		HUD->DrawLine(SX, SY + SlotH, SX + SlotW, SY + SlotH, RimCol, RimThick);
+		HUD->DrawLine(SX, SY, SX, SY + SlotH, RimCol, RimThick);
+		HUD->DrawLine(SX + SlotW, SY, SX + SlotW, SY + SlotH, RimCol, RimThick);
 
-			const FString NameLabel = FString::Printf(TEXT("• %s  x%d"), *ItemNameStr, Stack.Count);
-			HUD->DrawText(NameLabel, FLinearColor::White, RowX + 8.0f, ItemY + 9.0f, nullptr, 0.85f);
+		// 分层矢量占位图标徽章 (52x52)
+		const float IconBoxSize = 52.0f;
+		const float IX = SX + (SlotW - IconBoxSize) * 0.5f;
+		const float IY = SY + 12.0f;
+		HUD->DrawRect(FLinearColor(Meta.IconColor.R * 0.28f, Meta.IconColor.G * 0.28f, Meta.IconColor.B * 0.28f, 0.96f), IX, IY, IconBoxSize, IconBoxSize);
+		HUD->DrawLine(IX, IY, IX + IconBoxSize, IY, Meta.IconColor, 1.4f);
+		HUD->DrawLine(IX, IY + IconBoxSize, IX + IconBoxSize, IY + IconBoxSize, Meta.IconColor, 1.4f);
+		HUD->DrawLine(IX, IY, IX, IY + IconBoxSize, Meta.IconColor, 1.4f);
+		HUD->DrawLine(IX + IconBoxSize, IY, IX + IconBoxSize, IY + IconBoxSize, Meta.IconColor, 1.4f);
+		HUD->DrawText(Meta.IconGlyph, Meta.IconColor, IX + 13.0f, IY + 9.0f, nullptr, 1.55f);
 
-			const FString DetailLabel = FString::Printf(TEXT("%.1f kg | %d 金币"), Stack.UnitWeight * Stack.Count, Stack.UnitValue * Stack.Count);
-			HUD->DrawText(DetailLabel, FLinearColor(0.7f, 0.8f, 0.9f), RowX + 175.0f, ItemY + 10.0f, nullptr, 0.78f);
+		// 左上角脏物标记
+		if (Stack.bIsStolen)
+		{
+			HUD->DrawRect(FLinearColor(0.76f, 0.14f, 0.16f, 0.95f), SX + 4.0f, SY + 4.0f, 20.0f, 18.0f);
+			HUD->DrawText(TEXT("赃"), FLinearColor::White, SX + 7.0f, SY + 4.0f, nullptr, 0.72f);
+		}
 
-			// Interactive Drop Button [丢弃] on the far right
-			const float DropBtnW = 56.0f;
-			const float DropBtnH = 24.0f;
-			const float DropBtnX = RowX + RowW - DropBtnW - 8.0f;
-			const float DropBtnY = ItemY + 6.0f;
+		// 右下角堆叠计数徽章
+		if (Stack.Count > 1)
+		{
+			HUD->DrawRect(FLinearColor(0.05f, 0.07f, 0.11f, 0.90f), IX + IconBoxSize - 26.0f, IY + IconBoxSize - 18.0f, 26.0f, 18.0f);
+			HUD->DrawText(FString::Printf(TEXT("×%d"), Stack.Count), GoldTitle, IX + IconBoxSize - 24.0f, IY + IconBoxSize - 18.0f, nullptr, 0.76f);
+		}
 
-			HUD->InventoryDropButtonRects.Add(FBox2D(FVector2D(DropBtnX, DropBtnY), FVector2D(DropBtnX + DropBtnW, DropBtnY + DropBtnH)));
+		// 槽位底端物品简称
+		FString ShortTitle = Meta.DisplayName.ToString();
+		if (ShortTitle.Len() > 6)
+		{
+			ShortTitle = ShortTitle.Left(6) + TEXT("…");
+		}
+		HUD->DrawText(ShortTitle, bIsSelected ? GoldTitle : FLinearColor(0.88f, 0.91f, 0.96f), SX + 8.0f, SY + 74.0f, nullptr, 0.78f);
+	}
 
-			const bool bDropHovered = (HUD->HoveredDropItemIndex == i);
-			const FLinearColor DropBtnBgCol = bDropHovered ? FLinearColor(0.85f, 0.32f, 0.18f, 0.95f) : FLinearColor(0.18f, 0.28f, 0.42f, 0.85f);
-			HUD->DrawRect(DropBtnBgCol, DropBtnX, DropBtnY, DropBtnW, DropBtnH);
-			HUD->DrawLine(DropBtnX, DropBtnY, DropBtnX + DropBtnW, DropBtnY, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
-			HUD->DrawLine(DropBtnX, DropBtnY + DropBtnH, DropBtnX + DropBtnW, DropBtnY + DropBtnH, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
-			HUD->DrawText(TEXT("丢弃"), FLinearColor::White, DropBtnX + 14.0f, DropBtnY + 5.0f, nullptr, 0.78f);
+	// ==============================================================
+	// 右栏 (410px): 商业化物品详情检视面板（大占位图标 + 元数据 + 详细描述 + 动作按钮）
+	// ==============================================================
+	const float InspX = GridPanelX + GridPanelW + 14.0f;
+	const float InspW = ModalW - (InspX - ModalX) - 18.0f;
+	HUD->DrawRect(SubPanelBg, InspX, BodyY, InspW, BodyH);
+	HUD->DrawLine(InspX, BodyY, InspX + InspW, BodyY, GoldBorder, 1.2f);
 
-			float LeftAnchorX = DropBtnX;
+	if (Inv && Inv->Stacks.IsValidIndex(HUD->SelectedInventorySlotIndex))
+	{
+		const FCWItemStack& SelStack = Inv->Stacks[HUD->SelectedInventorySlotIndex];
+		const FCWItemMetadata SelMeta = FCWItemUtils::GetItemMetadata(SelStack.ItemID);
+		const FLinearColor SelRarityCol = GetRarityColor(SelMeta.Rarity);
 
-			// Interactive Use Button [使用] for consumables OR [阅读] for readable documents
-			const bool bIsConsumable = (Stack.ItemID == FName(TEXT("Item_Potion_Health")) ||
-				Stack.ItemID == FName(TEXT("item_potion_health")) ||
-				Stack.ItemID == FName(TEXT("Item_Ration")) ||
-				Stack.ItemID == FName(TEXT("item_ration")));
+		// 顶部放大占位图标 + 标题栏
+		const float BigIconSize = 78.0f;
+		const float BIX = InspX + 18.0f;
+		const float BIY = BodyY + 18.0f;
+		HUD->DrawRect(FLinearColor(SelMeta.IconColor.R * 0.25f, SelMeta.IconColor.G * 0.25f, SelMeta.IconColor.B * 0.25f, 0.98f), BIX, BIY, BigIconSize, BigIconSize);
+		HUD->DrawLine(BIX, BIY, BIX + BigIconSize, BIY, SelRarityCol, 2.0f);
+		HUD->DrawLine(BIX, BIY + BigIconSize, BIX + BigIconSize, BIY + BigIconSize, SelRarityCol, 2.0f);
+		HUD->DrawLine(BIX, BIY, BIX, BIY + BigIconSize, SelRarityCol, 2.0f);
+		HUD->DrawLine(BIX + BigIconSize, BIY, BIX + BigIconSize, BIY + BigIconSize, SelRarityCol, 2.0f);
+		HUD->DrawText(SelMeta.IconGlyph, SelMeta.IconColor, BIX + 20.0f, BIY + 15.0f, nullptr, 2.15f);
 
-			const bool bIsReadable = (Stack.ItemID == FName(TEXT("Item_KunishLedger")) ||
-				Stack.ItemID == FName(TEXT("Clue_Secret_Ledger")) ||
-				Stack.ItemID == FName(TEXT("Item_DebtContract")) ||
-				Stack.ItemID == FName(TEXT("Item_TownClearance")) ||
-				Stack.ItemID == FName(TEXT("Item_PassagePermit")));
+		const float TitleX = BIX + BigIconSize + 16.0f;
+		HUD->DrawText(SelMeta.DisplayName.ToString(), SelRarityCol, TitleX, BIY + 4.0f, nullptr, 1.15f);
+		HUD->DrawText(FString::Printf(TEXT("%s  ·  %s"), GetRarityLabel(SelMeta.Rarity), GetCategoryLabel(SelMeta.Category)),
+			FLinearColor(0.72f, 0.78f, 0.88f), TitleX, BIY + 32.0f, nullptr, 0.84f);
+		if (SelStack.bIsStolen)
+		{
+			HUD->DrawRect(FLinearColor(0.68f, 0.14f, 0.16f, 0.92f), TitleX, BIY + 54.0f, 210.0f, 22.0f);
+			HUD->DrawText(FString::Printf(TEXT("⚠ 脏物（原主: %s）"), *SelStack.OriginalOwnerID.ToString()),
+				FLinearColor::White, TitleX + 8.0f, BIY + 57.0f, nullptr, 0.76f);
+		}
 
-			if (bIsConsumable || bIsReadable)
-			{
-				const float UseBtnW = 56.0f;
-				const float UseBtnH = 24.0f;
-				const float UseBtnX = DropBtnX - UseBtnW - 6.0f;
-				const float UseBtnY = ItemY + 6.0f;
+		// 数值参数格
+		float InfoY = BIY + BigIconSize + 18.0f;
+		HUD->DrawLine(InspX + 16.0f, InfoY, InspX + InspW - 16.0f, InfoY, FLinearColor(0.24f, 0.30f, 0.42f, 0.8f), 1.0f);
+		InfoY += 12.0f;
+		HUD->DrawRect(FLinearColor(0.032f, 0.044f, 0.066f, 0.90f), InspX + 16.0f, InfoY, InspW - 32.0f, 44.0f);
+		HUD->DrawText(FString::Printf(TEXT("持有数量: %d    |    单重: %.1f kg    |    总重: %.1f kg"),
+			SelStack.Count, SelStack.UnitWeight, SelStack.UnitWeight * SelStack.Count),
+			FLinearColor(0.86f, 0.90f, 0.95f), InspX + 26.0f, InfoY + 6.0f, nullptr, 0.80f);
+		HUD->DrawText(FString::Printf(TEXT("估值单价: %d 枚    |    总估值: %d 枚    |    可交涉筹码: %s"),
+			SelStack.UnitValue, SelStack.UnitValue * SelStack.Count,
+			(SelMeta.Category == ECWItemCategory::Consumable) ? TEXT("常规补给") : TEXT("是")),
+			FLinearColor(0.92f, 0.82f, 0.46f), InspX + 26.0f, InfoY + 24.0f, nullptr, 0.78f);
 
-				HUD->InventoryUseButtonRects[i] = FBox2D(FVector2D(UseBtnX, UseBtnY), FVector2D(UseBtnX + UseBtnW, UseBtnY + UseBtnH));
+		// 物品详细描述区
+		InfoY += 56.0f;
+		HUD->DrawText(TEXT("◆ 物品详述与因果用途"), GoldTitle, InspX + 18.0f, InfoY, nullptr, 0.90f);
+		InfoY += 24.0f;
+		HUD->DrawWrappedText(SelMeta.Description.ToString(), FLinearColor(0.88f, 0.91f, 0.96f),
+			InspX + 18.0f, InfoY, InspW - 36.0f, 24.0f, 0.92f);
 
-				const bool bUseHovered = (HUD->HoveredUseItemIndex == i);
-				const FLinearColor UseBtnBgCol = bIsReadable ?
-					(bUseHovered ? FLinearColor(0.95f, 0.75f, 0.2f, 0.95f) : FLinearColor(0.48f, 0.35f, 0.12f, 0.85f)) :
-					(bUseHovered ? FLinearColor(0.2f, 0.75f, 0.35f, 0.95f) : FLinearColor(0.12f, 0.45f, 0.22f, 0.85f));
-				HUD->DrawRect(UseBtnBgCol, UseBtnX, UseBtnY, UseBtnW, UseBtnH);
-				HUD->DrawLine(UseBtnX, UseBtnY, UseBtnX + UseBtnW, UseBtnY, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
-				HUD->DrawLine(UseBtnX, UseBtnY + UseBtnH, UseBtnX + UseBtnW, UseBtnY + UseBtnH, FLinearColor(0.4f, 0.7f, 1.0f, 0.5f), 1.0f);
-				HUD->DrawText(bIsReadable ? TEXT("阅读") : TEXT("使用"), FLinearColor::White, UseBtnX + 14.0f, UseBtnY + 5.0f, nullptr, 0.78f);
+		// 底部操作按钮区
+		const float BtnY = BodyY + BodyH - 50.0f;
+		const float DropW = 148.0f;
+		const float DropH = 34.0f;
+		const float DropX = InspX + InspW - DropW - 18.0f;
+		HUD->InventoryInspectorDropRect = FBox2D(FVector2D(DropX, BtnY), FVector2D(DropX + DropW, BtnY + DropH));
+		const bool bDropHov = (HUD->HoveredDropItemIndex == HUD->SelectedInventorySlotIndex);
+		HUD->DrawRect(bDropHov ? FLinearColor(0.76f, 0.24f, 0.18f, 0.96f) : FLinearColor(0.24f, 0.14f, 0.16f, 0.92f), DropX, BtnY, DropW, DropH);
+		HUD->DrawLine(DropX, BtnY, DropX + DropW, BtnY, FLinearColor(0.85f, 0.40f, 0.35f), 1.0f);
+		HUD->DrawText(TEXT("丢弃 1 件 [R]"), FLinearColor::White, DropX + 26.0f, BtnY + 8.0f, nullptr, 0.88f);
 
-				LeftAnchorX = UseBtnX;
-			}
-
-			// Stolen Badge (to the left of the use/drop buttons)
-			if (Stack.bIsStolen)
-			{
-				const float BadgeW = 76.0f;
-				const float BadgeH = 22.0f;
-				const float BadgeX = LeftAnchorX - BadgeW - 8.0f;
-				const float BadgeY = ItemY + 7.0f;
-
-				HUD->DrawRect(FLinearColor(0.7f, 0.15f, 0.15f, 0.9f), BadgeX, BadgeY, BadgeW, BadgeH);
-				HUD->DrawText(TEXT("[红标赃物]"), FLinearColor::White, BadgeX + 6.0f, BadgeY + 4.0f, nullptr, 0.72f);
-			}
-
-			ItemY += RowH + 6.0f;
+		if (SelMeta.bUsable)
+		{
+			const float UseW = 192.0f;
+			const float UseH = 34.0f;
+			const float UseX = InspX + 18.0f;
+			HUD->InventoryInspectorUseRect = FBox2D(FVector2D(UseX, BtnY), FVector2D(UseX + UseW, BtnY + UseH));
+			const bool bUseHov = (HUD->HoveredUseItemIndex == HUD->SelectedInventorySlotIndex);
+			const FLinearColor UseBg = SelMeta.bReadable
+				? (bUseHov ? FLinearColor(0.82f, 0.60f, 0.16f, 0.98f) : FLinearColor(0.46f, 0.34f, 0.12f, 0.94f))
+				: (bUseHov ? FLinearColor(0.20f, 0.70f, 0.36f, 0.98f) : FLinearColor(0.14f, 0.44f, 0.24f, 0.94f));
+			HUD->DrawRect(UseBg, UseX, BtnY, UseW, UseH);
+			HUD->DrawLine(UseX, BtnY, UseX + UseW, BtnY, GoldTitle, 1.2f);
+			const TCHAR* ActionLabel = SelMeta.bReadable ? TEXT("研读全文")
+				: (SelStack.ItemID == FName(TEXT("Item_SedativeVial")) ? TEXT("自主鉴毒 / 审视") : TEXT("使用 / 消耗"));
+			HUD->DrawText(ActionLabel, FLinearColor::White, UseX + 46.0f, BtnY + 8.0f, nullptr, 0.90f);
 		}
 	}
 	else
 	{
-		HUD->DrawText(TEXT("(行囊中空空如也，可在场景中准心对准物品按 [E] 拾取)"),
-			FLinearColor(0.6f, 0.65f, 0.7f), RightX + 16.0f, ItemY + 20.0f, nullptr, 0.8f);
+		HUD->DrawText(TEXT("该分类下行囊空空如也\n\n在场景中对准物件按 [E] 拾取，或切换上方物品分类筛选。"),
+			FLinearColor(0.62f, 0.68f, 0.78f), InspX + 24.0f, BodyY + 48.0f, nullptr, 0.92f);
 	}
 
-	// 4. Footer Hint
-	HUD->DrawText(TEXT("• 提示: 点击物品右侧 [丢弃] 可将其掷回现实场景 | 移动时按 [R] 快捷抛掷 | 点击右上角 [✕ 关闭] 或按 [I/Esc] 恢复自由移动"),
-		FLinearColor(0.45f, 0.75f, 1.0f, 0.9f), ModalX + 20.0f, ModalY + ModalH - 18.0f, nullptr, 0.75f);
+	HUD->DrawText(TEXT("[I/Tab] 关闭行囊  ·  [K] 切换角色属性档案  ·  点击槽位检视物品详述与图标"),
+		FLinearColor(0.68f, 0.74f, 0.82f), ModalX + 20.0f, ModalY + ModalH - 22.0f, nullptr, 0.86f);
 }
 
 

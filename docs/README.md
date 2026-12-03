@@ -42,7 +42,8 @@ Agent 或接手工程师在修改代码、配置资产、编译测试前 **MUST*
 
 * **工具脚本（[C_工具脚本/](C_工具脚本/)）**：
   * [check_slot_enums.py](C_工具脚本/check_slot_enums.py)：5-Slot `[T][M][E][F][G]` 与 Step 2 通用 7-Slot `[T][M][E][F][R][A][X]` 枚举文档静态校验器。
-  * [lint_mirehaven_dialogue.py](../Scripts/lint_mirehaven_dialogue.py)：修道院三张静态台词 CSV（`DT_EntityDisplayNames` / `L1` / `L2`）字段、字数、占位符与变体重复度 Linter。
+  * [lint_mirehaven_dialogue.py](../Scripts/lint_mirehaven_dialogue.py)：修道院三张静态台词 CSV（`DT_EntityDisplayNames` / `L1` / `L2`）与扁平话题卡（`Mirehaven_Topics.csv`）的字段、禁词与变体 Linter。
+  * [generate_topic_variants.py](../Scripts/generate_topic_variants.py)：话题卡情绪变体与重访文案离线批处理扩写脚本（支持 `--mock` 与并发 API）。
   * [verify_scheme8_math.py](C_工具脚本/verify_scheme8_math.py)：三区段临界博弈数值模型验算脚本。
   * [verify_tokenizer_budget.py](C_工具脚本/verify_tokenizer_budget.py)：已封存 0.5B POC 分词器 Token 预算验算脚本。
 * **历史归档（`Z_历史归档/`，只读留存，不参与现行开发指导）**：

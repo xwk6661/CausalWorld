@@ -66,6 +66,7 @@ UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateMirehavenDefaultRule
 		Asset->ValidTargets = {
 			FName(TEXT("None")),
 			FName(TEXT("Item_SedativeVial")),
+			FName(TEXT("Item_AconiteResidue")),
 			FName(TEXT("Item_FakePlagueNote")),
 			FName(TEXT("Item_LockpickSet")),
 			FName(TEXT("Item_ApothecaryNote")),

@@ -7,14 +7,18 @@
 Speaker: 草药商·涅拉
 Emotion: ALERT
 Text: 先把话说在前头，堂前信使暴毙跟我这间地窖药房半点关系都没有。我只做正经草药、伤药和一些上不得台面的小门路买卖。你需要我检验药水毒理、置办趁手的【万能开锁工具】，还是打听怎么钻出这间地窖？只要筹码公道，一切好谈。
+RevisitText: 「有话直说，地窖里炭火正旺着。要验药、买卖，还是问别的事？」
 Tail: 在这兵荒马乱的山谷里，我只帮拿得出实在银币或筹码的聪明人办事。
   * 「我仔细看过信使尸体——他口唇青紫、衣领带着苦杏仁和草药味，这是什么毒？」
     [channel 1]
     [require_fact Fact_Mirehaven_CorpseExamined]
+    [require_not_belief Belief.Player.PoisonIsAconite]
+    [oneshot]
     [goto CorpseClueNera]
   * 「我从尸体上取到了这瓶【残余毒药瓶】，你能验出里面的成分吗？」
     [channel 1]
     [require Item_SedativeVial]
+    [require_not_belief Belief.Player.PoisonIsAconite]
     [goto GuideTestPoison]
   * 「我手里这张【药房出库单】……好像记着些不寻常的药料去向。」
     [channel 1]
@@ -25,23 +29,40 @@ Tail: 在这兵荒马乱的山谷里，我只帮拿得出实在银币或筹码�
     [goto AskGoodsAndVent]
   * 询问安神药水、乌头碱的药理门道，以及你和修道院这几人的关系
     [channel 1]
+    [oneshot]
     [goto AskMedicineLore]
   * 询问院里另外三个人（维尔、科沃斯、多恩）最近的可疑举动
     [channel 1]
     [goto AskOthers]
-  * 【请求毒理检验 / 委托服务】提交药瓶验毒或索要特定文书……
+  * 【当面委托 / 验毒鉴物】提出药理查验或托她私下拟定文书……
     [channel 3]
     [goto OpenServiceTray]
-  * 【购买工具 / 通风口交易】花银币购置开锁器或解锁地窖通风口……
+  * 【钱货交易 / 买锁借道】用银币或随身筹码做笔买卖……
     [channel 3]
     [goto OpenTradeTray]
+  * 暂且告辞
+    [goto end]
 
 :AskGoodsAndVent
 Speaker: 草药商·涅拉
 Emotion: GREED
 Text: 痛快人我就直说了。一套精工【万能开锁工具】实价【25 枚银币】，拿着它蹲伏避开守卫耳目，足够撬开上面院长的偏殿书房门，或者撬开我身后这扇【地窖潜行铁栅】溜出山谷。要是懒得自己动手撬，付我【15 枚银币】打点通风口机关，我也乐意直接替你松开暗栓。
+RevisitText: 「开锁工具二十五枚银币，地窖暗栅暗栓十五枚——打算办哪一桩？」
 Tail: 不过事先说好，正门和钟楼那种圣座重锁，这套开锁器可撬不动。
-  * 【购买工具 / 通风口交易】用银币购买开锁工具或解锁通风口……
+  * 「这是二十五枚银币，把那套【万能开锁工具】卖给我吧。」
+    [channel 1]
+    [require_coins 25]
+    [event Act.Mirehaven.BuyLockpick]
+    [oneshot]
+    [goto LockpickBoughtConfirm]
+  * 「这是十五枚银币——替我挑开地窖东角那扇潜行铁栅的暗栓。」
+    [channel 1]
+    [require_coins 15]
+    [require_not_truth Truth.Vent.Unlocked]
+    [event Act.Mirehaven.OpenVent]
+    [oneshot]
+    [goto VentOpenedConfirm]
+  * 【换别的东西谈条件】摊开随身物件与她细谈交易……
     [channel 3]
     [goto OpenTradeTray]
   * 回到刚才的话题
@@ -49,12 +70,27 @@ Tail: 不过事先说好，正门和钟楼那种圣座重锁，这套开锁器�
   * 我先筹备一下银币
     [goto end]
 
+:LockpickBoughtConfirm
+Speaker: 草药商·涅拉
+Emotion: COOPERATIVE
+Text: 二十五枚银币点清了，这套【万能开锁工具】归你！记住正门大锁撬不开，蹲下身避开耳目再去试试书房门或地窖铁栅吧。
+  * 收好开锁器，再聊聊别的事
+    [goto Greeting]
+
+:VentOpenedConfirm
+Speaker: 草药商·涅拉
+Emotion: COOPERATIVE
+Text: 十五枚银币收妥——地窖东角那扇【潜行铁栅】的暗栓我已经替你挑开了，蹲下身钻出去就是修道院外。
+  * 多谢指路，换个话题
+    [goto Greeting]
+
 :AskMedicineLore
 Speaker: 草药商·涅拉
 Emotion: CALM
 Text: 我早年跟过行脚医官，逃难后才借科沃斯院长的地窖搭了药架。平时来往驿站的信使最爱买普通安神水压惊——可安神水本身无色无味，一旦有人往里偷偷掺入提纯过的【乌头碱残粉】，喝下去半刻钟内就会麻痹心肺、口唇发青，外行裁判官只看表面还以为是急症猝死。
   * 「这么说，有人故意借安神水掩盖下毒？」
     [channel 1]
+    [oneshot]
     [goto AskOthers]
   * 回到刚才的话题
     [goto Greeting]
@@ -63,8 +99,10 @@ Text: 我早年跟过行脚医官，逃难后才借科沃斯院长的地窖搭�
 Speaker: 草药商·涅拉
 Emotion: SUSPICIOUS
 Text: 院长科沃斯虽说爱贪点私酒小利，可人还不算坏，至少愿意留我在这避风头，酒桶后面就藏着他的小金库；商队那个多恩可就难缠了，前两日偷偷找我打听乌头碱能不能用粗盐水掩盖苦味，被我糊弄过去了，谁知道他车箱里到底藏着什么！至于维尔……那位大人只信铁证和酷刑，我可不想撞到他枪口上。
+RevisitText: 「院里那几人的底细，你还有哪处拿不准？」
   * 「多恩找你打听过乌头碱掩味？你为什么不告诉维尔？」
     [channel 1]
+    [oneshot]
     [goto AskWhyNeraQuiet]
   * 回到刚才的话题
     [goto Greeting]
@@ -79,19 +117,33 @@ Text: 傻话！多恩的商队伙计个个腰里别着刀，真撕破脸他们�
 :CorpseClueNera
 Speaker: 草药商·涅拉
 Emotion: SUSPICIOUS
-Text: 口唇呈暗青紫色、呼吸骤停又带着苦杏仁辛辣气味？听起来十有八九是生草乌或乌头碱急性中毒！不过光靠口头描述可定不了案——要是能从尸体旁摸出残留药瓶，放进服务盘让我当面闻一闻沉淀，我就能替你确证成分。
+Text: 口唇呈暗青紫色、呼吸骤停又带着苦杏仁辛辣气味？听起来十有八九是生草乌或乌头碱急性中毒！不过光靠口头描述可定不了案——要是能从尸体旁摸出残留药瓶，拿来给我当面嗅一嗅沉淀，我就能替你确证成分。
   * 回到刚才的话题
     [goto Greeting]
 
 :GuideTestPoison
 Speaker: 草药商·涅拉
 Emotion: SUSPICIOUS
-Text: 这玻璃瓶确实是安神药水的制式，只是瓶底沉了一层灰白结晶……把瓶子放进交涉服务盘正式委托我检验，我只需一嗅便能分清究竟是普通安神水还是致命乌头碱。不过丑话说在前头，真查出谋杀毒物，你可别在裁判官面前提是我挑的头。
-Tail: 切入交涉盘选【请求服务】加上毒药瓶发起委托就行。
-  * 【请求毒理检验】立刻提交【残余毒药瓶】做毒理检验……
+Text: 这玻璃瓶确实是安神药水的制式，只是瓶底沉了一层灰白结晶……你把瓶塞拔开递过来让我贴近一嗅，便能分清究竟是普通安神水还是致命乌头碱。不过丑话说在前头，真查出谋杀毒物，你可别在裁判官面前提是我挑的头。
+Tail: 只要你点头托我查验，我现在就能替你试出真假。
+  * 「拜托你当面替我验一验这瓶残液——放心，绝不牵连你。」
+    [channel 1]
+    [require Item_SedativeVial]
+    [require_not_belief Belief.Player.PoisonIsAconite]
+    [event Act.Mirehaven.TestVial]
+    [oneshot]
+    [goto VialTestedConfirm]
+  * 【另做他想 / 改提别的事】摊开筹码细谈……
     [channel 3]
     [goto OpenServiceTray]
   * 回到刚才的话题
+    [goto Greeting]
+
+:VialTestedConfirm
+Speaker: 草药商·涅拉
+Emotion: ALERT
+Text: 这股刺鼻的苦杏仁回甘错不了——是提纯过的致命乌头碱！信使绝非病死，真凶用安神药水作了掩护。你既然知道了实情，拿着结论自己斟酌怎么去见维尔吧，切忌提我的名字！
+  * 记下了，聊聊别的事
     [goto Greeting]
 
 :AskNote
