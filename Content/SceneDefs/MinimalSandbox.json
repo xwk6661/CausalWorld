@@ -1,4 +1,6 @@
 {
+  "SchemaVersion": 2,
+  "PackID": "MinimalSandbox",
   "SceneName": "MinimalSandbox",
   "PlayerStart": { "Location": [0, -900, 100], "Yaw": 90 },
   "Ground": { "Center": [0, 0, -25], "Extent": [1500, 1500] },
@@ -8,6 +10,54 @@
     "Truth.Minimal.LedgerTaken": "false",
     "Truth.Minimal.GateOpened": "false"
   },
+  "Factions": [
+    { "FactionID": "Faction.Guard", "DisplayName": "工坊守卫", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": ["EnforceLaw"] },
+    { "FactionID": "Faction.Merchant", "DisplayName": "货栈行商", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [] }
+  ],
+  "FactionMatrixSeeds": [
+    { "FactionA": "Faction.Guard", "FactionB": "Faction.Merchant", "Relation": 15 }
+  ],
+  "Zones": [
+    {
+      "ZoneID": "Zone_Min_Yard",
+      "DisplayName": "工坊前院",
+      "Center": [0, 0, 0],
+      "Extent": [900, 900, 200],
+      "ControllingFactionID": "Faction.Guard",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": { "GateAccess": "Restricted" }
+    }
+  ],
+  "ItemOntologies": [
+    {
+      "ItemID": "Item_Min_Seal",
+      "DisplayName": "工坊火漆印",
+      "Description": "与库房门锁封印相符的工坊火漆印章。",
+      "Category": "Evidence",
+      "Rarity": "KeyItem",
+      "CausalProperties": ["OfficialSeal"],
+      "bCanPlant": true
+    },
+    {
+      "ItemID": "Item_Min_StoreKey",
+      "DisplayName": "库房铜匙",
+      "Description": "开启库房木门与工具箱的铜制钥匙。",
+      "Category": "Evidence",
+      "Rarity": "KeyItem",
+      "CausalProperties": ["Key"],
+      "bCanPlant": false
+    },
+    {
+      "ItemID": "Item_Min_Ledger",
+      "DisplayName": "工坊出入账册",
+      "Description": "记录仓库物资出入明细的私密账册。",
+      "Category": "Document",
+      "Rarity": "KeyItem",
+      "CausalProperties": ["IncriminatingEvidence", "BlackmailLeverage"],
+      "bCanPlant": true,
+      "bReadable": true
+    }
+  ],
   "NPCs": [
     {
       "NPCID": "NPC_Min_Steward",
@@ -15,7 +65,8 @@
       "Faction": "Faction.Guard",
       "Location": [450, 250, 96],
       "Yaw": 200,
-      "DialogueScript": "Narrative/Dialogues/Minimal_Steward.dialogue",
+      "RoleTags": ["Role.Authority", "Trait.Brave"],
+      "Capabilities": ["EnforceLaw", "UnlockAccess"],
       "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief"],
       "ValidTargets": ["Gate_Min_Storehouse", "Chest_Min_Locked", "Item_Min_Seal", "Item_Min_Ledger"],
       "InitialBeliefs": {
@@ -24,6 +75,9 @@
       },
       "PocketItems": [
         { "ItemID": "Item_Min_StoreKey", "Count": 1, "Weight": 0.2, "Value": 80 }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_Min_Steward", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [450, 250, 96], "AcceptanceRadius": 90 }
       ]
     },
     {
@@ -32,7 +86,8 @@
       "Faction": "Faction.Merchant",
       "Location": [-450, 250, 96],
       "Yaw": 160,
-      "DialogueScript": "Narrative/Dialogues/Minimal_Broker.dialogue",
+      "RoleTags": ["Role.Merchant"],
+      "Capabilities": ["TradeTools"],
       "AllowedVerbs": ["TransferItem", "UpdateBelief"],
       "ValidTargets": ["Item_Min_Seal", "Item_Min_Ledger"],
       "InitialBeliefs": {
@@ -40,6 +95,9 @@
       },
       "PocketItems": [
         { "ItemID": "Item_PlayerCoins", "Count": 30, "Weight": 0.01, "Value": 1 }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_Min_Broker", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [-450, 250, 96], "AcceptanceRadius": 90 }
       ]
     }
   ],
@@ -88,7 +146,32 @@
       "bIsLocked": true,
       "RequiredKeyID": "Item_Min_StoreKey",
       "bAllowLockpickItem": false,
-      "InspectionLead": "一扇包铁边的厚木门，门缝里透出陈年谷物的气味。"
+      "InspectionLead": "一扇包铁边的厚木门，门缝里透出陈年谷物的气味。",
+      "PropTags": ["Prop.ExitGate"]
+    }
+  ],
+  "QuestFrames": [
+    {
+      "QuestID": "Q_Min_Storehouse",
+      "Title": "工坊秘账",
+      "Summary": "调查工坊失踪火漆印并取得库房出入账册。",
+      "InitialLifecycle": "Active",
+      "InvolvedNPCs": ["NPC_Min_Steward", "NPC_Min_Broker"],
+      "InvolvedFactions": ["Faction.Guard", "Faction.Merchant"],
+      "ResolutionPredicateGroups": [
+        { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_Min_Ledger", "Threshold": 1 }] }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Obj_Min_OpenStorehouse",
+          "LogSummary": "取得凭据开启库房并获取工坊出入账册",
+          "JumpablePolicy": "Full",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_Min_Ledger", "Threshold": 1 }] }
+          ],
+          "InvalidationPredicateGroups": []
+        }
+      ]
     }
   ]
 }

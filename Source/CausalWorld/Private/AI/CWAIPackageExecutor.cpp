@@ -1,7 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "AI/CWAIController.h"
-#include "AI/CWCognitiveScheduler.h"
+#include "AI/CWNPCStrategyService.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -19,6 +19,7 @@
 #include "Combat/CWWeaponDataAsset.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Interaction/CWSmartObjectRegistrySubsystem.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -36,43 +37,25 @@ void UCWAIPackageExecutor::ExecuteCurrentPackage(ACWAIController* AI, float Delt
 	}
 	AI->LastPackageExecutedFrame = GFrameCounter;
 
-	switch (AI->CurrentPackage.PackageType)
+	using FPackageHandlerFn = void(*)(ACWAIController*, float);
+	static const TMap<ECWAIPackageType, FPackageHandlerFn> HandlerRegistry = {
+		{ ECWAIPackageType::Patrol,          &UCWAIPackageExecutor::ExecutePatrolPackage },
+		{ ECWAIPackageType::Wander,          &UCWAIPackageExecutor::ExecuteWanderPackage },
+		{ ECWAIPackageType::Sentry,          &UCWAIPackageExecutor::ExecuteSentryPackage },
+		{ ECWAIPackageType::Investigate,     &UCWAIPackageExecutor::ExecuteInvestigatePackage },
+		{ ECWAIPackageType::Combat,          [](ACWAIController* C, float Dt) { C->ExecuteCombatPackage(Dt); } },
+		{ ECWAIPackageType::Flee,            &UCWAIPackageExecutor::ExecuteFleePackage },
+		{ ECWAIPackageType::Dialogue,        &UCWAIPackageExecutor::ExecuteDialoguePackage },
+		{ ECWAIPackageType::Yield,           &UCWAIPackageExecutor::ExecuteYieldPackage },
+		{ ECWAIPackageType::WorkStation,     &UCWAIPackageExecutor::ExecuteWorkStationPackage },
+		{ ECWAIPackageType::ReportEvent,     &UCWAIPackageExecutor::ExecuteReportEventPackage },
+		{ ECWAIPackageType::TerritoryEscort, &UCWAIPackageExecutor::ExecuteTerritoryEscortPackage },
+		{ ECWAIPackageType::GuardZone,       &UCWAIPackageExecutor::ExecuteGuardZonePackage }
+	};
+
+	if (const FPackageHandlerFn* Handler = HandlerRegistry.Find(AI->CurrentPackage.PackageType))
 	{
-	case ECWAIPackageType::Patrol:
-		AI->ExecutePatrolPackage(DeltaTime);
-		break;
-	case ECWAIPackageType::Wander:
-		AI->ExecuteWanderPackage(DeltaTime);
-		break;
-	case ECWAIPackageType::Sentry:
-		AI->ExecuteSentryPackage(DeltaTime);
-		break;
-	case ECWAIPackageType::Investigate:
-		AI->ExecuteInvestigatePackage(DeltaTime);
-		break;
-	case ECWAIPackageType::Combat:
-		AI->ExecuteCombatPackage(DeltaTime);
-		break;
-	case ECWAIPackageType::Flee:
-		AI->ExecuteFleePackage(DeltaTime);
-		break;
-	case ECWAIPackageType::Dialogue:
-		AI->ExecuteDialoguePackage(DeltaTime);
-		break;
-	case ECWAIPackageType::Yield:
-		AI->ExecuteYieldPackage(DeltaTime);
-		break;
-	case ECWAIPackageType::WorkStation:
-		AI->ExecuteWorkStationPackage(DeltaTime);
-		break;
-	case ECWAIPackageType::ReportEvent:
-		AI->ExecuteReportEventPackage(DeltaTime);
-		break;
-	case ECWAIPackageType::TerritoryEscort:
-		AI->ExecuteTerritoryEscortPackage(DeltaTime);
-		break;
-	default:
-		break;
+		(*Handler)(AI, DeltaTime);
 	}
 }
 
@@ -196,18 +179,17 @@ void UCWAIPackageExecutor::ExecuteSentryPackage(ACWAIController* AI, float Delta
 		if (AI->CurrentDwellTimer >= 5.0f)
 		{
 			AI->CurrentDwellTimer = 0.0f;
-			if (!AI->bIsContemplating && !AI->bTwoBeatActive && AI->AlertLevel == ECWAlertLevel::Normal)
+			if (!AI->bIsContemplating && !AI->bTwoBeatActive && AI->AlertLevel == ECWAlertLevel::Normal && FMath::RandRange(0, 100) < 35)
 			{
-				const FString NPCName = NPC->NPCID.ToString();
-				if (NPCName.Contains(TEXT("Corvus")) && FMath::RandRange(0, 100) < 35)
+				if (NPC->RoleTags.Contains(FName(TEXT("Role.Clergy"))))
 				{
 					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Bow") : TEXT("Talking")), 0.78f);
 				}
-				else if (NPCName.Contains(TEXT("Nera")) && FMath::RandRange(0, 100) < 35)
+				else if (NPC->RoleTags.Contains(FName(TEXT("Role.Merchant"))))
 				{
 					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Head_Nod_Yes") : TEXT("Talking")), 0.85f);
 				}
-				else if (NPCName.Contains(TEXT("Dorn")) && FMath::RandRange(0, 100) < 35)
+				else if (NPC->RoleTags.Contains(FName(TEXT("Role.Outlaw"))))
 				{
 					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Pointing_Gesture") : TEXT("Dismissing_Gesture")), 0.82f);
 				}
@@ -478,14 +460,13 @@ void UCWAIPackageExecutor::ExecuteReportEventPackage(ACWAIController* AI, float 
 	}
 
 	ACWNPCCharacter* TargetAuthority = nullptr;
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 	{
-		if (ACWNPCCharacter* Candidate = *It)
+		if (ACWNPCCharacter* Candidate = Spatial->FindNPCByID(AI->CurrentPackage.TargetEntityID, true))
 		{
-			if (Candidate != NPC && !Candidate->IsDead() && Candidate->NPCID == AI->CurrentPackage.TargetEntityID)
+			if (Candidate != NPC)
 			{
 				TargetAuthority = Candidate;
-				break;
 			}
 		}
 	}
@@ -541,16 +522,22 @@ void UCWAIPackageExecutor::ExecuteReportEventPackage(ACWAIController* AI, float 
 				}
 				else
 				{
-					GM->WorldSimulation->SetNPCBelief(AI->CurrentPackage.ReportBeliefKey, AI->CurrentPackage.ReportBeliefValue);
+					GM->WorldSimulation->SetIsolatedNPCBelief(
+						NPC->NPCID,
+						AI->CurrentPackage.ReportBeliefKey,
+						AI->CurrentPackage.ReportBeliefValue,
+						0.85f,
+						ECWBeliefSource::DirectWitness,
+						NPC->NPCID);
 				}
 			}
 		}
 
 		if (TargetAuthority)
 		{
-			if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+			if (UCWNPCStrategyService* StrategySvc = World->GetSubsystem<UCWNPCStrategyService>())
 			{
-				CogScheduler->RequestReplanForNPC(
+				StrategySvc->RequestReplanForNPC(
 					TargetAuthority,
 					0.85f,
 					FString::Printf(TEXT("HeardReportFrom:%s"), *NPC->NPCID.ToString()),
@@ -571,8 +558,7 @@ void UCWAIPackageExecutor::ExecuteReportEventPackage(ACWAIController* AI, float 
 	if (AI->CurrentDwellTimer >= 2.2f)
 	{
 		const FName CompletedName = AI->CurrentPackage.PackageName;
-		AI->RemoveRegisteredPackageByName(CompletedName);
-		AI->EvaluateActivePackage();
+		AI->NotifyPackageFinished(CompletedName, ECWPackageCompletionStatus::Succeeded);
 	}
 }
 
@@ -791,6 +777,56 @@ void UCWAIPackageExecutor::AdvancePatrolWaypoint(ACWAIController* AI)
 
 	AI->CurrentDestination = AI->CurrentPackage.PatrolWaypoints[AI->CurrentWaypointIndex];
 	UE_LOG(LogCW, Log, TEXT("[AIPatrol] 巡逻进阶至路点 [%d]: %s"), AI->CurrentWaypointIndex, *AI->CurrentDestination.ToString());
+}
+
+void UCWAIPackageExecutor::ExecuteGuardZonePackage(ACWAIController* AI, float DeltaTime)
+{
+	if (!AI) { return; }
+	ACWNPCCharacter* NPC = AI->GetControlledNPC();
+	UWorld* World = AI->GetWorld();
+	if (!NPC || NPC->IsDead() || !World) { return; }
+
+	const FVector GuardSpot = AI->CurrentPackage.AnchorLocation.IsNearlyZero()
+		? NPC->InitialSpawnLocation
+		: AI->CurrentPackage.AnchorLocation;
+	const FVector PawnLoc = NPC->GetActorLocation();
+	const float AcceptRadius = FMath::Max(85.0f, AI->CurrentPackage.AcceptanceRadius);
+
+	if (FVector::Dist2D(PawnLoc, GuardSpot) > AcceptRadius)
+	{
+		AI->SetActionState(ECWAIActionState::Moving);
+		AI->DriveMovementTowards(GuardSpot, AcceptRadius, 1.0f, true);
+		return;
+	}
+
+	AI->StopMovement();
+	AI->SetActionState(ECWAIActionState::Dwelling);
+	if (!AI->bReportDelivered)
+	{
+		AI->bReportDelivered = true;
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation && !AI->CurrentPackage.TargetZoneID.IsNone())
+			{
+				GM->WorldSimulation->SetZoneFlag(AI->CurrentPackage.TargetZoneID, FName(TEXT("GateAccess")), TEXT("Locked"));
+				GM->WorldSimulation->SetZoneAlertState(AI->CurrentPackage.TargetZoneID, FName(TEXT("Zone.Guarded")));
+			}
+		}
+		if (AI->AlertLevel == ECWAlertLevel::Normal)
+		{
+			AI->SetAlertLevel(ECWAlertLevel::Suspicious);
+		}
+	}
+
+	if (AI->CurrentPackage.bAutoCompleteAfterDwell)
+	{
+		AI->CurrentDwellTimer += DeltaTime;
+		if (AI->CurrentDwellTimer >= FMath::Max(0.5f, AI->CurrentPackage.DwellTimeMin))
+		{
+			const FName DoneName = AI->CurrentPackage.PackageName;
+			AI->NotifyPackageFinished(DoneName, ECWPackageCompletionStatus::Succeeded);
+		}
+	}
 }
 
 void UCWAIPackageExecutor::PickNextWanderDestination(ACWAIController* AI)

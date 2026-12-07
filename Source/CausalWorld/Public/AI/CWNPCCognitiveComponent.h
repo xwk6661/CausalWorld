@@ -119,6 +119,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Dialogue")
 	bool bHasValidGreetingBrief = false;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Strategy")
+	ECWRumorStrategy ActiveRumorStrategy = ECWRumorStrategy::None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Strategy")
+	FString ActiveDealTerms;
+
 private:
 	uint32 CognitiveEpoch = 1;
 

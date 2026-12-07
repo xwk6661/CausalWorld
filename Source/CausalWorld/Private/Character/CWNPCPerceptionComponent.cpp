@@ -7,6 +7,7 @@
 #include "Core/CWHUD.h"
 #include "Core/CWLog.h"
 #include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
@@ -183,14 +184,17 @@ void UCWNPCPerceptionComponent::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 		return;
 	}
 
-	// 遍历世界中的同阵营守卫
-	for (TActorIterator<ACWNPCCharacter> It(NPC->GetWorld()); It; ++It)
+	// 空间分区邻域查询同阵营守卫（替代全图 TActorIterator）
+	if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(NPC->GetWorld()))
 	{
-		ACWNPCCharacter* Ally = *It;
-		if (!Ally || Ally == NPC || Ally->IsDead())
+		TArray<ACWNPCCharacter*> NearbyNPCs;
+		Spatial->QueryNPCsInRadius(NPC->GetActorLocation(), NPC->PerceptionSightDistance + 300.0f, NearbyNPCs, true);
+		for (ACWNPCCharacter* Ally : NearbyNPCs)
 		{
-			continue;
-		}
+			if (!Ally || Ally == NPC || Ally->IsDead())
+			{
+				continue;
+			}
 
 		const FString AllyRole = Ally->SpecialStats ? Ally->SpecialStats->RoleName.ToString() : FString();
 		if (!AllyRole.Contains(TEXT("Guard")))
@@ -252,6 +256,7 @@ void UCWNPCPerceptionComponent::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 					);
 				}
 			}
+		}
 		}
 	}
 }
@@ -414,17 +419,20 @@ void UCWNPCPerceptionComponent::DrawPerceptionDebug(float DeltaTime)
 		PrevCirclePt = NextCirclePt;
 	}
 
-	// 4. 守卫联防互保视线连线
+	// 4. 守卫联防互保视线连线（空间网格邻域查询）
 	const FString MyRole = NPC->SpecialStats ? NPC->SpecialStats->RoleName.ToString() : FString();
 	if (MyRole.Contains(TEXT("Guard")))
 	{
-		for (TActorIterator<ACWNPCCharacter> AllyIt(World); AllyIt; ++AllyIt)
+		if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 		{
-			ACWNPCCharacter* Ally = *AllyIt;
-			if (!Ally || Ally == NPC || Ally->bIsDead)
+			TArray<ACWNPCCharacter*> NearbyAllies;
+			Spatial->QueryNPCsInRadius(NPC->GetActorLocation(), NPC->PerceptionSightDistance + 300.0f, NearbyAllies, true);
+			for (ACWNPCCharacter* Ally : NearbyAllies)
 			{
-				continue;
-			}
+				if (!Ally || Ally == NPC || Ally->bIsDead)
+				{
+					continue;
+				}
 
 			const FString AllyRole = Ally->SpecialStats ? Ally->SpecialStats->RoleName.ToString() : FString();
 			if (AllyRole.Contains(TEXT("Guard")) && NPC < Ally) // 每对守卫仅绘制一次
@@ -439,6 +447,7 @@ void UCWNPCPerceptionComponent::DrawPerceptionDebug(float DeltaTime)
 				}
 			}
 		}
+	}
 	}
 
 	// 5. 头顶 3D 状态看板 (Billboard)

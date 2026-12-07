@@ -11,11 +11,10 @@
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWTagMatcher.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
-#include "Dialogue/CWAgentMind.h"
+#include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Dialogue/CWSemanticProvider.h"
-#include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
@@ -29,7 +28,8 @@
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
 #include "AI/CWKnowledgePropagationSubsystem.h"
-#include "AI/CWCognitiveScheduler.h"
+#include "AI/CWQuestArbiterService.h"
+#include "AI/CWNPCStrategyService.h"
 #include "Core/CWSaveManager.h"
 #include "Core/CWHUD.h"
 #include "Inventory/CWItemActor.h"
@@ -60,8 +60,6 @@ ACWGameModeBase::ACWGameModeBase()
 	WorldState = nullptr;
 	WorldSimulation = nullptr;
 	TagMatcher = nullptr;
-	QuestSubsystem = nullptr;
-	AgentMind = nullptr;
 	SaveManager = nullptr;
 	BenchmarkRunner = nullptr;
 
@@ -106,16 +104,23 @@ void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, F
 	// 2. 初始化权威单写者世界模拟器 (WorldSimulation)
 	WorldSimulation = NewObject<UCWWorldSimulation>(this, TEXT("WorldSimulation"));
 	WorldSimulation->Initialize(WorldState);
-	WorldSimulation->OnWorldEventEmitted.AddDynamic(this, &ACWGameModeBase::HandleLiveWorldEvent);
 	if (UWorld* World = GetWorld())
 	{
 		if (UCWKnowledgePropagationSubsystem* KnowledgeBus = World->GetSubsystem<UCWKnowledgePropagationSubsystem>())
 		{
 			KnowledgeBus->BindToWorldSimulation(WorldSimulation);
 		}
-		if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+		if (UCWNPCStrategyService* StrategySvc = World->GetSubsystem<UCWNPCStrategyService>())
 		{
-			CogScheduler->BindToWorldSimulation(WorldSimulation);
+			StrategySvc->BindToWorldSimulation(WorldSimulation);
+		}
+		if (UCWQuestWebSubsystem* QuestWeb = World->GetSubsystem<UCWQuestWebSubsystem>())
+		{
+			QuestWeb->BindToWorldSimulation(WorldSimulation);
+		}
+		if (UCWQuestArbiterService* Arbiter = World->GetSubsystem<UCWQuestArbiterService>())
+		{
+			Arbiter->BindToWorldSimulation(WorldSimulation);
 		}
 	}
 
@@ -123,16 +128,9 @@ void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, F
 	TagMatcher = NewObject<UCWTagMatcher>(this, TEXT("TagMatcher"));
 	TagMatcher->InitializeDefaultRules();
 
-	// 4. 初始化声明式任务图谱子系统并挂载世界模拟器写出口
-	QuestSubsystem = NewObject<UCWDeclarativeQuestSubsystem>(this, TEXT("QuestSubsystem"));
-	QuestSubsystem->Initialize(WorldSimulation);
-
-	// 5. 初始化 5-Slot 语义微图推理中枢
-	AgentMind = NewObject<UCWAgentMind>(this, TEXT("AgentMind"));
-	AgentMind->Initialize(TagMatcher);
-
-	// 5.5 初始化 Step 2 异步语义路由、受控文本组装与通用调度器
+	// 4. 初始化异步传输与受控文本组装/交互服务
 	SemanticProvider = NewObject<UCWHttpSemanticProvider>(this, TEXT("SemanticProvider"));
+	SemanticProvider->EnsureConfigLoaded();
 	TextAssembler = NewObject<UCWTextAssembler>(this, TEXT("TextAssembler"));
 	InteractionDispatcher = NewObject<UCWInteractionFlowDispatcher>(this, TEXT("InteractionDispatcher"));
 
@@ -250,12 +248,15 @@ void ACWGameModeBase::StartPlay()
 			}, 3.0f, false);
 			}
 		}
-		else if (MapName.Contains(TEXT("Mirehaven")))
+		FString CleanMapName = MapName;
+		CleanMapName.RemoveFromStart(TEXT("L_"));
+		const FString ContentPackPath = FPaths::ProjectContentDir() / TEXT("ContentPacks") / (CleanMapName + TEXT(".json"));
+		if (FPaths::FileExists(ContentPackPath))
 		{
-			SetupMirehavenAbbeyScene();
-			if (FParse::Param(FCommandLine::Get(), TEXT("cwmirehavenprobe")))
+			SetupContentPackScene(TEXT("ContentPacks/") + CleanMapName + TEXT(".json"));
+			if (FParse::Param(FCommandLine::Get(), TEXT("cwsceneprobe")))
 			{
-				RunMirehavenVisualProbe();
+				RunScenarioVisualProbe(CleanMapName);
 			}
 		}
 		else if (MapName.Contains(TEXT("MinimalSandbox")))
@@ -298,91 +299,6 @@ void ACWGameModeBase::RunHeadlessBenchmark(const FString& Scenario)
 }
 
 
-void ACWGameModeBase::HandleLiveWorldEvent(const FCWWorldEvent& EmittedEvent)
-{
-	if (!QuestSubsystem || QuestSubsystem->RegisteredNodes.Num() == 0 || !EmittedEvent.EventTag.IsValid())
-	{
-		return;
-	}
-
-	if (QuestSubsystem->CurrentActiveNodeID == FName(TEXT("Node_Gate_Passed")))
-	{
-		return;
-	}
-
-	FCWRouterOutput LiveRouter;
-	LiveRouter.Tier = ECWTier::Decisive;
-	LiveRouter.Emotion = ECWEmotion::Calm;
-	LiveRouter.Feedback = ECWFeedback::FB_01;
-	LiveRouter.GapReason = ECWGapReason::None;
-
-	static const FGameplayTag GateOpenTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false);
-	static const FGameplayTag DoorUnlockTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Door.Unlock")), false);
-	static const FGameplayTag StealthUnlockTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Stealth.Unlocked")), false);
-	static const FGameplayTag PermitIssuedTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Permit.Issued")), false);
-	static const FGameplayTag FencedTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Item.Fenced")), false);
-	static const FGameplayTag InspectedTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Item.Inspected")), false);
-	static const FGameplayTag TheftTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Theft")), false);
-	static const FGameplayTag PickpocketTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Pickpocket")), false);
-	static const FGameplayTag DeathTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Combat.Death")), false);
-	static const FGameplayTag FactActionTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Cat.Fact.WorldAction")), false);
-
-	const FGameplayTag& Tag = EmittedEvent.EventTag;
-	if (Tag == FactActionTag && EmittedEvent.TargetID == FName(TEXT("Fact.Milestone.NorthGatePassed")))
-	{
-		if (QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Confront_NorthGate")) &&
-			QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Gate_Passed")))
-		{
-			QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Confront_NorthGate")), LiveRouter);
-		}
-		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Gate_Passed")), LiveRouter);
-	}
-	else if (Tag == GateOpenTag || Tag == DoorUnlockTag || Tag == StealthUnlockTag ||
-		(Tag == FactActionTag && EmittedEvent.TargetID == FName(TEXT("Fact.Guard.Yielded"))))
-	{
-		if (QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Confront_NorthGate")) &&
-			QuestSubsystem->CurrentActiveNodeID != FName(TEXT("Node_Gate_Passed")))
-		{
-			QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Confront_NorthGate")), LiveRouter);
-		}
-		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Gate_Passed")), LiveRouter);
-	}
-	else if (Tag == PermitIssuedTag)
-	{
-		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Approach_Bailiff")), LiveRouter);
-	}
-	else if (Tag == FencedTag)
-	{
-		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Fence_Blackmarket")), LiveRouter);
-	}
-	else if (Tag == InspectedTag || Tag == TheftTag || Tag == PickpocketTag ||
-		(Tag == FactActionTag && EmittedEvent.TargetID == FName(TEXT("Clue_Secret_Ledger"))))
-	{
-		if (QuestSubsystem->CurrentActiveNodeID == FName(TEXT("Node_NorthGate_Start")))
-		{
-			QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Investigate_Kunesh")), LiveRouter);
-		}
-	}
-	else if (Tag == DeathTag && (EmittedEvent.TargetID == FName(TEXT("Guard_Greg")) || EmittedEvent.TargetID == FName(TEXT("Guard_Hans"))))
-	{
-		QuestSubsystem->ExecutePreemptiveJump(FName(TEXT("Node_Confront_NorthGate")), LiveRouter);
-	}
-	else if (QuestSubsystem->RegisteredNodes.Contains(FName(TEXT("Q3_EscapeAbbey"))))
-	{
-		// Step 2 黑盐修道院声明式任务图谱实时抢占自愈
-		if (WorldState && WorldState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_CipherBox")), 1))
-		{
-			QuestSubsystem->NodeStates.Add(FName(TEXT("Q2_LocateBox")), ECWQuestNodeState::Completed);
-		}
-		if (Tag == GateOpenTag && (EmittedEvent.TargetID == FName(TEXT("Gate_BellTowerSecret")) ||
-			EmittedEvent.TargetID == FName(TEXT("Gate_StableExit")) || EmittedEvent.TargetID == FName(TEXT("Gate_CellarVent"))))
-		{
-			QuestSubsystem->NodeStates.Add(FName(TEXT("Q3_EscapeAbbey")), ECWQuestNodeState::Completed);
-		}
-	}
-}
-
-
 void ACWGameModeBase::SetupPlayableDemoScene()
 {
 	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWSceneSetupSubsystem>()) { Sub->SetupTownSandbox(this); } }
@@ -391,9 +307,13 @@ void ACWGameModeBase::SetupCombatArenaScene()
 {
 	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWSceneSetupSubsystem>()) { Sub->SetupCombatArena(this); } }
 }
-void ACWGameModeBase::SetupMirehavenAbbeyScene()
+bool ACWGameModeBase::SetupContentPackScene(const FString& PackRelativePath)
 {
-	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWSceneSetupSubsystem>()) { Sub->SetupMirehavenAbbey(this); } }
+	if (UWorld* W = GetWorld())
+	{
+		if (auto* Sub = W->GetSubsystem<UCWSceneSetupSubsystem>()) { return Sub->SetupContentPackScene(this, PackRelativePath); }
+	}
+	return false;
 }
 void ACWGameModeBase::RunCombatVisualProbe()
 {
@@ -403,9 +323,9 @@ void ACWGameModeBase::RunSandboxVisualProbe()
 {
 	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWVisualProbeSubsystem>()) { Sub->RunSandboxVisualProbe(this); } }
 }
-void ACWGameModeBase::RunMirehavenVisualProbe()
+void ACWGameModeBase::RunScenarioVisualProbe(const FString& ProbeTag)
 {
-	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWVisualProbeSubsystem>()) { Sub->RunMirehavenVisualProbe(this); } }
+	if (UWorld* W = GetWorld()) { if (auto* Sub = W->GetSubsystem<UCWVisualProbeSubsystem>()) { Sub->RunScenarioVisualProbe(this, ProbeTag); } }
 }
 bool ACWGameModeBase::SetupMinimalSandboxScene()
 {

@@ -49,7 +49,7 @@ struct CAUSALWORLD_API FCWDialogueChoice
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	FName RequiredFactID = NAME_None;
 
-	/** @brief 可选的前置真相键为 true 时才可见（如 Truth.CipherBox.Destroyed） */
+	/** @brief 可选的前置真相键为 true 时才可见（如 Truth.Destroyed.<Item>） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	FName RequiredTruthKey = NAME_None;
 

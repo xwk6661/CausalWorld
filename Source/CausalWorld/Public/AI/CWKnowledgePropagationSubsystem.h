@@ -45,6 +45,9 @@ struct CAUSALWORLD_API FCWWitnessMemory
 	FString SuggestedBeliefValue;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Knowledge")
+	FCWStructuredPredicate WitnessPredicate;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Knowledge")
 	bool bDispatchedReport = false;
 };
 
@@ -111,6 +114,7 @@ private:
 
 	bool IsPropagatableEventTag(const FGameplayTag& EventTag) const;
 	void ResolveDefaultBeliefForEvent(const FCWWorldEvent& Event, FName& OutBeliefKey, FString& OutBeliefValue) const;
+	static FCWStructuredPredicate ResolveDefaultPredicateForEvent(const FCWWorldEvent& Event, FName BeliefKey);
 	FVector ResolveEventWorldLocation(const FCWWorldEvent& Event) const;
 	ACWNPCCharacter* FindNPCByID(FName TargetNPCID) const;
 };

@@ -348,9 +348,9 @@ public:
 	UFUNCTION(Exec, Category = "CW|Movement")
 	void SetSpeedMultiplier(float NewMultiplier);
 
-	/** @brief 探索阶段里程碑标记：北门哨卡是否已突破并跨越边界 */
+	/** @brief 已触发区域里程碑集合（由内容包 Zones 配置驱动） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Milestone")
-	bool bReachedNorthGateMilestone = false;
+	TSet<FName> EnteredZoneMilestones;
 
 	// ==========================================
 	// 存档与读档支持

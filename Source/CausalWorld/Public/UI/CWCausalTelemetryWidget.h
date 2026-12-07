@@ -63,7 +63,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
 	const FString& GetExecutionStateSummary() const { return ExecutionStateSummary; }
 
+	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
+	const FString& GetQuestWebSummary() const { return QuestWebSummary; }
+
 	const TArray<FCWCognitiveTelemetryRecord>& GetCachedLogEntries() const { return CachedLogEntries; }
+	const TArray<FCWQuestArbiterTelemetryRecord>& GetCachedArbiterEntries() const { return CachedArbiterEntries; }
 
 	/** @brief 独立于 OnModalOpened/Closed，供非阻塞叠加层切换显示/绑定事件 */
 	void ActivateTelemetryOverlay();
@@ -82,6 +86,12 @@ protected:
 
 	UFUNCTION()
 	void HandleCognitiveTelemetryUpdated(const FCWCognitiveTelemetryRecord& LatestRecord);
+
+	UFUNCTION()
+	void HandleArbiterTelemetryUpdated(const FCWQuestArbiterTelemetryRecord& LatestRecord);
+
+	UFUNCTION()
+	void HandleQuestWebUpdated();
 
 	UFUNCTION()
 	void HandleClockOrCrisisChanged();
@@ -124,7 +134,9 @@ private:
 	FString SyncMonitorSummary;
 	FString EpistemicDiffSummary;
 	FString ExecutionStateSummary;
+	FString QuestWebSummary;
 	TArray<FCWCognitiveTelemetryRecord> CachedLogEntries;
+	TArray<FCWQuestArbiterTelemetryRecord> CachedArbiterEntries;
 
 	int32 EventRefreshCount = 0;
 	int32 InvalidatedCacheCount = 0;

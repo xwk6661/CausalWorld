@@ -402,10 +402,6 @@ void ACWCharacter::BeginPlay()
 	{
 		if (ACWGameModeBase* GM = MyWorld->GetAuthGameMode<ACWGameModeBase>())
 		{
-			if (GM->WorldState && GM->WorldState->HasGlobalFact(FName(TEXT("Fact.Milestone.NorthGatePassed"))))
-			{
-				bReachedNorthGateMilestone = true;
-			}
 			if (SpecialStats && GM->WorldState)
 			{
 				const FName PlayerID(TEXT("Player"));
@@ -955,7 +951,7 @@ void ACWCharacter::Tick(float DeltaTime)
 	}
 
 	UCWCharacterDebugLibrary::TickFallbackMovement(this);
-	UCWCharacterDebugLibrary::TickNorthGateMilestone(this);
+	UCWCharacterDebugLibrary::TickZoneEntryMilestones(this);
 
 	if (SpecialStats)
 	{

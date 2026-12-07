@@ -24,7 +24,7 @@ class UCWCharacterDebugLibrary : public UBlueprintFunctionLibrary
 public:
 	static void DropTestItem(ACWCharacter* Character);
 	static void TickFallbackMovement(ACWCharacter* Character);
-	static void TickNorthGateMilestone(ACWCharacter* Character);
+	static void TickZoneEntryMilestones(ACWCharacter* Character);
 	static void TickWhiteboxMeleeSweep(ACWCharacter* Character, float DeltaTime);
 	static void ApplyCharacterDamage(ACWCharacter* Character, float DamageAmount, AActor* Attacker, float PoiseDamageOverride);
 	static void TogglePerceptionDebug(ACWCharacter* Character);

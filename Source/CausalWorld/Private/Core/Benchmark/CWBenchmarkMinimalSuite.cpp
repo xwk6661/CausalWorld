@@ -3,13 +3,18 @@
 #include "Core/Benchmark/CWBenchmarkMinimalSuite.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Core/CWGameModeBase.h"
-#include "Core/CWSemanticTypes.h"
+#include "Core/CWGameplayTypes.h"
 #include "Core/CWLog.h"
 #include "Core/Scene/CWSceneDefinitionDataAsset.h"
 #include "Core/Scene/CWSceneSetupSubsystem.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
+#include "Simulation/Quest/CWQuestWebSubsystem.h"
+#include "Dialogue/CWDialogueSession.h"
+#include "Dialogue/CWDialogueTypes.h"
+#include "Character/CWCharacter.h"
 #include "Character/CWNPCCharacter.h"
+#include "Kismet/GameplayStatics.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Interaction/CWInteractableActor.h"
@@ -103,15 +108,15 @@ bool UCWBenchmarkMinimalSuite::RunMinimalSuite(UCWBenchmarkRunner* Runner)
 	// ------------------------------------------------------------------
 	// TC-M03 动作白名单：按 JSON 注入，未授权原语一律拒绝
 	// ------------------------------------------------------------------
-	if (!Steward->ActionRuleSet || !Steward->ActionRuleSet->IsVerbAllowed(ECWWorldVerb::GrantAccess))
+	if (!Steward->ActionRuleSet || !Steward->ActionRuleSet->IsVerbAllowed(ECWTwoBeatActionType::GrantAccess))
 	{
 		return Fail(TEXT("TC-M03 动作白名单"), TEXT("Steward 应被授权 GrantAccess"));
 	}
-	if (Steward->ActionRuleSet->IsVerbAllowed(ECWWorldVerb::EngageHostile))
+	if (Steward->ActionRuleSet->IsVerbAllowed(ECWTwoBeatActionType::EngageHostile))
 	{
 		return Fail(TEXT("TC-M03 动作白名单"), TEXT("Steward 未被授权却被允许 EngageHostile"));
 	}
-	if (Broker->ActionRuleSet && Broker->ActionRuleSet->IsVerbAllowed(ECWWorldVerb::GrantAccess))
+	if (Broker->ActionRuleSet && Broker->ActionRuleSet->IsVerbAllowed(ECWTwoBeatActionType::GrantAccess))
 	{
 		return Fail(TEXT("TC-M03 动作白名单"), TEXT("Broker 未被授权却被允许 GrantAccess"));
 	}
@@ -139,53 +144,71 @@ bool UCWBenchmarkMinimalSuite::RunMinimalSuite(UCWBenchmarkRunner* Runner)
 	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M04 上锁/钥匙判定随单写者状态实时生效 PASS"));
 
 	// ------------------------------------------------------------------
-	// TC-M05 7-Slot 门禁：空手请求通行必须被拒
+	// TC-M05 统一语境门禁：未持火漆印时不得出示凭据，且库房门保持锁定
 	// ------------------------------------------------------------------
+	APawn* MinPlayer = UGameplayStatics::GetPlayerPawn(World, 0);
 	{
-		FCWSemanticQueryContext Ctx;
-		Ctx.TargetNPCID = FName(TEXT("NPC_Min_Steward"));
-		Ctx.Intent = ECWSocialIntent::RequestAccess;
-		Ctx.SelectedChipIDs.Empty();
-		Ctx.OptionalTargetID = FName(TEXT("Gate_Min_Storehouse"));
-
-		FString Line;
-		const FCWPostGateVerdict Verdict = UCWInteractionFlowDispatcher::ExecuteOfferTraySync(World, Steward, Ctx, Line);
-		if (Verdict.bAllowed)
+		UCWDialogueSession* MinSession = Steward->DialogueSession;
+		if (!MinSession)
 		{
-			return Fail(TEXT("TC-M05 空手拒绝"), TEXT("未出示任何凭据却放行库房门"));
+			Steward->InitializeDialogue();
+			MinSession = Steward->DialogueSession;
+		}
+		if (!MinSession)
+		{
+			return Fail(TEXT("TC-M05 空手拒绝"), TEXT("Steward DialogueSession 初始化失败"));
+		}
+		MinSession->StartSession(Steward, MinPlayer);
+		const TArray<FCWDialogueChoice> EmptyChoices = MinSession->GetAvailableChoices();
+		const bool bHasSealChoice = EmptyChoices.ContainsByPredicate([](const FCWDialogueChoice& C)
+		{
+			return C.RequiredItemID == FName(TEXT("Item_Min_Seal"));
+		});
+		if (bHasSealChoice || WS->IsWorldTruthTrue(FName(TEXT("Truth.Minimal.GateOpened"))))
+		{
+			return Fail(TEXT("TC-M05 空手拒绝"), TEXT("未持有火漆印却出现了出示选项或已开启库房门"));
 		}
 	}
-	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M05 空手请求通行被门禁拒绝 PASS"));
+	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M05 空手请求通行未提供越权放行通道 PASS"));
 
 	// ------------------------------------------------------------------
-	// TC-M06 7-Slot 门禁：持火漆印请求通行必须放行并写入世界真值
+	// TC-M06 统一对话出示火漆印 + QuestWeb 任务闭环联动
 	// ------------------------------------------------------------------
 	{
 		FCWItemStack Seal(FName(TEXT("Item_Min_Seal")), 1, false, FName(TEXT("Player")), 0.1f, 40);
 		Sim->AddItemStack(MinPlayerInv, Seal);
 
-		FCWSemanticQueryContext Ctx;
-		Ctx.TargetNPCID = FName(TEXT("NPC_Min_Steward"));
-		Ctx.Intent = ECWSocialIntent::RequestAccess;
-		Ctx.SelectedChipIDs = { FName(TEXT("Item_Min_Seal")) };
-		Ctx.OptionalTargetID = FName(TEXT("Gate_Min_Storehouse"));
+		UCWDialogueSession* MinSession = Steward->DialogueSession;
+		MinSession->StartSession(Steward, MinPlayer);
+		const TArray<FCWDialogueChoice> SealChoices = MinSession->GetAvailableChoices();
+		int32 SealIdx = INDEX_NONE;
+		for (int32 i = 0; i < SealChoices.Num(); ++i)
+		{
+			if (SealChoices[i].RequiredItemID == FName(TEXT("Item_Min_Seal")))
+			{
+				SealIdx = i;
+				break;
+			}
+		}
+		if (SealIdx == INDEX_NONE || !MinSession->ChooseOption(SealIdx) || MinSession->GetCurrentDialogueFullText().IsEmpty())
+		{
+			return Fail(TEXT("TC-M06 凭据交互"), TEXT("持有 Item_Min_Seal 后统一对话未生成或未能执行出示选项"));
+		}
 
-		FString Line;
-		const FCWPostGateVerdict Verdict = UCWInteractionFlowDispatcher::ExecuteOfferTraySync(World, Steward, Ctx, Line);
-		if (!Verdict.bAllowed)
+		// 验证 QuestWeb 对 Q_Min_Storehouse 的实时推进：放入账册即触发 Resolved
+		if (UCWQuestWebSubsystem* QuestWeb = UCWQuestWebSubsystem::Get(World))
 		{
-			return Fail(TEXT("TC-M06 凭据放行"), TEXT("持凭据仍被拒绝"));
-		}
-		if (!WS->IsWorldTruthTrue(FName(TEXT("Truth.GateUnlocked.Gate_Min_Storehouse"))))
-		{
-			return Fail(TEXT("TC-M06 凭据放行"), TEXT("放行后未写入 Truth.GateUnlocked.Gate_Min_Storehouse"));
-		}
-		if (Line.IsEmpty())
-		{
-			return Fail(TEXT("TC-M06 凭据放行"), TEXT("门禁后置台词为空"));
+			Sim->AddItemStack(MinPlayerInv, FCWItemStack(FName(TEXT("Item_Min_Ledger")), 1, true, FName(TEXT("NPC_Min_Steward")), 1.2f, 120));
+			QuestWeb->EvaluateAllActiveQuests();
+			const FCWQuestRuntimeState* MinQ = WS->FindQuestState(FName(TEXT("Q_Min_Storehouse")));
+			if (!MinQ || MinQ->Lifecycle != ECWQuestLifecycle::Resolved)
+			{
+				return Fail(TEXT("TC-M06 任务网闭环"), TEXT("取得 Item_Min_Ledger 后 Q_Min_Storehouse 未自动推进为 Resolved"));
+			}
+			Sim->RemoveItemStack(MinPlayerInv, FName(TEXT("Item_Min_Ledger")), 1);
 		}
 	}
-	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M06 凭据放行 + 世界真值写入 + 台词组装 PASS"));
+	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M06 统一对话凭据出示 + QuestWeb 自动推进 PASS"));
 
 	// ------------------------------------------------------------------
 	// TC-M07 单写者原子性：超量扣除必须失败且不改变状态
@@ -234,17 +257,18 @@ bool UCWBenchmarkMinimalSuite::RunMinimalSuite(UCWBenchmarkRunner* Runner)
 	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M08 每 NPC 局部认知切片互不泄漏 PASS"));
 
 	// ------------------------------------------------------------------
-	// TC-M09 对话脚本与口袋物品同样由数据注入
+	// TC-M09 统一对话、动作规则集与口袋物品均由数据注入
 	// ------------------------------------------------------------------
-	if (!Steward->DialogueScriptRelativePath.Contains(TEXT("Minimal_Steward")))
+	if (!Steward->DialogueSession || !Steward->ActionRuleSet ||
+		!Steward->ActionRuleSet->IsVerbAllowed(ECWTwoBeatActionType::GrantAccess))
 	{
-		return Fail(TEXT("TC-M09 数据注入"), TEXT("Steward 对话脚本路径未按数据注入"));
+		return Fail(TEXT("TC-M09 数据注入"), TEXT("Steward 统一对话会话或 AllowedVerbs 未按数据注入"));
 	}
 	if (WS->GetItemCount(Steward->GetPocketContainerID(), FName(TEXT("Item_Min_StoreKey"))) < 1)
 	{
 		return Fail(TEXT("TC-M09 数据注入"), TEXT("Steward 口袋未按数据注入库房钥匙"));
 	}
-	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M09 对话脚本与口袋货物均由数据注入 PASS"));
+	UE_LOG(LogCW, Display, TEXT("  [OK] TC-M09 统一语境会话、规则集与口袋货物均由数据注入 PASS"));
 
 	UE_LOG(LogCW, Display, TEXT("================================================================"));
 	UE_LOG(LogCW, Display, TEXT("   MINIMAL SANDBOX SUITE: ALL 9 CASES PASS (TC-M01 ~ TC-M09)"));

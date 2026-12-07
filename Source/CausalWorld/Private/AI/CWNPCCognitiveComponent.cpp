@@ -115,6 +115,10 @@ FString UCWNPCCognitiveComponent::RejectReasonToCode(ECWCognitiveRejectReason Re
 	case ECWCognitiveRejectReason::HardGateUnauthorized:   return TEXT("REJECT_HARD_GATE_UNAUTHORIZED");
 	case ECWCognitiveRejectReason::HardGateTargetInvalid:  return TEXT("REJECT_HARD_GATE_TARGET_INVALID");
 	case ECWCognitiveRejectReason::EpistemicLeak:          return TEXT("REJECT_EPISTEMIC_LEAK");
+	case ECWCognitiveRejectReason::EpistemicUnanchored:    return TEXT("REJECT_EPISTEMIC_UNANCHORED");
+	case ECWCognitiveRejectReason::HardInvariantViolation: return TEXT("REJECT_HARD_INVARIANT_VIOLATION");
+	case ECWCognitiveRejectReason::ForbiddenNodeViolation: return TEXT("REJECT_FORBIDDEN_NODE_VIOLATION");
+	case ECWCognitiveRejectReason::HookUnreachable:        return TEXT("REJECT_HOOK_UNREACHABLE");
 	case ECWCognitiveRejectReason::SanitizerFallback:      return TEXT("SANITIZER_FALLBACK");
 	case ECWCognitiveRejectReason::TimeoutFallback:        return TEXT("TIMEOUT_FALLBACK");
 	case ECWCognitiveRejectReason::CircuitBreakerFallback: return TEXT("CIRCUIT_BREAKER_FALLBACK");

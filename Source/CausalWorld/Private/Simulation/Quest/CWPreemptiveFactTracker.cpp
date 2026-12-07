@@ -1,7 +1,7 @@
 ﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
-#include "Simulation/CWSpecialStatsComponent.h"
+#include "Simulation/CWWorldSimulation.h"
 #include "Core/CWLog.h"
 
 UCWPreemptiveFactTracker::UCWPreemptiveFactTracker()
@@ -27,7 +27,6 @@ FCWSemanticEntry UCWPreemptiveFactTracker::SynthesizeFact(
 	Fact.StackCount = 1;
 	Fact.LeveragePower = LeveragePower;
 
-	// 五维原子元组装配：分类、主体、动作、客体、修饰
 	Fact.AtomicTuple.CategoryTag = CategoryTag;
 	Fact.AtomicTuple.SubjectEntityID = SubjectID;
 	Fact.AtomicTuple.ActionOrEffectTag = ActionTag;
@@ -38,7 +37,7 @@ FCWSemanticEntry UCWPreemptiveFactTracker::SynthesizeFact(
 }
 
 FCWSemanticEntry UCWPreemptiveFactTracker::CaptureTheftFact(
-	UCWSpecialStatsComponent* PlayerStats,
+	UCWWorldSimulation* WorldSimulation,
 	FName ItemID,
 	FName OriginalOwnerID)
 {
@@ -56,10 +55,10 @@ FCWSemanticEntry UCWPreemptiveFactTracker::CaptureTheftFact(
 		20
 	);
 
-	if (PlayerStats)
+	if (WorldSimulation)
 	{
-		PlayerStats->AddSemanticPayload(TheftFact);
-		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 成功捕获并注册盗窃事实: %s (受害者: %s)"),
+		WorldSimulation->AddGlobalFact(TheftFact);
+		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 单写者已捕获并注册盗窃事实: %s (受害者: %s)"),
 			*FactID.ToString(), *OriginalOwnerID.ToString());
 	}
 
@@ -67,7 +66,7 @@ FCWSemanticEntry UCWPreemptiveFactTracker::CaptureTheftFact(
 }
 
 FCWSemanticEntry UCWPreemptiveFactTracker::CaptureEliminationFact(
-	UCWSpecialStatsComponent* PlayerStats,
+	UCWWorldSimulation* WorldSimulation,
 	FName TargetEntityID,
 	const FText& TargetName)
 {
@@ -85,17 +84,17 @@ FCWSemanticEntry UCWPreemptiveFactTracker::CaptureEliminationFact(
 		35
 	);
 
-	if (PlayerStats)
+	if (WorldSimulation)
 	{
-		PlayerStats->AddSemanticPayload(ElimFact);
-		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 成功捕获并注册击杀事实: %s"), *FactID.ToString());
+		WorldSimulation->AddGlobalFact(ElimFact);
+		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 单写者已捕获并注册击杀事实: %s"), *FactID.ToString());
 	}
 
 	return ElimFact;
 }
 
 FCWSemanticEntry UCWPreemptiveFactTracker::CaptureBreakInFact(
-	UCWSpecialStatsComponent* PlayerStats,
+	UCWWorldSimulation* WorldSimulation,
 	FName ContainerID,
 	const FText& ContainerName)
 {
@@ -113,10 +112,10 @@ FCWSemanticEntry UCWPreemptiveFactTracker::CaptureBreakInFact(
 		25
 	);
 
-	if (PlayerStats)
+	if (WorldSimulation)
 	{
-		PlayerStats->AddSemanticPayload(BreakInFact);
-		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 成功捕获并注册潜入破解事实: %s"), *FactID.ToString());
+		WorldSimulation->AddGlobalFact(BreakInFact);
+		UE_LOG(LogCW, Log, TEXT("[PreemptiveFactTracker] 单写者已捕获并注册潜入破解事实: %s"), *FactID.ToString());
 	}
 
 	return BreakInFact;

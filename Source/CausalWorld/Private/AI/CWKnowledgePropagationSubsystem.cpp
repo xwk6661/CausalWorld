@@ -1,9 +1,11 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "AI/CWKnowledgePropagationSubsystem.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "AI/CWAIController.h"
-#include "AI/CWCognitiveScheduler.h"
+#include "AI/CWNPCStrategyService.h"
 #include "AI/CWNPCAIDataAsset.h"
+#include "AI/CWNPCMemoryComponent.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWNPCPerceptionComponent.h"
 #include "Core/CWGameModeBase.h"
@@ -12,6 +14,7 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Simulation/CWSpecialStatsComponent.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/CWWorldSimulation.h"
 
 void UCWKnowledgePropagationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -63,6 +66,10 @@ bool UCWKnowledgePropagationSubsystem::IsPropagatableEventTag(const FGameplayTag
 	{
 		return false;
 	}
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this))
+	{
+		return Registry->IsPropagatableEventTag(EventTag);
+	}
 	const FString TagStr = EventTag.ToString();
 	return TagStr.StartsWith(TEXT("Act.Crime")) ||
 		TagStr.StartsWith(TEXT("Act.Combat.Eliminated")) ||
@@ -75,6 +82,32 @@ void UCWKnowledgePropagationSubsystem::ResolveDefaultBeliefForEvent(const FCWWor
 	const FString CleanEventName = Event.EventTag.ToString().Replace(TEXT("."), TEXT("_"));
 	OutBeliefKey = FName(*FString::Printf(TEXT("Belief.Witnessed.%s.%s"), *CleanEventName, *InstigatorStr));
 	OutBeliefValue = TEXT("true");
+}
+
+FCWStructuredPredicate UCWKnowledgePropagationSubsystem::ResolveDefaultPredicateForEvent(const FCWWorldEvent& Event, FName BeliefKey)
+{
+	FCWStructuredPredicate Pred;
+	const FString TagStr = Event.EventTag.ToString();
+	if (TagStr.StartsWith(TEXT("Act.Combat.Eliminated")) || TagStr.StartsWith(TEXT("Act.Combat.Death")))
+	{
+		Pred.Op = ECWPredicateOp::EntityDead;
+		Pred.SubjectID = Event.TargetID;
+	}
+	else if (TagStr.StartsWith(TEXT("Act.Crime")) || TagStr.StartsWith(TEXT("Act.Item.")))
+	{
+		Pred.Op = ECWPredicateOp::EntityStateEquals;
+		Pred.SubjectID = Event.InstigatorID;
+		Pred.TargetID = Event.TargetID;
+		Pred.TagOrKey = BeliefKey;
+		Pred.ExpectedValue = TEXT("true");
+	}
+	else
+	{
+		Pred.Op = ECWPredicateOp::GlobalFactPresent;
+		Pred.TagOrKey = BeliefKey;
+		Pred.ExpectedValue = TEXT("true");
+	}
+	return Pred;
 }
 
 FVector UCWKnowledgePropagationSubsystem::ResolveEventWorldLocation(const FCWWorldEvent& Event) const
@@ -98,20 +131,13 @@ FVector UCWKnowledgePropagationSubsystem::ResolveEventWorldLocation(const FCWWor
 
 ACWNPCCharacter* UCWKnowledgePropagationSubsystem::FindNPCByID(FName TargetNPCID) const
 {
-	UWorld* World = GetWorld();
-	if (!World || TargetNPCID.IsNone())
+	if (TargetNPCID.IsNone())
 	{
 		return nullptr;
 	}
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
 	{
-		if (ACWNPCCharacter* NPC = *It)
-		{
-			if (!NPC->IsDead() && NPC->NPCID == TargetNPCID)
-			{
-				return NPC;
-			}
-		}
+		return Spatial->FindNPCByID(TargetNPCID, true);
 	}
 	return nullptr;
 }
@@ -133,10 +159,18 @@ bool UCWKnowledgePropagationSubsystem::IsAuthorityNPC(const ACWNPCCharacter* NPC
 	{
 		return true;
 	}
-	const FString RoleStr = NPC->SpecialStats ? NPC->SpecialStats->RoleName.ToString() : FString();
+	const FName RoleTag = NPC->SpecialStats ? NPC->SpecialStats->RoleName : NAME_None;
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(NPC))
+	{
+		if (Registry->IsNPCAuthority(NPC->NPCID, RoleTag, NPC->Capabilities))
+		{
+			return true;
+		}
+	}
+	const FString RoleStr = RoleTag.ToString();
 	const FString IDStr = NPC->NPCID.ToString();
 	return RoleStr.Contains(TEXT("Guard")) || RoleStr.Contains(TEXT("Inquisitor")) || RoleStr.Contains(TEXT("Authority")) ||
-		IDStr.Contains(TEXT("Guard")) || IDStr.Contains(TEXT("Vael"));
+		IDStr.Contains(TEXT("Guard"));
 }
 
 ACWNPCCharacter* UCWKnowledgePropagationSubsystem::FindNearestAuthorityNPC(const FVector& NearLocation, FName ExcludeNPCID, FName PreferredID) const
@@ -160,22 +194,26 @@ ACWNPCCharacter* UCWKnowledgePropagationSubsystem::FindNearestAuthorityNPC(const
 
 	ACWNPCCharacter* Best = nullptr;
 	float BestDistSq = FLT_MAX;
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
 	{
-		ACWNPCCharacter* Candidate = *It;
-		if (!Candidate || Candidate->IsDead() || Candidate->NPCID == ExcludeNPCID)
+		TArray<ACWNPCCharacter*> AllNPCs;
+		Spatial->GetAllRegisteredNPCs(AllNPCs, true);
+		for (ACWNPCCharacter* Candidate : AllNPCs)
 		{
-			continue;
-		}
-		if (!IsAuthorityNPC(Candidate))
-		{
-			continue;
-		}
-		const float DistSq = FVector::DistSquared2D(NearLocation, Candidate->GetActorLocation());
-		if (DistSq < BestDistSq)
-		{
-			BestDistSq = DistSq;
-			Best = Candidate;
+			if (!Candidate || Candidate->IsDead() || Candidate->NPCID == ExcludeNPCID)
+			{
+				continue;
+			}
+			if (!IsAuthorityNPC(Candidate))
+			{
+				continue;
+			}
+			const float DistSq = FVector::DistSquared2D(NearLocation, Candidate->GetActorLocation());
+			if (DistSq < BestDistSq)
+			{
+				BestDistSq = DistSq;
+				Best = Candidate;
+			}
 		}
 	}
 	return Best;
@@ -204,10 +242,14 @@ void UCWKnowledgePropagationSubsystem::HandleWorldEventEmitted(const FCWWorldEve
 	FString BeliefVal;
 	ResolveDefaultBeliefForEvent(EmittedEvent, BeliefKey, BeliefVal);
 
-	// 扫描事件周边活体目击者（非事件主导人且处于视觉距离内的 NPC）
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	// 空间网格裁剪事件周边活体目击者（取代全图 TActorIterator）
+	TArray<ACWNPCCharacter*> CandidateWitnesses;
+	if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
 	{
-		ACWNPCCharacter* Witness = *It;
+		Spatial->QueryNPCsInRadius(EventLoc, 1600.0f, CandidateWitnesses, true);
+	}
+	for (ACWNPCCharacter* Witness : CandidateWitnesses)
+	{
 		if (!Witness || Witness->IsDead() || Witness->NPCID == EmittedEvent.InstigatorID)
 		{
 			continue;
@@ -240,9 +282,25 @@ void UCWKnowledgePropagationSubsystem::HandleWorldEventEmitted(const FCWWorldEve
 					ECWBeliefSource::DirectWitness,
 					EmittedEvent.InstigatorID);
 			}
-			if (UCWCognitiveScheduler* CogScheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+			if (UCWNPCMemoryComponent* MemComp = Witness->GetMemoryComponent())
 			{
-				CogScheduler->RequestReplanForNPC(
+				FCWNPCMemoryRecord MemRec;
+				MemRec.Predicate = ResolveDefaultPredicateForEvent(EmittedEvent, BeliefKey);
+				MemRec.Summary = FString::Printf(TEXT("DirectWitness: %s by %s -> %s"),
+					*EmittedEvent.EventTag.ToString(), *EmittedEvent.InstigatorID.ToString(), *EmittedEvent.TargetID.ToString());
+				MemRec.InitialSalience = 0.92f;
+				MemRec.DecayRatePerGameHour = 0.002f;
+				MemRec.Severity = 85;
+				MemRec.Source = ECWBeliefSource::DirectWitness;
+				MemRec.SourceActorID = EmittedEvent.InstigatorID;
+				MemRec.ContextTags.AddUnique(EmittedEvent.InstigatorID);
+				MemRec.ContextTags.AddUnique(EmittedEvent.TargetID);
+				MemComp->RecordEpisodicMemory(MemRec, BoundSimulation.Get());
+				MemComp->PushWorkingMemory(MemRec, BoundSimulation.Get());
+			}
+			if (UCWNPCStrategyService* StrategySvc = World->GetSubsystem<UCWNPCStrategyService>())
+			{
+				StrategySvc->RequestReplanForNPC(
 					Witness,
 					0.95f,
 					FString::Printf(TEXT("DirectWitness:%s"), *EmittedEvent.EventTag.ToString()),
@@ -309,6 +367,29 @@ bool UCWKnowledgePropagationSubsystem::RecordWitnessedStimulus(
 	Mem.WitnessedWorldTime = NowTime;
 	Mem.SuggestedBeliefKey = BeliefKey;
 	Mem.SuggestedBeliefValue = BeliefValue;
+
+	FCWWorldEvent SynthEvent;
+	SynthEvent.EventTag = EventTag;
+	SynthEvent.InstigatorID = InstigatorID;
+	SynthEvent.TargetID = TargetID;
+	Mem.WitnessPredicate = ResolveDefaultPredicateForEvent(SynthEvent, BeliefKey);
+
+	if (UCWNPCMemoryComponent* WitnessMem = Witness->GetMemoryComponent())
+	{
+		FCWNPCMemoryRecord Ep;
+		Ep.Predicate = Mem.WitnessPredicate;
+		Ep.Summary = FString::Printf(TEXT("Witnessed %s: %s -> %s"),
+			*EventTag.ToString(), *InstigatorID.ToString(), *TargetID.ToString());
+		Ep.InitialSalience = 0.88f;
+		Ep.DecayRatePerGameHour = 0.002f;
+		Ep.Severity = 80;
+		Ep.Source = ECWBeliefSource::DirectWitness;
+		Ep.SourceActorID = InstigatorID;
+		Ep.ContextTags.AddUnique(InstigatorID);
+		Ep.ContextTags.AddUnique(TargetID);
+		WitnessMem->RecordEpisodicMemory(Ep, BoundSimulation.Get());
+		WitnessMem->PushWorkingMemory(Ep, BoundSimulation.Get());
+	}
 
 	ACWNPCCharacter* Authority = FindNearestAuthorityNPC(Witness->GetActorLocation(), WitnessNPCID, ExplicitAuthorityNPCID);
 	if (!Authority)

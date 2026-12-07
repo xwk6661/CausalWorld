@@ -47,7 +47,10 @@ enum class ECWAIPackageType : uint8
 	ReportEvent    UMETA(DisplayName = "通报情报 (ReportEvent)"),
 
 	/** @brief 非语言领地威慑驱离 (TerritoryEscort) - 警告手势、抵近施压或贴身驱离闯入者 */
-	TerritoryEscort UMETA(DisplayName = "领地警戒驱离 (TerritoryEscort)")
+	TerritoryEscort UMETA(DisplayName = "领地警戒驱离 (TerritoryEscort)"),
+
+	/** @brief 封锁/守卫区域与闸门 (GuardZone) - 替代空心原语 LockOrGuardZone，执行守御并写区域封控态 */
+	GuardZone       UMETA(DisplayName = "封控守御区域 (GuardZone)")
 };
 
 /**
@@ -144,7 +147,7 @@ struct CAUSALWORLD_API FCWAIPackage
 {
 	GENERATED_BODY()
 
-	/** @brief 行为包唯一标识名称 (如 Patrol_NorthGate, Wander_Market) */
+	/** @brief 行为包唯一标识名称 (如 Patrol_Gate, Wander_Market) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage")
 	FName PackageName = NAME_None;
 
@@ -292,6 +295,19 @@ struct CAUSALWORLD_API FCWAIPackage
 	/** @brief 动态派发指令截止世界时间（<=0 表示永不过期） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Directive")
 	float DirectiveExpiryWorldTime = 0.0f;
+
+	/** @brief WP-07 所属 HTN 计划帧 ID 与目标区域 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|HTN")
+	FName LinkedHTNPlanID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|HTN")
+	FName TargetZoneID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|HTN")
+	bool bAutoCompleteAfterDwell = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|HTN")
+	FName OnCompleteWorldEventTag = NAME_None;
 
 	/** @brief 触发该行为包的生命值上限百分比 (如逃跑包只在 HP < 35% 生效) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CWAIPackage|Conditions")

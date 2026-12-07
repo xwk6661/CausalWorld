@@ -4,7 +4,6 @@
 
 /**
  * @file CWTypes.h
- * @brief 全局类型聚合入口（内部已按职责拆分为 CWGameplayTypes.h 与 CWSemanticTypes.h）
+ * @brief 全局类型聚合入口（统一归口于 CWGameplayTypes.h）
  */
 #include "Core/CWGameplayTypes.h"
-#include "Core/CWSemanticTypes.h"

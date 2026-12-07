@@ -6,8 +6,13 @@
 #include "Core/Benchmark/CWBenchmarkNarrativeSuite.h"
 #include "Core/Benchmark/CWBenchmarkStealthSuite.h"
 #include "Core/Benchmark/CWBenchmarkCombatSuite.h"
-#include "Core/Benchmark/CWBenchmarkMirehavenSuite.h"
+#include "Core/Benchmark/CWBenchmarkStep2Dispatcher.h"
 #include "Core/Benchmark/CWBenchmarkCognitiveSuite.h"
+#include "Core/Benchmark/CWBenchmarkQuestWebSuite.h"
+#include "Core/Benchmark/CWBenchmarkMemorySuite.h"
+#include "Core/Benchmark/CWBenchmarkHTNSuite.h"
+#include "Core/Benchmark/CWBenchmarkStrategyABSuite.h"
+#include "Core/Benchmark/CWBenchmarkStressSuite.h"
 #include "Core/Benchmark/CWBenchmarkMinimalSuite.h"
 #include "Core/CWGameModeBase.h"
 #include "UI/CWInventoryWidget.h"
@@ -18,15 +23,11 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
-#include "Dialogue/CWAgentMind.h"
 #include "Dialogue/CWSemanticProvider.h"
-#include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
-#include "UI/CWOfferTrayWidget.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
@@ -68,8 +69,6 @@ void UCWBenchmarkRunner::Initialize(ACWGameModeBase* InOwner)
 	WorldState = Owner->WorldState;
 	WorldSimulation = Owner->WorldSimulation;
 	TagMatcher = Owner->TagMatcher;
-	QuestSubsystem = Owner->QuestSubsystem;
-	AgentMind = Owner->AgentMind;
 	SaveManager = Owner->SaveManager;
 }
 
@@ -97,18 +96,18 @@ void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 		return;
 	}
 
-	if (Scenario.Equals(TEXT("step2_mirehaven"), ESearchCase::IgnoreCase))
+	if (Scenario.StartsWith(TEXT("step2"), ESearchCase::IgnoreCase))
 	{
-		const bool bStep2Passed = UCWBenchmarkMirehavenSuite::RunMirehavenSuite(this);
+		const bool bStep2Passed = UCWBenchmarkStep2Dispatcher::RunStep2Suite(this);
 		const FString Step2Status = bStep2Passed ? TEXT("PASS") : TEXT("FAIL");
 		UE_LOG(LogCW, Display, TEXT("================================================================"));
-		UE_LOG(LogCW, Display, TEXT("   STEP 2 MIREHAVEN & 7-SLOT BENCHMARK RESULT: [%s]"), *Step2Status);
+		UE_LOG(LogCW, Display, TEXT("   STEP 2 CONTENT PACK & QUESTWEB BENCHMARK RESULT: [%s]"), *Step2Status);
 		UE_LOG(LogCW, Display, TEXT("================================================================"));
 
 		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
 		IFileManager::Get().MakeDirectory(*SavedDir, true);
 		FString JsonOutput = FString::Printf(
-			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"Step2_MirehavenAndSevenSlot\": %s\n}\n"),
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"Step2_ContentPackAndQuestWeb\": %s\n}\n"),
 			*Scenario, *Step2Status, bStep2Passed ? TEXT("true") : TEXT("false"));
 		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_Step2.json")));
 
@@ -137,6 +136,116 @@ void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 		if (FApp::IsUnattended())
 		{
 			FPlatformMisc::RequestExitWithStatus(false, bStep3Passed ? 0 : 1);
+		}
+		return;
+	}
+
+	if (Scenario.Equals(TEXT("wp05_questweb"), ESearchCase::IgnoreCase))
+	{
+		const bool bWP05Passed = UCWBenchmarkQuestWebSuite::RunQuestWebSuite(this);
+		const FString WP05Status = bWP05Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   WP-05 QUEST ARBITER & 4D GATE BENCHMARK RESULT: [%s]"), *WP05Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"WP05_QuestArbiterAnd4DGates\": %s\n}\n"),
+			*Scenario, *WP05Status, bWP05Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_WP05.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bWP05Passed ? 0 : 1);
+		}
+		return;
+	}
+
+	if (Scenario.Equals(TEXT("wp06_memory"), ESearchCase::IgnoreCase))
+	{
+		const bool bWP06Passed = UCWBenchmarkMemorySuite::RunMemorySuite(this);
+		const FString WP06Status = bWP06Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   WP-06 THREE-TIER MEMORY & SERIALIZATION RESULT: [%s]"), *WP06Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"WP06_ThreeTierMemoryAndSerialization\": %s\n}\n"),
+			*Scenario, *WP06Status, bWP06Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_WP06.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bWP06Passed ? 0 : 1);
+		}
+		return;
+	}
+
+	if (Scenario.Equals(TEXT("wp07_htn"), ESearchCase::IgnoreCase))
+	{
+		const bool bWP07Passed = UCWBenchmarkHTNSuite::RunHTNSuite(this);
+		const FString WP07Status = bWP07Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   WP-07 DETERMINISTIC HTN & BIDIRECTIONAL LOOP RESULT: [%s]"), *WP07Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"WP07_DeterministicHTNAndPlanStack\": %s\n}\n"),
+			*Scenario, *WP07Status, bWP07Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_WP07.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bWP07Passed ? 0 : 1);
+		}
+		return;
+	}
+
+	if (Scenario.Equals(TEXT("wp08_strategy_ab"), ESearchCase::IgnoreCase))
+	{
+		const bool bWP08Passed = UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(this);
+		const FString WP08Status = bWP08Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   WP-08 PIPELINE B STRATEGY & A/B BENCHMARK RESULT: [%s]"), *WP08Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"WP08_PipelineBAndABComparison\": %s\n}\n"),
+			*Scenario, *WP08Status, bWP08Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_WP08.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bWP08Passed ? 0 : 1);
+		}
+		return;
+	}
+
+	if (Scenario.Equals(TEXT("wp09_stress"), ESearchCase::IgnoreCase))
+	{
+		const bool bWP09Passed = UCWBenchmarkStressSuite::RunStressSuite(this);
+		const FString WP09Status = bWP09Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   WP-09 SPATIAL PARTITION, THROTTLING & 72H STRESS RESULT: [%s]"), *WP09Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"WP09_SpatialThrottlingAnd72hStress\": %s\n}\n"),
+			*Scenario, *WP09Status, bWP09Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_WP09.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bWP09Passed ? 0 : 1);
 		}
 		return;
 	}

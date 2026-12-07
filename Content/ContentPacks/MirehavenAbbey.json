@@ -1,0 +1,888 @@
+{
+  "SchemaVersion": 2,
+  "PackID": "MirehavenAbbey",
+  "SceneName": "黑盐修道院：雾锁驿站",
+  "PlayerStart": { "Location": [0, -900, 100], "Yaw": 90 },
+  "Ground": {
+    "Center": [644, 0, -25],
+    "Extent": [1380, 920],
+    "Material": "/Game/Materials/MI_Abbey_StoneFloor.MI_Abbey_StoneFloor"
+  },
+  "StartingCoins": 60,
+  "CrisisSeconds": 300.0,
+  "WorldTruth": {
+    "Truth.Culprit": "NPC_CaravanMasterDorn",
+    "Truth.MessengerCause": "AconitePoison",
+    "Truth.CipherBox.Destroyed": "false",
+    "Truth.Player.Exonerated": "false",
+    "Truth.Vent.Unlocked": "false"
+  },
+  "ExposedWorldTruthKeys": [
+    "Truth.CipherBox.Destroyed",
+    "Truth.Vael.InCellar"
+  ],
+  "PropagatableEventTags": [
+    "Act.Crime",
+    "Act.Combat.Eliminated",
+    "Act.Item.Planted"
+  ],
+  "AuthorityRoleTags": [
+    "Role.Authority",
+    "Faction.Guard"
+  ],
+  "Factions": [
+    { "FactionID": "Faction.Guard", "DisplayName": "圣座宗教裁判所", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": ["EnforceLaw"] },
+    { "FactionID": "Faction.Clergy", "DisplayName": "黑盐修道院僧团", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [] },
+    { "FactionID": "Faction.Merchant", "DisplayName": "药房与行会杂商", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [] },
+    { "FactionID": "Faction.Outlaw", "DisplayName": "黑盐走私商队", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [] }
+  ],
+  "FactionMatrixSeeds": [
+    { "FactionA": "Faction.Guard", "FactionB": "Faction.Clergy", "Relation": 20 },
+    { "FactionA": "Faction.Guard", "FactionB": "Faction.Outlaw", "Relation": -35 },
+    { "FactionA": "Faction.Clergy", "FactionB": "Faction.Merchant", "Relation": 10 },
+    { "FactionA": "Faction.Outlaw", "FactionB": "Faction.Clergy", "Relation": -10 }
+  ],
+  "Zones": [
+    {
+      "ZoneID": "Zone_GreatHall",
+      "DisplayName": "修道院大堂",
+      "Center": [280, 0, 96],
+      "Extent": [380, 320, 200],
+      "ControllingFactionID": "Faction.Guard",
+      "AlertStateTag": "Zone.Lockdown",
+      "ZoneFlags": { "LockdownReason": "MessengerMurder", "GateAccess": "Restricted" }
+    },
+    {
+      "ZoneID": "Zone_ApothecaryCellar",
+      "DisplayName": "草药地窖",
+      "Center": [880, -350, 96],
+      "Extent": [420, 320, 200],
+      "ControllingFactionID": "Faction.Merchant",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": { "SupplyStatus": "HiddenContraband" },
+      "ArchwayFallbacks": [
+        { "ArchwayID": "Arch_Cellar", "Location": [690, -299, 96], "AxisRangeMin": [-500, -500], "AxisRangeMax": [720, 600] }
+      ]
+    },
+    {
+      "ZoneID": "Zone_StableAndStudyYard",
+      "DisplayName": "马厩与书房偏院",
+      "Center": [980, 240, 96],
+      "Extent": [450, 350, 200],
+      "ControllingFactionID": "Faction.Outlaw",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": { "PatrolLevel": "Moderate" },
+      "ArchwayFallbacks": [
+        { "ArchwayID": "Arch_Yard", "Location": [690, 437, 96], "AxisRangeMin": [-500, -500], "AxisRangeMax": [720, 600] }
+      ]
+    },
+    {
+      "ZoneID": "Zone_AbbotStudyVault",
+      "DisplayName": "院长书房禁区",
+      "Center": [1454.75, 546.25, 0],
+      "Extent": [220, 220, 200],
+      "ControllingFactionID": "Faction.Clergy",
+      "AlertStateTag": "Zone.Lockdown",
+      "ZoneFlags": { "GateAccess": "Locked" }
+    }
+  ],
+  "CompassPOIs": [
+    { "POIID": "POI_GreatHall", "DisplayName": "修道院大堂", "Location": [391, 0, 50], "Color": [0.35, 0.85, 1.0, 1.0] },
+    { "POIID": "POI_Cellar", "DisplayName": "草药地窖", "Location": [1012, -391, 50], "Color": [0.35, 0.95, 0.55, 1.0] },
+    { "POIID": "POI_StableYard", "DisplayName": "马厩偏院", "Location": [1127, 276, 50], "Color": [1.0, 0.82, 0.28, 1.0] },
+    { "POIID": "POI_Study", "DisplayName": "院长书房", "Location": [1403, 586.5, 50], "Color": [0.82, 0.52, 1.0, 1.0] },
+    { "POIID": "POI_Hearth", "DisplayName": "大堂壁炉", "Location": [529, 362.25, 50], "Color": [1.0, 0.42, 0.15, 1.0] }
+  ],
+  "EntityDisplayNames": {
+    "NPC_InquisitorVael": "裁判官·维尔",
+    "NPC_AbbotCorvus": "修道院长·科沃斯",
+    "NPC_ApothecaryNera": "草药商·涅拉",
+    "NPC_CaravanMasterDorn": "商队领队·多恩",
+    "Zone_ApothecaryCellar": "草药地窖",
+    "Zone_StableAndStudyYard": "马厩偏院",
+    "Zone_GreatHall": "修道院大堂",
+    "Zone_Courtyard": "修道院中庭",
+    "Zone_BellTower": "钟楼礼拜堂",
+    "Zone_StableYard": "北院马厩",
+    "Gate_MainGate": "修道院正门",
+    "Gate_BellTowerSecret": "钟楼暗道木门",
+    "Gate_CellarVent": "地窖潜行铁栅",
+    "Gate_StableExit": "马厩后院木门",
+    "Gate_StudyDoor": "院长书房门",
+    "Corpse_Messenger": "暴毙信使的尸体",
+    "Prop_HearthFireplace": "修道院大堂壁炉"
+  },
+  "EvidenceWeightRules": [
+    { "FactID": "Fact_Mirehaven_CorpseExamined", "SuspectNPCID": "", "WeightBonus": 1 },
+    { "FactID": "Fact_Mirehaven_DornCrateExamined", "SuspectNPCID": "NPC_CaravanMasterDorn", "WeightBonus": 2 },
+    { "FactID": "Fact_Mirehaven_CellarExamined", "SuspectNPCID": "NPC_AbbotCorvus", "WeightBonus": 2 }
+  ],
+  "ItemOntologies": [
+    {
+      "ItemID": "Item_PlayerCoins", "DisplayName": "随身银币",
+      "Description": "圣座行省通行的银铸先令，正面铸有天平纹章。交涉时可作为交易筹码打点药商或收购密器。",
+      "Category": "Misc", "Rarity": "Common", "IconGlyph": "银", "IconColor": [0.78, 0.84, 0.92, 1.0],
+      "CausalProperties": ["Currency"], "UnitWeight": 0.01, "UnitValue": 1
+    },
+    {
+      "ItemID": "Item_CaravanGold", "DisplayName": "商队银币",
+      "Description": "商队随身携带的混铸银币袋，成色偏杂，但份量颇足。",
+      "Category": "Misc", "Rarity": "Uncommon", "IconGlyph": "币", "IconColor": [0.88, 0.76, 0.36, 1.0],
+      "CausalProperties": ["Currency"], "UnitWeight": 0.8, "UnitValue": 100
+    },
+    {
+      "ItemID": "Item_SedativeVial", "DisplayName": "残余毒药瓶",
+      "Description": "从遇害王室信使怀中起获的小口玻璃瓶，瓶底残留灰白结晶并散发刺鼻苦杏仁气味。高智力或高侦测者可直接在背包内自主化验成分，或携往地窖请药商当面鉴毒。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "毒", "IconColor": [0.36, 0.92, 0.56, 1.0],
+      "CausalProperties": ["IncriminatingEvidence", "Toxic", "UnknownSubstance", "Contraband", "CorpseLink"],
+      "bCanPlant": true, "bContraband": true, "bUsable": true, "UnitWeight": 0.4, "UnitValue": 50
+    },
+    {
+      "ItemID": "Item_CipherBox", "DisplayName": "王室加密铁匣",
+      "Description": "压着王室火漆与圣座双印的乌铁密匣，沉重异常。归还裁判官可洗清封锁并获通行路条，亦可用来与院长或走私商队交易暗道出路，甚至投入壁炉彻底销毁。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "匣", "IconColor": [0.98, 0.76, 0.24, 1.0],
+      "CausalProperties": ["HighValue", "Contraband", "OfficialSeal", "IncriminatingEvidence"],
+      "bCanPlant": true, "bContraband": true, "UnitWeight": 5.0, "UnitValue": 300,
+      "OnDestroyTruthKey": "Truth.CipherBox.Destroyed"
+    },
+    {
+      "ItemID": "Item_BlankDecoyBox", "DisplayName": "同款空木匣",
+      "Description": "雕工、铜扣与体积都与王室密匣酷似的空置乌木假匣，内部毫无文件。或许能蒙骗急于脱身的走私商队头目。",
+      "Category": "Evidence", "Rarity": "Rare", "IconGlyph": "匣", "IconColor": [0.68, 0.58, 0.44, 1.0],
+      "CausalProperties": ["Fake", "Decoy"], "bCanPlant": true, "UnitWeight": 1.5, "UnitValue": 20
+    },
+    {
+      "ItemID": "Item_CellarLedger", "DisplayName": "地窖私酒账本",
+      "Description": "包着油皮纸的修道院密账，记满三年来私酿免税烈酒的流水。可作为勒索院长的把柄，或呈交裁判官引赴南侧地窖。",
+      "Category": "Document", "Rarity": "KeyItem", "IconGlyph": "册", "IconColor": [0.95, 0.72, 0.28, 1.0],
+      "CausalProperties": ["IncriminatingEvidence", "SmugglingRecord", "BlackmailLeverage"],
+      "bCanPlant": true, "bUsable": true, "bReadable": true, "UnitWeight": 3.0, "UnitValue": 60,
+      "OnDestroyTruthKey": "Truth.Ledger.Destroyed",
+      "DocumentTitle": "地窖私酒流水账本",
+      "DocumentBody": "圣历七四二年秋至七四四年冬——南侧草药地窖秘酿免税黑麦烈酒四十七桶，经北山马厩商队私销。\n批注：裁判所若清查圣座驿站库房，切记先封堵东翼通风铁栅。"
+    },
+    {
+      "ItemID": "Item_AconiteResidue", "DisplayName": "乌头碱残粉",
+      "Description": "从马厩商队药箱夹缝中扫出的淡灰毒粉样本，苦味刺鼻。本身极具定罪指向性，也可在潜行时设法栽赃塞入嫌犯随身口袋。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "毒", "IconColor": [0.55, 0.95, 0.45, 1.0],
+      "CausalProperties": ["IncriminatingEvidence", "Toxic", "Contraband"],
+      "bCanPlant": true, "bContraband": true, "UnitWeight": 0.1, "UnitValue": 60
+    },
+    {
+      "ItemID": "Item_ApothecaryNote", "DisplayName": "药房出库单",
+      "Description": "药商亲笔涂改过的药料去向单，记有信使购置安神水与商队打听乌头碱遮味的记录。",
+      "Category": "Document", "Rarity": "Rare", "IconGlyph": "函", "IconColor": [0.45, 0.82, 0.96, 1.0],
+      "CausalProperties": ["IncriminatingEvidence", "MedicalRecord", "BlackmailLeverage"],
+      "bUsable": true, "bReadable": true, "UnitWeight": 0.1, "UnitValue": 30,
+      "DocumentTitle": "药房草料出库底单",
+      "DocumentBody": "十月十四日戌时：王室急递信使购走【安神甜露】一瓶；同夜亥时，商队头目曾以双倍银币换走半两干燥乌头根粉，并问询苦味遮掩法。"
+    },
+    {
+      "ItemID": "Item_FakePlagueNote", "DisplayName": "伪造疫病诊断书",
+      "Description": "盖有草药房火漆的伪造急症病历，声称信使死于寒雾突发瘴疠。可在裁判官尚未彻底坐实投毒前试探蒙混过关。",
+      "Category": "Document", "Rarity": "Rare", "IconGlyph": "函", "IconColor": [0.86, 0.52, 0.92, 1.0],
+      "CausalProperties": ["Fake", "OfficialSeal"],
+      "bUsable": true, "bReadable": true, "UnitWeight": 0.1, "UnitValue": 40,
+      "DocumentTitle": "草药房突发瘴疠诊断书（伪）",
+      "DocumentBody": "兹证圣座过境急递信使系因山雾染疫诱发急症窒息暴毙，胸口青斑乃寒瘴所致，绝无他杀嫌疑。"
+    },
+    {
+      "ItemID": "Item_LockpickSet", "DisplayName": "万能开锁工具",
+      "Description": "精钢锻造的多齿开锁工具组，足够撬开书房铜锁或地窖暗栅栏；守卫极忌惮此类器具，勿在明目张胆下被搜身。",
+      "Category": "Misc", "Rarity": "Rare", "IconGlyph": "撬", "IconColor": [0.55, 0.78, 0.96, 1.0],
+      "CausalProperties": ["LockpickTool", "Contraband"], "bContraband": true, "UnitWeight": 0.3, "UnitValue": 25
+    },
+    {
+      "ItemID": "Item_RoyalPass", "DisplayName": "王室特许路条",
+      "Description": "宗教裁判官亲笔签署的【双绶火漆通行令】，凭此可在正门哨卡与马厩撤离点大摇大摆离院。",
+      "Category": "Document", "Rarity": "KeyItem", "IconGlyph": "令", "IconColor": [1.0, 0.84, 0.25, 1.0],
+      "CausalProperties": ["OfficialSeal"], "bUsable": true, "bReadable": true, "UnitWeight": 0.1, "UnitValue": 150,
+      "DocumentTitle": "圣座裁判所特许通行路条",
+      "DocumentBody": "奉宗教裁判所手谕：持令者已洗清嫌隙或协助追回王室要件，黑盐修道院山门与马厩守卡一体放行，不得留难。"
+    },
+    {
+      "ItemID": "Item_BellTowerKey", "DisplayName": "钟楼暗道铜匙",
+      "Description": "院长贴身保管的青铜长匙，可开启礼拜堂东侧通往山谷底部的隐秘钟楼暗门。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "钥", "IconColor": [0.95, 0.78, 0.28, 1.0],
+      "CausalProperties": ["Key"], "UnitWeight": 0.2, "UnitValue": 120
+    },
+    {
+      "ItemID": "Item_StudyKey", "DisplayName": "院长偏殿钥匙",
+      "Description": "打磨得发亮的黄铜小钥，专用于开启院长反锁的偏殿书房木门与铁柜。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "钥", "IconColor": [0.90, 0.72, 0.34, 1.0],
+      "CausalProperties": ["Key"], "UnitWeight": 0.2, "UnitValue": 80
+    },
+    {
+      "ItemID": "Item_StableKey", "DisplayName": "马厩撤离门钥匙",
+      "Description": "马厩后院木门沉重的铁挂锁钥匙，开启后可直接沿着后山林道撤离修道院。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "钥", "IconColor": [0.90, 0.72, 0.34, 1.0],
+      "CausalProperties": ["Key"], "UnitWeight": 0.2, "UnitValue": 90
+    },
+    {
+      "ItemID": "Item_MessengerPouchNote", "DisplayName": "圣座驿站封条",
+      "Description": "沾染泥点的羊皮封条，记明了王室密匣编号与途中服药禁忌，有助于对照验毒。",
+      "Category": "Document", "Rarity": "Uncommon", "IconGlyph": "函", "IconColor": [0.75, 0.82, 0.92, 1.0],
+      "CausalProperties": ["IncriminatingEvidence", "OfficialSeal", "CorpseLink"],
+      "bUsable": true, "bReadable": true, "UnitWeight": 0.05, "UnitValue": 10,
+      "DocumentTitle": "圣座驿站急递封条",
+      "DocumentBody": "密匣编号：RC-IV-09。驿使途中因失眠暂备安神水剂，严禁与乌头属烈性草根混服。"
+    },
+    {
+      "ItemID": "Item_OldVintageWine", "DisplayName": "私酿黑麦陈酿",
+      "Description": "地窖盗酿的高烈度琥珀陈酒，饮下一口能立刻恢复 25 点行动力（AP），本身也证明院内确有私酒交易。",
+      "Category": "Consumable", "Rarity": "Uncommon", "IconGlyph": "酒", "IconColor": [0.92, 0.62, 0.22, 1.0],
+      "CausalProperties": ["Contraband", "BlackmailLeverage"],
+      "bUsable": true, "bContraband": true, "APAmount": 25.0, "UnitWeight": 1.2, "UnitValue": 35
+    },
+    {
+      "ItemID": "Item_CaravanManifest", "DisplayName": "商队货单残页",
+      "Description": "被撕去半边却仍保留关键批注的行商清单，提及密封黑箱与勿经他人查验的乌头根茎。",
+      "Category": "Document", "Rarity": "Rare", "IconGlyph": "函", "IconColor": [0.62, 0.85, 0.96, 1.0],
+      "CausalProperties": ["IncriminatingEvidence", "SmugglingRecord"],
+      "bUsable": true, "bReadable": true, "UnitWeight": 0.05, "UnitValue": 20,
+      "DocumentTitle": "黑盐商队暗账货单残页",
+      "DocumentBody": "货箱三号内附【干制乌头根须】半磅及封蜡铁箱转运清单——若圣座盘查，务必矢口否认并与院长书房划清界限。"
+    },
+    {
+      "ItemID": "Item_AbbotDiaryPage", "DisplayName": "院长的忏悔手札",
+      "Description": "院长藏在偏殿内的私密日记残页，亲笔承认将染血铁匣锁进了书房铁柜，并动过焚毁或转手的心思。",
+      "Category": "Document", "Rarity": "KeyItem", "IconGlyph": "札", "IconColor": [0.95, 0.68, 0.32, 1.0],
+      "CausalProperties": ["IncriminatingEvidence", "Confession", "BlackmailLeverage"],
+      "bUsable": true, "bReadable": true, "UnitWeight": 0.05, "UnitValue": 50,
+      "DocumentTitle": "偏殿忏悔手札残页",
+      "DocumentBody": "主啊，宽恕我的怯懦……当那个倒在堂前的信使咽气时，那只沉重的王室密匣就滑落在我脚边。我鬼使神差地将它锁进了偏殿铁柜，或许该把它丢进大堂壁炉……"
+    },
+    {
+      "ItemID": "Item_Potion_Health", "DisplayName": "金创药水",
+      "Description": "由止血草与苦艾浓缩煎制的红陶药瓶，饮用后可迅速平复外伤、恢复 50 点生命值。",
+      "Category": "Consumable", "Rarity": "Uncommon", "IconGlyph": "药", "IconColor": [0.92, 0.32, 0.36, 1.0],
+      "bUsable": true, "HealAmount": 50.0, "UnitWeight": 0.5, "UnitValue": 30
+    },
+    {
+      "ItemID": "Item_Ration", "DisplayName": "干粮便当",
+      "Description": "耐存放的黑麦硬饼、盐渍肉脯与奶酪包，随时充饥可恢复 40 点行动力（AP）。",
+      "Category": "Consumable", "Rarity": "Common", "IconGlyph": "粮", "IconColor": [0.82, 0.68, 0.38, 1.0],
+      "bUsable": true, "APAmount": 40.0, "UnitWeight": 0.8, "UnitValue": 10
+    },
+    {
+      "ItemID": "Fact_Mirehaven_CorpseExamined", "DisplayName": "信使尸检线索",
+      "Description": "大堂信使口唇青紫、衣领带苦杏仁与马厩干草气息的现场勘验实录。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "情", "IconColor": [0.45, 0.90, 0.98, 1.0],
+      "CausalProperties": ["CorpseLink", "Toxic"]
+    },
+    {
+      "ItemID": "Fact_Mirehaven_DornCrateExamined", "DisplayName": "商队药箱异味线索",
+      "Description": "在商队马车夹层嗅到乌头碱异味并留存的勘验记录。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "情", "IconColor": [0.45, 0.90, 0.98, 1.0],
+      "CausalProperties": ["Toxic", "SmugglingRecord", "IncriminatingEvidence"]
+    },
+    {
+      "ItemID": "Fact_Mirehaven_CellarExamined", "DisplayName": "地窖暗箱线索",
+      "Description": "南侧草药地窖暗处藏有走私酒桶与密账的现场线索。",
+      "Category": "Evidence", "Rarity": "Rare", "IconGlyph": "情", "IconColor": [0.45, 0.90, 0.98, 1.0],
+      "CausalProperties": ["SmugglingRecord", "BlackmailLeverage"]
+    },
+    {
+      "ItemID": "Fact_Notice_Read", "DisplayName": "修道院告示情报",
+      "Description": "布告栏上的封山盘查告示内容。",
+      "Category": "Document", "Rarity": "Common", "IconGlyph": "情", "IconColor": [0.65, 0.78, 0.88, 1.0]
+    },
+    {
+      "ItemID": "Belief.Player.PoisonIsAconite", "DisplayName": "乌头碱毒理实锤",
+      "Description": "经毒理检验确认信使实死于高纯度乌头碱而非急症。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "证", "IconColor": [0.35, 0.95, 0.62, 1.0],
+      "CausalProperties": ["Toxic", "IncriminatingEvidence"]
+    },
+    {
+      "ItemID": "Truth.CipherBox.Destroyed", "DisplayName": "密匣已销毁实情",
+      "Description": "王室加密铁匣已被投入烈火化为灰烬的既成事实。",
+      "Category": "Evidence", "Rarity": "KeyItem", "IconGlyph": "证", "IconColor": [1.0, 0.55, 0.25, 1.0]
+    }
+  ],
+  "NPCs": [
+    {
+      "NPCID": "NPC_InquisitorVael",
+      "DisplayName": "裁判官·维尔",
+      "Faction": "Faction.Guard",
+      "Location": [391, -80.5, 96],
+      "Yaw": 175,
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [0.65, 0.14, 0.18, 1.0],
+      "VisualRolePieces": [
+        { "PartName": "RoleTabard", "SocketName": "spine_03", "Offset": [0, 0, 2], "Scale": [0.30, 0.25, 0.38], "bUseAvatarTint": true, "AvatarTintScale": 1.0, "Roughness": 0.72, "Metallic": 0.05 },
+        { "PartName": "RoleCloak", "SocketName": "spine_03", "Offset": [0, -12.5, -4], "Rotation": [0, 0, 4], "Scale": [0.34, 0.04, 0.56], "bUseAvatarTint": true, "AvatarTintScale": 0.78, "Roughness": 0.80, "Metallic": 0.0 },
+        { "PartName": "RoleCollar", "SocketName": "spine_03", "Offset": [0, 0, 21], "Scale": [0.42, 0.26, 0.07], "Color": [0.88, 0.70, 0.20, 1.0], "Roughness": 0.30, "Metallic": 0.85 }
+      ],
+      "RoleTags": ["Trait.Brave", "Role.Authority"],
+      "Capabilities": ["EnforceLaw", "UnlockAccess"],
+      "AllowedVerbs": ["GrantAccess", "TransferItem", "InspectTarget", "DispatchMove", "EngageHostile", "UpdateBelief", "ModifyRelation"],
+      "AllowedIntents": ["ExposeOrAccuse", "RequestAccess", "PersuadeOrNegotiate"],
+      "ValidTargets": ["NPC_AbbotCorvus", "NPC_ApothecaryNera", "NPC_CaravanMasterDorn", "Zone_ApothecaryCellar", "Item_RoyalPass", "Item_FakePlagueNote"],
+      "InitialBeliefs": {
+        "Belief.Vael.SuspectsPoison": "false",
+        "Belief.Vael.MessengerDead": "true",
+        "Belief.Vael.AssumesPlague": "true"
+      },
+      "InitialRelations": {
+        "NPC_CaravanMasterDorn": 0,
+        "NPC_AbbotCorvus": 25
+      },
+      "PocketItems": [
+        { "ItemID": "Item_RoyalPass", "Count": 1, "Weight": 0.1, "Value": 150, "bCanPlant": false },
+        { "ItemID": "Item_StudyKey", "Count": 1, "Weight": 0.2, "Value": 80, "bCanPlant": false },
+        { "ItemID": "Item_PlayerCoins", "Count": 40, "Weight": 0.05, "Value": 40, "bCanPlant": false }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_NPC_InquisitorVael", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [391, -80.5, 96], "AcceptanceRadius": 90 }
+      ],
+      "TerritoryRule": {
+        "ZoneID": "Zone_AbbotStudyVault",
+        "ZoneCenter": [1454.75, 546.25, 0],
+        "ZoneRadius": 210,
+        "GuardHomeAnchor": [391, -80.5, 96],
+        "LeashDistance": 1100,
+        "RequiredTruthOrBeliefKey": "Truth.GateUnlocked.Gate_StudyDoor",
+        "RequiredInventoryPassItemID": "Item_RoyalPass",
+        "WarningGraceSeconds": 8.0
+      }
+    },
+    {
+      "NPCID": "NPC_AbbotCorvus",
+      "DisplayName": "修道院长·科沃斯",
+      "Faction": "Faction.Clergy",
+      "Location": [440, 145, 96],
+      "Yaw": -160,
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [0.26, 0.16, 0.42, 1.0],
+      "VisualRolePieces": [
+        { "PartName": "RoleTabard", "SocketName": "spine_03", "Offset": [0, 0, 2], "Scale": [0.30, 0.25, 0.38], "bUseAvatarTint": true, "AvatarTintScale": 1.0, "Roughness": 0.72, "Metallic": 0.05 },
+        { "PartName": "RoleCloak", "SocketName": "spine_03", "Offset": [0, -12.5, -4], "Rotation": [0, 0, 4], "Scale": [0.34, 0.04, 0.56], "bUseAvatarTint": true, "AvatarTintScale": 0.78, "Roughness": 0.80, "Metallic": 0.0 },
+        { "PartName": "RoleStole", "SocketName": "spine_03", "Offset": [0, 1.5, 20.5], "Scale": [0.44, 0.28, 0.07], "Color": [0.88, 0.72, 0.22, 1.0], "Roughness": 0.35, "Metallic": 0.70 }
+      ],
+      "RoleTags": ["Trait.Devout", "Trait.Craven", "Role.Clergy"],
+      "Capabilities": ["UnlockAccess", "BlackmailTarget"],
+      "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief", "ModifyRelation"],
+      "AllowedIntents": ["RequestAccess", "IntimidateOrExtort", "TradeOrOffer", "PersuadeOrNegotiate"],
+      "ValidTargets": ["Gate_BellTowerSecret", "Item_BellTowerKey", "Item_StudyKey"],
+      "InitialBeliefs": {
+        "Belief.Corvus.HidesCipherBox": "true"
+      },
+      "InitialRelations": {
+        "NPC_ApothecaryNera": 10
+      },
+      "PocketItems": [
+        { "ItemID": "Item_BellTowerKey", "Count": 1, "Weight": 0.2, "Value": 120, "bCanPlant": false },
+        { "ItemID": "Item_PlayerCoins", "Count": 50, "Weight": 0.05, "Value": 50, "bCanPlant": false }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_NPC_AbbotCorvus", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [440, 145, 96], "AcceptanceRadius": 90 },
+        {
+          "PackageName": "Work_Corvus_HearthPray", "PackageType": "WorkStation", "Priority": 15,
+          "bUseScheduleWindow": true, "ScheduleStartHour": 6.0, "ScheduleEndHour": 22.0,
+          "DesiredSlotActionTag": "SO.Work.WarmHands", "SmartObjectSearchRadius": 900,
+          "DwellTimeMin": 5.0, "DwellTimeMax": 9.0, "WorkGestureOverride": "Praying", "bLoopWorkGesture": true,
+          "AnchorLocation": [440, 145, 96],
+          "TraitUtilityModifiers": { "Trait.Devout": 10 }
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_ApothecaryNera",
+      "DisplayName": "草药商·涅拉",
+      "Faction": "Faction.Merchant",
+      "Location": [966, -396.75, 96],
+      "Yaw": 150,
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [0.16, 0.48, 0.30, 1.0],
+      "VisualRolePieces": [
+        { "PartName": "RoleTabard", "SocketName": "spine_03", "Offset": [0, 0, 2], "Scale": [0.30, 0.25, 0.38], "bUseAvatarTint": true, "AvatarTintScale": 1.0, "Roughness": 0.72, "Metallic": 0.05 },
+        { "PartName": "RoleCloak", "SocketName": "spine_03", "Offset": [0, -12.5, -4], "Rotation": [0, 0, 4], "Scale": [0.34, 0.04, 0.56], "bUseAvatarTint": true, "AvatarTintScale": 0.78, "Roughness": 0.80, "Metallic": 0.0 },
+        { "PartName": "RoleSatchel", "SocketName": "spine_03", "Offset": [-17, 4, -10], "Rotation": [0, 0, -10], "Scale": [0.12, 0.20, 0.18], "Color": [0.48, 0.32, 0.14, 1.0], "Roughness": 0.78, "Metallic": 0.0 }
+      ],
+      "RoleTags": ["Trait.Diligent", "Trait.Craven", "Role.Merchant"],
+      "Capabilities": ["AnalyzeSubstance", "ForgeDocument", "TradeTools", "UnlockAccess"],
+      "AllowedVerbs": ["PerformService", "TransferItem", "GrantAccess", "UpdateBelief", "ModifyRelation"],
+      "AllowedIntents": ["RequestService", "TradeOrOffer", "IntimidateOrExtort", "RequestAccess", "PersuadeOrNegotiate"],
+      "ValidTargets": ["Item_SedativeVial", "Item_AconiteResidue", "Item_FakePlagueNote", "Item_LockpickSet", "Gate_CellarVent"],
+      "ItemOrServiceCoinCost": { "Item_LockpickSet": 25, "Gate_CellarVent": 15 },
+      "InitialBeliefs": {
+        "Belief.Nera.SuspectsPoison": "true"
+      },
+      "PocketItems": [
+        { "ItemID": "Item_LockpickSet", "Count": 2, "Weight": 0.3, "Value": 25, "bCanPlant": false },
+        { "ItemID": "Item_ApothecaryNote", "Count": 1, "Weight": 0.1, "Value": 30, "bCanPlant": false },
+        { "ItemID": "Item_PlayerCoins", "Count": 35, "Weight": 0.05, "Value": 35, "bCanPlant": false }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_NPC_ApothecaryNera", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [966, -396.75, 96], "AcceptanceRadius": 90 },
+        {
+          "PackageName": "Work_Nera_ApothecaryBrew", "PackageType": "WorkStation", "Priority": 16,
+          "bUseScheduleWindow": true, "ScheduleStartHour": 7.0, "ScheduleEndHour": 21.0,
+          "DesiredSlotActionTag": "SO.Work.Brew", "SmartObjectSearchRadius": 900,
+          "DwellTimeMin": 6.0, "DwellTimeMax": 10.0, "WorkGestureOverride": "Working_On_Device", "bLoopWorkGesture": true,
+          "AnchorLocation": [966, -396.75, 96]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_CaravanMasterDorn",
+      "DisplayName": "商队领队·多恩",
+      "Faction": "Faction.Outlaw",
+      "Location": [1104, 276, 96],
+      "Yaw": -145,
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [0.68, 0.45, 0.16, 1.0],
+      "VisualRolePieces": [
+        { "PartName": "RoleTabard", "SocketName": "spine_03", "Offset": [0, 0, 2], "Scale": [0.30, 0.25, 0.38], "bUseAvatarTint": true, "AvatarTintScale": 1.0, "Roughness": 0.72, "Metallic": 0.05 },
+        { "PartName": "RoleCloak", "SocketName": "spine_03", "Offset": [0, -12.5, -4], "Rotation": [0, 0, 4], "Scale": [0.34, 0.04, 0.56], "bUseAvatarTint": true, "AvatarTintScale": 0.78, "Roughness": 0.80, "Metallic": 0.0 },
+        { "PartName": "RolePauldron", "SocketName": "spine_03", "Offset": [-19, 0, 14], "Rotation": [0, 0, 14], "Scale": [0.18, 0.24, 0.14], "Color": [0.32, 0.22, 0.12, 1.0], "Roughness": 0.50, "Metallic": 0.35 }
+      ],
+      "RoleTags": ["Trait.Greedy", "Role.Outlaw"],
+      "Capabilities": ["UnlockAccess", "HostileRival"],
+      "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief", "ModifyRelation"],
+      "AllowedIntents": ["TradeOrOffer", "RequestAccess", "ExposeOrAccuse", "PersuadeOrNegotiate"],
+      "ValidTargets": ["Gate_StableExit", "Item_StableKey", "NPC_InquisitorVael"],
+      "InitialBeliefs": {
+        "Belief.Dorn.CarriesAconite": "true"
+      },
+      "InitialRelations": {
+        "NPC_AbbotCorvus": -10
+      },
+      "PocketItems": [
+        { "ItemID": "Item_StableKey", "Count": 1, "Weight": 0.2, "Value": 90, "bCanPlant": false },
+        { "ItemID": "Item_CaravanGold", "Count": 1, "Weight": 0.8, "Value": 100, "bCanPlant": false },
+        { "ItemID": "Item_AconiteResidue", "Count": 1, "Weight": 0.2, "Value": 60, "bCanPlant": true },
+        { "ItemID": "Item_PlayerCoins", "Count": 75, "Weight": 0.05, "Value": 75, "bCanPlant": false }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_NPC_CaravanMasterDorn", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [1104, 276, 96], "AcceptanceRadius": 90 },
+        {
+          "PackageName": "Work_Dorn_CheckCargo", "PackageType": "WorkStation", "Priority": 16,
+          "DesiredSlotActionTag": "SO.Work.Inspect", "SmartObjectSearchRadius": 700,
+          "DwellTimeMin": 5.0, "DwellTimeMax": 8.0, "WorkGestureOverride": "Kneeling_Inspecting", "bLoopWorkGesture": true,
+          "AnchorLocation": [1104, 276, 96]
+        }
+      ]
+    }
+  ],
+  "Props": [
+    {
+      "PropID": "Board_QuarantineDecree",
+      "Type": "NoticeBoard",
+      "DisplayName": "修道院疫病封锁告示",
+      "InteractVerb": "阅读",
+      "Location": [92, -145, 0],
+      "Yaw": -145,
+      "DocumentTitle": "修道院疫病封锁告示",
+      "DocumentFactID": "Fact_Notice_Read",
+      "DocumentBody": "【圣座封锁令 · 严禁擅离】\n奉宗教裁判所手谕：昨夜过境的王室急递信使暴毙于修道院堂前，随身机密要件下落不明。在裁判官维尔查清死因、追回失物前，黑盐修道院全境封锁，凡院内修道士、滞留行商与过客一概不得私离山门。\n擅闯马厩门、钟楼及地窖禁区者，一律以妨碍圣座查案论处。\n\n【驿站备忘残页】堂前石板尚留信使随身物件；南翼下阶通往草药房与地窖，北侧庭院驻有外来商队，偏殿东首系修道院长居所。"
+    },
+    {
+      "PropID": "Corpse_Messenger",
+      "Type": "Corpse",
+      "DisplayName": "暴毙信使的尸体",
+      "InteractVerb": "勘验",
+      "Location": [224.25, 51.75, 0],
+      "Yaw": 18,
+      "PrimaryItem": { "ItemID": "Item_SedativeVial", "Count": 1, "Weight": 0.4, "Value": 50, "bStolen": false, "bCanPlant": true },
+      "PrimaryItemName": "残余毒药瓶",
+      "OwnerID": "Corpse_Messenger",
+      "ExtraItems": [
+        { "ItemID": "Item_MessengerPouchNote", "Count": 1, "Weight": 0.05, "Value": 0 },
+        { "ItemID": "Item_PlayerCoins", "Count": 8, "Weight": 0.01, "Value": 1 },
+        { "ItemID": "Item_Ration", "Count": 1, "Weight": 0.3, "Value": 5 }
+      ],
+      "InspectionLead": "王室信使仰面倒在大堂侧室石板地上，深蓝邮差斗篷沾满山道泥泞。他右手仍死死抠着已经空了的贴身皮袋暗扣，面色铁青，嘴角干涸着一抹暗褐色液渍。",
+      "InvestigationPrompt": "蹲下身仔细查验死状、伤口与衣襟残留痕迹",
+      "InvestigationResult": "【现场勘验结果】\n死者全身并无刀剑钝器外伤，但指甲与口唇呈典型急性生物碱中毒的暗青紫色；领口沾着一丝辛辣草药与马厩干草混杂的气息，腰间佩剑剑鞘空空如也——死前曾被人匆忙翻捡过。",
+      "InvestigationFactID": "Fact_Mirehaven_CorpseExamined",
+      "InvestigationTruthKey": "Truth.Corpse.Examined"
+    },
+    {
+      "PropID": "Prop_HearthFireplace",
+      "Type": "Fireplace",
+      "DisplayName": "修道院大堂壁炉",
+      "InteractVerb": "查看",
+      "Location": [529, 362.25, 0],
+      "Yaw": -90,
+      "PropTags": ["Prop.Burnable"],
+      "BurnableItems": ["Item_CipherBox", "Item_CellarLedger"],
+      "OnDestroyTruthTemplate": "Truth.{ItemID}.Destroyed",
+      "InspectionLead": "厚重的黑石壁炉里松柴毕剥作响，热浪扑面而来。灰烬底层压着几片尚未完全燃尽的焦黑羊皮纸角——只要把任何敏感文书或铁匣丢进去，便再难恢复原貌。",
+      "InvestigationPrompt": "拨开炉灰检查残余灰烬与壁炉周边",
+      "InvestigationResult": "你用铁钳轻轻拨动炉灰，发现几片带有王室驿站火漆残痕的纸屑，看来昨夜曾有人慌忙在这里焚毁过信件。",
+      "SmartObjectSlots": [
+        { "SlotID": "Slot_Hearth_Warm", "ActionTag": "SO.Work.WarmHands", "LocalOffset": [120, 0, 96], "LocalRotation": [0, 180, 0], "GestureName": "Tender_Placement", "bUseUpperBodySlot": false }
+      ]
+    },
+    {
+      "PropID": "Chest_DecoyCrate",
+      "Type": "Chest",
+      "DisplayName": "杂物贮藏木箱",
+      "InteractVerb": "查看",
+      "Location": [-207, 299, 0],
+      "Yaw": -30,
+      "PrimaryItem": { "ItemID": "Item_BlankDecoyBox", "Count": 1, "Weight": 1.5, "Value": 20, "bStolen": false, "bCanPlant": true },
+      "PrimaryItemName": "同款空木匣",
+      "OwnerID": "Player",
+      "ExtraItems": [
+        { "ItemID": "Item_PlayerCoins", "Count": 10, "Weight": 0.01, "Value": 1 },
+        { "ItemID": "Item_Ration", "Count": 1, "Weight": 0.3, "Value": 5 }
+      ],
+      "InspectionLead": "一只堆在修道院门廊角落的旧松木箱，盖板蒙着薄灰，箱身系着粗糙麻绳。透过板缝能看到里面塞着一只仿制精巧、扣件相似的空木匣和些许日常杂物。"
+    },
+    {
+      "PropID": "Chest_CellarLedger",
+      "Type": "Chest",
+      "DisplayName": "地窖藏酒暗箱",
+      "InteractVerb": "查看",
+      "Location": [1184.5, -563.5, 0],
+      "Yaw": 90,
+      "PrimaryItem": { "ItemID": "Item_CellarLedger", "Count": 1, "Weight": 3.0, "Value": 60, "bStolen": true, "bCanPlant": true },
+      "PrimaryItemName": "地窖私酒账本",
+      "OwnerID": "NPC_AbbotCorvus",
+      "ExtraItems": [
+        { "ItemID": "Item_OldVintageWine", "Count": 1, "Weight": 1.2, "Value": 35, "bStolen": true },
+        { "ItemID": "Item_PlayerCoins", "Count": 12, "Weight": 0.01, "Value": 1, "bStolen": true }
+      ],
+      "InspectionLead": "藏在橡木酒桶阴影后的带扣木箱，箱缝处隐约飘出浓郁的黑麦酒糟味与封蜡气味。箱盖边角刻着院长私用的圣徽缩记。",
+      "InvestigationPrompt": "仔细核对箱外的封蜡标记与酒桶批号",
+      "InvestigationResult": "暗箱外侧的批号与地窖陈酿完全一致，上面还有修道院长科沃斯的私人印鉴——他显然长期利用圣座免税驿站的名义私酿走私酒水。",
+      "InvestigationFactID": "Fact_Mirehaven_CellarExamined",
+      "SmartObjectSlots": [
+        { "SlotID": "Slot_Apothecary_Brew", "ActionTag": "SO.Work.Brew", "LocalOffset": [120, 35, 96], "LocalRotation": [0, 180, 0], "GestureName": "Working_On_Device", "bUseUpperBodySlot": false }
+      ]
+    },
+    {
+      "PropID": "Chest_DornSupplyCrate",
+      "Type": "Chest",
+      "DisplayName": "商队货车药箱",
+      "InteractVerb": "查看",
+      "Location": [1276.5, 224.25, 0],
+      "Yaw": -110,
+      "PrimaryItem": { "ItemID": "Item_AconiteResidue", "Count": 1, "Weight": 0.1, "Value": 60, "bStolen": true, "bCanPlant": true },
+      "PrimaryItemName": "乌头碱残粉",
+      "OwnerID": "NPC_CaravanMasterDorn",
+      "ExtraItems": [
+        { "ItemID": "Item_CaravanManifest", "Count": 1, "Weight": 0.05, "Value": 0, "bStolen": true },
+        { "ItemID": "Item_Potion_Health", "Count": 1, "Weight": 0.5, "Value": 30, "bStolen": true }
+      ],
+      "InspectionLead": "商队货车旁一只用黑油布半掩的铁皮药箱，锁扣被人撬松过。凑近便能闻到一股刺鼻的苦杏仁与干燥草根混杂的怪味，和常规行商货物截然不同。",
+      "InvestigationPrompt": "嗅闻药箱残留粉末并比对商队行囊痕迹",
+      "InvestigationResult": "箱壁内侧沾着淡灰色结晶粉末，气味刺鼻——与大堂信使尸体嘴角和安神药瓶中的残留味道几乎同出一源！",
+      "InvestigationFactID": "Fact_Mirehaven_DornCrateExamined",
+      "SmartObjectSlots": [
+        { "SlotID": "Slot_Cargo_Inspect", "ActionTag": "SO.Work.Inspect", "LocalOffset": [105, 0, 96], "LocalRotation": [0, 180, 0], "GestureName": "Kneeling_Inspecting", "bUseUpperBodySlot": false }
+      ]
+    },
+    {
+      "PropID": "Chest_AbbotStudyBox",
+      "Type": "Chest",
+      "DisplayName": "院长书房保险铁柜",
+      "InteractVerb": "开启",
+      "Location": [1454.75, 546.25, 0],
+      "Yaw": -90,
+      "bIsLocked": true,
+      "RequiredKeyID": "Item_StudyKey",
+      "PrimaryItem": { "ItemID": "Item_CipherBox", "Count": 1, "Weight": 5.0, "Value": 300, "bStolen": true, "bCanPlant": true },
+      "PrimaryItemName": "王室加密铁匣",
+      "OwnerID": "NPC_AbbotCorvus",
+      "ExtraItems": [
+        { "ItemID": "Item_AbbotDiaryPage", "Count": 1, "Weight": 0.05, "Value": 0, "bStolen": true },
+        { "ItemID": "Item_PlayerCoins", "Count": 25, "Weight": 0.01, "Value": 1, "bStolen": true }
+      ],
+      "InspectionLead": "一只嵌在院长书房墙角、包着厚重熟铁边的密柜。铁锁已被开启，门内透出沉甸甸的乌铁冷光与陈旧羊皮卷的霉味。"
+    },
+    {
+      "PropID": "Gate_BellTowerSecret",
+      "Type": "WoodDoor",
+      "DisplayName": "钟楼暗道木门",
+      "Location": [690, 184, 0],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "bAllowLockpickItem": false,
+      "RequiredKeyID": "Item_BellTowerKey",
+      "PropTags": ["Prop.ExitGate"],
+      "MilestoneFactID": "Fact.Milestone.MirehavenEscaped",
+      "MilestoneFactText": "已从撤离出口成功离开封锁修道院"
+    },
+    {
+      "PropID": "Gate_StudyDoor",
+      "Type": "WoodDoor",
+      "DisplayName": "院长书房门",
+      "Location": [1196, 586.5, 0],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "bAllowLockpickItem": true,
+      "RequiredKeyID": "Item_StudyKey"
+    },
+    {
+      "PropID": "Gate_CellarVent",
+      "Type": "VentHatch",
+      "DisplayName": "地窖潜行铁栅",
+      "Location": [1357, -506, 0],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "bRequireStealthCrouch": true,
+      "bAllowLockpickItem": true,
+      "RequiredKeyID": "Item_LockpickSet",
+      "PropTags": ["Prop.ExitGate"],
+      "MilestoneFactID": "Fact.Milestone.MirehavenEscaped",
+      "MilestoneFactText": "已从撤离出口成功离开封锁修道院"
+    },
+    {
+      "PropID": "Gate_StableExit",
+      "Type": "WoodDoor",
+      "DisplayName": "马厩后院木门",
+      "Location": [1587, 299, 0],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "bAllowLockpickItem": false,
+      "RequiredKeyID": "Item_StableKey",
+      "PropTags": ["Prop.ExitGate"],
+      "MilestoneFactID": "Fact.Milestone.MirehavenEscaped",
+      "MilestoneFactText": "已从撤离出口成功离开封锁修道院"
+    }
+  ],
+  "QuestFrames": [
+    {
+      "QuestID": "Q1_PoisonCase",
+      "Title": "驿使之死",
+      "Summary": "调查王室急递信使暴毙真相，查明安神药水与乌头碱毒物关联。",
+      "InitialLifecycle": "Active",
+      "InvolvedNPCs": ["NPC_InquisitorVael", "NPC_ApothecaryNera", "NPC_CaravanMasterDorn"],
+      "InvolvedFactions": ["Faction.Guard", "Faction.Merchant", "Faction.Outlaw"],
+      "KeyItemTags": ["Item_SedativeVial", "Item_AconiteResidue"],
+      "KeyZones": ["Zone_GreatHall", "Zone_ApothecaryCellar"],
+      "WatchedFacts": ["Fact_Mirehaven_CorpseExamined", "Fact_Mirehaven_DornCrateExamined"],
+      "ResolutionPredicateGroups": [
+        { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact_Mirehaven_CorpseExamined" }] },
+        { "Predicates": [{ "Op": "NPCBeliefMatches", "SubjectID": "NPC_InquisitorVael", "TagOrKey": "Belief.Vael.SuspectsPoison", "ExpectedValue": "true" }] }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Q1_GatherClue",
+          "LogSummary": "调查信使死因，查清安神药水与乌头碱毒物真相",
+          "JumpablePolicy": "Full",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact_Mirehaven_CorpseExamined" }] }
+          ],
+          "InvalidationPredicateGroups": []
+        },
+        {
+          "ObjectiveID": "Q1_CaseVerdict",
+          "LogSummary": "围绕毒杀案或疫病说展开听证与终局裁决",
+          "JumpablePolicy": "Partial",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "NPCBeliefMatches", "SubjectID": "NPC_InquisitorVael", "TagOrKey": "Belief.Vael.SuspectsPoison", "ExpectedValue": "true" }] },
+            { "Predicates": [{ "Op": "NPCBeliefMatches", "SubjectID": "NPC_InquisitorVael", "TagOrKey": "Belief.Vael.BelievesPlague", "ExpectedValue": "true" }] }
+          ],
+          "InvalidationPredicateGroups": []
+        }
+      ]
+    },
+    {
+      "QuestID": "Q2_MissingCipherBox",
+      "Title": "丢失的王室密匣",
+      "Summary": "追踪并决定王室加密铁匣的归属（归还、交易、掉包或焚毁）。",
+      "InitialLifecycle": "Active",
+      "InvolvedNPCs": ["NPC_InquisitorVael", "NPC_AbbotCorvus", "NPC_CaravanMasterDorn"],
+      "InvolvedFactions": ["Faction.Guard", "Faction.Clergy", "Faction.Outlaw"],
+      "KeyItemTags": ["Item_CipherBox", "Item_BlankDecoyBox"],
+      "KeyZones": ["Zone_AbbotStudyVault", "Zone_GreatHall"],
+      "WatchedFacts": ["Truth.CipherBox.Destroyed"],
+      "ResolutionPredicateGroups": [
+        { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_CipherBox", "Threshold": 1 }] },
+        { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_RoyalPass", "Threshold": 1 }] }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Q2_LocateBox",
+          "LogSummary": "追踪失踪的王室加密铁匣真实下落",
+          "JumpablePolicy": "Full",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_CipherBox", "Threshold": 1 }] }
+          ],
+          "InvalidationPredicateGroups": []
+        },
+        {
+          "ObjectiveID": "Q2_DeliverOrScam",
+          "LogSummary": "交还、欺诈掉包或销毁王室密匣",
+          "JumpablePolicy": "Partial",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_RoyalPass", "Threshold": 1 }] },
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.CipherBox.Destroyed" }] }
+          ],
+          "InvalidationPredicateGroups": []
+        }
+      ]
+    },
+    {
+      "QuestID": "Q3_LockdownEscape",
+      "Title": "雾锁撤离",
+      "Summary": "突破天亮前的山门封锁，通过路条、暗道、通风铁栅或马厩撤离。",
+      "InitialLifecycle": "Active",
+      "InvolvedNPCs": ["NPC_InquisitorVael", "NPC_AbbotCorvus", "NPC_ApothecaryNera", "NPC_CaravanMasterDorn"],
+      "InvolvedFactions": ["Faction.Guard", "Faction.Clergy", "Faction.Merchant", "Faction.Outlaw"],
+      "KeyItemTags": ["Item_RoyalPass", "Item_BellTowerKey", "Item_StableKey", "Item_LockpickSet"],
+      "KeyZones": ["Zone_ApothecaryCellar", "Zone_StableAndStudyYard"],
+      "WatchedFacts": ["Fact.Milestone.MirehavenEscaped"],
+      "ResolutionPredicateGroups": [
+        { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.Milestone.MirehavenEscaped" }] }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Q3_EscapeAbbey",
+          "LogSummary": "通过正规手谕、暗道或地窖潜出封锁修道院",
+          "JumpablePolicy": "Forbidden",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.Milestone.MirehavenEscaped" }] }
+          ],
+          "InvalidationPredicateGroups": []
+        }
+      ]
+    }
+  ],
+  "InteractionRules": [
+    {
+      "RuleID": "Rule_Beat2_Corvus", "TriggerAction": "Beat2_InspectFoundContraband", "ActorNPCID": "NPC_InquisitorVael", "TargetID": "NPC_AbbotCorvus",
+      "Effects": [
+        { "EffectType": "SetNPCBelief", "SubjectID": "NPC_InquisitorVael", "KeyOrItemID": "Belief.Vael.SuspectsCorvus", "StringValue": "true" },
+        { "EffectType": "SetWorldTruth", "KeyOrItemID": "Truth.GateUnlocked.Gate_StudyDoor", "StringValue": "true" },
+        { "EffectType": "AddGlobalFact", "KeyOrItemID": "Fact.Abbot.Arrested", "StringValue": "修道院长科沃斯因藏匿赃物被当场拿下" }
+      ]
+    },
+    {
+      "RuleID": "Rule_Beat2_Clean_Corvus", "TriggerAction": "Beat2_InspectClean", "ActorNPCID": "NPC_InquisitorVael", "TargetID": "NPC_AbbotCorvus",
+      "Effects": [ { "EffectType": "SetNPCBelief", "SubjectID": "NPC_InquisitorVael", "KeyOrItemID": "Belief.Vael.CorvusCleared", "StringValue": "true" } ]
+    },
+    {
+      "RuleID": "Rule_TestVial", "TriggerAction": "Act.Mirehaven.TestVial", "RequiredItemOrFactID": "Item_SedativeVial", "TargetID": "Item_SedativeVial",
+      "FeedbackRuleKey": "RequestService", "NotificationMessage": "【毒理确证】涅拉已辨明残液为致命乌头碱！维尔对凶案下毒起疑。", "NotificationColor": [0.25, 0.95, 0.72, 1.0]
+    },
+    {
+      "RuleID": "Rule_BuyLockpick", "TriggerAction": "Act.Mirehaven.BuyLockpick", "RequiredItemOrFactID": "Item_PlayerCoins", "TargetID": "Item_LockpickSet",
+      "FeedbackRuleKey": "TradeOrOffer", "NotificationMessage": "【交易达成】支付 25 枚银币，购得【万能开锁工具】！", "NotificationColor": [0.3, 0.95, 0.48, 1.0]
+    },
+    {
+      "RuleID": "Rule_OpenVent", "TriggerAction": "Act.Mirehaven.OpenVent", "RequiredItemOrFactID": "Item_PlayerCoins", "TargetID": "Gate_CellarVent",
+      "FeedbackRuleKey": "RequestAccess", "NotificationMessage": "【暗道松锁】支付 15 枚银币，地窖东角潜行铁栅暗栓已解开！", "NotificationColor": [0.3, 0.95, 0.75, 1.0]
+    },
+    {
+      "RuleID": "Rule_InspectCellar", "TriggerAction": "Act.Mirehaven.InspectCellar", "RequiredItemOrFactID": "Item_CellarLedger", "TargetID": "Zone_ApothecaryCellar",
+      "FeedbackRuleKey": "ExposeOrAccuse", "NotificationMessage": "【行动触发】裁判官·维尔正前往南侧药房地窖核查私酒！", "NotificationColor": [0.95, 0.80, 0.25, 1.0]
+    },
+    {
+      "RuleID": "Rule_DeliverBoxVael", "TriggerAction": "Act.Mirehaven.DeliverBoxVael", "RequiredItemOrFactID": "Item_CipherBox", "TargetID": "Item_RoyalPass",
+      "FeedbackRuleKey": "RequestAccess", "NotificationMessage": "【交割完成】王室密匣已归还裁判所，获签【王室特许路条】！", "NotificationColor": [0.3, 0.92, 1.0, 1.0]
+    },
+    {
+      "RuleID": "Rule_DeliverBoxCorvus", "TriggerAction": "Act.Mirehaven.DeliverBoxCorvus", "RequiredItemOrFactID": "Item_CipherBox", "TargetID": "Gate_BellTowerSecret",
+      "FeedbackRuleKey": "RequestAccess", "NotificationMessage": "【交易达成】科沃斯院长已解开礼拜堂【钟楼暗道木门】！", "NotificationColor": [0.35, 0.95, 0.6, 1.0]
+    },
+    {
+      "RuleID": "Rule_ExtortCorvusKey", "TriggerAction": "Act.Mirehaven.ExtortCorvusKey", "RequiredItemOrFactID": "Item_CellarLedger", "TargetID": "Item_BellTowerKey",
+      "FeedbackRuleKey": "IntimidateOrExtort", "NotificationMessage": "【勒索得手】获得【钟楼暗道铜匙】，可自行开启礼拜堂东门！", "NotificationColor": [0.95, 0.78, 0.28, 1.0]
+    },
+    {
+      "RuleID": "Rule_DeliverBoxDorn", "TriggerAction": "Act.Mirehaven.DeliverBoxDorn", "RequiredItemOrFactID": "Item_CipherBox", "TargetID": "Gate_StableExit",
+      "FeedbackRuleKey": "TradeOrOffer", "NotificationMessage": "【交易达成】交付王室密匣，【马厩后院木门】已为你抽栓放行！", "NotificationColor": [0.35, 0.95, 0.55, 1.0]
+    },
+    {
+      "RuleID": "Rule_DeliverDecoyDorn", "TriggerAction": "Act.Mirehaven.DeliverDecoyDorn", "RequiredItemOrFactID": "Item_BlankDecoyBox", "TargetID": "Gate_StableExit",
+      "FeedbackRuleKey": "TradeOrOffer", "NotificationMessage": "【诱饵脱身】多恩收下空木匣并打开马厩后门，趁他未开箱验货前尽快离开！", "NotificationColor": [1.0, 0.75, 0.25, 1.0]
+    },
+    {
+      "RuleID": "Rule_ReportPoisonVael", "TriggerAction": "Act.Mirehaven.ReportPoisonVael",
+      "FeedbackRuleKey": "DirectEffects", "NotificationMessage": "【当堂禀报】维尔已确信信使遭乌头碱毒杀，正严查院内嫌犯！", "NotificationColor": [1.0, 0.82, 0.25, 1.0],
+      "Effects": [
+        { "EffectType": "SetNPCBelief", "SubjectID": "NPC_InquisitorVael", "KeyOrItemID": "Belief.Vael.SuspectsPoison", "StringValue": "true" }
+      ]
+    },
+    {
+      "RuleID": "ClaimCand_Corpse", "TriggerAction": "Dyn_ClaimCandidate", "RequiredItemOrFactID": "Fact_Mirehaven_CorpseExamined",
+      "TargetID": "Belief.PlayerClaim.CorpsePoisoned", "FeedbackRuleKey": "Claim_CorpseExamined",
+      "NotificationMessage": "信使口唇发青疑似中毒而非疫病"
+    },
+    {
+      "RuleID": "ClaimCand_DornCrate", "TriggerAction": "Dyn_ClaimCandidate", "RequiredItemOrFactID": "Fact_Mirehaven_DornCrateExamined",
+      "TargetID": "Belief.PlayerClaim.DornHasAconite", "FeedbackRuleKey": "Claim_DornContraband",
+      "NotificationMessage": "商队药箱内藏有乌头碱残粉"
+    },
+    {
+      "RuleID": "ClaimCand_Cellar", "TriggerAction": "Dyn_ClaimCandidate", "RequiredItemOrFactID": "Fact_Mirehaven_CellarExamined",
+      "TargetID": "Belief.PlayerClaim.CorvusSmuggling", "FeedbackRuleKey": "Claim_CorvusHidesBox",
+      "NotificationMessage": "地窖暗箱留有院长私酒印鉴"
+    },
+    {
+      "RuleID": "ClaimCand_CipherBurned", "TriggerAction": "Dyn_ClaimCandidate", "RequiredItemOrFactID": "Truth.CipherBox.Destroyed",
+      "TargetID": "Belief.PlayerClaim.CipherBurned", "FeedbackRuleKey": "Claim_CipherBurned",
+      "NotificationMessage": "王室加密铁匣已在壁炉中烧毁"
+    }
+  ],
+  "DialogueRules": [
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_InquisitorVael", "Text": "「圣座密令之下，此间一草一木皆受查问。你要为谁作保、检举何人，或是呈上哪件物证？直说吧，本官听着。」" },
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_AbbotCorvus", "Text": "「主啊……老朽只想保住修道院最后一点体面。阁下若拿到了那只铁匣，或者手上有话要与我私下分说，不妨此刻摊开谈谈。」" },
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_ApothecaryNera", "Text": "「有话快说，莫要当着大堂那位裁判官的面乱攀扯。要配药辨毒、置办器具，还是别有筹谋——先亮出你的价码与凭证来。」" },
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_CaravanMasterDorn", "Text": "「我的人马全困在院子里，没空听废话。要么把那只值钱铁匣交出来换条出路，要么告诉我那位黑衣裁判官到底盯上了什么。」" },
+    { "RuleKey": "L1_Nera_PoisonTest", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Item_SedativeVial", "Priority": 120, "Text": "这气味错不了，是致命乌头碱！信使绝非病死，你快拿着实锤去禀报维尔吧！||瓶底残液确是乌头碱剧毒！真凶用安神药瓶作掩护下了死手，千万别供出我。" },
+    { "RuleKey": "L1_Nera_ForgeNote", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Item_FakePlagueNote", "Priority": 120, "Text": "别声张！伪造疫病诊断书给你开好了，拿去糊弄维尔切勿供出我！||出库单和毒瓶的事算你抓住了把柄……这份诊断书拿去，出事别提我。" },
+    { "RuleKey": "L1_Nera_BuyLockpick", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Item_LockpickSet", "Priority": 120, "Text": "二十五枚银币点清了，这套【万能开锁工具】归你！记住正门大锁撬不开，去试试书房门或地窖铁栅吧。||银币收妥，【万能开锁工具】给你备好了。潜行避开耳目再动手撬锁，别惹裁判官盯上。" },
+    { "RuleKey": "L1_Nera_UnlockVent", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Gate_CellarVent", "Priority": 120, "Text": "十五枚银币收下了！地窖东角【潜行铁栅】的暗栓我已经松开，蹲下身钻出去就是山谷外！||按规矩办事——地窖通风铁栅的卡扣已经帮你挑开，潜行过去就能摸出修道院。" },
+    { "RuleKey": "L1_Nera_NoCoinsLockpick", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_ASK_GAP|R_INSUFFICIENT_RESOURCES|Item_LockpickSet", "Priority": 115, "Text": "这套精工开锁工具实价二十五枚银币，少一个子儿都不卖，凑齐了再来找我。||你手头银币不够二十五枚，先去别处凑凑盘缠再来购置吧。" },
+    { "RuleKey": "L1_Nera_NoCoinsVent", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_ASK_GAP|R_INSUFFICIENT_RESOURCES|Gate_CellarVent", "Priority": 115, "Text": "通风铁栅的门路费要十五枚银币，手头拮据就先去搜搜箱子吧，恕不赊欠。||十五枚银币才能打点开通地窖通风口，凑齐再来开口。" },
+    { "RuleKey": "L1_Nera_NoAuth", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_DENY_RULE|R_UNAUTHORIZED_ACTION|*", "Priority": 125, "Text": "我只是个配药商贩，哪来的权力拿人办案？要指证或抓凶，找大堂里佩剑的裁判官维尔去！||别把裁判所的拿人差事推给我！我无权抓捕任何人，找维尔裁判官禀报才对。" },
+    { "RuleKey": "L1_Nera_AskGap", "SpeakerID": "NPC_ApothecaryNera", "EmotionTag": "F_ASK_GAP|R_MISSING_EVIDENCE_OR_ITEM|*", "Priority": 105, "Text": "想要我验毒，把从尸体旁找到的【残余毒药瓶】拿出来让我当面检视；要买开锁器或问通风口，凑齐银币再开口。||我这儿不接空口白话——验毒得见药瓶，买工具或借道拿银币来换。" },
+    { "RuleKey": "L1_Vael_FakePass", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Item_RoyalPass", "Priority": 115, "Text": "原是急症瘟疫……既已出具药理诊断，本官便签发【王室特许路条】，速从马厩或正门离开吧！||既然确系突发疫病而非谋杀，手续齐全，拿着【王室特许路条】尽快离院。" },
+    { "RuleKey": "L1_Vael_ExposeLie", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_EXPOSE_LIE|R_CONTRADICTS_BELIEF|Item_FakePlagueNote", "Priority": 130, "Text": "先前已证实是乌头碱剧毒，现在竟拿伪造疫病诊断书糊弄本官？！当场没收，加计悬赏！||谎话连篇！信使明明中了乌头碱毒，你竟敢呈递伪造诊断书，即刻缉拿记罪！" },
+    { "RuleKey": "L1_Vael_InspectAbbot", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_GRANT_ACCESS|R_NONE|NPC_AbbotCorvus", "Priority": 120, "Text": "站着别动！既有物证线索指向，本官这便亲自过去搜查{RefPhrase}！||敢在本官眼皮下私藏东西？待着别走，我去搜一搜{RefPhrase}的随身口袋！" },
+    { "RuleKey": "L1_Vael_InspectAbbotGap", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_ASK_GAP|R_MISSING_EVIDENCE_OR_ITEM|NPC_AbbotCorvus", "Priority": 115, "Text": "你想让我当众搜查{RefPhrase}？虽说疑点重重，至少拿出一条实在线索或物证再来指认！||空口无凭难服众——先去取些实质证据，本官再去查验{RefPhrase}。" },
+    { "RuleKey": "L1_Vael_DispatchCellar", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Zone_ApothecaryCellar", "Priority": 120, "Text": "私酒账本竟牵扯南侧地窖？好大的胆子！我这就亲赴【草药地窖】彻查一遍！||竟敢在修道院地窖私酿牟利？且等本官下去清点账目，大堂暂且你自己小心！" },
+    { "RuleKey": "L1_Vael_ArrestDorn", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_GRANT_ACCESS|R_NONE|NPC_CaravanMasterDorn", "Priority": 125, "Text": "毒粉铁匣人赃并获！真凶正是{RefPhrase}，随我即刻前去拿下这名贼首！||证据确凿！{RefPhrase}毒杀信使、图谋密匣，容不得他再逃，跟我去缉拿！" },
+    { "RuleKey": "L1_Vael_DornGap", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_ASK_GAP|R_MISSING_EVIDENCE_OR_ITEM|NPC_CaravanMasterDorn", "Priority": 115, "Text": "仅靠零星物证还不足以当堂定{RefPhrase}的死罪！须有【乌头碱残粉】再配密匣或毒理实锤，才好拿人！||证据链尚缺关键一环，再深入搜一搜马厩商队药箱或礼拜堂线索，再来定罪！" },
+    { "RuleKey": "L1_Vael_AskGap", "SpeakerID": "NPC_InquisitorVael", "EmotionTag": "F_ASK_GAP|R_MISSING_EVIDENCE_OR_ITEM|*", "Priority": 105, "Text": "空口讨要通行路条绝无可能。要么归还【王室加密铁匣】或诊断文书，要么呈上指证真凶的铁证再来。||本官奉命封锁修道院，不收虚言——拿得出实打实的证物或定罪证据再开口。" },
+    { "RuleKey": "L1_Dorn_ProvokeVael", "SpeakerID": "NPC_CaravanMasterDorn", "EmotionTag": "F_GRANT_ACCESS|R_NONE|NPC_InquisitorVael", "Priority": 125, "Text": "维尔那条老狗已经查到我头上了？！既然撕破脸皮，老子先下手宰了{RefPhrase}！||风声已经漏给{RefPhrase}了？别废话，趁还没被围住，老子先冲去解决那条鹰犬！" },
+    { "RuleKey": "L1_Dorn_OpenStable", "SpeakerID": "NPC_CaravanMasterDorn", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Gate_StableExit", "Priority": 120, "Text": "哈哈，爽快！东西我收下了，【马厩后院木门】现在为你大开，沿着后巷赶紧出山吧！||够意思！马厩撤离木门已经抽栓放行——动作快点，趁维尔还在前厅赶紧溜！" },
+    { "RuleKey": "L1_Dorn_ExposeLie", "SpeakerID": "NPC_CaravanMasterDorn", "EmotionTag": "F_EXPOSE_LIE|R_MISSING_EVIDENCE_OR_ITEM|*", "Priority": 115, "Text": "连匣子的影子都没见着，拿什么跟我换【马厩后院木门】？把铁匣或维尔的风声掏出来再谈！||别想空手套白狼！没拿着铁匣或者能掀翻维尔的实情，休想从老子这门走！" },
+    { "RuleKey": "L1_Abbot_LedgerYield", "SpeakerID": "NPC_AbbotCorvus", "EmotionTag": "F_BLACKMAIL_YIELD|G_REASON_SELF_GUILT|Item_BellTowerKey", "Priority": 120, "Text": "住口！私酒账本千万收紧了，【钟楼暗道铜匙】这就交给你——从礼拜堂东门偷偷走吧！||别、别让维尔瞧见那本账！铜匙拿好，自己去开钟楼暗道木门，千万替我遮掩！" },
+    { "RuleKey": "L1_Abbot_OpenBellGate", "SpeakerID": "NPC_AbbotCorvus", "EmotionTag": "F_GRANT_ACCESS|R_NONE|Gate_BellTowerSecret", "Priority": 120, "Text": "阿弥陀佛……既有你把那匣中之患妥善了结，【钟楼暗道木门】已为你开启，施主请自东侧离开！||老衲这就为你解开钟楼暗道门闩！动作轻些，别惊动了大堂那位裁判官。" },
+    { "RuleKey": "L1_Abbot_Redirect", "SpeakerID": "NPC_AbbotCorvus", "EmotionTag": "F_REDIRECT_ALT|*|*", "Priority": 120, "Text": "加密铁匣既已在壁炉化为灰烬，我再开钟楼暗道恐惹维尔疑心……施主去南侧地窖另寻通风门路，或找多恩周旋吧！||既已焚毁密匣，钟楼这条路便走不通了——听说药商涅拉熟知地窖出口，不妨去问问她。" },
+    { "RuleKey": "L1_Abbot_AskGap", "SpeakerID": "NPC_AbbotCorvus", "EmotionTag": "F_ASK_GAP|R_MISSING_EVIDENCE_OR_ITEM|*", "Priority": 105, "Text": "施主空着手让老衲开启钟楼暗道，教我如何向圣座交代？若寻到了密匣或足够分量之物，咱们再细谈。||钟楼暗道干系重大，没有实凭实据，老衲实在不敢擅动门锁。" },
+    { "RuleKey": "Claim_DornContraband", "SpeakerID": "NPC_InquisitorVael", "Text": "商队头目？你最好别是在消遣我，我亲自去搜查个清楚！||走私商队身上藏了禁物？待我当面核查。" },
+    { "RuleKey": "Claim_CorvusHidesBox", "SpeakerID": "NPC_InquisitorVael", "Text": "院长隐匿要件？待我核查清楚，若属实定不轻饶。" },
+    { "RuleKey": "Claim_CipherBurned", "SpeakerID": "NPC_InquisitorVael", "Text": "密匣已化为灰烬？！此事非同小可，所有人员原地候审！" },
+    { "RuleKey": "Claim_CorpseExamined", "SpeakerID": "NPC_InquisitorVael", "Text": "死者口唇发青、绝非寻常寒瘴……立刻封锁各处货箱与药柜！" },
+    { "RuleKey": "Claim_VaelTargetsDorn", "SpeakerID": "NPC_CaravanMasterDorn", "Text": "什么？！那裁判官竟想吞掉我们的货？弟兄们，先下手为强！" },
+    { "RuleKey": "Claim_SuspectContraband", "SpeakerID": "NPC_InquisitorVael", "Text": "嫌犯贴身藏匿违禁之物？本官这便当面搜查核验！" }
+  ],
+  "LLMSystemPrompts": {
+    "QuestArbiterRoleBrief": "你是封锁驿站《黑盐修道院》的因果任务仲裁官：维护 HardInvariants 与 Forbidden 节点约束，基于玩家越界行为输出可执行、可验证的动态任务目标与交互钩子。",
+    "NPCStrategyRoleBrief": "你只能基于该 NPC 自身三层记忆与局部关系进行社会策略判断，严禁引用未见过的世界真值。",
+    "SemanticRouterCapabilityHints": "1. EnforceLaw: ExposeOrAccuse targeting suspect NPC -> Verb.InspectTarget unless strong Toxic+HighValue evidence justifies EngageHostile. ExposeOrAccuse+SmugglingRecord+Zone -> DispatchMove.\n2. AnalyzeSubstance: RequestService + Toxic/UnknownSubstance -> PerformService(X=item). Intimidate+MedicalRecord+Toxic -> PerformService(Item_FakePlagueNote).\n3. BlackmailTarget / Gatekeepers: release locked exits for HighValue/Fake items unless destroyed truth applies, or yield key under BlackmailLeverage."
+  },
+  "MetadataStrings": {
+    "BurnCipherTruthKey": "Truth.CipherBox.Destroyed",
+    "BurnLedgerTruthKey": "Truth.Ledger.Destroyed",
+    "ExitMilestoneFactID": "Fact.Milestone.MirehavenEscaped",
+    "ExitCompletionObjectiveID": "Q3_EscapeAbbey",
+    "ExitGateIDs": "Gate_BellTowerSecret,Gate_CellarVent,Gate_StableExit",
+    "InspectCellarTruthKey": "Truth.Vael.InCellar",
+    "InspectCellarZoneID": "Zone_ApothecaryCellar",
+    "InspectBoxItemID": "Item_CipherBox",
+    "InspectPoisonBeliefKey": "Belief.Vael.SuspectsPoison",
+    "InspectPlagueBeliefKey": "Belief.Vael.BelievesPlague",
+    "DecoyItemID": "Item_BlankDecoyBox",
+    "DecoyHolderNPCID": "NPC_CaravanMasterDorn",
+    "DecoyTimerTruthKey": "Truth.DecoyTimer.NPC_CaravanMasterDorn",
+    "DecoyDiscoveredBeliefKey": "Belief.Dorn.DiscoveredScam",
+    "AnalyzedPoisonPlayerBeliefKey": "Belief.Player.PoisonIsAconite",
+    "AnalyzedPoisonSelfBeliefKey": "Belief.Nera.ConfirmedAconite",
+    "OfficialPassItemID": "Item_RoyalPass",
+    "BlackmailRewardItemID": "Item_BellTowerKey",
+    "RivalRewardItemID": "Item_StableKey",
+    "ProvokeRivalRuleKey": "Claim_VaelTargetsDorn",
+    "ProvokeRivalBeliefKey": "Belief.Dorn.VaelTargetsCargo",
+    "VentGateID": "Gate_CellarVent",
+    "VentUnlockedTruthKey": "Truth.Vent.Unlocked"
+  }
+}

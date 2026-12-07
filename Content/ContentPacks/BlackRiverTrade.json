@@ -1,0 +1,482 @@
+{
+  "SchemaVersion": 2,
+  "PackID": "BlackRiverTrade",
+  "SceneName": "BlackRiverTrade",
+  "PlayerStart": { "Location": [0, -700, 100], "Yaw": 90 },
+  "Ground": { "Center": [0, 100, -25], "Extent": [2600, 2600] },
+  "StartingCoins": 80,
+  "CrisisSeconds": 0,
+  "WorldTruth": {
+    "Truth.Herbs.Destroyed": "false",
+    "Truth.CaravanLedger.Destroyed": "false",
+    "Truth.GateUnlocked.Gate_RiverBridge": "false"
+  },
+  "ExposedWorldTruthKeys": [
+    "Truth.Herbs.Destroyed",
+    "Truth.CaravanLedger.Destroyed",
+    "Truth.GateUnlocked.Gate_RiverBridge"
+  ],
+  "PropagatableEventTags": [
+    "Act.Crime",
+    "Act.Combat.Eliminated",
+    "Act.Item.Planted",
+    "Act.Item.Destroyed",
+    "Act.Gate.Open"
+  ],
+  "AuthorityRoleTags": [
+    "Role.Authority"
+  ],
+  "Factions": [
+    {
+      "FactionID": "Faction.Lordship",
+      "DisplayName": "领主商站守备队",
+      "InitialPlayerReputation": 0,
+      "AuthorityCapabilityTags": ["EnforceLaw"]
+    },
+    {
+      "FactionID": "Faction.Caravan",
+      "DisplayName": "黑河行商盟",
+      "InitialPlayerReputation": 0,
+      "AuthorityCapabilityTags": []
+    },
+    {
+      "FactionID": "Faction.Herbalist",
+      "DisplayName": "河湾药师会",
+      "InitialPlayerReputation": 10,
+      "AuthorityCapabilityTags": []
+    }
+  ],
+  "FactionMatrixSeeds": [
+    { "FactionA": "Faction.Lordship", "FactionB": "Faction.Caravan", "Relation": -25 },
+    { "FactionA": "Faction.Lordship", "FactionB": "Faction.Herbalist", "Relation": 20 },
+    { "FactionA": "Faction.Caravan", "FactionB": "Faction.Herbalist", "Relation": 10 }
+  ],
+  "Zones": [
+    {
+      "ZoneID": "Zone_LordCheckpoint",
+      "DisplayName": "北岸领主哨卡",
+      "Center": [0, 800, 0],
+      "Extent": [500, 350, 240],
+      "ControllingFactionID": "Faction.Lordship",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": { "GateAccess": "Restricted", "PatrolLevel": "High" }
+    },
+    {
+      "ZoneID": "Zone_CaravanCamp",
+      "DisplayName": "黑河商队营地",
+      "Center": [650, 120, 0],
+      "Extent": [450, 450, 240],
+      "ControllingFactionID": "Faction.Caravan",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": { "SupplyStatus": "Blockaded" },
+      "ArchwayFallbacks": [
+        { "ArchwayID": "Arch_CampGate", "Location": [220, 120, 96], "AxisRangeMin": [100, -100], "AxisRangeMax": [350, 300] }
+      ]
+    },
+    {
+      "ZoneID": "Zone_HerbalistShed",
+      "DisplayName": "河湾药师棚",
+      "Center": [-650, 120, 0],
+      "Extent": [380, 380, 240],
+      "ControllingFactionID": "Faction.Herbalist",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": { "SupplyStatus": "CriticalLow", "PriceMultiplier": "1.6" }
+    }
+  ],
+  "EntityDisplayNames": {
+    "NPC_CaptainVance": "守备队长·万斯",
+    "NPC_MerchantOrin": "行商执事·奥林",
+    "NPC_HerbalistSera": "草药师·塞拉",
+    "NPC_SmugglerRolf": "渡口暗桩·罗尔夫",
+    "Item_PlayerCoins": "行省银币",
+    "Item_TradeCharter": "领主商路特许状",
+    "Item_SmuggledHerbs": "走私清热草药箱",
+    "Item_CaravanLedger": "黑河税关暗账",
+    "Item_FeverRemedy": "急症退热合剂",
+    "Gate_RiverBridge": "黑河吊桥铁闸"
+  },
+  "ItemOntologies": [
+    {
+      "ItemID": "Item_PlayerCoins", "DisplayName": "行省银币",
+      "Description": "黑河商站通行的银铸先令。",
+      "Category": "Misc", "Rarity": "Common", "CausalProperties": ["Currency"], "UnitWeight": 0.01, "UnitValue": 1
+    },
+    {
+      "ItemID": "Item_TradeCharter", "DisplayName": "领主商路特许状",
+      "Description": "盖有黑河领主火漆印章的商队过桥文书。",
+      "Category": "Document", "Rarity": "KeyItem", "CausalProperties": ["OfficialSeal", "HighValue"], "UnitWeight": 0.1, "UnitValue": 150
+    },
+    {
+      "ItemID": "Item_SmuggledHerbs", "DisplayName": "走私清热草药箱",
+      "Description": "藏在商队货垛中的急需清热草药，既可交付药师会救急，也可上缴哨卡充公或焚毁。",
+      "Category": "Evidence", "Rarity": "KeyItem", "CausalProperties": ["Contraband", "MedicalRecord", "HighValue"],
+      "bCanPlant": true, "bContraband": true, "UnitWeight": 2.0, "UnitValue": 120,
+      "OnDestroyTruthKey": "Truth.Herbs.Destroyed"
+    },
+    {
+      "ItemID": "Item_CaravanLedger", "DisplayName": "黑河税关暗账",
+      "Description": "记录奥林与罗尔夫绕开领主哨卡私运药材逃税的账册。",
+      "Category": "Document", "Rarity": "KeyItem", "CausalProperties": ["SmugglingRecord", "IncriminatingEvidence", "BlackmailLeverage"],
+      "bCanPlant": true, "bReadable": true, "UnitWeight": 0.3, "UnitValue": 90,
+      "OnDestroyTruthKey": "Truth.CaravanLedger.Destroyed",
+      "DocumentFactID": "Fact.BlackRiver.LedgerExamined",
+      "DocumentTitle": "黑河税关暗账",
+      "DocumentBody": "七月廿二：清热药材二十箱自西渡绕行商队营地入库，未向北岸哨卡报关。"
+    },
+    {
+      "ItemID": "Item_FeverRemedy", "DisplayName": "急症退热合剂",
+      "Description": "药师塞拉赶制出的救命药剂。",
+      "Category": "Consumable", "Rarity": "KeyItem", "CausalProperties": ["MedicalRecord", "HighValue"], "UnitWeight": 0.4, "UnitValue": 80
+    }
+  ],
+  "NPCs": [
+    {
+      "NPCID": "NPC_CaptainVance",
+      "DisplayName": "守备队长·万斯",
+      "Faction": "Faction.Lordship",
+      "Location": [60, 740, 96],
+      "Yaw": -90,
+      "RoleTags": ["Role.Authority", "Trait.Brave"],
+      "Capabilities": ["EnforceLaw", "UnlockAccess"],
+      "AllowedVerbs": ["GrantAccess", "InspectTarget", "DispatchMove", "EngageHostile", "UpdateBelief", "TransferItem"],
+      "ValidTargets": ["NPC_MerchantOrin", "NPC_SmugglerRolf", "Zone_CaravanCamp", "Gate_RiverBridge", "Item_TradeCharter"],
+      "bPreferDynamicDialogueContext": true,
+      "InitialBeliefs": {
+        "Belief.Vance.SuspiciousOfCaravan": "true"
+      },
+      "PocketItems": [
+        { "ItemID": "Item_TradeCharter", "Count": 1, "Weight": 0.1, "Value": 150 }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_Checkpoint", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [60, 740, 96], "AcceptanceRadius": 90 }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Vance_SeizeCaravan",
+          "CompoundTaskID": "SeizeCaravan",
+          "BaseUtility": 90,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                { "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.LedgerExamined" },
+                { "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Caravan" },
+                { "Op": "EntityDead", "SubjectID": "NPC_MerchantOrin", "bNegate": true }
+              ]
+            }
+          ],
+          "SubTasks": ["Patrol_To_Camp", "Guard_Camp", "Arrest_Orin"]
+        },
+        {
+          "MethodID": "Method_Vance_GuardCheckpoint",
+          "CompoundTaskID": "GuardZone",
+          "BaseUtility": 25,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                { "Op": "ZoneControlledBy", "SubjectID": "Zone_LordCheckpoint", "TargetID": "Faction.Lordship" }
+              ]
+            }
+          ],
+          "SubTasks": ["Guard_LordCheckpoint"]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_MerchantOrin",
+      "DisplayName": "行商执事·奥林",
+      "Faction": "Faction.Caravan",
+      "Location": [640, 140, 96],
+      "Yaw": 180,
+      "RoleTags": ["Role.Merchant", "Trait.Greedy"],
+      "Capabilities": ["HostileRival", "TradeTools"],
+      "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief"],
+      "ValidTargets": ["Item_TradeCharter", "Item_SmuggledHerbs", "NPC_CaptainVance"],
+      "bPreferDynamicDialogueContext": true,
+      "InitialBeliefs": {
+        "Belief.Orin.ProtectsSmuggling": "true"
+      },
+      "PocketItems": [
+        { "ItemID": "Item_PlayerCoins", "Count": 60, "Weight": 0.01, "Value": 1 }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Sentry_Camp", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [640, 140, 96], "AcceptanceRadius": 100 }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Orin_TradeRun",
+          "CompoundTaskID": "TradeRun",
+          "BaseUtility": 30,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                { "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Caravan" }
+              ]
+            }
+          ],
+          "SubTasks": ["Work_InventoryCargo", "Patrol_CampPerimeter"]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_HerbalistSera",
+      "DisplayName": "草药师·塞拉",
+      "Faction": "Faction.Herbalist",
+      "Location": [-640, 130, 96],
+      "Yaw": 0,
+      "RoleTags": ["Role.Healer", "Trait.Devout"],
+      "Capabilities": ["AnalyzeSubstance", "TradeTools"],
+      "AllowedVerbs": ["PerformService", "TransferItem", "UpdateBelief"],
+      "ValidTargets": ["Item_SmuggledHerbs", "Item_FeverRemedy"],
+      "bPreferDynamicDialogueContext": true,
+      "InitialBeliefs": {
+        "Belief.Sera.NeedsHerbs": "true"
+      },
+      "PocketItems": [
+        { "ItemID": "Item_FeverRemedy", "Count": 1, "Weight": 0.4, "Value": 80 }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Work_Herbalist", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [-640, 130, 96], "AcceptanceRadius": 100 }
+      ]
+    },
+    {
+      "NPCID": "NPC_SmugglerRolf",
+      "DisplayName": "渡口暗桩·罗尔夫",
+      "Faction": "Faction.Caravan",
+      "Location": [780, -120, 96],
+      "Yaw": 135,
+      "RoleTags": ["Role.Outlaw", "Trait.Craven"],
+      "Capabilities": ["BlackmailTarget", "UnlockAccess"],
+      "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief"],
+      "ValidTargets": ["Gate_RiverBridge", "Item_CaravanLedger"],
+      "bPreferDynamicDialogueContext": true,
+      "InitialBeliefs": {
+        "Belief.Rolf.FearsLordship": "true"
+      },
+      "PocketItems": [
+        { "ItemID": "Item_PlayerCoins", "Count": 35, "Weight": 0.01, "Value": 1 }
+      ],
+      "DefaultPackages": [
+        { "PackageName": "Patrol_Camp", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [780, -120, 96], "AcceptanceRadius": 120 }
+      ]
+    }
+  ],
+  "Props": [
+    {
+      "PropID": "Chest_SmugglerCrate",
+      "Type": "Chest",
+      "DisplayName": "封扣货箱",
+      "InteractVerb": "搜索",
+      "Location": [720, 260, 0],
+      "Yaw": 0,
+      "PrimaryItem": { "ItemID": "Item_SmuggledHerbs", "Count": 1, "Weight": 2.0, "Value": 120, "bStolen": false, "bCanPlant": true },
+      "OwnerID": "NPC_MerchantOrin",
+      "InspectionLead": "商队货箱缝隙里透出一股浓烈的清热苦药草气息。",
+      "InvestigationPrompt": "撬开封条查验货物清单",
+      "InvestigationResult": "箱底压着整箱未报关的急需清热草药。",
+      "InvestigationFactID": "Fact.BlackRiver.CrateExamined"
+    },
+    {
+      "PropID": "Desk_CheckLedger",
+      "Type": "Chest",
+      "DisplayName": "暗桩货台",
+      "InteractVerb": "翻找",
+      "Location": [820, -40, 0],
+      "Yaw": 180,
+      "PrimaryItem": { "ItemID": "Item_CaravanLedger", "Count": 1, "Weight": 0.3, "Value": 90, "bStolen": false, "bCanPlant": true },
+      "OwnerID": "NPC_SmugglerRolf",
+      "InspectionLead": "货台夹层露出一角发黄的税关账册。",
+      "InvestigationPrompt": "抽出账册仔细核对账目",
+      "InvestigationResult": "账册清楚记录了奥林私扣药材绕关避税的全部批次。",
+      "InvestigationFactID": "Fact.BlackRiver.LedgerExamined"
+    },
+    {
+      "PropID": "Prop_CampBrazier",
+      "Type": "Fireplace",
+      "DisplayName": "营地铁火盆",
+      "InteractVerb": "查看",
+      "Location": [500, 40, 0],
+      "Yaw": 0,
+      "PropTags": ["Prop.Burnable"],
+      "BurnableItems": ["Item_CaravanLedger", "Item_SmuggledHerbs"],
+      "OnDestroyTruthTemplate": "Truth.{ItemID}.Destroyed",
+      "InspectionLead": "烧得正旺的炭火盆，丢进去的纸册与药捆会瞬间化作灰烬。",
+      "InvestigationPrompt": "拨动余烬查验残灰",
+      "InvestigationResult": "火盆边缘残留着零星焦黑纸角与草木灰。",
+      "InvestigationFactID": "Fact.BlackRiver.BrazierChecked"
+    },
+    {
+      "PropID": "Gate_RiverBridge",
+      "Type": "Door",
+      "DisplayName": "黑河吊桥铁闸",
+      "InteractVerb": "开启",
+      "Location": [0, 980, 0],
+      "Yaw": 90,
+      "bLocked": true,
+      "RequiredItemID": "Item_TradeCharter",
+      "bConsumeKey": false,
+      "PropTags": ["Prop.ExitGate"],
+      "MilestoneFactID": "Fact.Milestone.BlackRiverCleared",
+      "MilestoneFactText": "突破黑河商路封锁",
+      "OnOpenTruthKey": "Truth.GateUnlocked.Gate_RiverBridge",
+      "InspectionLead": "横跨黑河的铁闸门紧闭，必须凭领主商路特许状放行。"
+    }
+  ],
+  "QuestFrames": [
+    {
+      "QuestID": "Q1_TradeDispute",
+      "Title": "商路风波",
+      "Summary": "解决北岸哨卡与黑河行商盟的封锁僵局：核查走私、迫使执事就范、接管营地或取得商路特许状。",
+      "InitialLifecycle": "Active",
+      "InvolvedNPCs": ["NPC_CaptainVance", "NPC_MerchantOrin", "NPC_SmugglerRolf"],
+      "InvolvedFactions": ["Faction.Lordship", "Faction.Caravan"],
+      "KeyItemTags": ["Item_CaravanLedger", "Item_TradeCharter", "Item_SmuggledHerbs"],
+      "KeyZones": ["Zone_CaravanCamp", "Zone_LordCheckpoint"],
+      "WatchedFacts": ["Fact.BlackRiver.LedgerExamined", "Truth.CaravanLedger.Destroyed"],
+      "HardInvariants": [
+        "Faction.Lordship 绝不与击杀守备队长的凶手结盟",
+        "不可在无证据且未通过检定时凭空签发特许状"
+      ],
+      "ResolutionPredicateGroups": [
+        { "Predicates": [{ "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Lordship" }] },
+        { "Predicates": [{ "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" }] },
+        { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_TradeCharter", "Threshold": 1 }] }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Q1_Obj_InspectCaravan",
+          "LogSummary": "查明黑河商队滞留与逃税风波的实据",
+          "JumpablePolicy": "Full",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.LedgerExamined" }] },
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.CrateExamined" }] }
+          ],
+          "InvalidationPredicateGroups": [
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.CaravanLedger.Destroyed" }] }
+          ],
+          "InteractionHooks": [
+            {
+              "HookID": "Hook_Vance_AccuseOrin",
+              "QuestID": "Q1_TradeDispute",
+              "TargetNPCOrPropID": "NPC_CaptainVance",
+              "PlayerOptionLabel": "[指证(口才)：呈报黑河税关暗账请守备队拿办奥林]",
+              "RequiredSkillName": "Speech",
+              "SkillCheckDC": 20,
+              "RequiredItemOrFactID": "Item_CaravanLedger",
+              "OnSelectEffectPredicate": { "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" },
+              "InvalidationPredicateGroups": [
+                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_CaptainVance" }] },
+                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_MerchantOrin" }] }
+              ],
+              "ImmediateNPCReaction": "证据确凿！来人，立刻封控商队营地并押下奥林！",
+              "bOneShot": true
+            }
+          ]
+        },
+        {
+          "ObjectiveID": "Q1_Obj_ResolveBlockade",
+          "LogSummary": "通过逮捕执事、营地易主或取得商路特许状打破封锁",
+          "JumpablePolicy": "Partial",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Lordship" }] },
+            { "Predicates": [{ "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" }] },
+            { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_TradeCharter", "Threshold": 1 }] }
+          ],
+          "InvalidationPredicateGroups": [],
+          "InteractionHooks": [
+            {
+              "HookID": "Hook_Orin_NegotiateSettlement",
+              "QuestID": "Q1_TradeDispute",
+              "TargetNPCOrPropID": "NPC_MerchantOrin",
+              "PlayerOptionLabel": "[斡旋：说服奥林补缴税款并让步和解]",
+              "RequiredSkillName": "Speech",
+              "SkillCheckDC": 25,
+              "OnSelectEffectPredicate": { "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Lordship" },
+              "InvalidationPredicateGroups": [
+                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_MerchantOrin" }] },
+                { "Predicates": [{ "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" }] }
+              ],
+              "ImmediateNPCReaction": "行吧……营地交由哨卡接管核验，只要别封死我们明天的货路！",
+              "bOneShot": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "QuestID": "Q2_HerbShortage",
+      "Title": "药材短缺",
+      "Summary": "河湾药师会急需被商队私扣的清热草药来抑制下游急症蔓延。",
+      "InitialLifecycle": "Active",
+      "InvolvedNPCs": ["NPC_HerbalistSera", "NPC_MerchantOrin", "NPC_SmugglerRolf"],
+      "InvolvedFactions": ["Faction.Herbalist", "Faction.Caravan"],
+      "KeyItemTags": ["Item_SmuggledHerbs", "Item_CaravanLedger", "Item_FeverRemedy"],
+      "KeyZones": ["Zone_HerbalistShed", "Zone_CaravanCamp"],
+      "WatchedFacts": ["Fact.BlackRiver.HerbsSecured", "Truth.Herbs.Destroyed"],
+      "HardInvariants": [
+        "被焚毁的草药箱不可凭空复原"
+      ],
+      "ResolutionPredicateGroups": [
+        { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" }] },
+        { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_FeverRemedy", "Threshold": 1 }] }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Q2_Obj_RecoverHerbs",
+          "LogSummary": "寻找并取回被扣押或走私的清热草药箱",
+          "JumpablePolicy": "Full",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_SmuggledHerbs", "Threshold": 1 }] },
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" }] }
+          ],
+          "InvalidationPredicateGroups": [
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.Herbs.Destroyed" }] }
+          ],
+          "InteractionHooks": []
+        },
+        {
+          "ObjectiveID": "Q2_Obj_DeliverToSera",
+          "LogSummary": "将清热草药送交草药师·塞拉以平息河湾疫情",
+          "JumpablePolicy": "Partial",
+          "CompletionPredicateGroups": [
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" }] }
+          ],
+          "InvalidationPredicateGroups": [
+            { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_HerbalistSera" }] },
+            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.Herbs.Destroyed" }] }
+          ],
+          "InteractionHooks": [
+            {
+              "HookID": "Hook_Sera_DeliverHerbs",
+              "QuestID": "Q2_HerbShortage",
+              "TargetNPCOrPropID": "NPC_HerbalistSera",
+              "PlayerOptionLabel": "[交付：把走私清热草药箱交予塞拉制药]",
+              "RequiredItemOrFactID": "Item_SmuggledHerbs",
+              "OnSelectEffectPredicate": { "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" },
+              "InvalidationPredicateGroups": [
+                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_HerbalistSera" }] },
+                { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.Herbs.Destroyed" }] }
+              ],
+              "ImmediateNPCReaction": "谢天谢地，这批清热草药来得太及时了，病棚有救了！",
+              "bOneShot": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "DialogueRules": [
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_CaptainVance", "Text": "「黑河哨卡奉令盘查所有商队货车。你是来递交证据，还是替哪方说情？」" },
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_MerchantOrin", "Text": "「守备队卡死渡口已经三天了，再拖下去整批货都要烂在营地里。」" },
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_HerbalistSera", "Text": "「病棚里的退热草药只剩半天用量了，听说商队货垛里押着一批货……」" },
+    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_SmugglerRolf", "Text": "「别声张，想过河还是想查账，小声报个价吧。」" },
+    { "RuleKey": "Claim_SuspectContraband", "SpeakerID": "NPC_CaptainVance", "Text": "私藏违禁货物？本队长这便亲自核查！" }
+  ],
+  "LLMSystemPrompts": {
+    "QuestArbiterRoleBrief": "你是边境商站《黑河商路》的因果任务仲裁官：维护 HardInvariants，基于玩家越界行为输出可执行、可验证的动态任务目标与交互钩子。",
+    "NPCStrategyRoleBrief": "你只能基于该 NPC 自身三层记忆与局部关系进行社会策略判断，严禁引用未见过的世界真值。"
+  },
+  "MetadataStrings": {
+    "ExitMilestoneFactID": "Fact.Milestone.BlackRiverCleared",
+    "OfficialPassItemID": "Item_TradeCharter"
+  }
+}

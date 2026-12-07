@@ -10,8 +10,6 @@ class ACWGameModeBase;
 class UCWWorldState;
 class UCWWorldSimulation;
 class UCWTagMatcher;
-class UCWDeclarativeQuestSubsystem;
-class UCWAgentMind;
 class UCWSaveManager;
 
 /**
@@ -44,8 +42,6 @@ public:
 	UCWWorldState* GetWorldState() const { return WorldState; }
 	UCWWorldSimulation* GetWorldSimulation() const { return WorldSimulation; }
 	UCWTagMatcher* GetTagMatcher() const { return TagMatcher; }
-	UCWDeclarativeQuestSubsystem* GetQuestSubsystem() const { return QuestSubsystem; }
-	UCWAgentMind* GetAgentMind() const { return AgentMind; }
 	UCWSaveManager* GetSaveManager() const { return SaveManager; }
 
 	void ResetDelegateFlags()
@@ -71,12 +67,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCWTagMatcher> TagMatcher;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UCWDeclarativeQuestSubsystem> QuestSubsystem;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UCWAgentMind> AgentMind;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCWSaveManager> SaveManager;

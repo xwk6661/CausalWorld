@@ -2,8 +2,10 @@
 
 #include "UI/CWCausalTelemetryWidget.h"
 
-#include "AI/CWCognitiveScheduler.h"
+#include "AI/CWNPCStrategyService.h"
 #include "AI/CWNPCCognitiveComponent.h"
+#include "AI/CWQuestArbiterService.h"
+#include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Character/CWNPCCharacter.h"
 #include "Components/Border.h"
@@ -16,6 +18,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Core/CWGameModeBase.h"
 #include "EngineUtils.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/CWWorldClockSubsystem.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
@@ -98,13 +101,13 @@ void UCWCausalTelemetryWidget::EnsureProgrammaticWidgetTree()
 	};
 
 	HeaderTextBlock = MakeText(TEXT("TelemetryHeader"), 12, FLinearColor(0.98f, 0.88f, 0.48f, 1.0f));
-	HeaderTextBlock->SetText(FText::FromString(TEXT("CAUSAL WORLD v3.0 TELEMETRY [F8 / cw.Telemetry.Toggle]  (0-Tick Retained)")));
+	HeaderTextBlock->SetText(FText::FromString(TEXT("CAUSAL WORLD v4.1 R2 TELEMETRY [F8 / cw.Telemetry.Toggle]  (0-Tick Retained)")));
 	if (UVerticalBoxSlot* HSlot = MainVBox->AddChildToVerticalBox(HeaderTextBlock))
 	{
 		HSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
 	}
 
-	AddSectionHeader(TEXT("SecAsyncHeader"), TEXT("[1] ASYNC & SYNC MONITOR"));
+	AddSectionHeader(TEXT("SecAsyncHeader"), TEXT("[1] ASYNC PIPELINES (A+B), 4D GATE & BUDGET MONITOR"));
 	SyncMonitorTextBlock = MakeText(TEXT("SyncMonitorText"), 10, FLinearColor(0.84f, 0.90f, 0.98f, 1.0f));
 	MainVBox->AddChildToVerticalBox(SyncMonitorTextBlock);
 
@@ -112,11 +115,11 @@ void UCWCausalTelemetryWidget::EnsureProgrammaticWidgetTree()
 	EpistemicDiffTextBlock = MakeText(TEXT("EpistemicDiffText"), 10, FLinearColor(0.76f, 0.92f, 0.86f, 1.0f));
 	MainVBox->AddChildToVerticalBox(EpistemicDiffTextBlock);
 
-	AddSectionHeader(TEXT("SecExecHeader"), TEXT("[3] BT / TWO-BEAT PACKAGE EXECUTION"));
+	AddSectionHeader(TEXT("SecExecHeader"), TEXT("[3] QUESTWEB GRAPH, DYNAMIC BRANCHES & NPC EXECUTION"));
 	ExecutionStateTextBlock = MakeText(TEXT("ExecutionStateText"), 10, FLinearColor(0.90f, 0.86f, 0.72f, 1.0f));
 	MainVBox->AddChildToVerticalBox(ExecutionStateTextBlock);
 
-	AddSectionHeader(TEXT("SecLogHeader"), TEXT("[4] PROPOSAL & TRIPLE-GATE LOG"));
+	AddSectionHeader(TEXT("SecLogHeader"), TEXT("[4] PROPOSAL, 4D-GATE & TRIPLE-GATE VERDICT LOG"));
 	UScrollBox* LogScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("ProposalLogScrollBox"));
 	LogScroll->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	if (UVerticalBoxSlot* ScrollSlot = MainVBox->AddChildToVerticalBox(LogScroll))
@@ -208,9 +211,18 @@ void UCWCausalTelemetryWidget::BindToEvents()
 	UWorld* World = GetWorld();
 	if (World)
 	{
-		if (UCWCognitiveScheduler* Scheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+		if (UCWNPCStrategyService* StrategySvc = World->GetSubsystem<UCWNPCStrategyService>())
 		{
-			Scheduler->OnTelemetryUpdated.AddDynamic(this, &UCWCausalTelemetryWidget::HandleCognitiveTelemetryUpdated);
+			StrategySvc->OnTelemetryUpdated.AddDynamic(this, &UCWCausalTelemetryWidget::HandleCognitiveTelemetryUpdated);
+		}
+		if (UCWQuestArbiterService* Arbiter = World->GetSubsystem<UCWQuestArbiterService>())
+		{
+			Arbiter->OnArbiterTelemetryUpdated.AddDynamic(this, &UCWCausalTelemetryWidget::HandleArbiterTelemetryUpdated);
+		}
+		if (UCWQuestWebSubsystem* QuestWeb = World->GetSubsystem<UCWQuestWebSubsystem>())
+		{
+			QuestWeb->OnQuestWebUpdated.RemoveAll(this);
+			QuestWeb->OnQuestWebUpdated.AddUObject(this, &UCWCausalTelemetryWidget::HandleQuestWebUpdated);
 		}
 		if (UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
 		{
@@ -237,9 +249,17 @@ void UCWCausalTelemetryWidget::UnbindFromEvents()
 	UWorld* World = GetWorld();
 	if (World)
 	{
-		if (UCWCognitiveScheduler* Scheduler = World->GetSubsystem<UCWCognitiveScheduler>())
+		if (UCWNPCStrategyService* StrategySvc = World->GetSubsystem<UCWNPCStrategyService>())
 		{
-			Scheduler->OnTelemetryUpdated.RemoveDynamic(this, &UCWCausalTelemetryWidget::HandleCognitiveTelemetryUpdated);
+			StrategySvc->OnTelemetryUpdated.RemoveDynamic(this, &UCWCausalTelemetryWidget::HandleCognitiveTelemetryUpdated);
+		}
+		if (UCWQuestArbiterService* Arbiter = World->GetSubsystem<UCWQuestArbiterService>())
+		{
+			Arbiter->OnArbiterTelemetryUpdated.RemoveDynamic(this, &UCWCausalTelemetryWidget::HandleArbiterTelemetryUpdated);
+		}
+		if (UCWQuestWebSubsystem* QuestWeb = World->GetSubsystem<UCWQuestWebSubsystem>())
+		{
+			QuestWeb->OnQuestWebUpdated.RemoveAll(this);
 		}
 		if (UCWWorldClockSubsystem* Clock = World->GetSubsystem<UCWWorldClockSubsystem>())
 		{
@@ -257,6 +277,16 @@ void UCWCausalTelemetryWidget::HandleWorldEventEmitted(const FCWWorldEvent& Emit
 }
 
 void UCWCausalTelemetryWidget::HandleCognitiveTelemetryUpdated(const FCWCognitiveTelemetryRecord& LatestRecord)
+{
+	RefreshAllData();
+}
+
+void UCWCausalTelemetryWidget::HandleArbiterTelemetryUpdated(const FCWQuestArbiterTelemetryRecord& LatestRecord)
+{
+	RefreshAllData();
+}
+
+void UCWCausalTelemetryWidget::HandleQuestWebUpdated()
 {
 	RefreshAllData();
 }
@@ -283,19 +313,26 @@ void UCWCausalTelemetryWidget::RebuildDiagnosticTexts()
 {
 	UWorld* World = GetWorld();
 	const UCWWorldState* State = GetWorldState();
-	UCWCognitiveScheduler* Scheduler = World ? World->GetSubsystem<UCWCognitiveScheduler>() : nullptr;
+	UCWNPCStrategyService* StrategySvc = World ? World->GetSubsystem<UCWNPCStrategyService>() : nullptr;
+	UCWQuestArbiterService* Arbiter = World ? World->GetSubsystem<UCWQuestArbiterService>() : nullptr;
 	UCWWorldClockSubsystem* Clock = World ? World->GetSubsystem<UCWWorldClockSubsystem>() : nullptr;
 
-	// --- View B: Async & Sync Monitor ---
+	// --- View B: Async Pipelines (A+B), Breaker & Soft Budget Monitor ---
 	const int64 SeqID = State ? State->GetCurrentSeqID() : 0;
-	const ECWCognitiveMode CogMode = UCWCognitiveScheduler::GetCognitiveMode();
+	const ECWCognitiveMode CogMode = UCWNPCStrategyService::GetCognitiveMode();
 	const FString ModeStr = (CogMode == ECWCognitiveMode::LiveLLM)
 		? TEXT("LiveLLM")
 		: (CogMode == ECWCognitiveMode::RecordedReplay ? TEXT("RecordedReplay") : TEXT("DeterministicUtility"));
 
-	const FString CircuitStr = Scheduler ? CircuitStateToString(Scheduler->GetCircuitBreakerState()) : TEXT("Unknown");
-	const int32 Failures = Scheduler ? Scheduler->GetConsecutiveFailures() : 0;
-	const int32 TotalCalls = Scheduler ? Scheduler->GetTotalLLMCallsThisSession() : 0;
+	const FString CircuitStr = StrategySvc ? CircuitStateToString(StrategySvc->GetCircuitBreakerState()) : TEXT("Unknown");
+	const int32 Failures = StrategySvc ? StrategySvc->GetConsecutiveFailures() : 0;
+	const int32 CogCalls = StrategySvc ? StrategySvc->GetTotalLLMCallsThisSession() : 0;
+	const FString ArbBreakerStr = Arbiter ? CircuitStateToString(Arbiter->GetCircuitBreakerState()) : TEXT("Unknown");
+	const int32 ArbCalls = Arbiter ? Arbiter->GetTotalLLMCallsThisSession() : 0;
+	const int32 ArbInFlight = Arbiter ? Arbiter->GetInFlightRequestCount() : 0;
+	const int32 ArbFallback = Arbiter ? Arbiter->GetFallbackExecutionCount() : 0;
+	const int32 CombinedBudget = CogCalls + ArbCalls;
+	const int32 BudgetCap = UCWNPCStrategyService::GetSessionSoftBudgetCap(World);
 
 	FString CrisisStr = TEXT("Inactive");
 	if (Clock)
@@ -313,8 +350,9 @@ void UCWCausalTelemetryWidget::RebuildDiagnosticTexts()
 
 	TArray<FString> SyncLines;
 	SyncLines.Add(FString::Printf(
-		TEXT("WorldSeqID: %lld | Mode: %s | Breaker: %s (Fail:%d) | LLMCalls: %d | Crisis: %s"),
-		SeqID, *ModeStr, *CircuitStr, Failures, TotalCalls, *CrisisStr));
+		TEXT("WorldSeqID:%lld | Mode:%s | Budget:%d/%d (A:%d B:%d) | CogBrk:%s(F:%d) | ArbBrk:%s(InF:%d FB:%d) | Crisis:%s"),
+		SeqID, *ModeStr, CombinedBudget, BudgetCap, ArbCalls, CogCalls,
+		*CircuitStr, Failures, *ArbBreakerStr, ArbInFlight, ArbFallback, *CrisisStr));
 
 	// --- View A: Epistemic Diff & View D: BT / Package Execution ---
 	TArray<FString> EpistemicLines;
@@ -339,15 +377,9 @@ void UCWCausalTelemetryWidget::RebuildDiagnosticTexts()
 
 	TArray<FString> ExecLines;
 	TArray<ACWNPCCharacter*> FoundNPCs;
-	if (World)
+	if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 	{
-		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
-		{
-			if (ACWNPCCharacter* NPC = *It)
-			{
-				FoundNPCs.Add(NPC);
-			}
-		}
+		Spatial->GetAllRegisteredNPCs(FoundNPCs, false);
 		FoundNPCs.Sort([](const ACWNPCCharacter& A, const ACWNPCCharacter& B)
 		{
 			return A.NPCID.LexicalLess(B.NPCID);
@@ -410,19 +442,62 @@ void UCWCausalTelemetryWidget::RebuildDiagnosticTexts()
 		ExecLines.Add(TEXT("  <no active NPCs with cognitive components>"));
 	}
 
+	// QuestWeb 动态分支与 Hook 关联摘要并入 View D
+	TArray<FString> QuestLines;
+	if (State)
+	{
+		TArray<FName> QuestIDs;
+		State->GetQuestWebLedger().GetKeys(QuestIDs);
+		QuestIDs.Sort([](const FName& A, const FName& B) { return A.LexicalLess(B); });
+		for (int32 qi = 0; qi < QuestIDs.Num() && qi < 4; ++qi)
+		{
+			const FCWQuestRuntimeState& Q = State->GetQuestWebLedger().FindChecked(QuestIDs[qi]);
+			int32 DynCount = 0;
+			int32 CompCount = 0;
+			int32 HookCount = 0;
+			for (const FCWQuestObjectiveRecord& Obj : Q.Objectives)
+			{
+				if (Obj.bIsDynamic) { ++DynCount; }
+				if (Obj.State == ECWQuestObjectiveState::Completed || Obj.State == ECWQuestObjectiveState::SkippedResolved) { ++CompCount; }
+				HookCount += Obj.InteractionHooks.Num();
+			}
+			const FString LifeStr = (Q.Lifecycle == ECWQuestLifecycle::Resolved) ? TEXT("Resolved")
+				: (Q.Lifecycle == ECWQuestLifecycle::Failed ? TEXT("Failed")
+				: (Q.Lifecycle == ECWQuestLifecycle::Active ? TEXT("Active") : TEXT("Latent")));
+			QuestLines.Add(FString::Printf(
+				TEXT("  [Quest %s E%d %s] Obj:%d/%d | Dyn:%d | Hooks:%d"),
+				*Q.QuestID.ToString(), Q.QuestEpoch, *LifeStr,
+				CompCount, Q.Objectives.Num(), DynCount, HookCount));
+		}
+	}
+	QuestWebSummary = QuestLines.Num() > 0 ? FString::Join(QuestLines, TEXT("\n")) : TEXT("  <no quests initialized>");
+
+	TArray<FString> CombinedExecLines = QuestLines;
+	CombinedExecLines.Append(ExecLines);
+
 	SyncMonitorSummary = FString::Join(SyncLines, TEXT("\n"));
 	EpistemicDiffSummary = FString::Join(EpistemicLines, TEXT("\n"));
-	ExecutionStateSummary = FString::Join(ExecLines, TEXT("\n"));
+	ExecutionStateSummary = FString::Join(CombinedExecLines, TEXT("\n"));
 
-	// --- View C: Proposal & Gate Log ---
+	// --- View C: Proposal, 4D-Gate & Triple-Gate Log ---
 	CachedLogEntries.Reset();
-	if (Scheduler)
+	if (StrategySvc)
 	{
-		const TArray<FCWCognitiveTelemetryRecord>& History = Scheduler->GetTelemetryHistory();
+		const TArray<FCWCognitiveTelemetryRecord>& History = StrategySvc->GetTelemetryHistory();
 		const int32 StartIdx = FMath::Max(0, History.Num() - MaxVisibleLogRows);
 		for (int32 i = History.Num() - 1; i >= StartIdx; --i)
 		{
 			CachedLogEntries.Add(History[i]);
+		}
+	}
+	CachedArbiterEntries.Reset();
+	if (Arbiter)
+	{
+		const TArray<FCWQuestArbiterTelemetryRecord>& ArbHistory = Arbiter->GetTelemetryHistory();
+		const int32 StartIdx = FMath::Max(0, ArbHistory.Num() - MaxVisibleLogRows);
+		for (int32 i = ArbHistory.Num() - 1; i >= StartIdx; --i)
+		{
+			CachedArbiterEntries.Add(ArbHistory[i]);
 		}
 	}
 }
@@ -442,9 +517,36 @@ void UCWCausalTelemetryWidget::ApplyTextsToWidgets()
 		ExecutionStateTextBlock->SetText(FText::FromString(ExecutionStateSummary));
 	}
 
-	for (int32 i = 0; i < PooledLogRowTexts.Num(); ++i)
+	const int32 ArbRowsBudget = FMath::Min(CachedArbiterEntries.Num(), MaxVisibleLogRows / 2);
+	int32 RowCursor = 0;
+	for (int32 ai = 0; ai < ArbRowsBudget && RowCursor < PooledLogRowTexts.Num(); ++ai, ++RowCursor)
 	{
-		UTextBlock* RowTxt = PooledLogRowTexts[i];
+		UTextBlock* RowTxt = PooledLogRowTexts[RowCursor];
+		if (!RowTxt)
+		{
+			continue;
+		}
+		const FCWQuestArbiterTelemetryRecord& ARec = CachedArbiterEntries[ai];
+		const FString CodeStr = UCWNPCCognitiveComponent::RejectReasonToCode(ARec.VerdictCode);
+		const FString Line = FString::Printf(
+			TEXT("[PipelineA #%lld E%d %dms] %s Dyn:%d Hook:%d %s[%s] %s"),
+			ARec.SeqID,
+			ARec.QuestEpoch,
+			ARec.ElapsedMs,
+			*ARec.QuestID.ToString(),
+			ARec.DynamicObjectiveCount,
+			ARec.HookCount,
+			ARec.bUsedFallback ? TEXT("(Fallback) ") : TEXT(""),
+			*CodeStr,
+			*ARec.Summary.Left(64));
+		RowTxt->SetText(FText::FromString(Line));
+		RowTxt->SetColorAndOpacity(FSlateColor(GetVerdictColor(ARec.VerdictCode)));
+		RowTxt->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	}
+
+	for (int32 i = 0; RowCursor < PooledLogRowTexts.Num(); ++i, ++RowCursor)
+	{
+		UTextBlock* RowTxt = PooledLogRowTexts[RowCursor];
 		if (!RowTxt)
 		{
 			continue;
@@ -456,7 +558,7 @@ void UCWCausalTelemetryWidget::ApplyTextsToWidgets()
 			const FString CodeStr = UCWNPCCognitiveComponent::RejectReasonToCode(Rec.VerdictCode);
 			const FString GoalStr = UCWNPCCognitiveComponent::GoalToString(Rec.Goal);
 			const FString Line = FString::Printf(
-				TEXT("[#%lld E%d %dms] %s -> %s(%s) [%s] %s"),
+				TEXT("[PipelineB #%lld E%d %dms] %s -> %s(%s) [%s] %s"),
 				Rec.SeqID,
 				Rec.Epoch,
 				Rec.ElapsedMs,
@@ -464,15 +566,15 @@ void UCWCausalTelemetryWidget::ApplyTextsToWidgets()
 				*GoalStr,
 				*Rec.TargetID.ToString(),
 				*CodeStr,
-				*Rec.Summary.Left(72));
+				*Rec.Summary.Left(68));
 
 			RowTxt->SetText(FText::FromString(Line));
 			RowTxt->SetColorAndOpacity(FSlateColor(GetVerdictColor(Rec.VerdictCode)));
 			RowTxt->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		}
-		else if (i == 0 && CachedLogEntries.Num() == 0)
+		else if (RowCursor == 0 && CachedLogEntries.Num() == 0 && CachedArbiterEntries.Num() == 0)
 		{
-			RowTxt->SetText(FText::FromString(TEXT("  <no cognitive proposals recorded yet>")));
+			RowTxt->SetText(FText::FromString(TEXT("  <no Pipeline A / B proposals recorded yet>")));
 			RowTxt->SetColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.60f, 0.68f, 1.0f)));
 			RowTxt->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		}
@@ -493,6 +595,10 @@ FLinearColor UCWCausalTelemetryWidget::GetVerdictColor(ECWCognitiveRejectReason 
 	case ECWCognitiveRejectReason::StaleWorldDrift:
 		return FLinearColor(0.96f, 0.72f, 0.24f, 1.0f);
 	case ECWCognitiveRejectReason::EpistemicLeak:
+	case ECWCognitiveRejectReason::EpistemicUnanchored:
+	case ECWCognitiveRejectReason::HardInvariantViolation:
+	case ECWCognitiveRejectReason::ForbiddenNodeViolation:
+	case ECWCognitiveRejectReason::HookUnreachable:
 	case ECWCognitiveRejectReason::HardGateUnauthorized:
 	case ECWCognitiveRejectReason::HardGateTargetInvalid:
 	case ECWCognitiveRejectReason::WhitelistViolation:

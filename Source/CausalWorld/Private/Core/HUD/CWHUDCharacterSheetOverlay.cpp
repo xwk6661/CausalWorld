@@ -422,7 +422,7 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 	{
 		HUD->DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.92f), RightX + 14.0f, TraitY, RightW - 28.0f, TraitH);
 		HUD->DrawText(TEXT("◆ 已觉醒因果认知特质"), GoldTitle, RightX + 24.0f, TraitY + 8.0f, nullptr, 0.84f);
-		const bool bKnowsPoison = WS && WS->IsNPCBeliefTrue(FName(TEXT("Belief.Player.PoisonIsAconite")));
+		const bool bKnowsPoison = WS && WS->IsNPCBeliefTrue(FName(TEXT("Player")), FName(TEXT("Belief.Player.PoisonIsAconite")));
 		const bool bExonerated = WS && WS->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated")));
 		FString PerkLine = bKnowsPoison ? TEXT("✔ [毒理实证] 已掌握乌头碱投毒真相") : TEXT("• [未解之谜] 毒药成分尚待鉴明");
 		if (bExonerated)

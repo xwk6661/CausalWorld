@@ -85,13 +85,7 @@ public:
 	void SetWorldTruth(FName TruthKey, const FString& Value);
 
 	/**
-	 * Step 2: 单写者写入 NPC 局部认知层 NPCBeliefs（发射 Act.Belief.Updated 事件）
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Simulation|DualLayer")
-	void SetNPCBelief(FName BeliefKey, const FString& Value);
-
-	/**
-	 * v3.0: 单写者写入指定 NPC 的严格隔离局部认知切片 (NPCID -> FCWBeliefEntry)
+	 * v3.0+: 单写者写入指定 NPC 的严格隔离局部认知切片 (NPCID -> FCWBeliefEntry)
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|DualLayer")
 	void SetIsolatedNPCBelief(
@@ -101,6 +95,66 @@ public:
 		float Confidence = 1.0f,
 		ECWBeliefSource Source = ECWBeliefSource::DirectWitness,
 		FName SourceActorID = NAME_None);
+
+	/**
+	 * WP-06: 单写者覆写/同步指定 NPC 的三层记忆账本（供存档与 CWNPCMemoryComponent 持久化使用）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Memory")
+	void UpsertNPCMemoryBank(FName NPCID, const FCWNPCMemoryBankSnapshot& Snapshot);
+
+	/**
+	 * v4.1: 单写者修改玩家对某派系声望 [-100, +100]
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Faction")
+	int32 ModifyFactionReputation(FName FactionID, int32 Delta);
+
+	/**
+	 * v4.1: 单写者修改派系间双向关系 [-100, +100]
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Faction")
+	int32 ModifyFactionRelation(FName FactionA, FName FactionB, int32 Delta);
+
+	/**
+	 * v4.1: 单写者设置区域控制派系
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Zone")
+	void SetZoneControl(FName ZoneID, FName ControllingFactionID);
+
+	/**
+	 * v4.1: 单写者设置区域警戒状态标签
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Zone")
+	void SetZoneAlertState(FName ZoneID, FName AlertStateTag);
+
+	/**
+	 * v4.1: 单写者设置区域状态标志（仅限封闭白名单键集）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Zone")
+	bool SetZoneFlag(FName ZoneID, FName FlagKey, const FString& Value);
+
+	/**
+	 * v4.1: 单写者设置实体运行态标志（如 Arrested / Escorted / Sabotaged）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Entity")
+	void SetEntityStateFlag(FName EntityID, FName StateKey, const FString& Value);
+
+	/**
+	 * v4.1: 单写者记录技能检定结果
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|SkillCheck")
+	void RecordSkillCheckResult(FName CheckID, FName InstigatorID, bool bPassed);
+
+	/**
+	 * v4.1: 唯一允许修改 WorldState::QuestWebLedger 的原子批处理提交接口
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Quest")
+	bool CommitQuestMutationBatch(const FCWQuestMutationBatch& ApprovedBatch);
+
+	/**
+	 * v4.1: 单写者初始化或覆写任务运行态条目（供内容包装配使用）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Simulation|Quest")
+	void UpsertQuestRuntimeState(const FCWQuestRuntimeState& QuestState);
 
 	/**
 	 * 单写者清空并重置世界状态 (用于关卡初始化或无头固件复位)
@@ -163,7 +217,7 @@ public:
 	bool PlantItem(FName SourceContainerID, FName TargetNPCID, FName ItemID, int32 Quantity = 1, FName ActorID = TEXT("Player"), bool bWitnessPresent = false);
 
 	/**
-	 * Step 2: 单写者壁炉销毁关键道具并写入客观真值（如 Truth.CipherBox.Destroyed = true）
+	 * 单写者物理销毁关键道具并写入客观真值（如 Truth.Destroyed.<ItemID> = true）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Simulation|Actions")
 	bool DestroyItemWithTruth(FName ContainerID, FName ItemID, int32 Quantity, FName TruthFlagKey, FName ActorID = TEXT("Player"));

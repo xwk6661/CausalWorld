@@ -13,15 +13,12 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
-#include "Dialogue/CWAgentMind.h"
+#include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Dialogue/CWSemanticProvider.h"
-#include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
-#include "UI/CWOfferTrayWidget.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
@@ -56,11 +53,8 @@ bool UCWBenchmarkSimulationSuite::RunSimulationAuthority(UCWBenchmarkRunner* Run
 	UCWWorldState* WorldState = Runner->GetWorldState();
 	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
 	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
 	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
+	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher; (void)SaveManager;
 
 	UE_LOG(LogCW, Display, TEXT(">>> [Suite 1] Simulation Authority & ActionValidator"));
 
@@ -115,11 +109,8 @@ bool UCWBenchmarkSimulationSuite::RunSpecialStatsAndMath(UCWBenchmarkRunner* Run
 	UCWWorldState* WorldState = Runner->GetWorldState();
 	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
 	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
 	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
+	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher; (void)SaveManager;
 
 	UE_LOG(LogCW, Display, TEXT(">>> [Suite 2] SPECIAL Stats & Math Model"));
 
@@ -194,11 +185,8 @@ bool UCWBenchmarkSimulationSuite::RunTagMatcherAndEquivalence(UCWBenchmarkRunner
 	UCWWorldState* WorldState = Runner->GetWorldState();
 	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
 	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
 	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
+	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher; (void)SaveManager;
 
 	UE_LOG(LogCW, Display, TEXT(">>> [Suite 3] TagMatcher & Equivalence Closure"));
 
@@ -237,75 +225,75 @@ bool UCWBenchmarkSimulationSuite::RunTagMatcherAndEquivalence(UCWBenchmarkRunner
 bool UCWBenchmarkSimulationSuite::RunDeclarativeQuestJump(UCWBenchmarkRunner* Runner)
 {
 	if (!Runner) { return false; }
-	ACWGameModeBase* Owner = Runner->GetOwnerGameMode();
-	UCWWorldState* WorldState = Runner->GetWorldState();
-	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
-	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
-	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
-
-	UE_LOG(LogCW, Display, TEXT(">>> [Suite 4] Declarative Quest Subsystem Preemptive Jump"));
-
-	QuestSubsystem->RegisteredNodes.Empty();
-	QuestSubsystem->LinearNodeOrder.Empty();
-	QuestSubsystem->NodeStates.Empty();
-
-	FCWQuestCandidateNode N1;
-	N1.NodeID = TEXT("Node_Start");
-	QuestSubsystem->RegisterNode(N1);
-
-	FCWQuestCandidateNode N2;
-	N2.NodeID = TEXT("Node_FetchWood");
-	N2.JumpablePolicy = ECWJumpablePolicy::Full;
-	QuestSubsystem->RegisterNode(N2);
-
-	FCWQuestCandidateNode N3;
-	N3.NodeID = TEXT("Node_AudienceWithJarl");
-	N3.JumpablePolicy = ECWJumpablePolicy::Partial;
-	N3.AnchorRewriteDialogueID = TEXT("DLG_Jarl_Rewrite");
-	QuestSubsystem->RegisterNode(N3);
-
-	FCWQuestCandidateNode N4;
-	N4.NodeID = TEXT("Node_DragonAttack");
-	N4.JumpablePolicy = ECWJumpablePolicy::Forbidden;
-	QuestSubsystem->RegisterNode(N4);
-
-	FCWQuestCandidateNode N5;
-	N5.NodeID = TEXT("Node_BountyReward");
-	QuestSubsystem->RegisterNode(N5);
-
-	QuestSubsystem->CurrentActiveNodeID = TEXT("Node_Start");
-
-	FCWRouterOutput DummyOutput;
-	// Attempt jump to N5: should be blocked by N4 (Forbidden)
-	bool bJumpBlocked = QuestSubsystem->ExecutePreemptiveJump(TEXT("Node_BountyReward"), DummyOutput);
-	if (bJumpBlocked || QuestSubsystem->CurrentActiveNodeID != TEXT("Node_DragonAttack"))
+	UWorld* World = Runner->GetWorld();
+	UCWQuestWebSubsystem* QuestWeb = UCWQuestWebSubsystem::Get(World);
+	if (!QuestWeb)
 	{
-		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: Preemptive jump was not blocked by Forbidden node!"));
+		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: UCWQuestWebSubsystem is null!"));
 		return false;
 	}
 
-	// Now modify N4 to Full and jump from Node_Start to Node_BountyReward
-	QuestSubsystem->RegisteredNodes.Find(TEXT("Node_DragonAttack"))->JumpablePolicy = ECWJumpablePolicy::Full;
-	QuestSubsystem->CurrentActiveNodeID = TEXT("Node_Start");
+	UE_LOG(LogCW, Display, TEXT(">>> [Suite 4] QuestWeb JumpablePolicy & OR-of-ANDs Skip Evaluation"));
 
-	bool bJumpSuccess = QuestSubsystem->ExecutePreemptiveJump(TEXT("Node_BountyReward"), DummyOutput);
-	if (!bJumpSuccess || !QuestSubsystem->IsNodeSkipped(TEXT("Node_FetchWood")) || !QuestSubsystem->IsNodeActive(TEXT("Node_BountyReward")))
+	UCWWorldState* TestWS = NewObject<UCWWorldState>(Runner);
+	UCWWorldSimulation* TestSim = NewObject<UCWWorldSimulation>(Runner);
+	TestSim->Initialize(TestWS);
+
+	FCWQuestRuntimeState QState;
+	QState.QuestID = FName(TEXT("Q_BenchJump"));
+	QState.Lifecycle = ECWQuestLifecycle::Active;
+
+	FCWQuestObjectiveRecord ObjFetch;
+	ObjFetch.ObjectiveID = FName(TEXT("Obj_FetchWood"));
+	ObjFetch.State = ECWQuestObjectiveState::Active;
+	ObjFetch.JumpablePolicy = ECWJumpablePolicy::Full;
+
+	FCWQuestObjectiveRecord ObjAudience;
+	ObjAudience.ObjectiveID = FName(TEXT("Obj_Audience"));
+	ObjAudience.State = ECWQuestObjectiveState::Active;
+	ObjAudience.JumpablePolicy = ECWJumpablePolicy::Partial;
+
+	FCWQuestObjectiveRecord ObjForbidden;
+	ObjForbidden.ObjectiveID = FName(TEXT("Obj_ForbiddenBoss"));
+	ObjForbidden.State = ECWQuestObjectiveState::Active;
+	ObjForbidden.JumpablePolicy = ECWJumpablePolicy::Forbidden;
+
+	QState.Objectives = { ObjFetch, ObjAudience, ObjForbidden };
+	TestSim->UpsertQuestRuntimeState(QState);
+	QuestWeb->RebuildIndexFromWorldState(TestWS, nullptr, TestSim);
+
+	if (QuestWeb->TryForceSkipObjective(QState.QuestID, ObjForbidden.ObjectiveID, TEXT("AttemptSkipForbidden"), TestSim))
 	{
-		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: Preemptive jump failed to resolve skipped intermediate nodes!"));
+		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: Forbidden objective was allowed to skip!"));
 		return false;
 	}
 
-	if (QuestSubsystem->OverriddenDialogues.FindRef(TEXT("Node_AudienceWithJarl")) != TEXT("DLG_Jarl_Rewrite"))
+	if (!QuestWeb->TryForceSkipObjective(QState.QuestID, ObjFetch.ObjectiveID, TEXT("FullSkip"), TestSim))
 	{
-		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: Partial jump narrative anchor dialogue was not rewritten!"));
+		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: Full objective failed to skip!"));
 		return false;
 	}
 
-	UE_LOG(LogCW, Display, TEXT("✔ Suite 4 PASSED: Preemptive jump with Forbidden guard & Partial rewrite verified."));
+	if (!QuestWeb->TryForceSkipObjective(QState.QuestID, ObjAudience.ObjectiveID, TEXT("PartialCatchupReason"), TestSim))
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: Partial objective failed to skip!"));
+		return false;
+	}
+
+	const FCWQuestRuntimeState* SavedQ = TestWS->FindQuestState(QState.QuestID);
+	if (!SavedQ || SavedQ->Objectives.Num() != 3 ||
+		SavedQ->Objectives[0].State != ECWQuestObjectiveState::SkippedResolved ||
+		SavedQ->Objectives[1].State != ECWQuestObjectiveState::SkippedResolved ||
+		SavedQ->Objectives[2].State != ECWQuestObjectiveState::Active)
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 4 Fail: Skipped states mismatch (Obj0=%d Obj1=%d Obj2=%d)!"),
+			SavedQ && SavedQ->Objectives.Num() > 0 ? static_cast<int32>(SavedQ->Objectives[0].State) : -1,
+			SavedQ && SavedQ->Objectives.Num() > 1 ? static_cast<int32>(SavedQ->Objectives[1].State) : -1,
+			SavedQ && SavedQ->Objectives.Num() > 2 ? static_cast<int32>(SavedQ->Objectives[2].State) : -1);
+		return false;
+	}
+
+	UE_LOG(LogCW, Display, TEXT("✔ Suite 4 PASSED: QuestWeb JumpablePolicy (Forbidden guard & Partial catchup) verified."));
 	return true;
 }
 

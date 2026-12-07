@@ -48,6 +48,19 @@ enum class ECWCircuitBreakerState : uint8
 };
 
 /**
+ * @enum ECWRumorStrategy
+ * @brief Pipeline B 信息传播/流言策略（如实 / 隐瞒 / 歪曲）
+ */
+UENUM(BlueprintType)
+enum class ECWRumorStrategy : uint8
+{
+	None     UMETA(DisplayName = "None"),
+	Truthful UMETA(DisplayName = "Truthful"),
+	Withhold UMETA(DisplayName = "Withhold"),
+	Distort  UMETA(DisplayName = "Distort")
+};
+
+/**
  * @enum ECWTwoBeatStage
  * @brief 两拍演出阶段
  */
@@ -74,6 +87,10 @@ enum class ECWCognitiveRejectReason : uint8
 	HardGateUnauthorized   UMETA(DisplayName = "REJECT_HARD_GATE_UNAUTHORIZED"),
 	HardGateTargetInvalid  UMETA(DisplayName = "REJECT_HARD_GATE_TARGET_INVALID"),
 	EpistemicLeak          UMETA(DisplayName = "REJECT_EPISTEMIC_LEAK"),
+	EpistemicUnanchored    UMETA(DisplayName = "REJECT_EPISTEMIC_UNANCHORED"),
+	HardInvariantViolation UMETA(DisplayName = "REJECT_HARD_INVARIANT_VIOLATION"),
+	ForbiddenNodeViolation UMETA(DisplayName = "REJECT_FORBIDDEN_NODE_VIOLATION"),
+	HookUnreachable        UMETA(DisplayName = "REJECT_HOOK_UNREACHABLE"),
 	SanitizerFallback      UMETA(DisplayName = "SANITIZER_FALLBACK"),
 	TimeoutFallback        UMETA(DisplayName = "TIMEOUT_FALLBACK"),
 	CircuitBreakerFallback UMETA(DisplayName = "CIRCUIT_BREAKER_FALLBACK")
@@ -93,6 +110,9 @@ struct CAUSALWORLD_API FCWBeliefUpdateProposal
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
 	FString Value;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	FString AnchorMemoryID;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
 	float Confidence = 0.8f;
@@ -143,6 +163,16 @@ struct CAUSALWORLD_API FCWCognitiveProposal
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
 	FString GreetingBrief;
+
+	/** WP-08 Pipeline B: 社交策略（信息传播策略 / HTN 动机微调 / 动态交易或结盟条款） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Strategy")
+	ECWRumorStrategy RumorStrategy = ECWRumorStrategy::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Strategy")
+	TMap<FName, int32> MotiveBoosts;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Strategy")
+	FString DealProposalTerms;
 };
 
 /**
@@ -176,6 +206,18 @@ struct CAUSALWORLD_API FCWCognitiveSnapshot
 	/** 最近经历的 <= 3 条高显著性事件 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
 	TArray<FString> RecentEvents;
+
+	/** 该 NPC 三tier 记忆条目 ID 列表（供 WP-05/06/08 值级锚定校验） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TArray<FName> MemoryEntryIDs;
+
+	/** 内容包显式暴露给感知/认知的公开世界真值键 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TArray<FName> ExposedWorldTruthKeys;
+
+	/** 该 NPC 可感知到的相关任务诉求摘要（绝不含 WorldTruth / HardInvariants） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TArray<FString> VisibleQuestStakes;
 
 	/** 该 NPC 对在场角色的关系值 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
@@ -264,5 +306,73 @@ struct CAUSALWORLD_API FCWCognitiveTelemetryRecord
 	FString RawProposalJson;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry")
+	FString Summary;
+};
+
+/**
+ * @struct FCWQuestArbiterVerdict
+ * @brief Pipeline A 任务图谱仲裁官 4D 门禁仲裁结果
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWQuestArbiterVerdict
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestArbiter")
+	bool bApproved = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestArbiter")
+	ECWCognitiveRejectReason RejectReason = ECWCognitiveRejectReason::Approved;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestArbiter")
+	FString RejectDetail;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestArbiter")
+	int32 FailedGateDimension = 0; // 0=Passed, 1=Temporal, 2=PhysicalTruth, 3=HardInvariants/Epistemic, 4=Reachability/Hook
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestArbiter")
+	FCWQuestMutationBatch ParsedBatch;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuestArbiter")
+	int64 SnapshotSeqID = 0;
+};
+
+/**
+ * @struct FCWQuestArbiterTelemetryRecord
+ * @brief Pipeline A 任务仲裁实时遥测条目（F8 看板用）
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWQuestArbiterTelemetryRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	int64 SeqID = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	FName QuestID = NAME_None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	int32 QuestEpoch = 1;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	int32 ElapsedMs = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	ECWCognitiveRejectReason VerdictCode = ECWCognitiveRejectReason::Approved;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	int32 RetryCount = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	bool bUsedFallback = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	int32 DynamicObjectiveCount = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
+	int32 HookCount = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Telemetry|QuestArbiter")
 	FString Summary;
 };

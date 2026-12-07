@@ -261,7 +261,3 @@ FString FCWDialogueNode::GetFullDialogueText(bool bIncludeTail, bool bIncludeAtt
 	}
 	return Body;
 }
-
-// ---------------------------------------------------------------------------
-// UCWDialogueScriptAsset (类 SUDS DSL 语法解析器)
-// ---------------------------------------------------------------------------

@@ -8,13 +8,12 @@
 #include "AI/CWAIPackageTypes.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Dialogue/CWTextAssembler.h"
+#include "Core/CWContentPackTypes.h"
 #include "CWNPCCharacter.generated.h"
 
 class UCWSpecialStatsComponent;
 class UCWSmartObjectComponent;
 class UStaticMeshComponent;
-class UCWDialogueScriptAsset;
-class UCWTopicCardDataAsset;
 class UCWDialogueSession;
 class UAnimMontage;
 class UAnimSequenceBase;
@@ -27,6 +26,8 @@ class UCWActionRuleSetDataAsset;
 class UCWNPCPerceptionComponent;
 class UCWTerritoryEscalationComponent;
 class UCWNPCCognitiveComponent;
+class UCWNPCMemoryComponent;
+class UCWNPCPlannerComponent;
 
 /**
  * @enum ECWNPCBehaviorPackage
@@ -55,7 +56,7 @@ enum class ECWNPCBehaviorPackage : uint8
  * 1. 属性特质：集成 UCWSpecialStatsComponent（7 维 SPECIAL、心理特质标签如 Trait.Craven、抗性与生命）；
  * 2. 空间感知：原生 135° 视锥 (8.5m)、360° 听觉圈 (3.5m) 与 WorldStatic 障碍物光线投射遮挡判定；
  * 3. 守卫联防：遭遇攻击时向具有视线感知的同盟守卫广播警报，实现群体协同戒备；
- * 4. 三通道对话：集成 UCWDialogueScriptAsset 与 UCWDialogueSession，驱动类 SUDS DSL 语法树；
+ * 4. 统一语境对话：集成 UCWDialogueSession，实时融合任务钩子、物证出示、情报质询与 SPECIAL 检定；
  * 5. 调试可视化：集成 F3 调试渲染，在视口中绘制 FOV 扇区、听觉环、视线射线与头顶 3D 状态看板。
  */
 UCLASS()
@@ -374,12 +375,28 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive")
 	TObjectPtr<UCWNPCCognitiveComponent> CognitiveComponent;
 
+	/** @brief WP-06 三层记忆架构组件 (Working / Episodic / Semantic) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Memory")
+	TObjectPtr<UCWNPCMemoryComponent> MemoryComponent;
+
+	/** @brief WP-07 确定性自主 NPC HTN 规划组件 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|HTN")
+	TObjectPtr<UCWNPCPlannerComponent> PlannerComponent;
+
 	/** @brief 获取感知组件（带组件类回查兜底） */
 	UCWNPCPerceptionComponent* GetPerceptionComponent() const;
 
 	/** @brief 获取认知组件（带组件类回查兜底） */
 	UFUNCTION(BlueprintPure, Category = "CW|Cognitive")
 	UCWNPCCognitiveComponent* GetCognitiveComponent() const;
+
+	/** @brief 获取三层记忆组件（带组件类回查兜底） */
+	UFUNCTION(BlueprintPure, Category = "CW|Memory")
+	UCWNPCMemoryComponent* GetMemoryComponent() const;
+
+	/** @brief 获取确定性 HTN 规划组件（带组件类回查兜底） */
+	UFUNCTION(BlueprintPure, Category = "CW|HTN")
+	UCWNPCPlannerComponent* GetPlannerComponent() const;
 
 	/** @brief SPECIAL 核心属性组件 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SPECIAL")
@@ -389,21 +406,28 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|SmartObject")
 	TObjectPtr<UCWSmartObjectComponent> SmartObject;
 
-	/** @brief 关联的对白脚本资源 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
-	TObjectPtr<UCWDialogueScriptAsset> DialogueScript;
-
-	/** @brief 扁平事实黑板话题卡清单（若装配则以《极乐迪斯科》扁平枢纽自动取代手写嵌套跳转） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
-	TObjectPtr<UCWTopicCardDataAsset> TopicCardAsset;
-
-	/** @brief 活跃的对话会话运行实例 */
+	/** @brief 活跃的对话会话运行实例（唯一统一语境对话会话） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	TObjectPtr<UCWDialogueSession> DialogueSession;
 
-	/** @brief 磁盘对白脚本相对路径（相对于 Content 目录） */
+	/** @brief 优先启用动态语境对话模式（统一模式保留兼容字段，默认启用） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Dialogue")
-	FString DialogueScriptRelativePath = TEXT("Narrative/Dialogues/NorthGateGuard.dialogue");
+	bool bPreferDynamicDialogueContext = true;
+
+	/** @brief 职能与性格标签（由内容包注入） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")
+	TArray<FName> RoleTags;
+
+	/** @brief 通用职能能力清单（由内容包注入） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")
+	TArray<FName> Capabilities;
+
+	/** @brief 视觉装饰挂件清单（由内容包注入，替代硬编码角色装饰） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Visual")
+	TArray<FCWContentVisualRolePiece> VisualRolePieces;
+
+	/** @brief 应用当前 VisualRolePieces 至骨骼插槽 */
+	void ApplyVisualRolePieces();
 
 	/** @brief 当前对话激活的节点名（具有持久化记忆能力） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
@@ -417,9 +441,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	FCWNPCDialogueState DialogueState;
 
-	/** @brief NPC 唯一标识符（如 Guard_Greg, Merchant_Alena） */
+	/** @brief NPC 唯一标识符（由场景定义/内容包注入） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")
-	FName NPCID = FName(TEXT("Guard_Greg"));
+	FName NPCID = NAME_None;
 
 	/** @brief 视口与 HUD 显示的本地化名称 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|NPC")
@@ -430,6 +454,7 @@ public:
 	int32 BaseNegotiationDifficulty = 60;
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** @brief 设置当前对话节点 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")

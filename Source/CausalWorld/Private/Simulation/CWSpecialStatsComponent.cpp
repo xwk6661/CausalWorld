@@ -3,6 +3,9 @@
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
+#include "AI/CWNPCMemoryComponent.h"
+#include "Core/CWGameModeBase.h"
+#include "Engine/World.h"
 #include "Core/CWLog.h"
 
 UCWSpecialStatsComponent::UCWSpecialStatsComponent()
@@ -103,10 +106,26 @@ void UCWSpecialStatsComponent::AddMemory(const FCWMemoryEntry& NewMemory)
 		}
 		RecentWindow.Add(NewMemory);
 	}
+
+	// WP-06: 同步吸收进同宿主 NPC 的三层记忆组件（统一长期检索与存档）
+	if (const AActor* OwnerActor = GetOwner())
+	{
+		if (UCWNPCMemoryComponent* MemComp = OwnerActor->FindComponentByClass<UCWNPCMemoryComponent>())
+		{
+			MemComp->IngestLegacyMemoryEntry(NewMemory);
+		}
+	}
 }
 
 void UCWSpecialStatsComponent::ArchiveSettledMemories(FName QuestID, UCWWorldSimulation* WorldSimulation)
 {
+	if (const AActor* OwnerActor = GetOwner())
+	{
+		if (UCWNPCMemoryComponent* MemComp = OwnerActor->FindComponentByClass<UCWNPCMemoryComponent>())
+		{
+			MemComp->MarkQuestMemoriesSettled(QuestID, WorldSimulation);
+		}
+	}
 	// 任务结案时，将属于该任务的恩怨转化为全局因果事实，并从底账中移除
 	for (int32 i = AnchorLedger.Num() - 1; i >= 0; --i)
 	{
@@ -433,17 +452,39 @@ float UCWSpecialStatsComponent::EvaluatePickpocketSuccessChance(
 
 int32 UCWSpecialStatsComponent::GetFactionReputation(FGameplayTag InFaction) const
 {
-	if (const int32* Found = FactionReputations.Find(InFaction))
+	if (!InFaction.IsValid())
 	{
-		return *Found;
+		return 0;
+	}
+	if (const UWorld* World = GetWorld())
+	{
+		if (const ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldState)
+			{
+				return GM->WorldState->GetFactionReputation(InFaction.GetTagName());
+			}
+		}
 	}
 	return 0;
 }
 
 void UCWSpecialStatsComponent::ModifyFactionReputation(FGameplayTag InFaction, int32 Delta)
 {
-	int32 Current = GetFactionReputation(InFaction);
-	FactionReputations.Add(InFaction, FMath::Clamp(Current + Delta, -100, 100));
+	if (!InFaction.IsValid())
+	{
+		return;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation)
+			{
+				GM->WorldSimulation->ModifyFactionReputation(InFaction.GetTagName(), Delta);
+			}
+		}
+	}
 }
 
 ECWDispositionLevel UCWSpecialStatsComponent::GetDispositionLevelTowards(const UCWSpecialStatsComponent* OtherChar, int32 BountyAmount) const

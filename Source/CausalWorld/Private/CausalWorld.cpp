@@ -146,7 +146,8 @@ static void RegisterNativeTags()
 	// 12. 事实里程碑与智能对象 (Milestones & Smart Objects)
 	AddTag("Fact.Guard.Yielded", "守卫已妥协让步放行");
 	AddTag("Fact.Hostage.Escaped", "人质已自行脱险");
-	AddTag("Fact.Milestone.NorthGatePassed", "已成功突破北门哨卡进入荒原");
+	AddTag("Fact.Milestone.Escaped", "已成功突破封锁进入安全区域");
+	AddTag("Fact.Milestone.ZoneCleared", "已突破守卫封锁区");
 	AddTag("SmartObject.Talk.Routine", "日常交谈智能对象");
 	AddTag("SmartObject.Guard.Bribe", "守卫贿赂智能对象");
 	AddTag("DamageType.Physical.Melee", "物理近战伤害类型");

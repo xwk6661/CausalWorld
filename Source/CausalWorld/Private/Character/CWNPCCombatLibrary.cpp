@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWNPCCombatLibrary.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
@@ -378,16 +379,22 @@ void UCWNPCCombatLibrary::Die(ACWNPCCharacter* NPC)
 		}
 	}
 
-	// 物理阵亡事件与先置击杀事实同步至玩家感知链路
+	// 物理阵亡事件与先置击杀事实同步至单写者世界事实库
 	if (UWorld* World = NPC->GetWorld())
 	{
+		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldSimulation)
+			{
+				UCWPreemptiveFactTracker::CaptureEliminationFact(GM->WorldSimulation, NPC->NPCID, NPC->DisplayName);
+			}
+		}
 		if (APlayerController* PC = World->GetFirstPlayerController())
 		{
 			if (ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn()))
 			{
 				if (PlayerChar->SpecialStats)
 				{
-					UCWPreemptiveFactTracker::CaptureEliminationFact(PlayerChar->SpecialStats, NPC->NPCID, NPC->DisplayName);
 					PlayerChar->SpecialStats->OnSpecialStatsChanged.Broadcast();
 				}
 			}
@@ -423,75 +430,24 @@ void UCWNPCCombatLibrary::InitializePocketContainer(ACWNPCCharacter* NPC)
 	}
 
 	FCWItemStackContainer PocketContainer;
-	const FString IDStr = NPC->NPCID.ToString();
+	bool bPopulatedFromRegistry = false;
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(NPC))
+	{
+		if (const FCWSceneNPCSpec* Spec = Registry->FindNPCSpec(NPC->NPCID))
+		{
+			for (const FCWSceneItemSpec& Item : Spec->PocketItems)
+			{
+				FCWItemStack Stack(Item.ItemID, Item.Count, Item.bStolen, NPC->NPCID, Item.UnitWeight, Item.UnitValue);
+				Stack.bCanPlant = Item.bCanPlant;
+				PocketContainer.Stacks.Add(Stack);
+			}
+			bPopulatedFromRegistry = PocketContainer.Stacks.Num() > 0;
+		}
+	}
 
-	if (IDStr.Contains(TEXT("Greg")))
+	if (!bPopulatedFromRegistry)
 	{
-		// 格雷格：关卡钥匙、军饷金币、精钢长剑与口粮
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GateKey")), 1, false, NPC->NPCID, 0.2f, 100));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 35, false, NPC->NPCID, 0.05f, 35));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_IronSword")), 1, false, NPC->NPCID, 4.5f, 45));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Ration")), 2, false, NPC->NPCID, 0.8f, 10));
-	}
-	else if (IDStr.Contains(TEXT("Hans")))
-	{
-		// 汉斯：协防长剑、金币与口粮
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 30, false, NPC->NPCID, 0.05f, 30));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_IronSword")), 1, false, NPC->NPCID, 4.5f, 45));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Ration")), 2, false, NPC->NPCID, 0.8f, 10));
-	}
-	else if (IDStr.Contains(TEXT("Radim")))
-	{
-		// 治安官拉迪姆：特别手谕、金币与公堂文书
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PassagePermit")), 1, false, NPC->NPCID, 0.1f, 80));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 60, false, NPC->NPCID, 0.05f, 60));
-	}
-	else if (IDStr.Contains(TEXT("Kunesh")))
-	{
-		// 木工库尼什：木箱钥匙、金币与伐木斧
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_ChestKey")), 1, false, NPC->NPCID, 0.2f, 50));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 25, false, NPC->NPCID, 0.05f, 25));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Woodcutter_Axe")), 1, false, NPC->NPCID, 3.2f, 25));
-	}
-	else if (IDStr.Contains(TEXT("Alena")))
-	{
-		// 杂货商阿廖娜：金创药水、草药与金币
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Potion_Health")), 2, false, NPC->NPCID, 0.5f, 30));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 45, false, NPC->NPCID, 0.05f, 45));
-	}
-	else if (IDStr.Contains(TEXT("Fritz")))
-	{
-		// 黑市弗里茨：开锁工具包与大量黑钱
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Lockpick_Kit")), 2, false, NPC->NPCID, 0.3f, 45));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 120, false, NPC->NPCID, 0.05f, 120));
-	}
-	else if (NPC->NPCID == FName(TEXT("NPC_InquisitorVael")))
-	{
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_RoyalPass")), 1, false, NPC->NPCID, 0.1f, 150));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_StudyKey")), 1, false, NPC->NPCID, 0.2f, 80));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 40, false, NPC->NPCID, 0.05f, 40));
-	}
-	else if (NPC->NPCID == FName(TEXT("NPC_AbbotCorvus")))
-	{
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_BellTowerKey")), 1, false, NPC->NPCID, 0.2f, 120));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 50, false, NPC->NPCID, 0.05f, 50));
-	}
-	else if (NPC->NPCID == FName(TEXT("NPC_ApothecaryNera")))
-	{
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_LockpickSet")), 2, false, NPC->NPCID, 0.3f, 25));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_ApothecaryNote")), 1, false, NPC->NPCID, 0.1f, 30));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 35, false, NPC->NPCID, 0.05f, 35));
-	}
-	else if (NPC->NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
-	{
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_StableKey")), 1, false, NPC->NPCID, 0.2f, 90));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_CaravanGold")), 1, false, NPC->NPCID, 0.8f, 100));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_AconiteResidue")), 1, false, NPC->NPCID, 0.2f, 60));
-		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_PlayerCoins")), 75, false, NPC->NPCID, 0.05f, 75));
-	}
-	else
-	{
-		// 通用保底口袋
+		// 通用保底口袋（无内容包定义时使用）
 		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_GoldCoin")), 20, false, NPC->NPCID, 0.05f, 20));
 		PocketContainer.Stacks.Add(FCWItemStack(FName(TEXT("Item_Ration")), 1, false, NPC->NPCID, 0.8f, 10));
 	}

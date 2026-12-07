@@ -20,6 +20,7 @@
 #include "Combat/CWWeaponDataAsset.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/CWWorldClockSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -603,6 +604,11 @@ void ACWAIController::EvaluateActivePackage()
 				CurrentDestination = CurrentPackage.AnchorLocation.IsNearlyZero() ? NPC->GetActorLocation() : CurrentPackage.AnchorLocation;
 				break;
 			}
+			case ECWAIPackageType::GuardZone:
+			{
+				CurrentDestination = CurrentPackage.AnchorLocation.IsNearlyZero() ? NPC->InitialSpawnLocation : CurrentPackage.AnchorLocation;
+				break;
+			}
 			default:
 				CurrentDestination = NPC->GetActorLocation();
 				break;
@@ -681,6 +687,22 @@ void ACWAIController::DriveMovementAlongDirection(const FVector& WorldDirection,
 	NPC->AddMovementInput(MoveDir, FMath::Clamp(InputScale, 0.0f, 1.0f));
 }
 
+void ACWAIController::UpdateDistanceTickThrottling()
+{
+	ACWNPCCharacter* NPC = GetControlledNPC();
+	UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this);
+	if (!NPC || !Spatial)
+	{
+		return;
+	}
+	Spatial->UpdateNPCLocation(NPC);
+	const float Recommended = Spatial->ComputeRecommendedTickInterval(NPC);
+	if (!FMath::IsNearlyEqual(GetActorTickInterval(), Recommended, 0.005f))
+	{
+		SetActorTickInterval(Recommended);
+	}
+}
+
 void ACWAIController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -689,6 +711,13 @@ void ACWAIController::Tick(float DeltaTime)
 	if (!NPC || NPC->IsDead())
 	{
 		return;
+	}
+
+	DistanceThrottleSyncTimer += DeltaTime;
+	if (DistanceThrottleSyncTimer >= 0.35f || AlertLevel == ECWAlertLevel::Hostile || CurrentDialoguePartner.IsValid())
+	{
+		DistanceThrottleSyncTimer = 0.0f;
+		UpdateDistanceTickThrottling();
 	}
 
 	// Beat 0 沉吟计时与 Two-Beat 物理抵达推进
@@ -789,6 +818,22 @@ void ACWAIController::ExecuteTerritoryEscortPackage(float DeltaTime)
 	UCWAIPackageExecutor::ExecuteTerritoryEscortPackage(this, DeltaTime);
 }
 
+void ACWAIController::ExecuteGuardZonePackage(float DeltaTime)
+{
+	UCWAIPackageExecutor::ExecuteGuardZonePackage(this, DeltaTime);
+}
+
+void ACWAIController::NotifyPackageFinished(FName PackageName, ECWPackageCompletionStatus Status)
+{
+	const FName FinishedPlanID = (CurrentPackage.PackageName == PackageName) ? CurrentPackage.LinkedHTNPlanID : NAME_None;
+	RemoveRegisteredPackageByName(PackageName);
+	if (OnPackageCompleted.IsBound())
+	{
+		OnPackageCompleted.Broadcast(PackageName, FinishedPlanID, Status);
+	}
+	EvaluateActivePackage();
+}
+
 void ACWAIController::TickPerceptionFeedback(float DeltaTime)
 {
 	UCWAIPackageExecutor::TickPerceptionFeedback(this, DeltaTime);
@@ -859,7 +904,7 @@ void ACWAIController::StopContemplation()
 	UCWAICombatTactics::StopContemplation(this);
 }
 
-void ACWAIController::StartTwoBeatAction(ECWWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
+void ACWAIController::StartTwoBeatAction(ECWTwoBeatActionType InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
 {
 	UCWAICombatTactics::StartTwoBeatAction(this, InVerb, InTargetID, InDestination, InHoldDurationSeconds);
 }

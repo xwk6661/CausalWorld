@@ -29,7 +29,7 @@ public:
 	static void SetAlertLevel(ACWAIController* AI, ECWAlertLevel NewLevel);
 	static void StartContemplation(ACWAIController* AI, float DurationSeconds);
 	static void StopContemplation(ACWAIController* AI);
-	static void StartTwoBeatAction(ACWAIController* AI, ECWWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds);
+	static void StartTwoBeatAction(ACWAIController* AI, ECWTwoBeatActionType InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds);
 	static void ForceCompleteTwoBeatArrival(ACWAIController* AI);
 	static void TickTwoBeatAction(ACWAIController* AI, float DeltaTime);
 };

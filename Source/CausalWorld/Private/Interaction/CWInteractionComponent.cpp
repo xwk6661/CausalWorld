@@ -487,7 +487,7 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 			{
 				if (bTransferred && (ItemActor->bIsStolen || ItemActor->OriginalOwnerID != FName(TEXT("Player"))))
 				{
-					UCWPreemptiveFactTracker::CaptureTheftFact(Char->SpecialStats, ItemActor->ItemUniqueId, ItemActor->OriginalOwnerID);
+					UCWPreemptiveFactTracker::CaptureTheftFact(Sim, ItemActor->ItemUniqueId, ItemActor->OriginalOwnerID);
 				}
 				if (Sim->AuthoritativeState)
 				{

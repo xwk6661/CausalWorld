@@ -287,15 +287,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Faction")
 	FGameplayTag FactionTag;
 
-	/** 阵营声望账本 (FactionTag -> 关系声望数值，区间: -100 ~ +100，默认 0 中立) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Faction")
-	TMap<FGameplayTag, int32> FactionReputations;
-
-	/** 查询对指定阵营的当前声望数值 */
+	/** 查询对指定阵营的当前声望数值（统一走单写者 FactionLedger） */
 	UFUNCTION(BlueprintPure, Category = "Faction")
 	int32 GetFactionReputation(FGameplayTag InFaction) const;
 
-	/** 修改对指定阵营的声望变动 */
+	/** 修改对指定阵营的声望变动（统一走单写者 FactionLedger） */
 	UFUNCTION(BlueprintCallable, Category = "Faction")
 	void ModifyFactionReputation(FGameplayTag InFaction, int32 Delta);
 

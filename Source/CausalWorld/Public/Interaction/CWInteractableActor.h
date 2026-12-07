@@ -38,7 +38,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractableTriggeredSignature, 
  *
  * 遵循《CausalWorld 微型系统沙盒规范》：
  * 1. 负责场景静态/半静态物体的视线检测与准星聚焦提示；
- * 2. 派生支持暗巷宝箱 (Container_AlleyChest)、城门告示牌 (Interactable_NoticeBoard)、北门机关 (Actor_NorthGate)；
+ * 2. 派生支持容器宝箱 (Chest)、告示牌 (NoticeBoard)、可锁大门/暗道 (Gate)；
  * 3. 深度联动单写者 WorldSimulation 因果流转与事实记录。
  */
 UCLASS()
@@ -61,7 +61,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UCWSmartObjectComponent> SmartObjectComponent;
 
-	/** @brief 交互物唯一标识名 (如 "Container_AlleyChest", "Interactable_NoticeBoard", "Actor_NorthGate") */
+	/** @brief 交互物唯一标识名 (由场景定义注入) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Interaction")
 	FName InteractableID = FName(TEXT("Interactable_Generic"));
 
@@ -212,6 +212,35 @@ public:
 	/** @brief 视觉组件：细部贴标/火漆印戳 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> VisualDetailPlacard;
+
+	/** @brief 属性驱动标签（如 Prop.Burnable / Prop.ExitGate / Prop.DestroyOnLoot） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	TArray<FName> PropTags;
+
+	/** @brief 开启/通过该大门或开关时写入单写者的全局里程碑事实 ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	FName MilestoneFactID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	FString MilestoneFactText;
+
+	/** @brief 开启/操作后关联写入单写者的 WorldTruth 键 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	FName OnOpenTruthKey = NAME_None;
+
+	/** @brief 物品焚毁时目标 WorldTruth 模板（支持 {ItemID} 占位或显式 Truth 键） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	FString OnDestroyTruthTemplate;
+
+	/** @brief Prop.Burnable 允许投入销毁的物品白名单（为空时使用内容包全局配置） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	TArray<FName> BurnableItems;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	FString DocumentTitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|ContentPack")
+	FName DocumentFactID = NAME_None;
 
 	/** @brief 交互触发动态多播委托 */
 	UPROPERTY(BlueprintAssignable, Category = "CW|Interaction")

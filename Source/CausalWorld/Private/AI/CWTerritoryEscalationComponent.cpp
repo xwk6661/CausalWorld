@@ -71,9 +71,11 @@ bool UCWTerritoryEscalationComponent::DoesIntruderHoldValidPass(const ACWCharact
 	if (!TerritoryRule.RequiredTruthOrBeliefKey.IsNone())
 	{
 		const FString TruthVal = State->GetWorldTruth(TerritoryRule.RequiredTruthOrBeliefKey);
-		const FString BeliefVal = State->GetNPCBelief(TerritoryRule.RequiredTruthOrBeliefKey);
+		FString BeliefVal;
+		const ACWNPCCharacter* OwnerNPC = GetOwnerNPC();
+		const bool bHasBelief = OwnerNPC && State->GetNPCBelief(OwnerNPC->NPCID, TerritoryRule.RequiredTruthOrBeliefKey, BeliefVal);
 		if (TruthVal.Equals(TEXT("true"), ESearchCase::IgnoreCase) ||
-			BeliefVal.Equals(TEXT("true"), ESearchCase::IgnoreCase))
+			(bHasBelief && BeliefVal.Equals(TEXT("true"), ESearchCase::IgnoreCase)))
 		{
 			return true;
 		}

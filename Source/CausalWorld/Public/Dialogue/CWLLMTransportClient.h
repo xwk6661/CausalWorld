@@ -1,0 +1,82 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Interfaces/IHttpRequest.h"
+#include "CWLLMTransportClient.generated.h"
+
+/**
+ * @class UCWLLMTransportClient
+ * @brief 通用 OpenAI 兼容异步 HTTP/JSON 传输客户端
+ *
+ * 职责严格限于传输层：连接配置加载、Bearer 鉴权、超时取消、Thinking 开关、
+ * In-Flight 句柄管理与原始响应/错误回调；不含任何叙事 Prompt 或游戏玩法逻辑。
+ */
+UCLASS(BlueprintType)
+class CAUSALWORLD_API UCWLLMTransportClient : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	UCWLLMTransportClient();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
+	FString ApiEndpoint = TEXT("https://api.openai.com/v1/chat/completions");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
+	FString ModelName = TEXT("gpt-4o-mini");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
+	float DefaultTimeoutSeconds = 10.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
+	int32 DefaultMaxTokens = 768;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
+	float DefaultTemperature = 0.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
+	bool bDisableThinking = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
+	FString ApiKeyOverride;
+
+	/** @brief 按需加载 Config/aiworld_llm.json 与环境变量覆盖（仅加载一次） */
+	void EnsureConfigLoaded(bool bForceReload = false);
+
+	/** @brief 是否配置了可用的 API Key */
+	UFUNCTION(BlueprintPure, Category = "LLM|Transport")
+	bool HasConfiguredApiKey() const;
+
+	/** @brief 当前未决传输请求数量 */
+	UFUNCTION(BlueprintPure, Category = "LLM|Transport")
+	int32 GetActiveRequestCount() const { return ActiveRequests.Num(); }
+
+	/** @brief 取消指定请求 */
+	void CancelRequest(const FGuid& RequestId);
+
+	/** @brief 取消所有进行中的传输请求 */
+	void CancelAllRequests();
+
+	/**
+	 * @brief 异步发起 Chat Completions HTTP POST 请求
+	 * @param Callback (RequestId, bOk, HttpCode, ElapsedMs, ContentOrError)
+	 */
+	FGuid SendChatCompletionAsync(
+		const FString& SystemPrompt,
+		const FString& UserPrompt,
+		float TimeoutSecOverride,
+		int32 MaxTokensOverride,
+		float TemperatureOverride,
+		const FString& TraceTag,
+		TFunction<void(const FGuid& /*ReqId*/, bool /*bOk*/, int32 /*HttpCode*/, int32 /*ElapsedMs*/, const FString& /*ContentOrError*/)> Callback);
+
+	static void WriteInteractionTrace(const FString& Entry);
+
+private:
+	FString ResolveEffectiveApiKey() const;
+
+	bool bConfigLoaded = false;
+	TMap<FGuid, TSharedPtr<IHttpRequest, ESPMode::ThreadSafe>> ActiveRequests;
+};

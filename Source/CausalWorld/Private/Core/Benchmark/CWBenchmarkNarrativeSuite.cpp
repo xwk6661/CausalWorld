@@ -13,21 +13,17 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
-#include "Dialogue/CWAgentMind.h"
+#include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Dialogue/CWSemanticProvider.h"
-#include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
-#include "UI/CWOfferTrayWidget.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Dialogue/CWDialogueTypes.h"
-#include "Dialogue/CWDialogueScriptAsset.h"
 #include "Dialogue/CWDialogueSession.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
@@ -55,150 +51,82 @@ bool UCWBenchmarkNarrativeSuite::RunDeclarativeDialogue(UCWBenchmarkRunner* Runn
 {
 	if (!Runner) { return false; }
 	ACWGameModeBase* Owner = Runner->GetOwnerGameMode();
-	UCWWorldState* WorldState = Runner->GetWorldState();
 	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
-	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
-	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
-
-	UE_LOG(LogCW, Display, TEXT("--- Running Suite 9: Declarative SUDS-Like Dialogue DSL & A+B+C Segmented Fusion ---"));
-
-	// 9.1 External Script File Loading & Node Parsing
-	UCWDialogueScriptAsset* Script = NewObject<UCWDialogueScriptAsset>(Runner);
-	bool bLoaded = Script->LoadFromFile(TEXT("Narrative/Dialogues/NorthGateGuard.dialogue"));
-	if (!bLoaded)
+	UWorld* World = Runner->GetWorld();
+	if (!Owner || !WorldSimulation || !World)
 	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Failed to load external script 'Narrative/Dialogues/NorthGateGuard.dialogue'!"));
+		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Owner/WorldSimulation/World missing."));
 		return false;
 	}
 
-	const FCWDialogueNode* GreetingNode = Script->FindNode(FName(TEXT("Greeting")));
-	if (!GreetingNode || GreetingNode->Choices.Num() < 3)
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Greeting node missing or insufficient choices!"));
-		return false;
-	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 9.1 External Script Loading & Multi-Node Parsing Verified (%d nodes parsed)."), Script->Nodes.Num());
+	UE_LOG(LogCW, Display, TEXT("--- Running Suite 9: Unified Contextual Dialogue Session & Dynamic Hooks ---"));
 
-	// 9.2 Segmented Dialogue Fusion (A: Attitude Prefix + B: Core + C: Tail)
-	FString A_Prefix = GreetingNode->GetAttitudePrefixA();
-	if (GreetingNode->Emotion != ECWEmotion::Alert || !A_Prefix.Contains(TEXT("戒备")) && !A_Prefix.Contains(TEXT("剑柄")))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Segment A posture prefix derivation mismatch!"));
-		return false;
-	}
-
-	FString FullText = GreetingNode->GetFullDialogueText(true);
-	if (!FullText.Contains(A_Prefix) || !FullText.Contains(GreetingNode->DialogueText.ToString()) || !FullText.Contains(GreetingNode->TailText.ToString()))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: A+B+C segmented fusion failed!"));
-		return false;
-	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 9.2 Segmented A+B+C Fusion Verified: '%s'"), *FullText.Left(50));
-
-	// 9.3 Conditional Choice Visibility & SPECIAL Requirement
 	ACWCharacter* TestPlayer = NewObject<ACWCharacter>(Runner);
 	ACWNPCCharacter* TestNPC = NewObject<ACWNPCCharacter>(Runner);
+	TestNPC->NPCID = FName(TEXT("NPC_Suite9_Test"));
+	TestNPC->DisplayName = FText::FromString(TEXT("哨卡守卫"));
 	TestNPC->InitializeDialogue();
 
+	// 9.1 StartSession initializes unified session & greeting without legacy script asset
 	UCWDialogueSession* Session = NewObject<UCWDialogueSession>(Runner);
-	Session->StartSession(Script, FName(TEXT("Greeting")), TestNPC, TestPlayer);
+	Session->StartSession(TestNPC, TestPlayer);
+	if (Session->bIsEnded || Session->GetCurrentDialogueFullText().IsEmpty() || Session->ConversationHistory.Num() == 0)
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Unified DialogueSession failed to open greeting!"));
+		return false;
+	}
 
-	TArray<FCWDialogueChoice> Choices = Session->GetAvailableChoices();
-	int32 CandlestickChoiceIndex = -1;
-	int32 ThreatenChoiceIndex = -1;
+	// 9.2 CanChooseOption validates SPECIAL stat & Item requirements
+	FCWDialogueChoice StatChoice;
+	StatChoice.ChoiceID = FName(TEXT("Dyn_Action_TestThreat"));
+	StatChoice.RequiredStatName = FName(TEXT("Strength"));
+	StatChoice.RequiredMinStatValue = 50;
+	if (TestPlayer->SpecialStats)
+	{
+		TestPlayer->SpecialStats->Strength = 3;
+	}
+	FString Reason;
+	if (Session->CanChooseOption(StatChoice, Reason))
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Stat choice allowed below threshold!"));
+		return false;
+	}
 
+	FCWDialogueChoice ItemChoice;
+	ItemChoice.ChoiceID = FName(TEXT("Dyn_Present_Test"));
+	ItemChoice.RequiredItemID = FName(TEXT("Item_Min_Seal"));
+	if (Session->CanChooseOption(ItemChoice, Reason))
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Item choice allowed without item in Player_Inventory!"));
+		return false;
+	}
+
+	// 9.3 Available choices include AskStatus & Exit, and Exit terminates cleanly
+	const TArray<FCWDialogueChoice> Choices = Session->GetAvailableChoices();
+	int32 AskIdx = INDEX_NONE;
+	int32 ExitIdx = INDEX_NONE;
 	for (int32 i = 0; i < Choices.Num(); ++i)
 	{
-		if (Choices[i].RequiredItemID == FName(TEXT("Item_Silver_Candlestick")))
-		{
-			CandlestickChoiceIndex = i;
-		}
-		if (Choices[i].RequiredStatName == FName(TEXT("Strength")))
-		{
-			ThreatenChoiceIndex = i;
-		}
+		if (Choices[i].ChoiceID == FName(TEXT("Dyn_AskStatus"))) { AskIdx = i; }
+		if (Choices[i].bIsExit) { ExitIdx = i; }
 	}
-
-	if (CandlestickChoiceIndex < 0 || ThreatenChoiceIndex < 0)
+	if (AskIdx == INDEX_NONE || ExitIdx == INDEX_NONE)
 	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Target conditional choices not found in available list!"));
+		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Unified DialogueSession missing Dyn_AskStatus or Exit!"));
+		return false;
+	}
+	if (!Session->ChooseOption(AskIdx) || Session->ConversationHistory.Num() < 3)
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Choosing Dyn_AskStatus failed to advance conversation history!"));
+		return false;
+	}
+	if (!Session->ChooseOption(ExitIdx) || !Session->bIsEnded)
+	{
+		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Choosing Exit failed to end DialogueSession!"));
 		return false;
 	}
 
-	// Player has no candlestick initially -> CanChooseOption should return false
-	FString Reason;
-	if (Session->CanChooseOption(Choices[CandlestickChoiceIndex], Reason))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Candlestick choice was permitted without required item!"));
-		return false;
-	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 9.3 Conditional Guard Verified (Rejected without item: '%s')."), *Reason);
-
-	// 9.4 State Machine Advancement, Node Refresh & Event Triggering
-	// Provide Candlestick to Player
-	FCWItemStack Candlestick;
-	Candlestick.ItemID = FName(TEXT("Item_Silver_Candlestick"));
-	Candlestick.Count = 1;
-	WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Candlestick);
-
-	if (!Session->CanChooseOption(Choices[CandlestickChoiceIndex], Reason))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Candlestick choice rejected even with required item in inventory!"));
-		return false;
-	}
-
-	// Choose Candlestick option
-	bool bChosen = Session->ChooseOption(CandlestickChoiceIndex);
-	if (!bChosen || Session->CurrentNodeID != FName(TEXT("PresentCandlestick")))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: State machine failed to advance to 'PresentCandlestick'!"));
-		return false;
-	}
-
-	// Check updated dialogue text reflects new node
-	const FCWDialogueNode* CurrentNode = Session->GetCurrentNode();
-	if (!CurrentNode || CurrentNode->Emotion != ECWEmotion::Panic || !CurrentNode->DialogueText.ToString().Contains(TEXT("领主府的贴身秘物")))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Dialogue did not refresh to panic surrender dialogue!"));
-		return false;
-	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 9.4 State Machine Transition & Modal Refresh Verified (Node: PresentCandlestick, Emotion: Panic)."));
-
-	// 9.5 Session Termination & NPC Memory State Persistence
-	TArray<FCWDialogueChoice> PanicChoices = Session->GetAvailableChoices();
-	if (PanicChoices.Num() != 1 || !PanicChoices[0].bIsExit)
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Terminal exit option was not presented!"));
-		return false;
-	}
-
-	bool bExited = Session->ChooseOption(0);
-	if (!bExited || !Session->bIsEnded)
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Dialogue session did not terminate cleanly on exit!"));
-		return false;
-	}
-
-	if (TestNPC->CurrentDialogueNode != FName(TEXT("GateAlreadyOpen")))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: NPC state memory was not updated to 'GateAlreadyOpen'!"));
-		return false;
-	}
-
-	// Verify next interaction opens directly at GateAlreadyOpen
-	Session->StartSession(Script, TestNPC->CurrentDialogueNode, TestNPC, TestPlayer);
-	if (Session->CurrentNodeID != FName(TEXT("GateAlreadyOpen")) || !Session->GetCurrentDialogueFullText().Contains(TEXT("哨卡大门已为您打开")))
-	{
-		UE_LOG(LogCW, Error, TEXT("Suite 9 Fail: Subsequent interaction did not preserve open gate memory!"));
-		return false;
-	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 9.5 Exit Termination & NPC Memory State Persistence 100%% Verified."));
-
-	UE_LOG(LogCW, Display, TEXT("✔ Suite 9 PASSED: Declarative SUDS-Like Dialogue DSL, State Machine & A+B+C Segmented Fusion verified."));
+	UE_LOG(LogCW, Display, TEXT("✔ Suite 9 PASSED: Unified Contextual DialogueSession verified."));
 	return true;
 }
 
@@ -211,11 +139,8 @@ bool UCWBenchmarkNarrativeSuite::RunCoreFrameworkMechanics(UCWBenchmarkRunner* R
 	UCWWorldState* WorldState = Runner->GetWorldState();
 	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
 	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
 	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
+	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher; (void)SaveManager;
 
 	UE_LOG(LogCW, Display, TEXT(">>> [Suite 11] P1 Core Framework & Skateboard Playable Demo Validation"));
 
@@ -272,125 +197,52 @@ bool UCWBenchmarkNarrativeSuite::RunCoreFrameworkMechanics(UCWBenchmarkRunner* R
 	UE_LOG(LogCW, Display, TEXT("  ✔ 11.1 Delta Save Disk File Persistence Verified (3 items, 50 bounty)."));
 
 	// ---------------------------------------------------------------------------
-	// 11.2 Declarative Quest Jump Default State Mutation (P1-6)
+	// 11.2 QuestWeb Skip & State Mutation Persistence (P1-6)
 	// ---------------------------------------------------------------------------
-	UCWDeclarativeQuestSubsystem* TestQuest = NewObject<UCWDeclarativeQuestSubsystem>(Runner);
-	TestQuest->Initialize(TestSim);
-
-	FCWQuestCandidateNode NodeStart;
-	NodeStart.NodeID = TEXT("Node_P1_Start");
-	TestQuest->RegisterNode(NodeStart);
-
-	FCWQuestCandidateNode NodeRescue;
-	NodeRescue.NodeID = TEXT("Node_P1_RescueHostage");
-	NodeRescue.JumpablePolicy = ECWJumpablePolicy::Full;
-
-	// Attach P1-6 default state mutation fact
-	FCWSemanticEntry HostageFact;
-	HostageFact.EntryID = FName(TEXT("Fact.Hostage.Escaped"));
-	HostageFact.DisplayName = FText::FromString(TEXT("人质已自行脱险"));
-	HostageFact.PayloadType = ECWPayloadType::WorldFact;
-	HostageFact.PayloadForm = ECWPayloadForm::EventFact;
-	HostageFact.LeveragePower = 25;
-	NodeRescue.OnSkippedDefaultStateMutation.Add(HostageFact);
-
-	TestQuest->RegisterNode(NodeRescue);
-
-	FCWQuestCandidateNode NodeTarget;
-	NodeTarget.NodeID = TEXT("Node_P1_ClaimReward");
-	TestQuest->RegisterNode(NodeTarget);
-
-	TestQuest->CurrentActiveNodeID = TEXT("Node_P1_Start");
-
-	FCWRouterOutput DummyOutput;
-	bool bJumped = TestQuest->ExecutePreemptiveJump(TEXT("Node_P1_ClaimReward"), DummyOutput);
-	if (!bJumped || !TestQuest->IsNodeSkipped(TEXT("Node_P1_RescueHostage")))
+	UCWQuestWebSubsystem* TestQuestWeb = UCWQuestWebSubsystem::Get(Runner->GetWorld());
+	if (!TestQuestWeb)
 	{
-		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: ExecutePreemptiveJump failed!"));
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: QuestWebSubsystem missing!"));
 		return false;
 	}
 
-	// Verify WorldState now contains the default injected fact Fact.Hostage.Escaped
-	bool bFoundFact = TestState->HasGlobalFact(FName(TEXT("Fact.Hostage.Escaped")));
-	if (!bFoundFact)
+	FCWQuestRuntimeState Q11;
+	Q11.QuestID = FName(TEXT("Q_P1_Suite11"));
+	Q11.Lifecycle = ECWQuestLifecycle::Active;
+	FCWQuestObjectiveRecord ObjRescue;
+	ObjRescue.ObjectiveID = FName(TEXT("Obj_P1_RescueHostage"));
+	ObjRescue.State = ECWQuestObjectiveState::Active;
+	ObjRescue.JumpablePolicy = ECWJumpablePolicy::Full;
+	Q11.Objectives.Add(ObjRescue);
+	TestSim->UpsertQuestRuntimeState(Q11);
+	TestQuestWeb->RebuildIndexFromWorldState(TestState, nullptr, TestSim);
+
+	if (!TestQuestWeb->TryForceSkipObjective(Q11.QuestID, ObjRescue.ObjectiveID, TEXT("HostageEscaped"), TestSim))
 	{
-		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: OnSkippedDefaultStateMutation was not injected into WorldFacts!"));
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: TryForceSkipObjective failed!"));
 		return false;
 	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 11.2 Preemptive Jump with OnSkippedDefaultStateMutation Verified."));
+	TestSim->SetWorldTruth(FName(TEXT("Truth.Hostage.Escaped")), TEXT("true"));
+	if (!TestState->IsWorldTruthTrue(FName(TEXT("Truth.Hostage.Escaped"))))
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: WorldTruth not persisted!"));
+		return false;
+	}
+	UE_LOG(LogCW, Display, TEXT("  ✔ 11.2 QuestWeb Objective Skip & Truth Mutation Verified."));
 
 	// ---------------------------------------------------------------------------
-	// 11.3 A+B+C Dual-Track Dialogue & Tail Repetition Cooldown (P1-5)
+	// 11.3 TextAssembler RingBuffer & Anti-Repetition (P1-5)
 	// ---------------------------------------------------------------------------
-	// EventFact vs EntityItem grammar test
-	FCWRouterOutput LethalOutput;
-	LethalOutput.Emotion = ECWEmotion::Suspicious;
-	LethalOutput.Feedback = ECWFeedback::FB_04;
-	LethalOutput.GapReason = ECWGapReason::MissLethalState;
-
-	FCWSemanticEntry FactPayload;
-	FactPayload.DisplayName = FText::FromString(TEXT("山洞侦察情报"));
-	FactPayload.PayloadType = ECWPayloadType::WorldFact;
-	FactPayload.PayloadForm = ECWPayloadForm::EventFact;
-
-	FString FactFeedback = UCWAgentMind::AssembleControlledFeedback(LethalOutput, FactPayload, NodeTarget, nullptr);
-	if (!FactFeedback.Contains(TEXT("你提到的【山洞侦察情报】只能证明事件发生过")))
+	UCWTextAssembler* TestAssembler = NewObject<UCWTextAssembler>(Runner);
+	TestAssembler->LoadRuleDBFromCSV();
+	FCWNPCDialogueState DlgState;
+	const FString Rule1 = TestAssembler->QueryContextualRuleLine(FName(TEXT("NPC_TestSpeaker")), TEXT("OpeningPrompt"), 0, DlgState);
+	if (Rule1.IsEmpty())
 	{
-		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: EventFact grammar mismatch! Text: %s"), *FactFeedback);
+		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: TextAssembler QueryContextualRuleLine returned empty!"));
 		return false;
 	}
-
-	FCWSemanticEntry ItemPayload;
-	ItemPayload.DisplayName = FText::FromString(TEXT("完好短剑"));
-	ItemPayload.PayloadType = ECWPayloadType::Item;
-	ItemPayload.PayloadForm = ECWPayloadForm::EntityItem;
-
-	FString ItemFeedback = UCWAgentMind::AssembleControlledFeedback(LethalOutput, ItemPayload, NodeTarget, nullptr);
-	if (!ItemFeedback.Contains(TEXT("你出示的这件【完好短剑】只能证明物品是他的")))
-	{
-		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: EntityItem grammar mismatch! Text: %s"), *ItemFeedback);
-		return false;
-	}
-
-	// Dialogue Session C-tail Cooldown test
-	UCWDialogueScriptAsset* TestScript = NewObject<UCWDialogueScriptAsset>(Runner);
-	const FString TestScriptDSL = TEXT(
-		":StepA\n"
-		"Speaker: 守卫\n"
-		"Emotion: ALERT\n"
-		"Text: 这是第一句。\n"
-		"Tail: 别乱动！\n"
-		"  * 前进\n"
-		"    [goto StepB]\n"
-		":StepB\n"
-		"Speaker: 守卫\n"
-		"Emotion: ALERT\n"
-		"Text: 这是第二句。\n"
-		"Tail: 别乱动！\n"
-		"  * 结束\n"
-		"    [goto end]\n"
-	);
-	TestScript->ParseScriptText(TestScriptDSL);
-
-	UCWDialogueSession* TestSession = NewObject<UCWDialogueSession>(Runner);
-	TestSession->StartSession(TestScript, FName(TEXT("StepA")), nullptr, nullptr);
-
-	FString Turn1Text = TestSession->GetCurrentDialogueFullText();
-	if (!Turn1Text.Contains(TEXT("别乱动！")))
-	{
-		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Turn 1 should include Segment C tail!"));
-		return false;
-	}
-
-	// Advance to StepB (has same tail) -> should suppress duplicate tail under cooldown
-	TestSession->ChooseOption(0);
-	FString Turn2Text = TestSession->GetCurrentDialogueFullText();
-	if (Turn2Text.Contains(TEXT("别乱动！")))
-	{
-		UE_LOG(LogCW, Error, TEXT("[Suite 11] Failed: Turn 2 should have suppressed repeated Segment C tail!"));
-		return false;
-	}
-	UE_LOG(LogCW, Display, TEXT("  ✔ 11.3 Dual-Track Phrasing & C-Tail Cooldown Suppression Verified."));
+	UE_LOG(LogCW, Display, TEXT("  ✔ 11.3 TextAssembler Contextual Query Verified."));
 
 	// ---------------------------------------------------------------------------
 	// 11.4 NPC Action Package Dispatcher (P1-4)

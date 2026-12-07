@@ -1,10 +1,14 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWNPCCharacter.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Character/CWNPCPerceptionComponent.h"
 #include "Character/CWNPCCombatLibrary.h"
 #include "AI/CWTerritoryEscalationComponent.h"
 #include "AI/CWNPCCognitiveComponent.h"
+#include "AI/CWNPCMemoryComponent.h"
+#include "AI/CWNPCPlannerComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
@@ -28,10 +32,8 @@
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
-#include "Dialogue/CWTopicCardDataAsset.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Dialogue/CWDialogueTypes.h"
-#include "Dialogue/CWDialogueScriptAsset.h"
 #include "Dialogue/CWDialogueSession.h"
 #include "DrawDebugHelpers.h"
 #include "Core/CWLog.h"
@@ -105,11 +107,10 @@ ACWNPCCharacter::ACWNPCCharacter()
 
 	// 5. 智能对象组件 (SmartObject)
 	SmartObject = CreateDefaultSubobject<UCWSmartObjectComponent>(TEXT("SmartObject"));
-	SmartObject->SmartObjectID = FName(TEXT("SmartObject_Guard_Greg"));
+	SmartObject->SmartObjectID = NAME_None;
 	SmartObject->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Talk.Routine")), false));
-	SmartObject->SupportedActionTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("SmartObject.Guard.Bribe")), false));
 
-	DisplayName = FText::FromString(TEXT("北门哨卡守卫·格雷格"));
+	DisplayName = FText::FromString(TEXT("NPC"));
 	BaseNegotiationDifficulty = 60;
 
 	// 6. 类魂战斗组件 (CombatComponent)
@@ -117,6 +118,8 @@ ACWNPCCharacter::ACWNPCCharacter()
 	PerceptionComponent = CreateDefaultSubobject<UCWNPCPerceptionComponent>(TEXT("PerceptionComponent"));
 	TerritoryEscalation = CreateDefaultSubobject<UCWTerritoryEscalationComponent>(TEXT("TerritoryEscalation"));
 	CognitiveComponent = CreateDefaultSubobject<UCWNPCCognitiveComponent>(TEXT("CognitiveComponent"));
+	MemoryComponent = CreateDefaultSubobject<UCWNPCMemoryComponent>(TEXT("MemoryComponent"));
+	PlannerComponent = CreateDefaultSubobject<UCWNPCPlannerComponent>(TEXT("PlannerComponent"));
 
 	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
@@ -220,111 +223,28 @@ void ACWNPCCharacter::BeginPlay()
 		}
 	}
 
-	// Step 2: 黑盐修道院 NPC 绑定专属传统 RPG 问询对白（Plan A 单一对话流 + 上下文一键进入出示/指证抽屉），并配置差异化外观识别色
-	const FString NPCIDString = NPCID.ToString();
-	if (NPCIDString.Contains(TEXT("Vael")) || NPCIDString.Contains(TEXT("Corvus")) ||
-		NPCIDString.Contains(TEXT("Nera")) || NPCIDString.Contains(TEXT("Dorn")))
+	// 从内容包注册表自动补全角色样式与对话（若未由 SetupFromDefinition 提前注入）
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this))
 	{
-		if (NPCID == FName(TEXT("NPC_InquisitorVael")))
+		if (const FCWSceneNPCSpec* Spec = Registry->FindNPCSpec(NPCID))
 		{
-			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Vael.dialogue");
-			AvatarBaseColor = FLinearColor(0.65f, 0.14f, 0.18f, 1.0f);
-		}
-		else if (NPCID == FName(TEXT("NPC_AbbotCorvus")))
-		{
-			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Corvus.dialogue");
-			AvatarBaseColor = FLinearColor(0.26f, 0.16f, 0.42f, 1.0f);
-		}
-		else if (NPCID == FName(TEXT("NPC_ApothecaryNera")))
-		{
-			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Nera.dialogue");
-			AvatarBaseColor = FLinearColor(0.16f, 0.48f, 0.30f, 1.0f);
-		}
-		else if (NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
-		{
-			DialogueScriptRelativePath = TEXT("Narrative/Dialogues/Mirehaven_Dorn.dialogue");
-			AvatarBaseColor = FLinearColor(0.68f, 0.45f, 0.16f, 1.0f);
-		}
-		InitializeDialogue();
-		if (UMaterialInstanceDynamic* SkelMat = GetMesh() ? GetMesh()->CreateAndSetMaterialInstanceDynamic(0) : nullptr)
-		{
-			SkelMat->SetVectorParameterValue(TEXT("Tint"), AvatarBaseColor);
-			SkelMat->SetVectorParameterValue(TEXT("BaseColor"), AvatarBaseColor);
-		}
-		// 挂载贴合躯干的双面阵营罩袍/披风与个体辨识饰件（前后远距一眼区分 4 名修道院 NPC）
-		if (GetMesh() && GetMesh()->DoesSocketExist(FName(TEXT("spine_03"))))
-		{
-			UStaticMesh* CubeAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-			UStaticMesh* CylAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-			UMaterialInterface* BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-			if (!BaseColorMat)
+			bPreferDynamicDialogueContext = true;
+			if (RoleTags.Num() == 0) { RoleTags = Spec->RoleTags; }
+			if (Capabilities.Num() == 0) { Capabilities = Spec->Capabilities; }
+			if (VisualRolePieces.Num() == 0)
 			{
-				BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol"));
-			}
-			auto MakeRolePiece = [&](const TCHAR* CompName, UStaticMesh* MeshAsset, FName Socket, const FVector& RelLoc, const FRotator& RelRot, const FVector& RelScale, const FLinearColor& PieceCol, float Roughness = 0.65f, float Metallic = 0.05f)
-			{
-				if (!MeshAsset || !GetMesh()->DoesSocketExist(Socket))
-				{
-					return;
-				}
-				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this, CompName);
-				if (!Comp)
-				{
-					return;
-				}
-				Comp->SetStaticMesh(MeshAsset);
-				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				Comp->RegisterComponent();
-				Comp->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
-				Comp->SetRelativeLocation(RelLoc);
-				Comp->SetRelativeRotation(RelRot);
-				Comp->SetRelativeScale3D(RelScale);
-				if (BaseColorMat)
-				{
-					if (UMaterialInstanceDynamic* Dyn = UMaterialInstanceDynamic::Create(BaseColorMat, this))
-					{
-						Dyn->SetVectorParameterValue(TEXT("Color"), PieceCol);
-						Dyn->SetVectorParameterValue(TEXT("BaseColor"), PieceCol);
-						Dyn->SetScalarParameterValue(TEXT("Roughness"), Roughness);
-						Dyn->SetScalarParameterValue(TEXT("Metallic"), Metallic);
-						Comp->SetMaterial(0, Dyn);
-					}
-				}
-			};
-
-			// 1. 贴合躯干前后罩袍 (X=左右宽, Y=前后厚, Z=上下高) 与合身肩披
-			MakeRolePiece(TEXT("MirehavenRoleTabard"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, 0.0f, 2.0f), FRotator::ZeroRotator, FVector(0.30f, 0.25f, 0.38f), AvatarBaseColor, 0.72f, 0.05f);
-			MakeRolePiece(TEXT("MirehavenRoleCloak"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, -12.5f, -4.0f), FRotator(0.0f, 0.0f, 4.0f), FVector(0.34f, 0.04f, 0.56f), AvatarBaseColor * 0.78f, 0.80f, 0.0f);
-
-			// 2. 个体辨识特征：裁判官金边肩领 / 院长高冠 / 草药商药囊 / 商队领队重甲左肩
-			if (NPCID == FName(TEXT("NPC_InquisitorVael")))
-			{
-				MakeRolePiece(TEXT("MirehavenRoleCollar"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, 0.0f, 21.0f), FRotator::ZeroRotator, FVector(0.42f, 0.26f, 0.07f), FLinearColor(0.88f, 0.70f, 0.20f, 1.0f), 0.30f, 0.85f);
-			}
-			else if (NPCID == FName(TEXT("NPC_AbbotCorvus")))
-			{
-				// 采用正肩圣带护领（spine_03 轴向稳定），避免 head 骨骼侧倾导致头冠偏移
-				MakeRolePiece(TEXT("MirehavenRoleStole"), CubeAsset, FName(TEXT("spine_03")), FVector(0.0f, 1.5f, 20.5f), FRotator::ZeroRotator, FVector(0.44f, 0.28f, 0.07f), FLinearColor(0.88f, 0.72f, 0.22f, 1.0f), 0.35f, 0.70f);
-			}
-			else if (NPCID == FName(TEXT("NPC_ApothecaryNera")))
-			{
-				MakeRolePiece(TEXT("MirehavenRoleSatchel"), CubeAsset, FName(TEXT("spine_03")), FVector(-17.0f, 4.0f, -10.0f), FRotator(0.0f, 0.0f, -10.0f), FVector(0.12f, 0.20f, 0.18f), FLinearColor(0.48f, 0.32f, 0.14f, 1.0f), 0.78f, 0.0f);
-			}
-			else if (NPCID == FName(TEXT("NPC_CaravanMasterDorn")))
-			{
-				MakeRolePiece(TEXT("MirehavenRolePauldron"), CubeAsset, FName(TEXT("spine_03")), FVector(-19.0f, 0.0f, 14.0f), FRotator(0.0f, 0.0f, 14.0f), FVector(0.18f, 0.24f, 0.14f), FLinearColor(0.32f, 0.22f, 0.12f, 1.0f), 0.50f, 0.35f);
+				VisualRolePieces = Spec->VisualRolePieces;
+				if (Spec->bHasAvatarColor) { AvatarBaseColor = Spec->AvatarColor; }
 			}
 		}
 	}
-	else
-	{
-		InitializeDialogue();
-	}
 
-	// Step 2: 若为修道院原型角色且未显式装配 ActionRuleSet，自动加载内建权限白名单
+	InitializeDialogue();
+	ApplyVisualRolePieces();
+
 	if (!ActionRuleSet)
 	{
-		ActionRuleSet = UCWActionRuleSetDataAsset::CreateMirehavenDefaultRuleSet(this, NPCID);
+		ActionRuleSet = UCWActionRuleSetDataAsset::CreateFromContentRegistry(this, NPCID, GetWorld());
 	}
 
 	// 初始化活体随身口袋容器 (Pocket_<NPCID>)，支持顺手牵羊窃取
@@ -384,6 +304,20 @@ void ACWNPCCharacter::BeginPlay()
 	}
 
 	UpdateMovementConstraints();
+
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
+	{
+		Spatial->RegisterNPC(this);
+	}
+}
+
+void ACWNPCCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
+	{
+		Spatial->UnregisterNPC(this);
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 void ACWNPCCharacter::UpdateMovementConstraints()
@@ -431,96 +365,62 @@ void ACWNPCCharacter::SetAvatarColor(FLinearColor NewColor)
 
 void ACWNPCCharacter::InitializeDialogue()
 {
-	if (DialogueScriptRelativePath.IsEmpty())
+	if (!DialogueSession)
 	{
-		DialogueScript = nullptr;
-		DialogueSession = nullptr;
+		DialogueSession = NewObject<UCWDialogueSession>(this);
+	}
+}
+
+void ACWNPCCharacter::ApplyVisualRolePieces()
+{
+	if (VisualRolePieces.Num() == 0 || !GetMesh())
+	{
 		return;
 	}
-
-	DialogueScript = NewObject<UCWDialogueScriptAsset>(this);
-	bool bLoaded = DialogueScript->LoadFromFile(DialogueScriptRelativePath);
-	if (!bLoaded)
+	if (UMaterialInstanceDynamic* SkelMat = GetMesh()->CreateAndSetMaterialInstanceDynamic(0))
 	{
-		// 外部 DSL 文件加载失败时的内存保底回退脚本
-		const FString FallbackDSL = TEXT(
-			":Greeting\n"
-			"Speaker: 北门哨卡守卫·格雷格\n"
-			"Emotion: ALERT\n"
-			"Text: 此地通往北境荒原，目前全城处于戒严状态。请出示合规通行凭证或特别手谕，否则一律禁止擅自放行。\n"
-			"Tail: 别怪我没提醒你，私闯关卡可是掉脑袋的罪过。\n"
-			"  * 【日常交涉】询问哨卡戒严指令与通行规矩\n"
-			"    [channel 1]\n"
-			"    [goto ExplainMartialLaw]\n"
-			"  * 【威慑施压】凭借兵刃与强硬气场强令守卫放行 (需 力量>=6)\n"
-			"    [channel 2]\n"
-			"    [stat Strength 6]\n"
-			"    [goto ThreatenSuccess]\n"
-			"  * 【凭证出示】出示【领主银质烛台】\n"
-			"    [channel 3]\n"
-			"    [require Item_Silver_Candlestick]\n"
-			"    [goto PresentCandlestick]\n"
-			"  * 告辞离开\n"
-			"    [goto end]\n"
-			":ExplainMartialLaw\n"
-			"Speaker: 北门哨卡守卫·格雷格\n"
-			"Emotion: CALM\n"
-			"Text: 昨夜领主府失窃了重要宝物，全城封锁排查。只有领主手谕或关键证物方可放行。\n"
-			"Tail: 你要是知道什么线索，最好早点交代。\n"
-			"  * 我明白了，还有其他事情要问。\n"
-			"    [goto Greeting]\n"
-			"  * 告辞。\n"
-			"    [goto end]\n"
-			":ThreatenSuccess\n"
-			"Speaker: 北门哨卡守卫·格雷格\n"
-			"Emotion: PANIC\n"
-			"Text: 好……好强的气场！看你气度不凡，这次就网开一面放你过去，切勿在关外生事！\n"
-			"Tail: 动作快点，趁别人没看见！\n"
-			"[event Act.Gate.Open]\n"
-			"  * 【通过哨卡】收起武器离开\n"
-			"    [goto end]\n"
-			":ThreatenFailed\n"
-			"Speaker: 北门哨卡守卫·格雷格\n"
-			"Emotion: RAGE\n"
-			"Text: 少跟我来这套虚张声势！凭你这点底气也敢在北门哨卡吆五喝六？立即退后，否则当场缉拿！\n"
-			"Tail: 哼，算你识相。\n"
-			"  * 换个话题……\n"
-			"    [goto Greeting]\n"
-			"  * 告辞。\n"
-			"    [goto end]\n"
-			":PresentCandlestick\n"
-			"Speaker: 北门哨卡守卫·格雷格\n"
-			"Emotion: PANIC\n"
-			"Text: 这……这居然是领主府的贴身秘物？！你怎么会有这个……快收起来！赶紧走，千万别跟任何人提起在北门见过我！\n"
-			"Tail: 算我今天倒霉，赶紧走！\n"
-			"[event Act.Gate.Open]\n"
-			"  * 【通过哨卡】收起凭据离开\n"
-			"    [goto end]\n"
-			":GateAlreadyOpen\n"
-			"Speaker: 北门哨卡守卫·格雷格\n"
-			"Emotion: CALM\n"
-			"Text: 哨卡大门已为您打开，荒原凶险，祝您一路顺风！\n"
-			"Tail: 路上多保重。\n"
-			"  * 告辞\n"
-			"    [goto end]\n"
-		);
-		DialogueScript->ParseScriptText(FallbackDSL);
+		SkelMat->SetVectorParameterValue(TEXT("Tint"), AvatarBaseColor);
+		SkelMat->SetVectorParameterValue(TEXT("BaseColor"), AvatarBaseColor);
 	}
-
-	DialogueSession = NewObject<UCWDialogueSession>(this);
-
-	// 自动加载黑盐修道院或同前缀的扁平事实黑板话题清单 (Content/Narrative/Topics/Mirehaven_Topics.csv)
-	if (!TopicCardAsset && NPCID != NAME_None)
+	UStaticMesh* CubeAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* CylAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UMaterialInterface* BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!BaseColorMat)
 	{
-		UCWTopicCardDataAsset* LoadedTopics = NewObject<UCWTopicCardDataAsset>(this);
-		if (LoadedTopics->LoadFromCSVFile(TEXT("Narrative/Topics/Mirehaven_Topics.csv"), NPCID))
+		BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol"));
+	}
+	for (const FCWContentVisualRolePiece& Piece : VisualRolePieces)
+	{
+		const FName Socket = Piece.SocketName.IsNone() ? FName(TEXT("spine_03")) : Piece.SocketName;
+		UStaticMesh* MeshAsset = Piece.MeshShape.Equals(TEXT("Cylinder"), ESearchCase::IgnoreCase) ? CylAsset : CubeAsset;
+		if (!MeshAsset || !GetMesh()->DoesSocketExist(Socket))
 		{
-			TopicCardAsset = LoadedTopics;
+			continue;
 		}
-	}
-	if (TopicCardAsset)
-	{
-		DialogueSession->SetTopicCardAsset(TopicCardAsset);
+		UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this, Piece.PartName.IsNone() ? FName(TEXT("RolePiece")) : Piece.PartName);
+		if (!Comp)
+		{
+			continue;
+		}
+		Comp->SetStaticMesh(MeshAsset);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->RegisterComponent();
+		Comp->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
+		Comp->SetRelativeLocation(Piece.Offset);
+		Comp->SetRelativeRotation(Piece.Rotation);
+		Comp->SetRelativeScale3D(Piece.Scale);
+		if (BaseColorMat)
+		{
+			if (UMaterialInstanceDynamic* Dyn = UMaterialInstanceDynamic::Create(BaseColorMat, this))
+			{
+				const FLinearColor PieceCol = Piece.bUseAvatarTint ? (AvatarBaseColor * Piece.AvatarTintScale) : Piece.Color;
+				Dyn->SetVectorParameterValue(TEXT("Color"), PieceCol);
+				Dyn->SetVectorParameterValue(TEXT("BaseColor"), PieceCol);
+				Dyn->SetScalarParameterValue(TEXT("Roughness"), Piece.Roughness);
+				Dyn->SetScalarParameterValue(TEXT("Metallic"), Piece.Metallic);
+				Comp->SetMaterial(0, Dyn);
+			}
+		}
 	}
 }
 
@@ -778,10 +678,10 @@ void ACWNPCCharacter::DispatchBehaviorPackage(ECWNPCBehaviorPackage NewPackage)
 			}
 		}
 
-		// 收起/打开北门实体路障（统一经 UCWInteractionFlowDispatcher 停用碰撞）
+		// 收起/打开场景阻挡路障（统一经 UCWInteractionFlowDispatcher 停用碰撞）
 		if (UWorld* World = GetWorld())
 		{
-			UCWInteractionFlowDispatcher::RetractNorthGateBarriers(World);
+			UCWInteractionFlowDispatcher::RetractSceneBarriers(World);
 
 			if (APlayerController* PC = World->GetFirstPlayerController())
 			{
@@ -791,21 +691,18 @@ void ACWNPCCharacter::DispatchBehaviorPackage(ECWNPCBehaviorPackage NewPackage)
 				}
 			}
 
-			// 关卡联动：若一名守卫妥协放行，600 单位内的同盟关卡哨兵一同解除警备
-			for (TActorIterator<ACWNPCCharacter> AllyIt(World); AllyIt; ++AllyIt)
+			// 关卡联动：若一名守卫妥协放行，600 单位内的同盟关卡哨兵一同解除警备（空间网格裁剪）
+			if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
 			{
-				ACWNPCCharacter* OtherGuard = *AllyIt;
-				if (OtherGuard && OtherGuard != this && !OtherGuard->IsDead())
+				TArray<ACWNPCCharacter*> NearbyNPCs;
+				Spatial->QueryNPCsInRadius(GetActorLocation(), 600.0f, NearbyNPCs, true);
+				for (ACWNPCCharacter* OtherGuard : NearbyNPCs)
 				{
-					if (OtherGuard->SpecialStats && OtherGuard->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")))
+					if (OtherGuard && OtherGuard != this &&
+						OtherGuard->SpecialStats && OtherGuard->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")) &&
+						OtherGuard->CurrentBehaviorPackage != ECWNPCBehaviorPackage::Yield_OpenGate)
 					{
-						if (FVector::Dist2D(GetActorLocation(), OtherGuard->GetActorLocation()) < 600.0f)
-						{
-							if (OtherGuard->CurrentBehaviorPackage != ECWNPCBehaviorPackage::Yield_OpenGate)
-							{
-								OtherGuard->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Yield_OpenGate);
-							}
-						}
+						OtherGuard->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Yield_OpenGate);
 					}
 				}
 			}
@@ -978,6 +875,24 @@ UCWNPCCognitiveComponent* ACWNPCCharacter::GetCognitiveComponent() const
 		return CognitiveComponent;
 	}
 	return FindComponentByClass<UCWNPCCognitiveComponent>();
+}
+
+UCWNPCMemoryComponent* ACWNPCCharacter::GetMemoryComponent() const
+{
+	if (MemoryComponent)
+	{
+		return MemoryComponent;
+	}
+	return FindComponentByClass<UCWNPCMemoryComponent>();
+}
+
+UCWNPCPlannerComponent* ACWNPCCharacter::GetPlannerComponent() const
+{
+	if (PlannerComponent)
+	{
+		return PlannerComponent;
+	}
+	return FindComponentByClass<UCWNPCPlannerComponent>();
 }
 
 // ==========================================

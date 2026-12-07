@@ -9,10 +9,7 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
-#include "Dialogue/CWAgentMind.h"
 #include "Dialogue/CWSemanticProvider.h"
-#include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
@@ -227,7 +224,8 @@ void UCWVisualProbeSubsystem::RunSandboxVisualProbe(ACWGameModeBase* GM)
 
 		for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
 		{
-			if (It->NPCID == FName(TEXT("Guard_Greg")))
+			if (It->RoleTags.Contains(FName(TEXT("Role.Authority"))) ||
+				(It->SpecialStats && It->SpecialStats->RoleName == FName(TEXT("Faction.Guard"))))
 			{
 				if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
 				{
@@ -238,13 +236,13 @@ void UCWVisualProbeSubsystem::RunSandboxVisualProbe(ACWGameModeBase* GM)
 		}
 	});
 
-	// 3.8s: 抓取过肩特写对话机位截图 (运镜 0.35s 完成稳定入画)
+	// 3.8s: 抓取过肩特写对话机位截图
 	ScheduleAt(3.8f, [Snapshot]()
 	{
 		Snapshot(TEXT("Sandbox_03_Dialogue_OverTheShoulder"));
 	});
 
-	// 4.6s: 关闭对话机位，传送至东部暗巷，正面聚焦【暗巷宝箱】与黑市掮客弗里茨 (激活宝箱金黄角标)
+	// 4.6s: 关闭对话机位，传送至东部暗巷
 	ScheduleAt(4.6f, [WeakChar, WeakPC, WeakThis]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
@@ -256,13 +254,13 @@ void UCWVisualProbeSubsystem::RunSandboxVisualProbe(ACWGameModeBase* GM)
 		WeakPC->SetControlRotation(FRotator(-8.0f, 40.0f, 0.0f));
 	});
 
-	// 4.95s: 抓取暗巷宝箱与弗里茨截图 (避开传送瞬态模糊)
+	// 4.95s: 抓取暗巷宝箱截图
 	ScheduleAt(4.95f, [Snapshot]()
 	{
-		Snapshot(TEXT("Sandbox_04_AlleyChest_And_Fritz"));
+		Snapshot(TEXT("Sandbox_04_AlleyChest"));
 	});
 
-	// 5.8s: 打开行囊面板 [I] (UCWInventoryWidget 现代 UMG 界面，展示烛台与负重结算)
+	// 5.8s: 打开行囊面板 [I]
 	ScheduleAt(5.8f, [WeakPC, WeakThis, Snapshot]()
 	{
 		if (!WeakPC.IsValid() || !WeakThis.IsValid()) return;
@@ -273,7 +271,7 @@ void UCWVisualProbeSubsystem::RunSandboxVisualProbe(ACWGameModeBase* GM)
 		Snapshot(TEXT("Sandbox_05_Inventory_Widget"));
 	});
 
-	// 6.8s: 关闭行囊，传送至北门通道正前方，派发 Act.Gate.Open 广播，展示大门旋转开启因果响应
+	// 6.8s: 派发 Act.Gate.Open 广播，展示大门旋转开启因果响应
 	ScheduleAt(6.8f, [WeakChar, WeakPC, WeakThis]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
@@ -288,7 +286,7 @@ void UCWVisualProbeSubsystem::RunSandboxVisualProbe(ACWGameModeBase* GM)
 		{
 			FCWWorldEvent GateEvt;
 			GateEvt.EventTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Gate.Open"), false);
-			GateEvt.InstigatorID = FName(TEXT("Guard_Greg"));
+			GateEvt.InstigatorID = FName(TEXT("System"));
 			WeakThis->WorldSimulation->OnWorldEventEmitted.Broadcast(GateEvt);
 		}
 
@@ -437,165 +435,97 @@ void UCWVisualProbeSubsystem::RunSandboxVisualProbe(ACWGameModeBase* GM)
 
 
 
-void UCWVisualProbeSubsystem::RunMirehavenVisualProbe(ACWGameModeBase* GM)
+void UCWVisualProbeSubsystem::RunScenarioVisualProbe(ACWGameModeBase* GM, const FString& ProbeTag)
 {
 	if (!GM) { return; }
 
 	UWorld* World = GM->GetWorld();
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
-	if (!World || !PC || !PlayerChar)
-	{
-		return;
-	}
+	if (!World || !PC || !PlayerChar) { return; }
 
-	if (GEngine)
-	{
-		GEngine->Exec(World, TEXT("DisableAllScreenMessages"));
-	}
+	if (GEngine) { GEngine->Exec(World, TEXT("DisableAllScreenMessages")); }
 
 	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
 	TWeakObjectPtr<APlayerController> WeakPC(PC);
 	TWeakObjectPtr<ACWGameModeBase> WeakThis(GM);
+	const FString SafeTag = ProbeTag.IsEmpty() ? TEXT("Scenario") : ProbeTag;
 
-	auto Snapshot = [](const FString& Label)
+	auto Snapshot = [SafeTag](const FString& Suffix)
 	{
-		UE_LOG(LogCW, Warning, TEXT("[MirehavenProbe] >>> Capture: %s"), *Label);
+		const FString Label = FString::Printf(TEXT("%s_%s"), *SafeTag, *Suffix);
+		UE_LOG(LogCW, Warning, TEXT("[ScenarioProbe] >>> Capture: %s"), *Label);
 		FScreenshotRequest::RequestScreenshot(Label, false, false);
 	};
 
-	// 先预置演示用的线索/密匣样本于探针快照检查（确保筹码盘与栽赃栏清晰可检）
 	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
 	{
 		FTimerHandle Handle;
 		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
 	};
 
-	ACameraActor* AerialCam = World->SpawnActor<ACameraActor>(FVector(644.0f, 0.0f, 1950.0f), FRotator(-84.0f, 0.0f, 0.0f));
+	ACameraActor* AerialCam = World->SpawnActor<ACameraActor>(FVector(600.0f, 0.0f, 1950.0f), FRotator(-84.0f, 0.0f, 0.0f));
 	TWeakObjectPtr<ACameraActor> WeakCam(AerialCam);
 
-	// 01: 玩家出生默认运行视角（先静置稳定 0.8s 消除动态模糊）
-	ScheduleAt(0.8f, [WeakChar, WeakPC, Snapshot]()
+	ScheduleAt(0.8f, [WeakChar, WeakPC]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
 		WeakPC->SetViewTarget(WeakChar.Get());
-		WeakChar->SetActorLocation(FVector(-138.0f, 0.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
-		WeakChar->SetActorRotation(FRotator(0.0f, 0.0f, 0.0f));
 		WeakPC->SetControlRotation(FRotator(-6.0f, 0.0f, 0.0f));
 	});
-	ScheduleAt(1.35f, [Snapshot]() { Snapshot(TEXT("Mirehaven_01_PlayerView")); });
+	ScheduleAt(1.35f, [Snapshot]() { Snapshot(TEXT("01_PlayerView")); });
 
-	// 02: 独立航拍相机高空正俯视图（Bird-Eye Top-Down 验证全部墙体/三分区布局）
 	ScheduleAt(1.6f, [WeakPC, WeakCam]()
 	{
 		if (!WeakPC.IsValid() || !WeakCam.IsValid()) return;
-		WeakCam->SetActorLocationAndRotation(FVector(644.0f, 0.0f, 2000.0f), FRotator(-86.0f, 0.0f, 0.0f));
+		WeakCam->SetActorLocationAndRotation(FVector(600.0f, 0.0f, 2000.0f), FRotator(-86.0f, 0.0f, 0.0f));
 		WeakPC->SetViewTarget(WeakCam.Get());
 	});
-	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("Mirehaven_02_TopDown_Overview")); });
+	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("02_TopDown_Overview")); });
 
-	// 03: 独立航拍相机侧向全景（Lateral 斜俯视三分区纵深、隔墙与门禁）
 	ScheduleAt(2.4f, [WeakPC, WeakCam]()
 	{
 		if (!WeakPC.IsValid() || !WeakCam.IsValid()) return;
-		WeakCam->SetActorLocationAndRotation(FVector(69.0f, -943.0f, 760.0f), FRotator(-28.0f, 44.0f, 0.0f));
+		WeakCam->SetActorLocationAndRotation(FVector(70.0f, -940.0f, 760.0f), FRotator(-28.0f, 44.0f, 0.0f));
 		WeakPC->SetViewTarget(WeakCam.Get());
 	});
-	ScheduleAt(2.95f, [Snapshot]() { Snapshot(TEXT("Mirehaven_03_Lateral_Overview")); });
+	ScheduleAt(2.95f, [Snapshot]() { Snapshot(TEXT("03_Lateral_Overview")); });
 
-	// 04: 回到玩家视角：大堂前景近距（信使遗体 Corpse + 告示牌 + 维尔 + 科沃斯 + 钟楼门/壁炉）
-	ScheduleAt(3.2f, [WeakChar, WeakPC]()
-	{
-		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
-		WeakPC->SetViewTarget(WeakChar.Get());
-		WeakChar->SetActorLocation(FVector(40.0f, -23.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
-		WeakPC->SetControlRotation(FRotator(-10.0f, 12.0f, 0.0f));
-	});
-	ScheduleAt(3.75f, [Snapshot]() { Snapshot(TEXT("Mirehaven_04_Hall_Corpse_Actors")); });
-
-	// 05: 地窖药商与铁栅通风口视角 (NPC_ApothecaryNera + 药桌酒桶 + VentHatch)
-	ScheduleAt(4.0f, [WeakChar, WeakPC]()
-	{
-		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
-		WeakChar->SetActorLocation(FVector(793.5f, -299.0f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
-		WeakPC->SetControlRotation(FRotator(-6.0f, -22.0f, 0.0f));
-	});
-	ScheduleAt(4.55f, [Snapshot]() { Snapshot(TEXT("Mirehaven_05_Cellar_Nera_Vent")); });
-
-	// 06: 马厩偏院与书房门视角 (NPC_CaravanMasterDorn + 干草垛/拴马桩 + WoodDoor)
-	ScheduleAt(4.8f, [WeakChar, WeakPC]()
-	{
-		if (!WeakChar.IsValid() || !WeakPC.IsValid()) return;
-		WeakChar->SetActorLocation(FVector(770.5f, 224.25f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
-		WeakPC->SetControlRotation(FRotator(-6.0f, 16.0f, 0.0f));
-	});
-	ScheduleAt(5.35f, [Snapshot]() { Snapshot(TEXT("Mirehaven_06_Stable_Dorn_StudyDoor")); });
-
-	// 07: 裁判官维尔 Plan A 常规 RPG 对话 + 通用筹码组合盘 UI 特写（注入 2 件示例线索以展示完整筹码网格）
-	ScheduleAt(5.6f, [WeakChar, WeakPC, WeakThis]()
+	ScheduleAt(3.4f, [WeakChar, WeakPC, WeakThis]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
-		if (WeakThis->WorldSimulation)
-		{
-			FCWItemStack Vial(FName(TEXT("Item_SedativeVial")), 1, false, FName(TEXT("Player")), 0.3f, 10, false, true);
-			FCWItemStack Cipher(FName(TEXT("Item_CipherBox")), 1, false, FName(TEXT("Player")), 0.5f, 100, false, true);
-			WeakThis->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Vial);
-			WeakThis->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), Cipher);
-		}
-		WeakChar->SetActorLocation(FVector(172.5f, -126.5f, 96.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		WeakPC->SetViewTarget(WeakChar.Get());
 		for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
 		{
-			if (It->NPCID == FName(TEXT("NPC_InquisitorVael")))
+			if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
 			{
-				if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
-				{
-					HUD->OpenDialogue(*It);
-				}
+				HUD->OpenDialogue(*It);
 				break;
 			}
 		}
 	});
-	ScheduleAt(6.05f, [Snapshot]() { Snapshot(TEXT("Mirehaven_06b_RPG_Dialogue")); });
-	ScheduleAt(6.2f, [WeakPC]()
-	{
-		if (WeakPC.IsValid())
-		{
-			if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
-			{
-				HUD->bOfferTrayTabActive = true;
-			}
-		}
-	});
-	ScheduleAt(6.55f, [Snapshot]() { Snapshot(TEXT("Mirehaven_07_OfferTray_UI")); });
+	ScheduleAt(4.0f, [Snapshot]() { Snapshot(TEXT("04_Dialogue_UI")); });
 
-	// 08: 反向栽赃 (Plant) 双向扒窃面板展示 + 安全退出
-	ScheduleAt(6.8f, [WeakChar, WeakPC, WeakThis]()
+	ScheduleAt(4.6f, [WeakPC, WeakThis]()
 	{
-		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) return;
+		if (!WeakPC.IsValid() || !WeakThis.IsValid()) return;
 		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
 		{
 			HUD->CloseDialogue();
 			for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
 			{
-				if (It->NPCID == FName(TEXT("NPC_AbbotCorvus")))
-				{
-					HUD->OpenPickpocketing(*It);
-					HUD->SetPickpocketPlantMode(true);
-					break;
-				}
+				HUD->OpenPickpocketing(*It);
+				HUD->SetPickpocketPlantMode(true);
+				break;
 			}
 		}
 	});
-	ScheduleAt(7.35f, [Snapshot]() { Snapshot(TEXT("Mirehaven_08_PlantPickpocket_UI")); });
+	ScheduleAt(5.2f, [Snapshot]() { Snapshot(TEXT("05_Pickpocket_UI")); });
 
-	ScheduleAt(7.9f, [WeakCam]()
+	ScheduleAt(5.8f, [WeakCam]()
 	{
 		if (WeakCam.IsValid()) WeakCam->Destroy();
-		UE_LOG(LogCW, Warning, TEXT("[MirehavenProbe] 所有多机位校准截图抓取完毕，安全退出。"));
-		if (FParse::Param(FCommandLine::Get(), TEXT("cwmirehavenprobeexit")))
-		{
-			FPlatformMisc::RequestExit(false);
-		}
+		UE_LOG(LogCW, Warning, TEXT("[ScenarioProbe] 所有多机位校准截图抓取完毕。"));
 	});
 }
 

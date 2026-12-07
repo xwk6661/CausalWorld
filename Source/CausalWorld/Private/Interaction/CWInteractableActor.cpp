@@ -13,7 +13,8 @@
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Core/CWGameModeBase.h"
@@ -207,10 +208,19 @@ void ACWInteractableActor::BeginPlay()
 			Sim->OnWorldEventEmitted.AddUniqueDynamic(this, &ACWInteractableActor::OnWorldEventReceived);
 		}
 	}
+
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
+	{
+		Spatial->RegisterInteractable(this);
+	}
 }
 
 void ACWInteractableActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
+	{
+		Spatial->UnregisterInteractable(this);
+	}
 	// 彻底解绑单写者世界全局事件广播，防止被销毁的残留 Actor 引发广播断言与卡死
 	if (UCWWorldSimulation* Sim = ResolveWorldSimulation())
 	{
@@ -355,12 +365,13 @@ bool ACWInteractableActor::CanStealthBypass(const ACWCharacter* Interactor, cons
 		return false;
 	}
 
-	// 必须避开所有存活守卫视线才可悄然潜行撬锁
-	if (const UWorld* World = GetWorld())
+	// 必须避开所有存活守卫视线才可悄然潜行撬锁（空间网格邻域裁剪）
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
 	{
-		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		TArray<ACWNPCCharacter*> NearbyNPCs;
+		Spatial->QueryNPCsInRadius(GetActorLocation(), 1200.0f, NearbyNPCs, true);
+		for (const ACWNPCCharacter* NPC : NearbyNPCs)
 		{
-			const ACWNPCCharacter* NPC = *It;
 			if (NPC && !NPC->IsDead() && NPC->SpecialStats &&
 				NPC->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")) &&
 				NPC->CanSeeActor(Interactor))
@@ -409,8 +420,11 @@ bool ACWInteractableActor::CanInteract(ACWCharacter* Interactor, FString& OutFai
 
 		if (const UCWWorldSimulation* Sim = ResolveWorldSimulation())
 		{
+			const UCWContentRegistrySubsystem* Reg = UCWContentRegistrySubsystem::Get(this);
+			const FString VentGateStr = Reg ? Reg->GetMetadataString(TEXT("VentGateID")) : FString();
+			const bool bIsVentProp = PropTags.Contains(FName(TEXT("Prop.VentGate"))) || (!VentGateStr.IsEmpty() && InteractableID == FName(*VentGateStr));
 			const FName GateTruthKey(*FString::Printf(TEXT("Truth.GateUnlocked.%s"), *InteractableID.ToString()));
-			const bool bVentUnlocked = (InteractableID == FName(TEXT("Gate_CellarVent"))) && Sim->AuthoritativeState &&
+			const bool bVentUnlocked = bIsVentProp && Sim->AuthoritativeState &&
 				Sim->AuthoritativeState->IsWorldTruthTrue(FName(TEXT("Truth.Vent.Unlocked")));
 			const bool bGateTruthUnlocked = Sim->AuthoritativeState && Sim->AuthoritativeState->IsWorldTruthTrue(GateTruthKey);
 			if (bVentUnlocked || bGateTruthUnlocked || HasRequiredFact(Sim) || HasRequiredKey(Sim) || CanStealthBypass(Interactor, Sim))
@@ -462,13 +476,8 @@ void ACWInteractableActor::EnsureContainerInitialized(UCWWorldSimulation* Sim)
 			PrimaryStack.UnitValue = (ContainedItemID == FName(TEXT("Item_Silver_Candlestick"))) ? 85 : 25;
 			PrimaryStack.bIsStolen = bContainedItemStolen;
 			PrimaryStack.OriginalOwnerID = ContainedItemOwnerID;
-			PrimaryStack.bCanPlant =
-				(ContainedItemID == FName(TEXT("Item_SedativeVial")) ||
-				 ContainedItemID == FName(TEXT("Item_CipherBox")) ||
-				 ContainedItemID == FName(TEXT("Item_BlankDecoyBox")) ||
-				 ContainedItemID == FName(TEXT("Item_CellarLedger")) ||
-				 ContainedItemID == FName(TEXT("Item_AconiteResidue")) ||
-				 ContainedItemID == FName(TEXT("Item_FakePlagueNote")));
+			const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this);
+			PrimaryStack.bCanPlant = Registry ? Registry->CanPlantItem(ContainedItemID) : false;
 			Sim->AddItemStack(SourceChestID, PrimaryStack);
 		}
 		for (const FCWItemStack& Extra : ExtraContainedItems)
@@ -658,9 +667,9 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 				Sim->AuthoritativeState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_LockpickSet")), 1))
 			{
 				bIsLocked = false;
+				UCWPreemptiveFactTracker::CaptureBreakInFact(Sim, InteractableID, DisplayName);
 				if (Interactor->SpecialStats)
 				{
-					UCWPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
 					Interactor->SpecialStats->AddXP(20);
 				}
 				if (AIHUD)
@@ -699,20 +708,20 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 					{
 						if (Sim->MoveItem(SourceChestID, FName(TEXT("Player_Inventory")), Stk.ItemID, Stk.Count, false, FName(TEXT("Player"))))
 						{
-							if (Interactor->SpecialStats && (Stk.bIsStolen || Stk.OriginalOwnerID != FName(TEXT("Player"))))
+							if (Stk.bIsStolen || Stk.OriginalOwnerID != FName(TEXT("Player")))
 							{
-								UCWPreemptiveFactTracker::CaptureTheftFact(Interactor->SpecialStats, Stk.ItemID, Stk.OriginalOwnerID);
+								UCWPreemptiveFactTracker::CaptureTheftFact(Sim, Stk.ItemID, Stk.OriginalOwnerID);
 							}
 						}
 					}
 				}
 			}
+			if (bIsLocked)
+			{
+				UCWPreemptiveFactTracker::CaptureBreakInFact(Sim, InteractableID, DisplayName);
+			}
 			if (Interactor->SpecialStats)
 			{
-				if (bIsLocked)
-				{
-					UCWPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
-				}
 				if (const FCWItemStackContainer* PlayerInv = Sim->AuthoritativeState->FindContainer(FName(TEXT("Player_Inventory"))))
 				{
 					Interactor->SpecialStats->RecalculateCarryWeight(PlayerInv->Stacks);
@@ -772,15 +781,52 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 			const FName PlayerInv(TEXT("Player_Inventory"));
 			FName TargetItemToBurn = NAME_None;
 			FName TruthKey = NAME_None;
-			if (Sim->AuthoritativeState->HasItem(PlayerInv, FName(TEXT("Item_CipherBox")), 1))
+			const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this);
+			TArray<FName> Candidates = BurnableItems;
+			if (Candidates.Num() == 0)
 			{
-				TargetItemToBurn = FName(TEXT("Item_CipherBox"));
-				TruthKey = FName(TEXT("Truth.CipherBox.Destroyed"));
+				if (const FCWItemStackContainer* InvCont = Sim->AuthoritativeState->FindContainer(PlayerInv))
+				{
+					for (const FCWItemStack& Stk : InvCont->Stacks)
+					{
+						if (Registry)
+						{
+							if (const FCWContentItemSpec* ItemSpec = Registry->FindItemSpec(Stk.ItemID))
+							{
+								if (!ItemSpec->OnDestroyTruthKey.IsNone())
+								{
+									Candidates.AddUnique(Stk.ItemID);
+								}
+							}
+						}
+					}
+				}
 			}
-			else if (Sim->AuthoritativeState->HasItem(PlayerInv, FName(TEXT("Item_CellarLedger")), 1))
+
+			for (const FName& CandItem : Candidates)
 			{
-				TargetItemToBurn = FName(TEXT("Item_CellarLedger"));
-				TruthKey = FName(TEXT("Truth.Ledger.Destroyed"));
+				if (Sim->AuthoritativeState->HasItem(PlayerInv, CandItem, 1))
+				{
+					TargetItemToBurn = CandItem;
+					if (Registry)
+					{
+						if (const FCWContentItemSpec* ItemSpec = Registry->FindItemSpec(CandItem))
+						{
+							TruthKey = ItemSpec->OnDestroyTruthKey;
+						}
+					}
+					if (TruthKey.IsNone() && !OnDestroyTruthTemplate.IsEmpty())
+					{
+						FString KeyStr = OnDestroyTruthTemplate;
+						KeyStr.ReplaceInline(TEXT("{ItemID}"), *CandItem.ToString());
+						TruthKey = FName(*KeyStr);
+					}
+					if (TruthKey.IsNone())
+					{
+						TruthKey = FName(*FString::Printf(TEXT("Truth.Destroyed.%s"), *CandItem.ToString()));
+					}
+					break;
+				}
 			}
 
 			if (!TargetItemToBurn.IsNone())
@@ -798,7 +844,7 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 					if (AIHUD)
 					{
 						const FString BurnMsg = FString::Printf(
-							TEXT("【物理销毁】已将【%s】投入修道院壁炉焚毁，世界真相已永久变更！"),
+							TEXT("【物理销毁】已将【%s】投入火炉焚毁，世界真相已永久变更！"),
 							*FCWItemUtils::GetItemDisplayName(TargetItemToBurn).ToString());
 						AIHUD->ShowNotification(BurnMsg, FLinearColor(1.0f, 0.45f, 0.15f), 4.0f);
 					}
@@ -855,10 +901,10 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 					FName(TEXT("Player")),
 					InteractableID,
 					TEXT("{\"Method\":\"StealthLockpick\"}"));
+				UCWPreemptiveFactTracker::CaptureBreakInFact(Sim, InteractableID, DisplayName);
 				if (Interactor->SpecialStats)
 				{
 					Interactor->SpecialStats->AddXP(30);
-					UCWPreemptiveFactTracker::CaptureBreakInFact(Interactor->SpecialStats, InteractableID, DisplayName);
 					Interactor->SpecialStats->OnSpecialStatsChanged.Broadcast();
 				}
 			}
@@ -866,31 +912,25 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 
 		TriggerOpenGate();
 
-		// 若开启《黑盐修道院》三条脱身出口之一，自动点亮通关里程碑并提示玩家逃出生天
-		const bool bIsMirehavenExit =
-			InteractableID == FName(TEXT("Gate_StableExit")) ||
-			InteractableID == FName(TEXT("Gate_BellTowerSecret")) ||
-			InteractableID == FName(TEXT("Gate_CellarVent"));
-		if (bIsMirehavenExit && Sim && Sim->AuthoritativeState && !Sim->AuthoritativeState->HasGlobalFact(FName(TEXT("Fact.Milestone.MirehavenEscaped"))))
+		// 属性标签驱动出口里程碑：带 Prop.ExitGate 或显式 MilestoneFactID 的出口开启时写入全局事实并由单写者广播
+		if ((PropTags.Contains(FName(TEXT("Prop.ExitGate"))) || !MilestoneFactID.IsNone()) && Sim && Sim->AuthoritativeState)
 		{
-			FCWSemanticEntry EscapedFact;
-			EscapedFact.EntryID = FName(TEXT("Fact.Milestone.MirehavenEscaped"));
-			EscapedFact.PayloadType = ECWPayloadType::WorldFact;
-			EscapedFact.DisplayName = FText::FromString(TEXT("成功突破封锁逃离黑盐修道院"));
-			Sim->AddGlobalFact(EscapedFact);
-			if (UWorld* W = GetWorld())
+			const FName EffectiveFactID = MilestoneFactID.IsNone() ? FName(TEXT("Fact.Milestone.Escaped")) : MilestoneFactID;
+			if (!Sim->AuthoritativeState->HasGlobalFact(EffectiveFactID))
 			{
-				if (ACWGameModeBase* GM = W->GetAuthGameMode<ACWGameModeBase>())
-				{
-					if (GM->QuestSubsystem)
-					{
-						GM->QuestSubsystem->NodeStates.Add(FName(TEXT("Q3_EscapeAbbey")), ECWQuestNodeState::Completed);
-					}
-				}
+				FCWSemanticEntry EscapedFact;
+				EscapedFact.EntryID = EffectiveFactID;
+				EscapedFact.PayloadType = ECWPayloadType::WorldFact;
+				EscapedFact.DisplayName = FText::FromString(MilestoneFactText.IsEmpty() ? TEXT("成功开启撤离出口突破封锁") : MilestoneFactText);
+				Sim->AddGlobalFact(EscapedFact);
+			}
+			if (!OnOpenTruthKey.IsNone())
+			{
+				Sim->SetWorldTruth(OnOpenTruthKey, TEXT("true"));
 			}
 			if (AIHUD)
 			{
-				AIHUD->ShowNotification(TEXT("★★★【破雾脱身】已开启逃生通道，成功逃离黑盐修道院！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 6.0f);
+				AIHUD->ShowNotification(TEXT("★★★【突破封锁】已开启撤离出口，成功脱离封锁区域！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 6.0f);
 			}
 		}
 
@@ -925,10 +965,7 @@ void ACWInteractableActor::TriggerOpenGate()
 		bIsOpened = true;
 		bIsOpeningGateAnimation = true;
 		bIsLocked = false;
-		if (InteractableID == FName(TEXT("Actor_NorthGate")))
-		{
-			UCWInteractionFlowDispatcher::RetractNorthGateBarriers(GetWorld());
-		}
+		UCWInteractionFlowDispatcher::RetractSceneBarriers(GetWorld());
 		UE_LOG(LogCW, Display, TEXT("[Interactable] 门禁触发开启: %s"), *InteractableID.ToString());
 	}
 }
@@ -940,11 +977,9 @@ void ACWInteractableActor::OnWorldEventReceived(const FCWWorldEvent& EmittedEven
 		static const FGameplayTag GateOpenTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false);
 		if (EmittedEvent.EventTag == GateOpenTag)
 		{
-			// 支持精确 TargetID 门禁开启；同时向后兼容 Step 1 Actor_NorthGate 泛用广播
 			const bool bExactTargetMatch = (EmittedEvent.TargetID == InteractableID);
-			const bool bLegacyNorthGate = (InteractableID == FName(TEXT("Actor_NorthGate"))) &&
-				(EmittedEvent.TargetID.IsNone() || !EmittedEvent.TargetID.ToString().StartsWith(TEXT("Gate_")));
-			if (bExactTargetMatch || bLegacyNorthGate)
+			const bool bBroadcastMatch = EmittedEvent.TargetID.IsNone();
+			if (bExactTargetMatch || bBroadcastMatch)
 			{
 				TriggerOpenGate();
 			}

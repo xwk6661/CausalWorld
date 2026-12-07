@@ -30,6 +30,7 @@ public:
 	static void ExecuteWorkStationPackage(ACWAIController* AI, float DeltaTime);
 	static void ExecuteReportEventPackage(ACWAIController* AI, float DeltaTime);
 	static void ExecuteTerritoryEscortPackage(ACWAIController* AI, float DeltaTime);
+	static void ExecuteGuardZonePackage(ACWAIController* AI, float DeltaTime);
 	static void TickPerceptionFeedback(ACWAIController* AI, float DeltaTime);
 	static void AdvancePatrolWaypoint(ACWAIController* AI);
 	static void PickNextWanderDestination(ACWAIController* AI);

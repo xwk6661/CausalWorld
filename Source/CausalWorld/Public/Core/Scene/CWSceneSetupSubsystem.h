@@ -17,7 +17,7 @@ class CAUSALWORLD_API UCWSceneSetupSubsystem : public UWorldSubsystem
 public:
 	void SetupTownSandbox(ACWGameModeBase* GM);
 	void SetupCombatArena(ACWGameModeBase* GM);
-	void SetupMirehavenAbbey(ACWGameModeBase* GM);
+	bool SetupContentPackScene(ACWGameModeBase* GM, const FString& PackRelativePath);
 
 	/**
 	 * @brief 通用数据驱动装配：任意关卡只需提供一份 UCWSceneDefinitionDataAsset

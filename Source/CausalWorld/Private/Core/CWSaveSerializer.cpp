@@ -9,8 +9,11 @@
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldClockSubsystem.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
+#include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Interaction/CWSmartObjectRegistrySubsystem.h"
 #include "AI/CWAIController.h"
+#include "AI/CWNPCMemoryComponent.h"
 #include "Core/CWHUD.h"
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
@@ -161,18 +164,18 @@ bool UCWSaveSerializer::SaveGame(UCWSaveManager* Manager, const FString& SlotNam
 		}
 	}
 
-	// 5. 采集关卡交互实体道具状态（如北门哨卡路障开启状态）
+	// 5. 采集关卡交互阻挡路障状态
 	TSharedRef<FJsonObject> WorldPropsObj = MakeShared<FJsonObject>();
 	bool bGateBarrierRetracted = false;
 	for (TActorIterator<AActor> ActIt(World); ActIt; ++ActIt)
 	{
-		if (ActIt->ActorHasTag(FName(TEXT("NorthGateBarrier"))))
+		if (ActIt->ActorHasTag(FName(TEXT("SceneBarrier"))) || ActIt->ActorHasTag(FName(TEXT("RetractableBarrier"))))
 		{
 			bGateBarrierRetracted = ActIt->IsHidden();
 			break;
 		}
 	}
-	WorldPropsObj->SetBoolField(TEXT("NorthGateBarrier_Retracted"), bGateBarrierRetracted);
+	WorldPropsObj->SetBoolField(TEXT("SceneBarrier_Retracted"), bGateBarrierRetracted);
 
 	// 6. 装配完整 Payload 数据包
 	TSharedRef<FJsonObject> PayloadObj = MakeShared<FJsonObject>();
@@ -269,12 +272,12 @@ bool UCWSaveSerializer::SaveGame(UCWSaveManager* Manager, const FString& SlotNam
 	HeaderObj->SetStringField(TEXT("DateFormatted"), FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S")));
 	HeaderObj->SetNumberField(TEXT("PlayTimeSeconds"), Manager->AccumulatedPlayTime);
 	HeaderObj->SetStringField(TEXT("PlayTimeFormatted"), Manager->FormatPlayTime(Manager->AccumulatedPlayTime));
-	HeaderObj->SetStringField(TEXT("CharacterName"), TEXT("旅行者·亨利"));
+	HeaderObj->SetStringField(TEXT("CharacterName"), TEXT("主角"));
 	HeaderObj->SetNumberField(TEXT("CharacterLevel"), PlayerRec.CharacterLevel);
 	HeaderObj->SetNumberField(TEXT("Health"), PlayerRec.CurrentHealth);
 	HeaderObj->SetNumberField(TEXT("MaxHealth"), 80.0f + (PlayerRec.Endurance * 20.0f));
 	HeaderObj->SetStringField(TEXT("LocationName"), LocationName);
-	HeaderObj->SetStringField(TEXT("ActiveQuestSummary"), TEXT("主线: 调查北门哨卡"));
+	HeaderObj->SetStringField(TEXT("ActiveQuestSummary"), TEXT("主线进行中"));
 	HeaderObj->SetNumberField(TEXT("Checksum"), static_cast<double>(Manager->ComputePayloadChecksum(PayloadString)));
 
 	// 8. 组装根对象并执行原子磁盘写入 (.tmp -> .bak -> target)
@@ -497,6 +500,22 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 	{
 		UE_LOG(LogCW, Error, TEXT("[SaveManager] ImportDeltaSave 执行失败: %s"), *TargetFilePath);
 		return false;
+	}
+
+	if (UCWQuestWebSubsystem* QuestWeb = UCWQuestWebSubsystem::Get(World))
+	{
+		QuestWeb->RebuildIndexFromWorldState(GM->WorldState, UCWContentRegistrySubsystem::Get(World), GM->WorldSimulation);
+	}
+
+	for (TActorIterator<ACWNPCCharacter> MemIt(World); MemIt; ++MemIt)
+	{
+		if (ACWNPCCharacter* LoadedNPC = *MemIt)
+		{
+			if (UCWNPCMemoryComponent* MemComp = LoadedNPC->GetMemoryComponent())
+			{
+				MemComp->LoadFromWorldState(GM->WorldState);
+			}
+		}
 	}
 
 	// 2. 恢复玩家实体坐标与 SPECIAL 属性
@@ -769,18 +788,18 @@ bool UCWSaveSerializer::LoadGame(UCWSaveManager* Manager, const FString& SlotNam
 		}
 	}
 
-	// 5. 恢复关卡交互路障状态 (NorthGateBarrier)
+	// 5. 恢复关卡交互路障状态
 	if (PayloadObj && PayloadObj->IsValid())
 	{
 		const TSharedPtr<FJsonObject>* PropsObj;
 		if ((*PayloadObj)->TryGetObjectField(TEXT("WorldProps"), PropsObj) && PropsObj->IsValid())
 		{
-			if ((*PropsObj)->HasField(TEXT("NorthGateBarrier_Retracted")))
+			if ((*PropsObj)->HasField(TEXT("SceneBarrier_Retracted")))
 			{
-				bool bRetracted = (*PropsObj)->GetBoolField(TEXT("NorthGateBarrier_Retracted"));
+				bool bRetracted = (*PropsObj)->GetBoolField(TEXT("SceneBarrier_Retracted"));
 				for (TActorIterator<AActor> ActIt(World); ActIt; ++ActIt)
 				{
-					if (ActIt->ActorHasTag(FName(TEXT("NorthGateBarrier"))))
+					if (ActIt->ActorHasTag(FName(TEXT("SceneBarrier"))) || ActIt->ActorHasTag(FName(TEXT("RetractableBarrier"))))
 					{
 						ActIt->SetActorHiddenInGame(bRetracted);
 						ActIt->SetActorEnableCollision(!bRetracted);

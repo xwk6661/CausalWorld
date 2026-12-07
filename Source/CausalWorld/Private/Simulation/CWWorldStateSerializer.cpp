@@ -1,0 +1,1008 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#include "Simulation/CWWorldStateSerializer.h"
+#include "Simulation/CWWorldState.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "Dom/JsonObject.h"
+#include "Core/CWLog.h"
+
+namespace
+{
+	TSharedRef<FJsonObject> SerializePredicateToJson(const FCWStructuredPredicate& P)
+	{
+		TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetNumberField(TEXT("Op"), static_cast<int32>(P.Op));
+		Obj->SetStringField(TEXT("SubjectID"), P.SubjectID.ToString());
+		Obj->SetStringField(TEXT("TargetID"), P.TargetID.ToString());
+		Obj->SetStringField(TEXT("TagOrKey"), P.TagOrKey.ToString());
+		Obj->SetStringField(TEXT("ExpectedValue"), P.ExpectedValue);
+		Obj->SetNumberField(TEXT("Threshold"), P.Threshold);
+		Obj->SetBoolField(TEXT("bNegate"), P.bNegate);
+		return Obj;
+	}
+
+	bool DeserializePredicateFromJson(const TSharedPtr<FJsonObject>& Obj, FCWStructuredPredicate& OutP)
+	{
+		if (!Obj.IsValid())
+		{
+			return false;
+		}
+		int32 OpInt = 0;
+		if (Obj->TryGetNumberField(TEXT("Op"), OpInt))
+		{
+			OutP.Op = static_cast<ECWPredicateOp>(OpInt);
+		}
+		FString Str;
+		if (Obj->TryGetStringField(TEXT("SubjectID"), Str)) { OutP.SubjectID = FName(*Str); }
+		if (Obj->TryGetStringField(TEXT("TargetID"), Str)) { OutP.TargetID = FName(*Str); }
+		if (Obj->TryGetStringField(TEXT("TagOrKey"), Str)) { OutP.TagOrKey = FName(*Str); }
+		Obj->TryGetStringField(TEXT("ExpectedValue"), OutP.ExpectedValue);
+		Obj->TryGetNumberField(TEXT("Threshold"), OutP.Threshold);
+		Obj->TryGetBoolField(TEXT("bNegate"), OutP.bNegate);
+		return true;
+	}
+
+	/** @brief 封闭谓词数组（序列化完整还原三层记忆与情景证据） */
+	TSharedRef<FJsonObject> SerializeMemoryRecordToJson(const FCWNPCMemoryRecord& R)
+	{
+		TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetStringField(TEXT("MemoryID"), R.MemoryID.ToString());
+		Obj->SetNumberField(TEXT("Tier"), static_cast<int32>(R.Tier));
+		Obj->SetObjectField(TEXT("Predicate"), SerializePredicateToJson(R.Predicate));
+		Obj->SetStringField(TEXT("Summary"), R.Summary);
+		TArray<TSharedPtr<FJsonValue>> TagArr;
+		for (const FName& T : R.ContextTags)
+		{
+			TagArr.Add(MakeShared<FJsonValueString>(T.ToString()));
+		}
+		Obj->SetArrayField(TEXT("ContextTags"), TagArr);
+		Obj->SetStringField(TEXT("LinkedQuestID"), R.LinkedQuestID.ToString());
+		Obj->SetStringField(TEXT("LinkedFactionID"), R.LinkedFactionID.ToString());
+		Obj->SetNumberField(TEXT("InitialSalience"), R.InitialSalience);
+		Obj->SetNumberField(TEXT("DecayRatePerGameHour"), R.DecayRatePerGameHour);
+		Obj->SetNumberField(TEXT("Severity"), R.Severity);
+		Obj->SetNumberField(TEXT("CreatedGameHours"), R.CreatedGameHours);
+		Obj->SetStringField(TEXT("CreatedSeqID"), FString::Printf(TEXT("%lld"), R.CreatedSeqID));
+		Obj->SetNumberField(TEXT("Source"), static_cast<int32>(R.Source));
+		Obj->SetStringField(TEXT("SourceActorID"), R.SourceActorID.ToString());
+		Obj->SetNumberField(TEXT("Confidence"), R.Confidence);
+		Obj->SetNumberField(TEXT("StandingScore"), R.StandingScore);
+		Obj->SetBoolField(TEXT("bSettled"), R.bSettled);
+		return Obj;
+	}
+
+	bool DeserializeMemoryRecordFromJson(const TSharedPtr<FJsonObject>& Obj, FCWNPCMemoryRecord& OutR)
+	{
+		if (!Obj.IsValid())
+		{
+			return false;
+		}
+		FString S;
+		if (Obj->TryGetStringField(TEXT("MemoryID"), S)) { OutR.MemoryID = FName(*S); }
+		int32 IntVal = 0;
+		if (Obj->TryGetNumberField(TEXT("Tier"), IntVal)) { OutR.Tier = static_cast<ECWNPCMemoryTier>(IntVal); }
+		const TSharedPtr<FJsonObject>* PredObj = nullptr;
+		if (Obj->TryGetObjectField(TEXT("Predicate"), PredObj) && PredObj)
+		{
+			DeserializePredicateFromJson(*PredObj, OutR.Predicate);
+		}
+		Obj->TryGetStringField(TEXT("Summary"), OutR.Summary);
+		const TArray<TSharedPtr<FJsonValue>>* TagArr = nullptr;
+		if (Obj->TryGetArrayField(TEXT("ContextTags"), TagArr) && TagArr)
+		{
+			for (const auto& V : *TagArr)
+			{
+				if (V.IsValid()) { OutR.ContextTags.Add(FName(*V->AsString())); }
+			}
+		}
+		if (Obj->TryGetStringField(TEXT("LinkedQuestID"), S) && !S.Equals(TEXT("None"))) { OutR.LinkedQuestID = FName(*S); }
+		if (Obj->TryGetStringField(TEXT("LinkedFactionID"), S) && !S.Equals(TEXT("None"))) { OutR.LinkedFactionID = FName(*S); }
+		double NumVal = 0.0;
+		if (Obj->TryGetNumberField(TEXT("InitialSalience"), NumVal)) { OutR.InitialSalience = static_cast<float>(NumVal); }
+		if (Obj->TryGetNumberField(TEXT("DecayRatePerGameHour"), NumVal)) { OutR.DecayRatePerGameHour = static_cast<float>(NumVal); }
+		Obj->TryGetNumberField(TEXT("Severity"), OutR.Severity);
+		Obj->TryGetNumberField(TEXT("CreatedGameHours"), OutR.CreatedGameHours);
+		if (Obj->TryGetStringField(TEXT("CreatedSeqID"), S)) { OutR.CreatedSeqID = FCString::Atoi64(*S); }
+		if (Obj->TryGetNumberField(TEXT("Source"), IntVal)) { OutR.Source = static_cast<ECWBeliefSource>(IntVal); }
+		if (Obj->TryGetStringField(TEXT("SourceActorID"), S) && !S.Equals(TEXT("None"))) { OutR.SourceActorID = FName(*S); }
+		if (Obj->TryGetNumberField(TEXT("Confidence"), NumVal)) { OutR.Confidence = static_cast<float>(NumVal); }
+		if (Obj->TryGetNumberField(TEXT("StandingScore"), NumVal)) { OutR.StandingScore = static_cast<float>(NumVal); }
+		Obj->TryGetBoolField(TEXT("bSettled"), OutR.bSettled);
+		return true;
+	}
+
+	TArray<TSharedPtr<FJsonValue>> SerializePredicateGroupsToJson(const TArray<FCWPredicateGroup>& Groups)
+	{
+		TArray<TSharedPtr<FJsonValue>> Arr;
+		for (const FCWPredicateGroup& Grp : Groups)
+		{
+			TSharedRef<FJsonObject> GrpObj = MakeShared<FJsonObject>();
+			TArray<TSharedPtr<FJsonValue>> PredArr;
+			for (const FCWStructuredPredicate& P : Grp.Predicates)
+			{
+				PredArr.Add(MakeShared<FJsonValueObject>(SerializePredicateToJson(P)));
+			}
+			GrpObj->SetArrayField(TEXT("Predicates"), PredArr);
+			Arr.Add(MakeShared<FJsonValueObject>(GrpObj));
+		}
+		return Arr;
+	}
+
+	void DeserializePredicateGroupsFromJson(const TArray<TSharedPtr<FJsonValue>>* Arr, TArray<FCWPredicateGroup>& OutGroups)
+	{
+		OutGroups.Reset();
+		if (!Arr)
+		{
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& Val : *Arr)
+		{
+			const TSharedPtr<FJsonObject> GrpObj = Val.IsValid() ? Val->AsObject() : nullptr;
+			if (!GrpObj.IsValid())
+			{
+				continue;
+			}
+			FCWPredicateGroup Grp;
+			const TArray<TSharedPtr<FJsonValue>>* PredArr = nullptr;
+			if (GrpObj->TryGetArrayField(TEXT("Predicates"), PredArr) && PredArr)
+			{
+				for (const TSharedPtr<FJsonValue>& PVal : *PredArr)
+				{
+					FCWStructuredPredicate Pred;
+					if (PVal.IsValid() && DeserializePredicateFromJson(PVal->AsObject(), Pred))
+					{
+						Grp.Predicates.Add(Pred);
+					}
+				}
+			}
+			OutGroups.Add(MoveTemp(Grp));
+		}
+	}
+
+	TSharedRef<FJsonObject> SerializeSemanticEntryToJson(const FCWSemanticEntry& Entry)
+	{
+		TSharedRef<FJsonObject> FactObj = MakeShared<FJsonObject>();
+		FactObj->SetStringField(TEXT("EntryID"), Entry.EntryID.ToString());
+		FactObj->SetNumberField(TEXT("PayloadType"), static_cast<int32>(Entry.PayloadType));
+		FactObj->SetStringField(TEXT("DisplayName"), Entry.DisplayName.ToString());
+		FactObj->SetNumberField(TEXT("StackCount"), Entry.StackCount);
+		FactObj->SetNumberField(TEXT("LeveragePower"), Entry.LeveragePower);
+		FactObj->SetBoolField(TEXT("bConcealed"), Entry.bConcealed);
+		FactObj->SetNumberField(TEXT("AuthenticityTag"), static_cast<int32>(Entry.AuthenticityTag));
+		FactObj->SetNumberField(TEXT("PayloadForm"), static_cast<int32>(Entry.PayloadForm));
+		if (Entry.QuestTag.IsValid())
+		{
+			FactObj->SetStringField(TEXT("QuestTag"), Entry.QuestTag.ToString());
+		}
+
+		TArray<TSharedPtr<FJsonValue>> NativeTagsArray;
+		for (const FGameplayTag& Tag : Entry.NativeFuncTags)
+		{
+			NativeTagsArray.Add(MakeShared<FJsonValueString>(Tag.ToString()));
+		}
+		FactObj->SetArrayField(TEXT("NativeFuncTags"), NativeTagsArray);
+
+		if (Entry.ForgeryFlawTag.IsValid())
+		{
+			FactObj->SetStringField(TEXT("ForgeryFlawTag"), Entry.ForgeryFlawTag.ToString());
+		}
+
+		TSharedRef<FJsonObject> TupleObj = MakeShared<FJsonObject>();
+		if (Entry.AtomicTuple.CategoryTag.IsValid())
+		{
+			TupleObj->SetStringField(TEXT("CategoryTag"), Entry.AtomicTuple.CategoryTag.ToString());
+		}
+		TupleObj->SetStringField(TEXT("SubjectEntityID"), Entry.AtomicTuple.SubjectEntityID.ToString());
+		if (Entry.AtomicTuple.ActionOrEffectTag.IsValid())
+		{
+			TupleObj->SetStringField(TEXT("ActionOrEffectTag"), Entry.AtomicTuple.ActionOrEffectTag.ToString());
+		}
+		TupleObj->SetStringField(TEXT("ObjectEntityID"), Entry.AtomicTuple.ObjectEntityID.ToString());
+		if (Entry.AtomicTuple.StateOrAuthTag.IsValid())
+		{
+			TupleObj->SetStringField(TEXT("StateOrAuthTag"), Entry.AtomicTuple.StateOrAuthTag.ToString());
+		}
+		FactObj->SetObjectField(TEXT("AtomicTuple"), TupleObj);
+		return FactObj;
+	}
+
+	bool DeserializeSemanticEntryFromJson(const TSharedPtr<FJsonObject>& FactObj, FName FallbackKey, FCWSemanticEntry& OutFact)
+	{
+		if (!FactObj.IsValid())
+		{
+			return false;
+		}
+		FString EntryIDStr;
+		OutFact.EntryID = FactObj->TryGetStringField(TEXT("EntryID"), EntryIDStr) ? FName(*EntryIDStr) : FallbackKey;
+
+		int32 IntVal = 0;
+		if (FactObj->TryGetNumberField(TEXT("PayloadType"), IntVal)) { OutFact.PayloadType = static_cast<ECWPayloadType>(IntVal); }
+		FString DispNameStr;
+		if (FactObj->TryGetStringField(TEXT("DisplayName"), DispNameStr)) { OutFact.DisplayName = FText::FromString(DispNameStr); }
+		FactObj->TryGetNumberField(TEXT("StackCount"), OutFact.StackCount);
+		FactObj->TryGetNumberField(TEXT("LeveragePower"), OutFact.LeveragePower);
+		FactObj->TryGetBoolField(TEXT("bConcealed"), OutFact.bConcealed);
+		if (FactObj->TryGetNumberField(TEXT("AuthenticityTag"), IntVal)) { OutFact.AuthenticityTag = static_cast<ECWAuthenticityTag>(IntVal); }
+		if (FactObj->TryGetNumberField(TEXT("PayloadForm"), IntVal)) { OutFact.PayloadForm = static_cast<ECWPayloadForm>(IntVal); }
+
+		FString QuestTagStr;
+		if (FactObj->TryGetStringField(TEXT("QuestTag"), QuestTagStr) && !QuestTagStr.IsEmpty())
+		{
+			OutFact.QuestTag = FGameplayTag::RequestGameplayTag(FName(*QuestTagStr), false);
+		}
+		const TArray<TSharedPtr<FJsonValue>>* NativeTagsArray = nullptr;
+		if (FactObj->TryGetArrayField(TEXT("NativeFuncTags"), NativeTagsArray) && NativeTagsArray)
+		{
+			for (const auto& TagVal : *NativeTagsArray)
+			{
+				if (TagVal.IsValid())
+				{
+					const FString TStr = TagVal->AsString();
+					if (!TStr.IsEmpty())
+					{
+						OutFact.NativeFuncTags.AddTag(FGameplayTag::RequestGameplayTag(FName(*TStr), false));
+					}
+				}
+			}
+		}
+		FString FlawTagStr;
+		if (FactObj->TryGetStringField(TEXT("ForgeryFlawTag"), FlawTagStr) && !FlawTagStr.IsEmpty())
+		{
+			OutFact.ForgeryFlawTag = FGameplayTag::RequestGameplayTag(FName(*FlawTagStr), false);
+		}
+		const TSharedPtr<FJsonObject>* TupleObj = nullptr;
+		if (FactObj->TryGetObjectField(TEXT("AtomicTuple"), TupleObj) && TupleObj && (*TupleObj).IsValid())
+		{
+			FString CatStr, SubStr, ActStr, ObjStr, StateStr;
+			if ((*TupleObj)->TryGetStringField(TEXT("CategoryTag"), CatStr) && !CatStr.IsEmpty())
+			{
+				OutFact.AtomicTuple.CategoryTag = FGameplayTag::RequestGameplayTag(FName(*CatStr), false);
+			}
+			if ((*TupleObj)->TryGetStringField(TEXT("SubjectEntityID"), SubStr)) { OutFact.AtomicTuple.SubjectEntityID = FName(*SubStr); }
+			if ((*TupleObj)->TryGetStringField(TEXT("ActionOrEffectTag"), ActStr) && !ActStr.IsEmpty())
+			{
+				OutFact.AtomicTuple.ActionOrEffectTag = FGameplayTag::RequestGameplayTag(FName(*ActStr), false);
+			}
+			if ((*TupleObj)->TryGetStringField(TEXT("ObjectEntityID"), ObjStr)) { OutFact.AtomicTuple.ObjectEntityID = FName(*ObjStr); }
+			if ((*TupleObj)->TryGetStringField(TEXT("StateOrAuthTag"), StateStr) && !StateStr.IsEmpty())
+			{
+				OutFact.AtomicTuple.StateOrAuthTag = FGameplayTag::RequestGameplayTag(FName(*StateStr), false);
+			}
+		}
+		return true;
+	}
+}
+
+bool UCWWorldStateSerializer::ExportDeltaSave(const UCWWorldState* State, FString& OutJsonString)
+{
+	if (!State)
+	{
+		return false;
+	}
+
+	TSharedRef<FJsonObject> RootObject = MakeShared<FJsonObject>();
+	RootObject->SetNumberField(TEXT("SchemaVersion"), CurrentSchemaVersion);
+	RootObject->SetNumberField(TEXT("SaveTimestamp"), static_cast<double>(FPlatformTime::Seconds()));
+	RootObject->SetStringField(TEXT("SaveGameSeed"), FString::Printf(TEXT("%lld"), State->SaveGameSeed));
+	RootObject->SetNumberField(TEXT("SaveGameSeed_Num"), static_cast<double>(State->SaveGameSeed));
+	RootObject->SetStringField(TEXT("NextEventSeqID"), FString::Printf(TEXT("%lld"), State->NextEventSeqID));
+	RootObject->SetStringField(TEXT("EarliestRetainedSeqID"), FString::Printf(TEXT("%lld"), State->EarliestRetainedSeqID));
+
+	// 1. Containers
+	TSharedRef<FJsonObject> ContainersObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->Containers)
+	{
+		TArray<TSharedPtr<FJsonValue>> StacksArray;
+		for (const FCWItemStack& Stack : Pair.Value.Stacks)
+		{
+			TSharedRef<FJsonObject> StackObj = MakeShared<FJsonObject>();
+			StackObj->SetStringField(TEXT("ItemID"), Stack.ItemID.ToString());
+			StackObj->SetNumberField(TEXT("Count"), Stack.Count);
+			StackObj->SetBoolField(TEXT("bIsStolen"), Stack.bIsStolen);
+			StackObj->SetStringField(TEXT("OriginalOwnerID"), Stack.OriginalOwnerID.ToString());
+			StackObj->SetNumberField(TEXT("UnitWeight"), Stack.UnitWeight);
+			StackObj->SetNumberField(TEXT("UnitValue"), Stack.UnitValue);
+			StackObj->SetBoolField(TEXT("bIsPlanted"), Stack.bIsPlanted);
+			StackObj->SetBoolField(TEXT("bCanPlant"), Stack.bCanPlant);
+			StacksArray.Add(MakeShared<FJsonValueObject>(StackObj));
+		}
+		ContainersObj->SetArrayField(Pair.Key.ToString(), StacksArray);
+	}
+	RootObject->SetObjectField(TEXT("Containers"), ContainersObj);
+
+	// 2. BountyLedger
+	TSharedRef<FJsonObject> BountyObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->BountyLedger)
+	{
+		BountyObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("BountyLedger"), BountyObj);
+
+	// 3. ActorDeltas
+	TArray<TSharedPtr<FJsonValue>> DeltasArray;
+	for (const FCWActorDeltaRecord& Rec : State->ActorDeltas)
+	{
+		TSharedRef<FJsonObject> RecObj = MakeShared<FJsonObject>();
+		RecObj->SetStringField(TEXT("ActorID"), Rec.ActorPersistentID.ToString());
+		RecObj->SetBoolField(TEXT("bPickedUp"), Rec.bPickedUp);
+		RecObj->SetBoolField(TEXT("bPositionModified"), Rec.bPositionModified);
+		RecObj->SetNumberField(TEXT("LocX"), Rec.ModifiedLocation.X);
+		RecObj->SetNumberField(TEXT("LocY"), Rec.ModifiedLocation.Y);
+		RecObj->SetNumberField(TEXT("LocZ"), Rec.ModifiedLocation.Z);
+		RecObj->SetNumberField(TEXT("Pitch"), Rec.ModifiedRotation.Pitch);
+		RecObj->SetNumberField(TEXT("Yaw"), Rec.ModifiedRotation.Yaw);
+		RecObj->SetNumberField(TEXT("Roll"), Rec.ModifiedRotation.Roll);
+		DeltasArray.Add(MakeShared<FJsonValueObject>(RecObj));
+	}
+	RootObject->SetArrayField(TEXT("ActorDeltas"), DeltasArray);
+
+	// 4. DeadEntities
+	TArray<TSharedPtr<FJsonValue>> DeadArray;
+	for (const FName& DeadID : State->DeadEntities)
+	{
+		DeadArray.Add(MakeShared<FJsonValueString>(DeadID.ToString()));
+	}
+	RootObject->SetArrayField(TEXT("DeadEntities"), DeadArray);
+
+	// 5. GlobalFacts
+	TSharedRef<FJsonObject> FactsObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->GlobalFacts)
+	{
+		FactsObj->SetObjectField(Pair.Key.ToString(), SerializeSemanticEntryToJson(Pair.Value));
+	}
+	RootObject->SetObjectField(TEXT("GlobalFacts"), FactsObj);
+
+	// 6. EntityHealth
+	TSharedRef<FJsonObject> HealthObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->EntityHealth)
+	{
+		HealthObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("EntityHealth"), HealthObj);
+
+	// 7. WorldTruth, RelationMatrix, IsolatedNPCBeliefs
+	TSharedRef<FJsonObject> TruthObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->WorldTruth)
+	{
+		TruthObj->SetStringField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("WorldTruth"), TruthObj);
+
+	TSharedRef<FJsonObject> RelObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->RelationMatrix)
+	{
+		RelObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("RelationMatrix"), RelObj);
+
+	TSharedRef<FJsonObject> IsolatedObj = MakeShared<FJsonObject>();
+	for (const auto& SlicePair : State->IsolatedNPCBeliefs)
+	{
+		TArray<TSharedPtr<FJsonValue>> EntriesArr;
+		for (const auto& EntryPair : SlicePair.Value.Entries)
+		{
+			TSharedRef<FJsonObject> EObj = MakeShared<FJsonObject>();
+			EObj->SetStringField(TEXT("Key"), EntryPair.Value.Key.ToString());
+			EObj->SetStringField(TEXT("Value"), EntryPair.Value.Value);
+			EObj->SetNumberField(TEXT("Confidence"), EntryPair.Value.Confidence);
+			EObj->SetNumberField(TEXT("Source"), static_cast<int32>(EntryPair.Value.Source));
+			EObj->SetStringField(TEXT("SourceActorID"), EntryPair.Value.SourceActorID.ToString());
+			EObj->SetNumberField(TEXT("LastUpdatedSeqID"), static_cast<double>(EntryPair.Value.LastUpdatedSeqID));
+			EntriesArr.Add(MakeShared<FJsonValueObject>(EObj));
+		}
+		IsolatedObj->SetArrayField(SlicePair.Key.ToString(), EntriesArr);
+	}
+	RootObject->SetObjectField(TEXT("IsolatedNPCBeliefs"), IsolatedObj);
+
+	// 8. v4.1 FactionLedger
+	TSharedRef<FJsonObject> FactionObj = MakeShared<FJsonObject>();
+	TSharedRef<FJsonObject> PlayerRepObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->FactionLedger.PlayerReputation)
+	{
+		PlayerRepObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	TSharedRef<FJsonObject> FactionMatObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->FactionLedger.FactionMatrix)
+	{
+		FactionMatObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+	}
+	FactionObj->SetObjectField(TEXT("PlayerReputation"), PlayerRepObj);
+	FactionObj->SetObjectField(TEXT("FactionMatrix"), FactionMatObj);
+	RootObject->SetObjectField(TEXT("FactionLedger"), FactionObj);
+
+	// 9. v4.1 ZoneStateLedger
+	TSharedRef<FJsonObject> ZonesObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->ZoneStateLedger)
+	{
+		TSharedRef<FJsonObject> ZObj = MakeShared<FJsonObject>();
+		ZObj->SetStringField(TEXT("ZoneID"), Pair.Value.ZoneID.ToString());
+		ZObj->SetStringField(TEXT("ControllingFactionID"), Pair.Value.ControllingFactionID.ToString());
+		ZObj->SetStringField(TEXT("AlertStateTag"), Pair.Value.AlertStateTag.ToString());
+		TSharedRef<FJsonObject> FlagsObj = MakeShared<FJsonObject>();
+		for (const auto& FPair : Pair.Value.ZoneFlags)
+		{
+			FlagsObj->SetStringField(FPair.Key.ToString(), FPair.Value);
+		}
+		ZObj->SetObjectField(TEXT("ZoneFlags"), FlagsObj);
+		ZonesObj->SetObjectField(Pair.Key.ToString(), ZObj);
+	}
+	RootObject->SetObjectField(TEXT("ZoneStateLedger"), ZonesObj);
+
+	// 10. v4.1 EntityStateFlags & SkillCheckResults
+	TSharedRef<FJsonObject> EntFlagsObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->EntityStateFlags)
+	{
+		EntFlagsObj->SetStringField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("EntityStateFlags"), EntFlagsObj);
+
+	TSharedRef<FJsonObject> SkillObj = MakeShared<FJsonObject>();
+	for (const auto& Pair : State->SkillCheckResults)
+	{
+		SkillObj->SetBoolField(Pair.Key.ToString(), Pair.Value);
+	}
+	RootObject->SetObjectField(TEXT("SkillCheckResults"), SkillObj);
+
+	// 11. v4.1 QuestWebLedger
+	TSharedRef<FJsonObject> QuestsObj = MakeShared<FJsonObject>();
+	for (const auto& QPair : State->QuestWebLedger)
+	{
+		const FCWQuestRuntimeState& Q = QPair.Value;
+		TSharedRef<FJsonObject> QObj = MakeShared<FJsonObject>();
+		QObj->SetStringField(TEXT("QuestID"), Q.QuestID.ToString());
+		QObj->SetNumberField(TEXT("Lifecycle"), static_cast<int32>(Q.Lifecycle));
+		QObj->SetNumberField(TEXT("QuestEpoch"), Q.QuestEpoch);
+		QObj->SetStringField(TEXT("ResolutionOutcomeTag"), Q.ResolutionOutcomeTag.ToString());
+
+		TArray<TSharedPtr<FJsonValue>> HistArr;
+		for (const FString& H : Q.DecisionHistory)
+		{
+			HistArr.Add(MakeShared<FJsonValueString>(H));
+		}
+		QObj->SetArrayField(TEXT("DecisionHistory"), HistArr);
+
+		TArray<TSharedPtr<FJsonValue>> ObjArr;
+		for (const FCWQuestObjectiveRecord& Rec : Q.Objectives)
+		{
+			TSharedRef<FJsonObject> RecObj = MakeShared<FJsonObject>();
+			RecObj->SetStringField(TEXT("ObjectiveID"), Rec.ObjectiveID.ToString());
+			RecObj->SetStringField(TEXT("LogSummary"), Rec.LogSummary.ToString());
+			RecObj->SetBoolField(TEXT("bIsDynamic"), Rec.bIsDynamic);
+			RecObj->SetNumberField(TEXT("JumpablePolicy"), static_cast<int32>(Rec.JumpablePolicy));
+			RecObj->SetNumberField(TEXT("State"), static_cast<int32>(Rec.State));
+			RecObj->SetArrayField(TEXT("CompletionPredicateGroups"), SerializePredicateGroupsToJson(Rec.CompletionPredicateGroups));
+			RecObj->SetArrayField(TEXT("InvalidationPredicateGroups"), SerializePredicateGroupsToJson(Rec.InvalidationPredicateGroups));
+
+			TArray<TSharedPtr<FJsonValue>> HooksArr;
+			for (const FCWDynamicInteractionHook& Hook : Rec.InteractionHooks)
+			{
+				TSharedRef<FJsonObject> HObj = MakeShared<FJsonObject>();
+				HObj->SetStringField(TEXT("HookID"), Hook.HookID.ToString());
+				HObj->SetStringField(TEXT("QuestID"), Hook.QuestID.ToString());
+				HObj->SetStringField(TEXT("TargetNPCOrPropID"), Hook.TargetNPCOrPropID.ToString());
+				HObj->SetStringField(TEXT("PlayerOptionLabel"), Hook.PlayerOptionLabel.ToString());
+				HObj->SetStringField(TEXT("RequiredSkillName"), Hook.RequiredSkillName.ToString());
+				HObj->SetNumberField(TEXT("SkillCheckDC"), Hook.SkillCheckDC);
+				HObj->SetStringField(TEXT("RequiredItemOrFactID"), Hook.RequiredItemOrFactID.ToString());
+				HObj->SetObjectField(TEXT("OnSelectEffectPredicate"), SerializePredicateToJson(Hook.OnSelectEffectPredicate));
+				HObj->SetArrayField(TEXT("InvalidationPredicateGroups"), SerializePredicateGroupsToJson(Hook.InvalidationPredicateGroups));
+				HObj->SetStringField(TEXT("ImmediateNPCReaction"), Hook.ImmediateNPCReaction.ToString());
+				HObj->SetBoolField(TEXT("bOneShot"), Hook.bOneShot);
+				HObj->SetBoolField(TEXT("bConsumed"), Hook.bConsumed);
+				HooksArr.Add(MakeShared<FJsonValueObject>(HObj));
+			}
+			RecObj->SetArrayField(TEXT("InteractionHooks"), HooksArr);
+
+			TArray<TSharedPtr<FJsonValue>> DefaultFactsArr;
+			for (const FCWSemanticEntry& DF : Rec.OnSkippedDefaultFacts)
+			{
+				DefaultFactsArr.Add(MakeShared<FJsonValueObject>(SerializeSemanticEntryToJson(DF)));
+			}
+			RecObj->SetArrayField(TEXT("OnSkippedDefaultFacts"), DefaultFactsArr);
+
+			ObjArr.Add(MakeShared<FJsonValueObject>(RecObj));
+		}
+		QObj->SetArrayField(TEXT("Objectives"), ObjArr);
+		QuestsObj->SetObjectField(QPair.Key.ToString(), QObj);
+	}
+	RootObject->SetObjectField(TEXT("QuestWebLedger"), QuestsObj);
+
+	// 12. WP-06 NPCMemoryBanks (三层记忆与封闭谓词)
+	TSharedRef<FJsonObject> MemBanksObj = MakeShared<FJsonObject>();
+	for (const auto& MemPair : State->NPCMemoryBanks)
+	{
+		const FCWNPCMemoryBankSnapshot& Bank = MemPair.Value;
+		TSharedRef<FJsonObject> BankObj = MakeShared<FJsonObject>();
+		auto FillMemArr = [](const TArray<FCWNPCMemoryRecord>& List) -> TArray<TSharedPtr<FJsonValue>>
+		{
+			TArray<TSharedPtr<FJsonValue>> OutArr;
+			for (const FCWNPCMemoryRecord& R : List)
+			{
+				OutArr.Add(MakeShared<FJsonValueObject>(SerializeMemoryRecordToJson(R)));
+			}
+			return OutArr;
+		};
+		BankObj->SetArrayField(TEXT("WorkingMemories"), FillMemArr(Bank.WorkingMemories));
+		BankObj->SetArrayField(TEXT("EpisodicMemories"), FillMemArr(Bank.EpisodicMemories));
+		BankObj->SetArrayField(TEXT("SemanticMemories"), FillMemArr(Bank.SemanticMemories));
+		MemBanksObj->SetObjectField(MemPair.Key.ToString(), BankObj);
+	}
+	RootObject->SetObjectField(TEXT("NPCMemoryBanks"), MemBanksObj);
+
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJsonString);
+	return FJsonSerializer::Serialize(RootObject, Writer);
+}
+
+bool UCWWorldStateSerializer::ImportDeltaSave(UCWWorldState* State, const FString& InJsonString)
+{
+	if (!State || InJsonString.IsEmpty())
+	{
+		return false;
+	}
+
+	TSharedPtr<FJsonObject> RootObject;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(InJsonString);
+	if (!FJsonSerializer::Deserialize(Reader, RootObject) || !RootObject.IsValid())
+	{
+		return false;
+	}
+
+	int64 TempSeed = State->SaveGameSeed;
+	FString SeedStr;
+	if (RootObject->TryGetStringField(TEXT("SaveGameSeed"), SeedStr))
+	{
+		TempSeed = FCString::Atoi64(*SeedStr);
+	}
+	else
+	{
+		double SeedVal = 0.0;
+		if (RootObject->TryGetNumberField(TEXT("SaveGameSeed"), SeedVal) || RootObject->TryGetNumberField(TEXT("SaveGameSeed_Num"), SeedVal))
+		{
+			TempSeed = static_cast<int64>(SeedVal);
+		}
+	}
+
+	int64 TempNextSeqID = State->NextEventSeqID;
+	bool bHasNextSeq = false;
+	FString SeqStr;
+	if (RootObject->TryGetStringField(TEXT("NextEventSeqID"), SeqStr) && !SeqStr.IsEmpty())
+	{
+		TempNextSeqID = FMath::Max<int64>(1, FCString::Atoi64(*SeqStr));
+		bHasNextSeq = true;
+	}
+	else
+	{
+		double SeqNum = 0.0;
+		if (RootObject->TryGetNumberField(TEXT("NextEventSeqID"), SeqNum) && SeqNum >= 1.0)
+		{
+			TempNextSeqID = static_cast<int64>(SeqNum);
+			bHasNextSeq = true;
+		}
+	}
+
+	int64 TempEarliestSeq = State->EarliestRetainedSeqID;
+	bool bHasEarliestSeq = false;
+	FString EarliestStr;
+	if (RootObject->TryGetStringField(TEXT("EarliestRetainedSeqID"), EarliestStr) && !EarliestStr.IsEmpty())
+	{
+		TempEarliestSeq = FMath::Max<int64>(1, FCString::Atoi64(*EarliestStr));
+		bHasEarliestSeq = true;
+	}
+
+	TMap<FName, FCWItemStackContainer> TempContainers;
+	TMap<FName, int32> TempBounty;
+	TArray<FCWActorDeltaRecord> TempDeltas;
+	TSet<FName> TempDead;
+	TMap<FName, FCWSemanticEntry> TempFacts;
+	TMap<FName, float> TempHealth;
+	TMap<FName, FString> TempTruth;
+	TMap<FName, int32> TempRelations;
+	TMap<FName, FCWBeliefSlice> TempIsolatedBeliefs;
+	FCWFactionLedger TempFactionLedger;
+	TMap<FName, FCWZoneStateRecord> TempZones;
+	TMap<FName, FString> TempEntityFlags;
+	TMap<FName, bool> TempSkillChecks;
+	TMap<FName, FCWQuestRuntimeState> TempQuests;
+	TMap<FName, FCWNPCMemoryBankSnapshot> TempMemoryBanks;
+
+	bool bHasContainers = false, bHasBounty = false, bHasDeltas = false, bHasDead = false;
+	bool bHasFacts = false, bHasHealth = false, bHasTruth = false, bHasRelations = false;
+	bool bHasIsolatedBeliefs = false, bHasFactionLedger = false, bHasZones = false;
+	bool bHasEntityFlags = false, bHasSkillChecks = false, bHasQuests = false, bHasMemoryBanks = false;
+
+	const TSharedPtr<FJsonObject>* ContainersObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("Containers"), ContainersObj) && ContainersObj && (*ContainersObj).IsValid())
+	{
+		bHasContainers = true;
+		for (const auto& Pair : (*ContainersObj)->Values)
+		{
+			FCWItemStackContainer& NewContainer = TempContainers.FindOrAdd(FName(*Pair.Key));
+			const TArray<TSharedPtr<FJsonValue>>* StacksArray = nullptr;
+			if (Pair.Value->TryGetArray(StacksArray) && StacksArray)
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *StacksArray)
+				{
+					const TSharedPtr<FJsonObject> StackObj = Val->AsObject();
+					if (!StackObj.IsValid()) { continue; }
+					FCWItemStack Stack;
+					FString Str;
+					if (StackObj->TryGetStringField(TEXT("ItemID"), Str)) { Stack.ItemID = FName(*Str); }
+					StackObj->TryGetNumberField(TEXT("Count"), Stack.Count);
+					StackObj->TryGetBoolField(TEXT("bIsStolen"), Stack.bIsStolen);
+					if (StackObj->TryGetStringField(TEXT("OriginalOwnerID"), Str)) { Stack.OriginalOwnerID = FName(*Str); }
+					double WeightVal = 0.0;
+					if (StackObj->TryGetNumberField(TEXT("UnitWeight"), WeightVal)) { Stack.UnitWeight = static_cast<float>(WeightVal); }
+					StackObj->TryGetNumberField(TEXT("UnitValue"), Stack.UnitValue);
+					StackObj->TryGetBoolField(TEXT("bIsPlanted"), Stack.bIsPlanted);
+					StackObj->TryGetBoolField(TEXT("bCanPlant"), Stack.bCanPlant);
+					NewContainer.Stacks.Add(Stack);
+				}
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* BountyObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("BountyLedger"), BountyObj) && BountyObj && (*BountyObj).IsValid())
+	{
+		bHasBounty = true;
+		for (const auto& Pair : (*BountyObj)->Values)
+		{
+			double BountyNum = 0.0;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(BountyNum))
+			{
+				TempBounty.Add(FName(*Pair.Key), static_cast<int32>(BountyNum));
+			}
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* DeltasArray = nullptr;
+	if (RootObject->TryGetArrayField(TEXT("ActorDeltas"), DeltasArray) && DeltasArray)
+	{
+		bHasDeltas = true;
+		for (const auto& Val : *DeltasArray)
+		{
+			TSharedPtr<FJsonObject> RecObj = Val->AsObject();
+			if (!RecObj.IsValid()) { continue; }
+			FCWActorDeltaRecord Rec;
+			FString ActorIDStr;
+			if (RecObj->TryGetStringField(TEXT("ActorID"), ActorIDStr)) { Rec.ActorPersistentID = FName(*ActorIDStr); }
+			RecObj->TryGetBoolField(TEXT("bPickedUp"), Rec.bPickedUp);
+			RecObj->TryGetBoolField(TEXT("bPositionModified"), Rec.bPositionModified);
+			RecObj->TryGetNumberField(TEXT("LocX"), Rec.ModifiedLocation.X);
+			RecObj->TryGetNumberField(TEXT("LocY"), Rec.ModifiedLocation.Y);
+			RecObj->TryGetNumberField(TEXT("LocZ"), Rec.ModifiedLocation.Z);
+			RecObj->TryGetNumberField(TEXT("Pitch"), Rec.ModifiedRotation.Pitch);
+			RecObj->TryGetNumberField(TEXT("Yaw"), Rec.ModifiedRotation.Yaw);
+			RecObj->TryGetNumberField(TEXT("Roll"), Rec.ModifiedRotation.Roll);
+			TempDeltas.Add(Rec);
+		}
+	}
+
+	const TArray<TSharedPtr<FJsonValue>>* DeadArray = nullptr;
+	if (RootObject->TryGetArrayField(TEXT("DeadEntities"), DeadArray) && DeadArray)
+	{
+		bHasDead = true;
+		for (const auto& Val : *DeadArray)
+		{
+			if (Val.IsValid()) { TempDead.Add(FName(*Val->AsString())); }
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* FactsObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("GlobalFacts"), FactsObj) && FactsObj && (*FactsObj).IsValid())
+	{
+		bHasFacts = true;
+		for (const auto& Pair : (*FactsObj)->Values)
+		{
+			FCWSemanticEntry Fact;
+			if (DeserializeSemanticEntryFromJson(Pair.Value->AsObject(), FName(*Pair.Key), Fact))
+			{
+				TempFacts.Add(Fact.EntryID, Fact);
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* HealthObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("EntityHealth"), HealthObj) && HealthObj && (*HealthObj).IsValid())
+	{
+		bHasHealth = true;
+		for (const auto& Pair : (*HealthObj)->Values)
+		{
+			double HealthVal = 100.0;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(HealthVal))
+			{
+				TempHealth.Add(FName(*Pair.Key), static_cast<float>(HealthVal));
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* TruthObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("WorldTruth"), TruthObj) && TruthObj && (*TruthObj).IsValid())
+	{
+		bHasTruth = true;
+		for (const auto& Pair : (*TruthObj)->Values)
+		{
+			if (Pair.Value.IsValid()) { TempTruth.Add(FName(*Pair.Key), Pair.Value->AsString()); }
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* RelObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("RelationMatrix"), RelObj) && RelObj && (*RelObj).IsValid())
+	{
+		bHasRelations = true;
+		for (const auto& Pair : (*RelObj)->Values)
+		{
+			double RelNum = 0.0;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(RelNum))
+			{
+				TempRelations.Add(FName(*Pair.Key), static_cast<int32>(RelNum));
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* IsolatedJsonObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("IsolatedNPCBeliefs"), IsolatedJsonObj) && IsolatedJsonObj && (*IsolatedJsonObj).IsValid())
+	{
+		bHasIsolatedBeliefs = true;
+		for (const auto& SlicePair : (*IsolatedJsonObj)->Values)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* EntriesArr = nullptr;
+			if (!SlicePair.Value.IsValid() || !SlicePair.Value->TryGetArray(EntriesArr) || !EntriesArr) { continue; }
+			FCWBeliefSlice Slice;
+			for (const TSharedPtr<FJsonValue>& Val : *EntriesArr)
+			{
+				TSharedPtr<FJsonObject> EObj = Val->AsObject();
+				if (!EObj.IsValid()) { continue; }
+				FCWBeliefEntry Entry;
+				FString KeyStr, SrcActorStr;
+				if (EObj->TryGetStringField(TEXT("Key"), KeyStr)) { Entry.Key = FName(*KeyStr); }
+				EObj->TryGetStringField(TEXT("Value"), Entry.Value);
+				double ConfVal = 1.0;
+				if (EObj->TryGetNumberField(TEXT("Confidence"), ConfVal)) { Entry.Confidence = static_cast<float>(ConfVal); }
+				int32 SrcInt = 0;
+				if (EObj->TryGetNumberField(TEXT("Source"), SrcInt)) { Entry.Source = static_cast<ECWBeliefSource>(SrcInt); }
+				if (EObj->TryGetStringField(TEXT("SourceActorID"), SrcActorStr)) { Entry.SourceActorID = FName(*SrcActorStr); }
+				double SeqNum = 0.0;
+				if (EObj->TryGetNumberField(TEXT("LastUpdatedSeqID"), SeqNum)) { Entry.LastUpdatedSeqID = static_cast<int64>(SeqNum); }
+				if (!Entry.Key.IsNone()) { Slice.Entries.Add(Entry.Key, Entry); }
+			}
+			TempIsolatedBeliefs.Add(FName(*SlicePair.Key), MoveTemp(Slice));
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* FactionObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("FactionLedger"), FactionObj) && FactionObj && (*FactionObj).IsValid())
+	{
+		bHasFactionLedger = true;
+		const TSharedPtr<FJsonObject>* SubObj = nullptr;
+		if ((*FactionObj)->TryGetObjectField(TEXT("PlayerReputation"), SubObj) && SubObj && (*SubObj).IsValid())
+		{
+			for (const auto& Pair : (*SubObj)->Values)
+			{
+				double Num = 0.0;
+				if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(Num))
+				{
+					TempFactionLedger.PlayerReputation.Add(FName(*Pair.Key), static_cast<int32>(Num));
+				}
+			}
+		}
+		if ((*FactionObj)->TryGetObjectField(TEXT("FactionMatrix"), SubObj) && SubObj && (*SubObj).IsValid())
+		{
+			for (const auto& Pair : (*SubObj)->Values)
+			{
+				double Num = 0.0;
+				if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(Num))
+				{
+					TempFactionLedger.FactionMatrix.Add(FName(*Pair.Key), static_cast<int32>(Num));
+				}
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* ZonesObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("ZoneStateLedger"), ZonesObj) && ZonesObj && (*ZonesObj).IsValid())
+	{
+		bHasZones = true;
+		for (const auto& Pair : (*ZonesObj)->Values)
+		{
+			const TSharedPtr<FJsonObject> ZObj = Pair.Value->AsObject();
+			if (!ZObj.IsValid()) { continue; }
+			FCWZoneStateRecord Rec;
+			FString Str;
+			Rec.ZoneID = ZObj->TryGetStringField(TEXT("ZoneID"), Str) ? FName(*Str) : FName(*Pair.Key);
+			if (ZObj->TryGetStringField(TEXT("ControllingFactionID"), Str)) { Rec.ControllingFactionID = FName(*Str); }
+			if (ZObj->TryGetStringField(TEXT("AlertStateTag"), Str)) { Rec.AlertStateTag = FName(*Str); }
+			const TSharedPtr<FJsonObject>* FlagsObj = nullptr;
+			if (ZObj->TryGetObjectField(TEXT("ZoneFlags"), FlagsObj) && FlagsObj && (*FlagsObj).IsValid())
+			{
+				for (const auto& FPair : (*FlagsObj)->Values)
+				{
+					const FName FKey(*FPair.Key);
+					if (FPair.Value.IsValid() && UCWWorldState::IsAllowedZoneFlagKey(FKey))
+					{
+						Rec.ZoneFlags.Add(FKey, FPair.Value->AsString());
+					}
+				}
+			}
+			TempZones.Add(Rec.ZoneID, MoveTemp(Rec));
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* EntFlagsObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("EntityStateFlags"), EntFlagsObj) && EntFlagsObj && (*EntFlagsObj).IsValid())
+	{
+		bHasEntityFlags = true;
+		for (const auto& Pair : (*EntFlagsObj)->Values)
+		{
+			if (Pair.Value.IsValid()) { TempEntityFlags.Add(FName(*Pair.Key), Pair.Value->AsString()); }
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* SkillObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("SkillCheckResults"), SkillObj) && SkillObj && (*SkillObj).IsValid())
+	{
+		bHasSkillChecks = true;
+		for (const auto& Pair : (*SkillObj)->Values)
+		{
+			bool bVal = false;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetBool(bVal))
+			{
+				TempSkillChecks.Add(FName(*Pair.Key), bVal);
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* QuestsObj = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("QuestWebLedger"), QuestsObj) && QuestsObj && (*QuestsObj).IsValid())
+	{
+		bHasQuests = true;
+		for (const auto& QPair : (*QuestsObj)->Values)
+		{
+			const TSharedPtr<FJsonObject> QObj = QPair.Value->AsObject();
+			if (!QObj.IsValid()) { continue; }
+			FCWQuestRuntimeState Q;
+			FString Str;
+			Q.QuestID = QObj->TryGetStringField(TEXT("QuestID"), Str) ? FName(*Str) : FName(*QPair.Key);
+			int32 IntVal = 0;
+			if (QObj->TryGetNumberField(TEXT("Lifecycle"), IntVal)) { Q.Lifecycle = static_cast<ECWQuestLifecycle>(IntVal); }
+			QObj->TryGetNumberField(TEXT("QuestEpoch"), Q.QuestEpoch);
+			if (QObj->TryGetStringField(TEXT("ResolutionOutcomeTag"), Str)) { Q.ResolutionOutcomeTag = FName(*Str); }
+
+			const TArray<TSharedPtr<FJsonValue>>* HistArr = nullptr;
+			if (QObj->TryGetArrayField(TEXT("DecisionHistory"), HistArr) && HistArr)
+			{
+				for (const auto& HVal : *HistArr)
+				{
+					if (HVal.IsValid()) { Q.DecisionHistory.Add(HVal->AsString()); }
+				}
+			}
+
+			const TArray<TSharedPtr<FJsonValue>>* ObjArr = nullptr;
+			if (QObj->TryGetArrayField(TEXT("Objectives"), ObjArr) && ObjArr)
+			{
+				for (const auto& OVal : *ObjArr)
+				{
+					const TSharedPtr<FJsonObject> RecObj = OVal->AsObject();
+					if (!RecObj.IsValid()) { continue; }
+					FCWQuestObjectiveRecord Rec;
+					if (RecObj->TryGetStringField(TEXT("ObjectiveID"), Str)) { Rec.ObjectiveID = FName(*Str); }
+					if (RecObj->TryGetStringField(TEXT("LogSummary"), Str)) { Rec.LogSummary = FText::FromString(Str); }
+					RecObj->TryGetBoolField(TEXT("bIsDynamic"), Rec.bIsDynamic);
+					if (RecObj->TryGetNumberField(TEXT("JumpablePolicy"), IntVal)) { Rec.JumpablePolicy = static_cast<ECWJumpablePolicy>(IntVal); }
+					if (RecObj->TryGetNumberField(TEXT("State"), IntVal)) { Rec.State = static_cast<ECWQuestObjectiveState>(IntVal); }
+
+					const TArray<TSharedPtr<FJsonValue>>* GrpsArr = nullptr;
+					if (RecObj->TryGetArrayField(TEXT("CompletionPredicateGroups"), GrpsArr))
+					{
+						DeserializePredicateGroupsFromJson(GrpsArr, Rec.CompletionPredicateGroups);
+					}
+					if (RecObj->TryGetArrayField(TEXT("InvalidationPredicateGroups"), GrpsArr))
+					{
+						DeserializePredicateGroupsFromJson(GrpsArr, Rec.InvalidationPredicateGroups);
+					}
+
+					const TArray<TSharedPtr<FJsonValue>>* HooksArr = nullptr;
+					if (RecObj->TryGetArrayField(TEXT("InteractionHooks"), HooksArr) && HooksArr)
+					{
+						for (const auto& HVal : *HooksArr)
+						{
+							const TSharedPtr<FJsonObject> HObj = HVal->AsObject();
+							if (!HObj.IsValid()) { continue; }
+							FCWDynamicInteractionHook Hook;
+							if (HObj->TryGetStringField(TEXT("HookID"), Str)) { Hook.HookID = FName(*Str); }
+							if (HObj->TryGetStringField(TEXT("QuestID"), Str)) { Hook.QuestID = FName(*Str); }
+							if (HObj->TryGetStringField(TEXT("TargetNPCOrPropID"), Str)) { Hook.TargetNPCOrPropID = FName(*Str); }
+							if (HObj->TryGetStringField(TEXT("PlayerOptionLabel"), Str)) { Hook.PlayerOptionLabel = FText::FromString(Str); }
+							if (HObj->TryGetStringField(TEXT("RequiredSkillName"), Str)) { Hook.RequiredSkillName = FName(*Str); }
+							HObj->TryGetNumberField(TEXT("SkillCheckDC"), Hook.SkillCheckDC);
+							if (HObj->TryGetStringField(TEXT("RequiredItemOrFactID"), Str)) { Hook.RequiredItemOrFactID = FName(*Str); }
+							const TSharedPtr<FJsonObject>* EffectObj = nullptr;
+							if (HObj->TryGetObjectField(TEXT("OnSelectEffectPredicate"), EffectObj) && EffectObj)
+							{
+								DeserializePredicateFromJson(*EffectObj, Hook.OnSelectEffectPredicate);
+							}
+							const TArray<TSharedPtr<FJsonValue>>* HInvArr = nullptr;
+							if (HObj->TryGetArrayField(TEXT("InvalidationPredicateGroups"), HInvArr))
+							{
+								DeserializePredicateGroupsFromJson(HInvArr, Hook.InvalidationPredicateGroups);
+							}
+							if (HObj->TryGetStringField(TEXT("ImmediateNPCReaction"), Str)) { Hook.ImmediateNPCReaction = FText::FromString(Str); }
+							HObj->TryGetBoolField(TEXT("bOneShot"), Hook.bOneShot);
+							HObj->TryGetBoolField(TEXT("bConsumed"), Hook.bConsumed);
+							Rec.InteractionHooks.Add(MoveTemp(Hook));
+						}
+					}
+
+					const TArray<TSharedPtr<FJsonValue>>* DefaultFactsArr = nullptr;
+					if (RecObj->TryGetArrayField(TEXT("OnSkippedDefaultFacts"), DefaultFactsArr) && DefaultFactsArr)
+					{
+						for (const auto& DFVal : *DefaultFactsArr)
+						{
+							FCWSemanticEntry DF;
+							if (DeserializeSemanticEntryFromJson(DFVal->AsObject(), NAME_None, DF))
+							{
+								Rec.OnSkippedDefaultFacts.Add(MoveTemp(DF));
+							}
+						}
+					}
+					Q.Objectives.Add(MoveTemp(Rec));
+				}
+			}
+			TempQuests.Add(Q.QuestID, MoveTemp(Q));
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* MemBanksJson = nullptr;
+	if (RootObject->TryGetObjectField(TEXT("NPCMemoryBanks"), MemBanksJson) && MemBanksJson && (*MemBanksJson).IsValid())
+	{
+		bHasMemoryBanks = true;
+		for (const auto& Pair : (*MemBanksJson)->Values)
+		{
+			const TSharedPtr<FJsonObject> BankObj = Pair.Value->AsObject();
+			if (!BankObj.IsValid()) { continue; }
+			FCWNPCMemoryBankSnapshot Bank;
+			auto ReadMemArr = [&](const TCHAR* Key, TArray<FCWNPCMemoryRecord>& OutList)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+				if (BankObj->TryGetArrayField(Key, Arr) && Arr)
+				{
+					for (const auto& V : *Arr)
+					{
+						FCWNPCMemoryRecord R;
+						if (V.IsValid() && DeserializeMemoryRecordFromJson(V->AsObject(), R))
+						{
+							OutList.Add(MoveTemp(R));
+						}
+					}
+				}
+			};
+			ReadMemArr(TEXT("WorkingMemories"), Bank.WorkingMemories);
+			ReadMemArr(TEXT("EpisodicMemories"), Bank.EpisodicMemories);
+			ReadMemArr(TEXT("SemanticMemories"), Bank.SemanticMemories);
+			TempMemoryBanks.Add(FName(*Pair.Key), MoveTemp(Bank));
+		}
+	}
+
+	// 事务性原子提交至权威状态
+	State->SaveGameSeed = TempSeed;
+	if (bHasNextSeq) { State->NextEventSeqID = TempNextSeqID; }
+	if (bHasEarliestSeq) { State->EarliestRetainedSeqID = TempEarliestSeq; }
+	if (bHasContainers) { State->Containers = MoveTemp(TempContainers); }
+	if (bHasBounty) { State->BountyLedger = MoveTemp(TempBounty); }
+	if (bHasDeltas) { State->ActorDeltas = MoveTemp(TempDeltas); }
+	if (bHasDead) { State->DeadEntities = MoveTemp(TempDead); }
+	if (bHasFacts) { State->GlobalFacts = MoveTemp(TempFacts); }
+	if (bHasHealth) { State->EntityHealth = MoveTemp(TempHealth); }
+	if (bHasTruth) { State->WorldTruth = MoveTemp(TempTruth); }
+	if (bHasRelations) { State->RelationMatrix = MoveTemp(TempRelations); }
+	if (bHasIsolatedBeliefs) { State->IsolatedNPCBeliefs = MoveTemp(TempIsolatedBeliefs); }
+	if (bHasFactionLedger) { State->FactionLedger = MoveTemp(TempFactionLedger); }
+	if (bHasZones) { State->ZoneStateLedger = MoveTemp(TempZones); }
+	if (bHasEntityFlags) { State->EntityStateFlags = MoveTemp(TempEntityFlags); }
+	if (bHasSkillChecks) { State->SkillCheckResults = MoveTemp(TempSkillChecks); }
+	if (bHasQuests) { State->QuestWebLedger = MoveTemp(TempQuests); }
+	if (bHasMemoryBanks) { State->NPCMemoryBanks = MoveTemp(TempMemoryBanks); }
+
+	return true;
+}

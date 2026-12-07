@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWCharacterDebugLibrary.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "Character/CWCharacter.h"
 #include "Character/CWNPCCharacter.h"
 #include "Combat/CWCombatComponent.h"
@@ -107,36 +108,53 @@ void UCWCharacterDebugLibrary::TickFallbackMovement(ACWCharacter* Character)
 	}
 }
 
-void UCWCharacterDebugLibrary::TickNorthGateMilestone(ACWCharacter* Character)
+void UCWCharacterDebugLibrary::TickZoneEntryMilestones(ACWCharacter* Character)
 {
 	if (!Character)
 	{
 		return;
 	}
-	// 0.1 探索里程碑检测：仅在 L_Town 城镇地图中检测跨越北门哨卡分界线 (X > 550)
-	if (!Character->bReachedNorthGateMilestone && Character->GetActorLocation().X > 550.0f &&
-		Character->GetWorld() && Character->GetWorld()->GetMapName().Contains(TEXT("Town")))
+	UWorld* MyWorld = Character->GetWorld();
+	if (!MyWorld)
 	{
-		Character->bReachedNorthGateMilestone = true;
-		if (APlayerController* PC = Cast<APlayerController>(Character->GetController()))
-		{
-			if (ACWHUD* AIHUD = Cast<ACWHUD>(PC->GetHUD()))
-			{
-				AIHUD->ShowNotification(TEXT("★★★【探索里程碑达成】成功突破北门哨卡，进入北境荒原！★★★"), FLinearColor(1.0f, 0.88f, 0.2f), 7.0f);
-			}
-		}
+		return;
+	}
+	const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(Character);
+	if (!Registry || !Registry->HasLoadedContentPack())
+	{
+		return;
+	}
 
-		if (UWorld* MyWorld = Character->GetWorld())
+	const FVector Loc = Character->GetActorLocation();
+	ACWGameModeBase* GM = MyWorld->GetAuthGameMode<ACWGameModeBase>();
+	for (const FCWContentZoneSpec& Zone : Registry->GetAllZones())
+	{
+		if (Zone.EnterFactID.IsNone() && Zone.EnterEventTag.IsNone())
 		{
-			if (ACWGameModeBase* GM = MyWorld->GetAuthGameMode<ACWGameModeBase>())
+			continue;
+		}
+		if (Character->EnteredZoneMilestones.Contains(Zone.ZoneID))
+		{
+			continue;
+		}
+		if (FMath::Abs(Loc.X - Zone.Center.X) <= Zone.Extent.X &&
+			FMath::Abs(Loc.Y - Zone.Center.Y) <= Zone.Extent.Y &&
+			FMath::Abs(Loc.Z - Zone.Center.Z) <= Zone.Extent.Z)
+		{
+			Character->EnteredZoneMilestones.Add(Zone.ZoneID);
+			if (GM && GM->WorldSimulation)
 			{
-				if (GM->WorldSimulation)
+				if (!Zone.EnterFactID.IsNone())
 				{
 					FCWSemanticEntry MilestoneFact;
-					MilestoneFact.EntryID = FName(TEXT("Fact.Milestone.NorthGatePassed"));
+					MilestoneFact.EntryID = Zone.EnterFactID;
 					MilestoneFact.PayloadType = ECWPayloadType::WorldFact;
-					MilestoneFact.DisplayName = FText::FromString(TEXT("成功突破北门哨卡进入荒原"));
+					MilestoneFact.DisplayName = FText::FromString(Zone.EnterFactText.IsEmpty() ? Zone.DisplayName : Zone.EnterFactText);
 					GM->WorldSimulation->AddGlobalFact(MilestoneFact);
+				}
+				if (!Zone.EnterEventTag.IsNone())
+				{
+					GM->WorldSimulation->EmitEvent(FGameplayTag::RequestGameplayTag(Zone.EnterEventTag, false), FName(TEXT("Player")), Zone.ZoneID);
 				}
 			}
 		}

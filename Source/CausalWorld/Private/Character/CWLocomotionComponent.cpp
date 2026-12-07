@@ -8,6 +8,7 @@
 #include "Core/CWHUD.h"
 #include "Core/CWLog.h"
 #include "Simulation/CWSpecialStatsComponent.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -220,10 +221,14 @@ void UCWLocomotionComponent::UpdateStealthState(float DeltaTime)
 
 	ECWStealthState HighestState = ECWStealthState::Hidden;
 
-	// 遍历场景中所有存活 NPC，取最高感知警戒级别
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	// 空间网格邻域内检测感知警戒级别（消除全图 TActorIterator）
+	TArray<ACWNPCCharacter*> NearbyNPCs;
+	if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 	{
-		ACWNPCCharacter* NPC = *It;
+		Spatial->QueryNPCsInRadius(Char->GetActorLocation(), 1600.0f, NearbyNPCs, true);
+	}
+	for (ACWNPCCharacter* NPC : NearbyNPCs)
+	{
 		if (!NPC || NPC->IsDead())
 		{
 			continue;

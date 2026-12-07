@@ -6,6 +6,7 @@
 #include "AIController.h"
 #include "Core/CWTypes.h"
 #include "AI/CWAIPackageTypes.h"
+#include "AI/CWHTNTypes.h"
 #include "Combat/CWCombatTypes.h"
 #include "Interaction/CWSmartObjectRegistrySubsystem.h"
 #include "CWAIController.generated.h"
@@ -26,6 +27,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCWAIActionStateChanged, ECWAIAct
 
 /** @brief 战斗锁定目标变更广播委托 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCWCombatTargetChanged, AActor*, NewTarget);
+
+/** @brief WP-07 行为包完成/失败/中止多播通知 */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnCWPackageCompletedSignature, FName /*PackageName*/, FName /*LinkedHTNPlanID*/, ECWPackageCompletionStatus /*Status*/);
 
 /**
  * @class ACWAIController
@@ -271,6 +275,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|AI")
 	void RemoveRegisteredPackageByName(FName PackageName);
 
+	/** @brief WP-07 叶子行为包完成/失败/中止统一通知 */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI")
+	void NotifyPackageFinished(FName PackageName, ECWPackageCompletionStatus Status);
+
+	FOnCWPackageCompletedSignature OnPackageCompleted;
+
 	/** @brief 释放当前占据的 SmartObject 工位预约 */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|SmartObject")
 	void ReleaseActiveSmartObjectSlot();
@@ -399,7 +409,7 @@ public:
 	bool bTwoBeatActive = false;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
-	ECWWorldVerb TwoBeatVerb = ECWWorldVerb::None;
+	ECWTwoBeatActionType TwoBeatVerb = ECWTwoBeatActionType::None;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
 	FName TwoBeatTargetID = NAME_None;
@@ -417,7 +427,7 @@ public:
 
 	/** @brief 启动两拍行动：Beat 1 物理走向目标点，抵达后触发 Beat 2 真相结算 */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
-	void StartTwoBeatAction(ECWWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds = 30.0f);
+	void StartTwoBeatAction(ECWTwoBeatActionType InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds = 30.0f);
 
 	/** @brief 立即完成两拍行动抵达判定与 Beat-2 真相结算（用于无头验证或瞬时抵达边界） */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
@@ -465,6 +475,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|AI|Combat")
 	AActor* GetThreatActor() const { return ThreatActor.Get(); }
 
+	/** @brief WP-09: 根据与玩家距离及交战态更新基于距离的 Tick 降频 (近景1x / 中远景0.2~0.5s) */
+	UFUNCTION(BlueprintCallable, Category = "CW|AI|Optimization")
+	void UpdateDistanceTickThrottling();
+
+	UFUNCTION(BlueprintPure, Category = "CW|AI|Optimization")
+	float GetCurrentAITickInterval() const { return GetActorTickInterval(); }
+
 protected:
 	// ==========================================
 	// 模块化细分行为包执行器 (Modular Action Handlers)
@@ -503,6 +520,9 @@ protected:
 	/** @brief 非语言领地威慑与驱离包执行 (Layer 4) */
 	void ExecuteTerritoryEscortPackage(float DeltaTime);
 
+	/** @brief 封控守御区域包执行 (WP-07 GuardZone) */
+	void ExecuteGuardZonePackage(float DeltaTime);
+
 	/**
 	 * @brief 单通道目标移动驱动：优先尝试 NavMesh MoveToLocation 寻路；
 	 * 当缺少 NavMesh（如白盒空图或无头测试）时退回单次 AddMovementInput，彻底根除 MoveTo + AddActorWorldOffset + AddMovementInput 三方叠用冲突。
@@ -528,6 +548,7 @@ private:
 	bool bTwoBeatArrived = false;
 	float TwoBeatHoldRemaining = 0.0f;
 	float TwoBeatElapsed = 0.0f;
+	float DistanceThrottleSyncTimer = 0.0f;
 
 	void TickTwoBeatAction(float DeltaTime);
 };

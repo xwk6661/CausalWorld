@@ -13,15 +13,11 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
-#include "Dialogue/CWAgentMind.h"
 #include "Dialogue/CWSemanticProvider.h"
-#include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
-#include "UI/CWOfferTrayWidget.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
@@ -56,11 +52,8 @@ bool UCWBenchmarkCombatSuite::RunCombatDamageAuthority(UCWBenchmarkRunner* Runne
 	UCWWorldState* WorldState = Runner->GetWorldState();
 	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
 	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
 	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
+	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher; (void)SaveManager;
 
 	UE_LOG(LogCW, Log, TEXT("[Suite 10] Running CombatFrameworkAndDamageAuthority..."));
 
@@ -241,11 +234,8 @@ bool UCWBenchmarkCombatSuite::RunSoulsCombatTrace(UCWBenchmarkRunner* Runner)
 	UCWWorldState* WorldState = Runner->GetWorldState();
 	UCWWorldSimulation* WorldSimulation = Runner->GetWorldSimulation();
 	UCWTagMatcher* TagMatcher = Runner->GetTagMatcher();
-	UCWDeclarativeQuestSubsystem* QuestSubsystem = Runner->GetQuestSubsystem();
-	UCWAgentMind* AgentMind = Runner->GetAgentMind();
 	UCWSaveManager* SaveManager = Runner->GetSaveManager();
-	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher;
-	(void)QuestSubsystem; (void)AgentMind; (void)SaveManager;
+	(void)Owner; (void)WorldState; (void)WorldSimulation; (void)TagMatcher; (void)SaveManager;
 
 	UE_LOG(LogCW, Display, TEXT(">>> [Suite 14] Souls-Like Combat System & Precision Weapon Trace"));
 

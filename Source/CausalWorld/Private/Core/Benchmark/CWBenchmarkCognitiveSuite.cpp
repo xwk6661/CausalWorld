@@ -2,7 +2,7 @@
 
 #include "Core/Benchmark/CWBenchmarkCognitiveSuite.h"
 
-#include "AI/CWCognitiveScheduler.h"
+#include "AI/CWNPCStrategyService.h"
 #include "AI/CWCognitiveTypes.h"
 #include "AI/CWNPCCognitiveComponent.h"
 #include "Blueprint/UserWidget.h"
@@ -10,7 +10,7 @@
 #include "Core/CWBenchmarkRunner.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWLog.h"
-#include "Core/Scene/CWMirehavenSceneBuilder.h"
+#include "Core/Scene/CWSceneSetupSubsystem.h"
 #include "Dialogue/CWDialogueSession.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "EngineUtils.h"
@@ -57,10 +57,10 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		return false;
 	}
 
-	UCWCognitiveScheduler* Scheduler = World->GetSubsystem<UCWCognitiveScheduler>();
+	UCWNPCStrategyService* Scheduler = World->GetSubsystem<UCWNPCStrategyService>();
 	if (!Scheduler)
 	{
-		UE_LOG(LogCW, Error, TEXT("[Step3-Cognitive] UCWCognitiveScheduler 子系统未初始化"));
+		UE_LOG(LogCW, Error, TEXT("[Step3-Cognitive] UCWNPCStrategyService 子系统未初始化"));
 		return false;
 	}
 
@@ -69,7 +69,10 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 	auto ResetMirehavenFresh = [&]() -> bool
 	{
 		Sim->ResetWorldState();
-		UCWMirehavenSceneBuilder::BuildMirehavenScene(GM);
+		if (UCWSceneSetupSubsystem* SceneSetup = World->GetSubsystem<UCWSceneSetupSubsystem>())
+		{
+			SceneSetup->SetupContentPackScene(GM, TEXT("ContentPacks/MirehavenAbbey.json"));
+		}
 		Scheduler->BindToWorldSimulation(Sim);
 		Scheduler->ResetCircuitBreakerForTest();
 		return FindMirehavenNPC(World, FName(TEXT("NPC_InquisitorVael"))) != nullptr
@@ -426,10 +429,9 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		}
 
 		UCWDialogueSession* DynSession = NewObject<UCWDialogueSession>(World);
-		DynSession->SetDynamicContextMode(true);
-		DynSession->StartSession(nullptr, FName(TEXT("Greeting")), Vael, nullptr);
+		DynSession->StartSession(Vael, nullptr);
 		const TArray<FCWDialogueChoice> DynChoices = DynSession->GetAvailableChoices();
-		if (DynSession->bIsEnded || DynSession->IsUsingFlatTopicCards() || DynChoices.Num() < 2 || DynSession->GetCurrentDialogueFullText().IsEmpty())
+		if (DynSession->bIsEnded || DynChoices.Num() < 2 || DynSession->GetCurrentDialogueFullText().IsEmpty())
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite C3c FAIL] DynamicContextDialogue 0分支树模式未正常生成选项或开场白! Choices=%d"), DynChoices.Num());
 			return false;
@@ -437,6 +439,93 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		UE_LOG(LogCW, Display, TEXT("  [Suite C3 PASS] 5 分钟倒计时 + CWDialogueRuleDB + 0分支树动态对话验证通过 (Line: %s)"), *RuleLine);
 	}
 
-	UE_LOG(LogCW, Display, TEXT(">>> [Step 3 Cognitive Refactor] Suites A + B + C 全部通过 (PASS)!"));
+	// =========================================================================
+	// Suite D (WP-02): 有界 EventLog / 存档 SeqID 连续性 / NPC 范围信念隔离 / 两拍回执 Key 对齐
+	// =========================================================================
+	{
+		UCWWorldState* WpState = NewObject<UCWWorldState>(World);
+		UCWWorldSimulation* WpSim = NewObject<UCWWorldSimulation>(World);
+		WpSim->Initialize(WpState);
+
+		// D1: EventLog 2048 上限环形裁剪 + bOutWindowEvicted 检出
+		const FGameplayTag TestEvtTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Item.Transferred")), false);
+		for (int32 idx = 0; idx < UCWWorldState::MaxEventLogCapacity + 15; ++idx)
+		{
+			WpSim->EmitEvent(TestEvtTag, FName(TEXT("Player")), FName(TEXT("TestContainer")), TEXT("{}"));
+		}
+		bool bEvicted = false;
+		const TArray<FCWWorldEvent> Retained = WpState->GetEventsSinceSeqID(1, bEvicted);
+		if (WpState->GetEventLog().Num() > UCWWorldState::MaxEventLogCapacity || !bEvicted || Retained.Num() == 0)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite D1 FAIL] 有界 EventLog 溢出裁剪或窗口淘汰信号失败! Num=%d Evicted=%d"),
+				WpState->GetEventLog().Num(), bEvicted ? 1 : 0);
+			return false;
+		}
+
+		// D2: 存档往返 NextEventSeqID 连续性 + 派系/区域/EntityFlag/SkillCheck 往返
+		WpSim->ModifyFactionReputation(FName(TEXT("Faction.Lord")), 25);
+		WpSim->ModifyFactionRelation(FName(TEXT("Faction.Lord")), FName(TEXT("Faction.Gang")), -60);
+		WpSim->SetZoneControl(FName(TEXT("Zone_Dock")), FName(TEXT("Faction.Gang")));
+		WpSim->SetZoneFlag(FName(TEXT("Zone_Dock")), FName(TEXT("SupplyStatus")), TEXT("Disrupted"));
+		WpSim->SetEntityStateFlag(FName(TEXT("NPC_Target")), FName(TEXT("Arrested")), TEXT("true"));
+		WpSim->RecordSkillCheckResult(FName(TEXT("Check_Speech_01")), FName(TEXT("Player")), true);
+
+		const int64 SeqBeforeSave = WpState->GetNextEventSeqID();
+		FString SaveJson;
+		if (!WpSim->ExportDeltaSave(SaveJson) || SaveJson.IsEmpty())
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite D2 FAIL] ExportDeltaSave 失败!"));
+			return false;
+		}
+		WpSim->ResetWorldState();
+		if (!WpSim->ImportDeltaSave(SaveJson) ||
+			WpState->GetNextEventSeqID() != SeqBeforeSave + 1 || // ImportDeltaSave 自身会发射 1 条 Act.Save.Restored 事件
+			WpState->GetFactionReputation(FName(TEXT("Faction.Lord"))) != 25 ||
+			WpState->GetFactionRelation(FName(TEXT("Faction.Lord")), FName(TEXT("Faction.Gang"))) != -60 ||
+			WpState->GetZoneControllingFaction(FName(TEXT("Zone_Dock"))) != FName(TEXT("Faction.Gang")) ||
+			WpState->GetZoneFlag(FName(TEXT("Zone_Dock")), FName(TEXT("SupplyStatus"))) != TEXT("Disrupted") ||
+			WpState->GetEntityStateFlag(FName(TEXT("NPC_Target")), FName(TEXT("Arrested"))) != TEXT("true") ||
+			!WpState->HasSkillCheckPassed(FName(TEXT("Player")), FName(TEXT("Check_Speech_01"))))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite D2 FAIL] 存档往返 NextEventSeqID 或新账本还原不一致! GotSeq=%lld Expected=%lld"),
+				WpState->GetNextEventSeqID(), SeqBeforeSave + 1);
+			return false;
+		}
+
+		// D3: 跨 NPC 信念读取负例（未传 NPCID 或跨 NPC 一律返回 Not Found）
+		WpSim->SetIsolatedNPCBelief(FName(TEXT("NPC_Alpha")), FName(TEXT("Belief.Alpha.Secret")), TEXT("true"), 1.0f, ECWBeliefSource::DirectWitness);
+		FString ReadVal;
+		if (WpState->GetNPCBelief(NAME_None, FName(TEXT("Belief.Alpha.Secret")), ReadVal) ||
+			WpState->GetNPCBelief(FName(TEXT("NPC_Beta")), FName(TEXT("Belief.Alpha.Secret")), ReadVal) ||
+			!WpState->GetNPCBelief(FName(TEXT("NPC_Alpha")), FName(TEXT("Belief.Alpha.Secret")), ReadVal) ||
+			ReadVal != TEXT("true"))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite D3 FAIL] 信念读取未严格执行 NPC 范围隔离!"));
+			return false;
+		}
+
+		// D4: 两拍回执 Key 对齐回归（4 组 Key 均命中非兜底文案）
+		UCWTextAssembler* ReceiptAssembler = NewObject<UCWTextAssembler>(World);
+		FCWNPCDialogueState TmpDlg;
+		const TArray<FName> ReceiptKeys = {
+			FName(TEXT("Beat2_Inspect_FoundCipher")),
+			FName(TEXT("Beat2_Inspect_Clean")),
+			FName(TEXT("Beat2_Dispatch_InCellar")),
+			FName(TEXT("Beat2_Engage_Arrest"))
+		};
+		for (const FName& RKey : ReceiptKeys)
+		{
+			const FString ReceiptText = ReceiptAssembler->AssembleBeat2Receipt(FName(TEXT("NPC_InquisitorVael")), RKey, FName(TEXT("NPC_AbbotCorvus")), TmpDlg);
+			if (ReceiptText.IsEmpty() || ReceiptText == TEXT("查验完毕，按规矩办事。"))
+			{
+				UE_LOG(LogCW, Error, TEXT("[Suite D4 FAIL] 两拍回执 Key 失配仍落兜底文案: %s -> %s"), *RKey.ToString(), *ReceiptText);
+				return false;
+			}
+		}
+
+		UE_LOG(LogCW, Display, TEXT("  [Suite D PASS] WP-02 有界EventLog / SeqID存档连续性 / NPC信念隔离 / 两拍回执Key对齐全部通过!"));
+	}
+
+	UE_LOG(LogCW, Display, TEXT(">>> [Step 3 Cognitive Refactor] Suites A + B + C + D 全部通过 (PASS)!"));
 	return true;
 }

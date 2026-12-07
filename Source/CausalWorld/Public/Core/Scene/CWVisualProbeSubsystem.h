@@ -8,7 +8,7 @@
 
 class ACWGameModeBase;
 
-/** @brief 视口多机位视觉校准探针子系统（Combat / L_Town / L_MirehavenAbbey） */
+/** @brief 视口多机位视觉校准探针子系统 */
 UCLASS()
 class CAUSALWORLD_API UCWVisualProbeSubsystem : public UWorldSubsystem
 {
@@ -17,7 +17,7 @@ class CAUSALWORLD_API UCWVisualProbeSubsystem : public UWorldSubsystem
 public:
 	void RunCombatVisualProbe(ACWGameModeBase* GM);
 	void RunSandboxVisualProbe(ACWGameModeBase* GM);
-	void RunMirehavenVisualProbe(ACWGameModeBase* GM);
+	void RunScenarioVisualProbe(ACWGameModeBase* GM, const FString& ProbeTag);
 
 	/** @brief 数据驱动最小接入示例三机位探针 (-cwminimalprobe)：出生点 / 上锁宝箱 / 授权 NPC */
 	void RunMinimalVisualProbe(ACWGameModeBase* GM);

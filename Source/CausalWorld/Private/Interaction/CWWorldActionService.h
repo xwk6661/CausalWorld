@@ -12,7 +12,7 @@ class APawn;
 class UWorld;
 class UCWWorldState;
 
-/** @brief 背包使用、单向扒窃、DSL 世界因果事件、拒马收起与 5-Slot 规则路由服务 */
+/** @brief 背包使用、单向扒窃、DSL 世界因果事件与拒马收起服务 */
 UCLASS()
 class CAUSALWORLD_API UCWWorldActionService : public UBlueprintFunctionLibrary
 {
@@ -29,10 +29,5 @@ public:
 	FString& OutNotificationMsg,
 	FLinearColor& OutNotificationColor,
 	float& OutNotificationDuration);
-	static void RetractNorthGateBarriers(UWorld* World);
-	static FCWRouterOutput EvaluateLiveSemanticRoute(UWorld* World,
-	ACWNPCCharacter* TargetNPC,
-	const FGameplayTag& PlayerIntent,
-	FName OfferedItemID,
-	FString& OutControlledFeedback);
+	static void RetractSceneBarriers(UWorld* World);
 };

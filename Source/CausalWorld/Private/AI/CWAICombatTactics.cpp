@@ -2,6 +2,7 @@
 
 #include "AI/CWAIController.h"
 #include "AI/CWNPCCognitiveComponent.h"
+#include "AI/CWNPCPlannerComponent.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -25,6 +26,8 @@
 // NPC 类魂战术战斗驱动、状态触发器、Beat 0 沉思遮掩与 Two-Beat 抵达结算
 
 #include "AI/CWAICombatTactics.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 
 void UCWAICombatTactics::ExecuteCombatPackage(ACWAIController* AI, float DeltaTime)
 {
@@ -500,6 +503,10 @@ void UCWAICombatTactics::TriggerHostileCombat(ACWAIController* AI, AActor* InAtt
 		{
 			CogComp->IncrementEpoch(TEXT("TriggerHostileCombat"));
 		}
+		if (UCWNPCPlannerComponent* Planner = NPC->GetPlannerComponent())
+		{
+			Planner->SuspendForInterrupt(TEXT("CombatInterrupt"));
+		}
 		NPC->CombatTarget = InAttacker;
 		NPC->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Combat_Melee);
 	}
@@ -572,6 +579,10 @@ void UCWAICombatTactics::NotifyDialogueStarted(ACWAIController* AI, AActor* Dial
 	AI->StopMovement();
 	if (ACWNPCCharacter* NPC = AI->GetControlledNPC())
 	{
+		if (UCWNPCPlannerComponent* Planner = NPC->GetPlannerComponent())
+		{
+			Planner->SuspendForInterrupt(TEXT("DialogueInterrupt"));
+		}
 		if (NPC->GetCharacterMovement())
 		{
 			NPC->GetCharacterMovement()->StopMovementImmediately();
@@ -584,6 +595,13 @@ void UCWAICombatTactics::NotifyDialogueEnded(ACWAIController* AI)
 {
 	if (!AI) { return; }
 	AI->CurrentDialoguePartner.Reset();
+	if (ACWNPCCharacter* NPC = AI->GetControlledNPC())
+	{
+		if (UCWNPCPlannerComponent* Planner = NPC->GetPlannerComponent())
+		{
+			Planner->TryResumeOrReplanAfterInterrupt();
+		}
+	}
 	AI->EvaluateActivePackage();
 }
 
@@ -614,6 +632,10 @@ void UCWAICombatTactics::StartContemplation(ACWAIController* AI, float DurationS
 	AI->StopMovement();
 	if (ACWNPCCharacter* NPC = AI->GetControlledNPC())
 	{
+		if (UCWNPCPlannerComponent* Planner = NPC->GetPlannerComponent())
+		{
+			Planner->SuspendForInterrupt(TEXT("DialogueInterrupt"));
+		}
 		if (NPC->GetCharacterMovement())
 		{
 			NPC->GetCharacterMovement()->StopMovementImmediately();
@@ -630,7 +652,7 @@ void UCWAICombatTactics::StopContemplation(ACWAIController* AI)
 	AI->ContemplationRemaining = 0.0f;
 }
 
-void UCWAICombatTactics::StartTwoBeatAction(ACWAIController* AI, ECWWorldVerb InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
+void UCWAICombatTactics::StartTwoBeatAction(ACWAIController* AI, ECWTwoBeatActionType InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
 {
 	if (!AI) { return; }
 	AI->bIsContemplating = false;
@@ -693,10 +715,10 @@ void UCWAICombatTactics::ForceCompleteTwoBeatArrival(ACWAIController* AI)
 
 	// InspectTarget 与 EngageHostile 在抵达触发 Beat 2 后即完成两拍生命周期；
 	// DispatchMove 进入现场驻留计时，待计时归零后返回原位。
-	if (AI->TwoBeatVerb != ECWWorldVerb::DispatchMove)
+	if (AI->TwoBeatVerb != ECWTwoBeatActionType::DispatchMove)
 	{
 		AI->bTwoBeatActive = false;
-		AI->TwoBeatVerb = ECWWorldVerb::None;
+		AI->TwoBeatVerb = ECWTwoBeatActionType::None;
 		AI->TwoBeatTargetID = NAME_None;
 	}
 }
@@ -713,21 +735,14 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 
 	AI->TwoBeatElapsed += DeltaTime;
 
-	// 若目标是动态 NPC，实时追踪其最新位置
-	if (AI->TwoBeatVerb == ECWWorldVerb::InspectTarget || AI->TwoBeatVerb == ECWWorldVerb::EngageHostile)
+	// 若目标是动态 NPC，经由空间注册表 O(1) 实时追踪其最新位置
+	if (AI->TwoBeatVerb == ECWTwoBeatActionType::InspectTarget || AI->TwoBeatVerb == ECWTwoBeatActionType::EngageHostile)
 	{
-		if (UWorld* World = AI->GetWorld())
+		if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(AI->GetWorld()))
 		{
-			for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+			if (ACWNPCCharacter* OtherNPC = Spatial->FindNPCByID(AI->TwoBeatTargetID, true))
 			{
-				if (ACWNPCCharacter* OtherNPC = *It)
-				{
-					if (OtherNPC->NPCID == AI->TwoBeatTargetID && !OtherNPC->IsDead())
-					{
-						AI->TwoBeatDestination = OtherNPC->GetActorLocation();
-						break;
-					}
-				}
+				AI->TwoBeatDestination = OtherNPC->GetActorLocation();
 			}
 		}
 	}
@@ -768,23 +783,16 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 			if (!bHasValidNavPath)
 			{
 				const FVector CurLoc = NPC->GetActorLocation();
-				const bool bStartHall = (CurLoc.X < 670.0f);
-				const bool bDestYard = (AI->TwoBeatDestination.X > 710.0f && AI->TwoBeatDestination.Y > -60.0f);
-				const bool bDestCellar = (AI->TwoBeatDestination.X > 710.0f && AI->TwoBeatDestination.Y <= -60.0f);
-				if (bStartHall && bDestYard)
+				if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(AI))
 				{
-					const FVector YardArchway(690.0f, 437.0f, CurLoc.Z);
-					if (FVector::Dist2D(CurLoc, YardArchway) > 120.0f && CurLoc.X < 660.0f)
+					FVector Waypoint = SteerDest;
+					if (Registry->TryFindZoneArchwayWaypoint(AI->TwoBeatTargetID, CurLoc, Waypoint))
 					{
-						SteerDest = YardArchway;
-					}
-				}
-				else if (bStartHall && bDestCellar)
-				{
-					const FVector CellarArchway(690.0f, -299.0f, CurLoc.Z);
-					if (FVector::Dist2D(CurLoc, CellarArchway) > 120.0f && CurLoc.X < 660.0f)
-					{
-						SteerDest = CellarArchway;
+						Waypoint.Z = CurLoc.Z;
+						if (FVector::Dist2D(CurLoc, Waypoint) > 120.0f)
+						{
+							SteerDest = Waypoint;
+						}
 					}
 				}
 			}
@@ -800,23 +808,27 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 	}
 
 	// DispatchMove 抵达后在目标区域驻留（如地窖巡查 30s），结束后解除真相标志并走回原岗哨
-	if (AI->TwoBeatVerb == ECWWorldVerb::DispatchMove)
+	if (AI->TwoBeatVerb == ECWTwoBeatActionType::DispatchMove)
 	{
 		AI->TwoBeatHoldRemaining -= DeltaTime;
 		if (AI->TwoBeatHoldRemaining <= 0.0f)
 		{
 			if (UWorld* World = AI->GetWorld())
 			{
-				if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+				ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>();
+				const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(World);
+				if (GM && GM->WorldSimulation && Registry)
 				{
-					if (GM->WorldSimulation && AI->TwoBeatTargetID == FName(TEXT("Zone_ApothecaryCellar")))
+					const FString ZoneStr = Registry->GetMetadataString(FName(TEXT("InspectCellarZoneID")));
+					const FString TruthStr = Registry->GetMetadataString(FName(TEXT("InspectCellarTruthKey")));
+					if (!ZoneStr.IsEmpty() && !TruthStr.IsEmpty() && AI->TwoBeatTargetID == FName(*ZoneStr))
 					{
-						GM->WorldSimulation->SetWorldTruth(FName(TEXT("Truth.Vael.InCellar")), TEXT("false"));
+						GM->WorldSimulation->SetWorldTruth(FName(*TruthStr), TEXT("false"));
 					}
 				}
 			}
 			AI->bTwoBeatActive = false;
-			AI->TwoBeatVerb = ECWWorldVerb::None;
+			AI->TwoBeatVerb = ECWTwoBeatActionType::None;
 			AI->TwoBeatTargetID = NAME_None;
 			AI->EmitBark(FText::FromString(TEXT("地窖的私酒账我已经记下，现在回大堂继续审案。")));
 			AI->EvaluateActivePackage();

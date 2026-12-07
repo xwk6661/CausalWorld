@@ -133,11 +133,7 @@ struct CAUSALWORLD_API FCWNPCDialogueState
 
 /**
  * @class UCWTextAssembler
- * @brief Step 2 门禁后置受控台词组装器 (严格消费 FCWPostGateVerdict 与 Beat-2 回执)
- *
- * 落实《04_Step2_黑盐修道院与7Slot规约.md》第六章：
- * 1. L1 精准高光表 -> L2 三段微模板拼接 -> L3 绝对兜底；
- * 2. 4 条反疲劳裁剪规则：情绪跳变才拼 A 段、B 段内聚量词、C 段代词去重与 Beat1 压缩、RingBuffer 防复读。
+ * @brief 内容包驱动受控台词组装器（负责 Beat-2 物理回执组装、内容包规则库查表与 RingBuffer 防复读）
  */
 UCLASS(BlueprintType)
 class CAUSALWORLD_API UCWTextAssembler : public UObject
@@ -147,7 +143,7 @@ class CAUSALWORLD_API UCWTextAssembler : public UObject
 public:
 	UCWTextAssembler();
 
-	/** @brief 可选外部 UDataTable 绑定（未绑定时自动使用内建内存表确保零资产阻塞） */
+	/** @brief 可选外部 UDataTable 绑定 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Tables")
 	TObjectPtr<UDataTable> EntityDisplayNamesTable;
 
@@ -157,16 +153,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Tables")
 	TObjectPtr<UDataTable> DialogueL2MicroTable;
 
-	/** @brief 初始化内建修道院三张回退表 */
+	/** @brief 初始化内建回退表 */
 	void EnsureBuiltinTablesInitialized();
-
-	/** @brief 严格基于 FCWPostGateVerdict 组装 Beat-1 或即时台词 */
-	UFUNCTION(BlueprintCallable, Category = "Dialogue|Assembler")
-	FString AssembleFromVerdict(
-		FName NPCID,
-		const FCWPostGateVerdict& Verdict,
-		FName PrimaryChipID,
-		UPARAM(ref) FCWNPCDialogueState& InOutState);
 
 	/** @brief 两拍物理抵达后（Beat-2）根据真相结算回执组装台词 */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|Assembler")
@@ -176,7 +164,7 @@ public:
 		FName TargetID,
 		UPARAM(ref) FCWNPCDialogueState& InOutState);
 
-	/** @brief v3.0 Valve 式扁平加权规则库查询（0ms 即时反应 + 断网/熔断/Epoch 过期兜底 + LRU 去重） */
+	/** @brief 扁平加权规则库查询（0ms 即时反应 + 内容包优先 + LRU 去重） */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue|RuleDB")
 	FString QueryContextualRuleLine(
 		FName NPCID,
@@ -190,11 +178,8 @@ public:
 	/** @brief 将内部实体/地点/闸门/道具 ID 解析为面向角色对话的本地化安全称谓 */
 	FString ResolveEntityDisplayName(FName EntityID) const;
 
-	/** @brief 枚举转标准字符串辅助 */
+	/** @brief 情绪枚举转标准字符串辅助 */
 	static FName EmotionToName(ECWEmotion Emotion);
-	static FName FeedbackToName(ECWFeedbackStance Feedback);
-	static FName RationaleToName(ECWRationaleCode Rationale);
-	static FName VerbToName(ECWWorldVerb Verb);
 
 private:
 	bool bTablesInitialized = false;

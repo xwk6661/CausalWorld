@@ -123,7 +123,7 @@ class CAUSALWORLD_API ACWHUD : public AHUD
 
 	friend class UCWHUDCompassRenderer;
 	friend class UCWHUDDialogueOverlay;
-	friend class UCWHUDOfferTrayOverlay;
+	friend class UCWHUDQuestLogOverlay;
 	friend class UCWHUDInventoryOverlay;
 	friend class UCWHUDCharacterSheetOverlay;
 	friend class UCWHUDLootingOverlay;
@@ -198,14 +198,6 @@ public:
 
 	/** @brief 场景探索对话动态选项右侧标签列表 */
 	TArray<FString> SceneDialogueActionTags;
-
-	/** @brief 最近一次博弈回合仲裁结果 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
-	FCWNegotiationTurnResult LatestNegotiationResult;
-
-	/** @brief 是否持有有效的博弈仲裁结果用于渲染 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
-	bool bHasNegotiationResult = false;
 
 	// ==========================================
 	// 随身行囊与独立角色面板状态
@@ -450,28 +442,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|Pickpocket")
 	void SetPickpocketPlantMode(bool bEnable) { bPickpocketPlantTab = bEnable; }
 
-	/** @brief Step 2 提交当前 HUD 筹码组合盘至异步语义路由器 */
-	UFUNCTION(BlueprintCallable, Category = "CW|OfferTray")
-	void SubmitOfferTray();
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
-	bool bOfferTrayTabActive = false;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
-	ECWSocialIntent OfferTrayIntent = ECWSocialIntent::PersuadeOrNegotiate;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
-	TArray<FName> OfferTraySelectedChips;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
-	FName OfferTrayOptionalTarget = FName(TEXT("None"));
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
-	bool bOfferTrayAwaitingResponse = false;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|OfferTray")
-	FString LatestOfferTrayDialogue;
-
 	// ==========================================
 	// 暂停菜单与存档浏览器状态
 	// ==========================================
@@ -589,23 +559,6 @@ private:
 	FBox2D PickpocketPlantTabRect;
 	TArray<FBox2D> PickpocketPlantButtonRects;
 	TArray<int32> PickpocketPlantPlayerIndices;
-
-	// Step 2 通用筹码组合盘交互命中包围盒
-	FBox2D OfferTrayTabToggleRect;
-	int32 OfferTrayChipCategory = 0; // 0 = 随身物证 (Items), 1 = 掌握情报 (Clues/Facts)
-	FBox2D OfferTrayCatItemsRect;
-	FBox2D OfferTrayCatCluesRect;
-	TArray<FBox2D> OfferTrayIntentRects;
-	TArray<FBox2D> OfferTrayChipRects;
-	TArray<FName> OfferTrayChipIDs;
-	int32 OfferTrayChipPage = 0;
-	FBox2D OfferTrayChipPrevRect;
-	FBox2D OfferTrayChipNextRect;
-	TArray<FBox2D> OfferTrayTargetRects;
-	TArray<FName> OfferTrayTargetIDs;
-	TArray<FBox2D> OfferTrayProposalRects;
-	TArray<FCWCausalOfferProposal> OfferTrayProposals;
-	FBox2D OfferTraySubmitRect;
 
 	/** @brief 鼠标交互命中区域包围盒 */
 	FBox2D OptionRects[3];

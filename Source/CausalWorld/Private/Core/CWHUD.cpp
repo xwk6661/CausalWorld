@@ -3,7 +3,7 @@
 #include "Core/CWHUD.h"
 #include "Core/HUD/CWHUDCompassRenderer.h"
 #include "Core/HUD/CWHUDDialogueOverlay.h"
-#include "Core/HUD/CWHUDOfferTrayOverlay.h"
+#include "Core/HUD/CWHUDQuestLogOverlay.h"
 #include "Core/HUD/CWHUDInventoryOverlay.h"
 #include "Core/HUD/CWHUDCharacterSheetOverlay.h"
 #include "Core/HUD/CWHUDLootingOverlay.h"
@@ -51,7 +51,6 @@ ACWHUD::ACWHUD()
 		}
 	}
 	CurrentDialogueNPC = nullptr;
-	bHasNegotiationResult = false;
 	HoveredOptionIndex = -1;
 	bCloseButtonHovered = false;
 }
@@ -879,111 +878,6 @@ void ACWHUD::HandleMouseClick()
 			return;
 		}
 
-		// 1.5 Offer Tray mode toggle (only for NPC dialogue)
-		if (CurrentDialogueNPC && OfferTrayTabToggleRect.bIsValid && OfferTrayTabToggleRect.IsInside(MousePos))
-		{
-			bOfferTrayTabActive = !bOfferTrayTabActive;
-			OfferTrayChipPage = 0;
-			return;
-		}
-
-		if (bOfferTrayTabActive)
-		{
-			if (OfferTrayCatItemsRect.bIsValid && OfferTrayCatItemsRect.IsInside(MousePos))
-			{
-				OfferTrayChipCategory = 0;
-				OfferTrayChipPage = 0;
-				return;
-			}
-			if (OfferTrayCatCluesRect.bIsValid && OfferTrayCatCluesRect.IsInside(MousePos))
-			{
-				OfferTrayChipCategory = 1;
-				OfferTrayChipPage = 0;
-				return;
-			}
-			if (OfferTrayChipPrevRect.bIsValid && OfferTrayChipPrevRect.IsInside(MousePos))
-			{
-				OfferTrayChipPage = FMath::Max(0, OfferTrayChipPage - 1);
-				return;
-			}
-			if (OfferTrayChipNextRect.bIsValid && OfferTrayChipNextRect.IsInside(MousePos))
-			{
-				OfferTrayChipPage++;
-				return;
-			}
-
-			for (int32 i = 0; i < OfferTrayIntentRects.Num(); ++i)
-			{
-				if (OfferTrayIntentRects[i].bIsValid && OfferTrayIntentRects[i].IsInside(MousePos))
-				{
-					OfferTrayIntent = static_cast<ECWSocialIntent>(i);
-					return;
-				}
-			}
-
-			for (int32 i = 0; i < OfferTrayChipRects.Num(); ++i)
-			{
-				if (OfferTrayChipRects[i].bIsValid && OfferTrayChipRects[i].IsInside(MousePos) && OfferTrayChipIDs.IsValidIndex(i))
-				{
-					const FName ChipID = OfferTrayChipIDs[i];
-					if (OfferTraySelectedChips.Contains(ChipID))
-					{
-						OfferTraySelectedChips.Remove(ChipID);
-					}
-					else if (OfferTraySelectedChips.Num() < 2)
-					{
-						OfferTraySelectedChips.Add(ChipID);
-					}
-					return;
-				}
-			}
-
-			for (int32 i = 0; i < OfferTrayTargetRects.Num(); ++i)
-			{
-				if (OfferTrayTargetRects[i].bIsValid && OfferTrayTargetRects[i].IsInside(MousePos) && OfferTrayTargetIDs.IsValidIndex(i))
-				{
-					OfferTrayOptionalTarget = OfferTrayTargetIDs[i];
-					return;
-				}
-			}
-
-			for (int32 i = 0; i < OfferTrayProposalRects.Num(); ++i)
-			{
-				if (OfferTrayProposalRects[i].bIsValid && OfferTrayProposalRects[i].IsInside(MousePos) && OfferTrayProposals.IsValidIndex(i))
-				{
-					const FCWCausalOfferProposal& Prop = OfferTrayProposals[i];
-					OfferTrayIntent = Prop.Intent;
-					OfferTraySelectedChips = Prop.ChipIDs;
-					OfferTrayOptionalTarget = Prop.OptionalTargetID;
-					return;
-				}
-			}
-
-			if (OfferTraySubmitRect.bIsValid && OfferTraySubmitRect.IsInside(MousePos))
-			{
-				if (bOfferTrayAwaitingResponse)
-				{
-					if (UWorld* World = GetWorld())
-					{
-						if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
-						{
-							if (GM->InteractionDispatcher)
-							{
-								GM->InteractionDispatcher->CancelPendingOfferTray(CurrentDialogueNPC);
-							}
-						}
-					}
-					bOfferTrayAwaitingResponse = false;
-				}
-				else
-				{
-					SubmitOfferTray();
-				}
-				return;
-			}
-			return;
-		}
-
 		// 2. Scroll Up/Down arrow button check
 		if (DialogueScrollUpRect.bIsValid && DialogueScrollUpRect.IsInside(MousePos))
 		{
@@ -1103,32 +997,27 @@ void ACWHUD::DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight)
 
 void ACWHUD::OpenPickpocketing(ACWNPCCharacter* InNPC)
 {
-	UCWHUDOfferTrayOverlay::OpenPickpocketing(this, InNPC);
+	UCWHUDLootingOverlay::OpenPickpocketing(this, InNPC);
 }
 
 void ACWHUD::ClosePickpocketing()
 {
-	UCWHUDOfferTrayOverlay::ClosePickpocketing(this);
+	UCWHUDLootingOverlay::ClosePickpocketing(this);
 }
 
 void ACWHUD::StealItem(int32 ItemIndex)
 {
-	UCWHUDOfferTrayOverlay::StealItem(this, ItemIndex);
+	UCWHUDLootingOverlay::StealItem(this, ItemIndex);
 }
 
 void ACWHUD::PlantItem(int32 PlayerInvIndex)
 {
-	UCWHUDOfferTrayOverlay::PlantItem(this, PlayerInvIndex);
-}
-
-void ACWHUD::SubmitOfferTray()
-{
-	UCWHUDOfferTrayOverlay::SubmitOfferTray(this);
+	UCWHUDLootingOverlay::PlantItem(this, PlayerInvIndex);
 }
 
 void ACWHUD::DrawPickpocketingModal(float ScreenWidth, float ScreenHeight)
 {
-	UCWHUDOfferTrayOverlay::DrawPickpocketingModal(this, ScreenWidth, ScreenHeight);
+	UCWHUDLootingOverlay::DrawPickpocketingModal(this, ScreenWidth, ScreenHeight);
 }
 
 void ACWHUD::ToggleInventory()

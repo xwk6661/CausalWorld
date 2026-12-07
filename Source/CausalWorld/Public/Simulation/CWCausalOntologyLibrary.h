@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
-#include "Core/CWSemanticTypes.h"
+#include "Core/CWTypes.h"
 #include "CWCausalOntologyLibrary.generated.h"
 
 class UCWWorldState;
@@ -56,28 +56,6 @@ enum class ECWNPCCapability : uint8
 };
 
 /**
- * @struct FCWCausalOfferProposal
- * @brief 由因果本体与当前世界状态动态推导出的“快捷因果主张”条目
- */
-USTRUCT(BlueprintType)
-struct CAUSALWORLD_API FCWCausalOfferProposal
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CausalProposal")
-	FString Label;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CausalProposal")
-	ECWSocialIntent Intent = ECWSocialIntent::PersuadeOrNegotiate;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CausalProposal")
-	TArray<FName> ChipIDs;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CausalProposal")
-	FName OptionalTargetID = FName(TEXT("None"));
-};
-
-/**
  * @class UCWCausalOntologyLibrary
  * @brief CausalWorld 通用因果本体与神经符号推理辅助库
  */
@@ -121,15 +99,6 @@ public:
 		const UCWWorldState* WS,
 		const TArray<FName>& SelectedChips,
 		FName SuspectNPCID);
-
-	/** @brief 基于当前世界认知、持有物、NPC 权限资产与场景候选目标，动态推荐快捷因果主张 */
-	static void BuildDynamicOfferProposals(
-		const UCWWorldState* WS,
-		FName TargetNPCID,
-		TArray<FCWCausalOfferProposal>& OutProposals,
-		const UCWActionRuleSetDataAsset* RuleSet = nullptr,
-		const TArray<FName>& CandidateTargets = TArray<FName>(),
-		const UCWTextAssembler* TextAssembler = nullptr);
 
 	/** @brief 将因果本体枚举转为紧凑字符串标签 */
 	static FString PropertyToTagString(ECWCausalProperty Property);

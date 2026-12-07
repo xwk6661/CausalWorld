@@ -10,8 +10,6 @@
 class UCWWorldState;
 class UCWWorldSimulation;
 class UCWTagMatcher;
-class UCWDeclarativeQuestSubsystem;
-class UCWAgentMind;
 class UCWSaveManager;
 class UCWBenchmarkRunner;
 class UCWHttpSemanticProvider;
@@ -24,9 +22,9 @@ class UCWInteractionFlowDispatcher;
  *
  * 承担因果世界生命周期初始化、单写真理源维护与自动化回归测试调度职责：
  * 1. 真理源与模拟器管理：初始化 UCWWorldState（SSOT 单一真理源）与 UCWWorldSimulation（权威单写者）；
- * 2. 子系统装配：实例化 UCWTagMatcher、UCWDeclarativeQuestSubsystem、UCWAgentMind 与 UCWSaveManager；
- * 3. 城镇生态与关卡实体动态生成 (SetupPlayableDemoScene)：生成 60m 领地棋盘、北门哨卡物理路障、守卫/商人/酒保 NPC 与掉落道具；
- * 4. 14 套端到端自动化无头基准测试调度（实现已拆分至 UCWBenchmarkRunner，GameMode 仅负责装配与转交）。
+ * 2. 子系统装配：实例化 UCWTagMatcher、UCWSaveManager、UCWTextAssembler、UCWInteractionFlowDispatcher 与 UCWHttpSemanticProvider（任务由 UWorldSubsystem UCWQuestWebSubsystem 承担）；
+ * 3. 内容包装配与关卡实体初始化：对接 UCWSceneSetupSubsystem；
+ * 4. 自动化无头基准测试调度。
  */
 UCLASS()
 class CAUSALWORLD_API ACWGameModeBase : public AGameModeBase
@@ -51,15 +49,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
 	UCWTagMatcher* TagMatcher;
 
-	/** @brief 声明式任务图谱与抢占式跳步子系统 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UCWDeclarativeQuestSubsystem* QuestSubsystem;
-
-	/** @brief 5-Slot 语义微图推理中枢 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UCWAgentMind* AgentMind;
-
-	/** @brief Step 2 异步语义路由供给器 (支持 Mock/HTTP 热切换与 CancelRequest) */
+	/** @brief 异步大模型传输与认知规划提供器 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
 	UCWHttpSemanticProvider* SemanticProvider;
 
@@ -79,9 +69,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Testing")
 	UCWBenchmarkRunner* BenchmarkRunner;
 
-	/** @brief 动态初始化《黑盐修道院：雾锁驿站》Step 2 高密度沙盒场景 (Find-Or-Spawn) */
+	/** @brief 通过相对路径加载数据驱动内容包场景 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Demo")
-	void SetupMirehavenAbbeyScene();
+	bool SetupContentPackScene(const FString& PackRelativePath);
 
 	/**
 	 * @brief 执行自动化无头回归基准测试矩阵 (-aiwbench -aiwscenario=...)
@@ -117,8 +107,8 @@ public:
 	 */
 	void RunSandboxVisualProbe();
 
-	/** @brief 《黑盐修道院》多机位视觉与机制校准探针 (-cwmirehavenprobe) */
-	void RunMirehavenVisualProbe();
+	/** @brief 通用多机位视觉与机制校准探针 */
+	void RunScenarioVisualProbe(const FString& ProbeTag);
 
 	/**
 	 * @brief 通用数据驱动最小接入示例场景装配
@@ -131,10 +121,4 @@ public:
 
 	/** @brief 最小接入示例三机位视觉探针 (-cwminimalprobe) */
 	void RunMinimalVisualProbe();
-
-	/**
-	 * @brief 监听单写者广播的实时世界事件并自动推进声明式任务图谱（DeclarativeQuestSubsystem）
-	 */
-	UFUNCTION()
-	void HandleLiveWorldEvent(const FCWWorldEvent& EmittedEvent);
 };

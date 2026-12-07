@@ -10,6 +10,7 @@
 
 class UCWWorldState;
 class UCWActionRuleSetDataAsset;
+class UCWQuestWebSubsystem;
 
 /**
  * @class UCWActionValidator
@@ -61,21 +62,8 @@ public:
 		bool bWitnessPresent,
 		FString& OutCrimeReason);
 
-	/**
-	 * @brief Step 2 7-Slot 语义后置硬/软门禁校验 (Post-Gate Validation)
-	 *
-	 * 1. 硬门禁：RuleSet 动作原语白名单、[A]/[X] 类型配对、玩家实体背包/金币/禁用态前置校验；
-	 * 2. 软门禁：严格比对目标 NPC 局部认知 (NPCBeliefs) 拆穿伪证（如 Vael 已怀疑下毒时拆穿伪造疫病诊断书）；
-	 * 3. 输出最终裁决 FCWPostGateVerdict，严禁越权与未持物交付。
-	 */
-	static FCWPostGateVerdict ValidateSemanticAction(
-		const UCWWorldState* State,
-		const UCWActionRuleSetDataAsset* RuleSet,
-		const FCWSemanticQueryContext& Context,
-		const FCWSevenSlotOutput& ProposedSlots);
-
 	// -----------------------------------------------------------------------
-	// v3.0 异步认知提案三层防护漏斗 (L1 Schema/Whitelist -> L2 Hard/Soft Gate -> L3 Sanitizer)
+	// v3.0+ 异步认知提案多维防护漏斗 (L1 Schema/Whitelist -> L2 Hard/Soft Gate -> L3 Sanitizer)
 	// -----------------------------------------------------------------------
 
 	/** @brief L1: 从模型原始 JSON 文本解析为 FCWCognitiveProposal（容错 Markdown 代码围栏） */
@@ -90,4 +78,32 @@ public:
 
 	/** @brief L3: 台词安全与防出戏清洗（硬截断、过滤内部 ID 与元游戏词） */
 	static bool SanitizeCognitiveLine(const FString& RawLine, int32 MaxChars, FString& OutCleanLine);
+
+	// -----------------------------------------------------------------------
+	// v4.1 WP-05: 封闭谓词解析 + Pipeline A 任务仲裁官 4D 门禁
+	// -----------------------------------------------------------------------
+
+	/** @brief 严格解析封闭 ECWPredicateOp 枚举（未知运算符返回 false） */
+	static bool ParsePredicateOpStrict(const FString& RawOp, ECWPredicateOp& OutOp);
+
+	/** @brief 校验 ZoneFlagEquals 键是否属于封闭白名单 */
+	static bool IsValidZoneFlagKey(FName FlagKey);
+
+	/** @brief Pipeline A 任务提案 JSON 解析（支持 SchemaVersion=2 与 Forbidden/IsolatedBelief 越界检测） */
+	static bool ParseQuestProposalJson(
+		const FString& RawJson,
+		FCWQuestMutationBatch& OutBatch,
+		int64& OutSnapshotSeqID,
+		bool& bOutAttemptedIsolatedBeliefWrite,
+		FString& OutError);
+
+	/**
+	 * @brief Pipeline A 四维安全门禁校验 (D1 时序 / D2 物理真值 / D3 不可违背公理与认知隔离 / D4 可达性与钩子编译)
+	 */
+	static FCWQuestArbiterVerdict ValidateQuestArbiterProposal(
+		const UCWWorldState* State,
+		const UCWQuestWebSubsystem* QuestWeb,
+		int64 ExpectedSnapshotSeqID,
+		const FString& RawJsonOrEmpty,
+		const FCWQuestMutationBatch* PreParsedBatch = nullptr);
 };

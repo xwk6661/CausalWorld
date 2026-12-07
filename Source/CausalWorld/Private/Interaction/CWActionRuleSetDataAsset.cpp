@@ -1,99 +1,50 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Interaction/CWActionRuleSetDataAsset.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 
-bool UCWActionRuleSetDataAsset::IsVerbAllowed(ECWWorldVerb Verb) const
+bool UCWActionRuleSetDataAsset::IsVerbAllowed(ECWTwoBeatActionType Verb) const
 {
-	if (Verb == ECWWorldVerb::None)
+	if (Verb == ECWTwoBeatActionType::None)
 	{
 		return true;
 	}
 	return AllowedVerbs.Contains(Verb);
 }
 
-UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateMirehavenDefaultRuleSet(UObject* Outer, FName InNPCID)
+UCWActionRuleSetDataAsset* UCWActionRuleSetDataAsset::CreateFromContentRegistry(UObject* Outer, FName InNPCID, const UObject* WorldContext)
 {
 	UCWActionRuleSetDataAsset* Asset = NewObject<UCWActionRuleSetDataAsset>(Outer ? Outer : GetTransientPackage());
 	Asset->NPCID = InNPCID;
-	Asset->AllowedVerbs.Add(ECWWorldVerb::None);
+	Asset->AllowedVerbs.Add(ECWTwoBeatActionType::None);
 
-	if (InNPCID == FName(TEXT("NPC_InquisitorVael")))
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(WorldContext ? WorldContext : Outer))
 	{
-		Asset->AllowedVerbs.Append({
-			ECWWorldVerb::GrantAccess,
-			ECWWorldVerb::TransferItem,
-			ECWWorldVerb::InspectTarget,
-			ECWWorldVerb::DispatchMove,
-			ECWWorldVerb::EngageHostile,
-			ECWWorldVerb::UpdateBelief
-		});
-		Asset->ValidTargets = {
-			FName(TEXT("None")),
-			FName(TEXT("NPC_AbbotCorvus")),
-			FName(TEXT("NPC_ApothecaryNera")),
-			FName(TEXT("NPC_CaravanMasterDorn")),
-			FName(TEXT("Zone_ApothecaryCellar")),
-			FName(TEXT("Zone_GreatHall")),
-			FName(TEXT("Gate_StudyDoor")),
-			FName(TEXT("Item_RoyalPass")),
-			FName(TEXT("Item_FakePlagueNote"))
-		};
-	}
-	else if (InNPCID == FName(TEXT("NPC_AbbotCorvus")))
-	{
-		Asset->AllowedVerbs.Append({
-			ECWWorldVerb::GrantAccess,
-			ECWWorldVerb::TransferItem,
-			ECWWorldVerb::UpdateBelief
-		});
-		Asset->ValidTargets = {
-			FName(TEXT("None")),
-			FName(TEXT("Gate_BellTowerSecret")),
-			FName(TEXT("Gate_StudyDoor")),
-			FName(TEXT("Item_BellTowerKey")),
-			FName(TEXT("Item_StudyKey"))
-		};
-	}
-	else if (InNPCID == FName(TEXT("NPC_ApothecaryNera")))
-	{
-		Asset->AllowedVerbs.Append({
-			ECWWorldVerb::GrantAccess,
-			ECWWorldVerb::TransferItem,
-			ECWWorldVerb::PerformService,
-			ECWWorldVerb::DispatchMove,
-			ECWWorldVerb::UpdateBelief
-		});
-		Asset->ValidTargets = {
-			FName(TEXT("None")),
-			FName(TEXT("Item_SedativeVial")),
-			FName(TEXT("Item_AconiteResidue")),
-			FName(TEXT("Item_FakePlagueNote")),
-			FName(TEXT("Item_LockpickSet")),
-			FName(TEXT("Item_ApothecaryNote")),
-			FName(TEXT("Gate_CellarVent"))
-		};
-		Asset->ItemOrServiceCoinCost.Add(FName(TEXT("Item_LockpickSet")), 25);
-		Asset->ItemOrServiceCoinCost.Add(FName(TEXT("Gate_CellarVent")), 15);
-	}
-	else if (InNPCID == FName(TEXT("NPC_CaravanMasterDorn")))
-	{
-		Asset->AllowedVerbs.Append({
-			ECWWorldVerb::GrantAccess,
-			ECWWorldVerb::TransferItem,
-			ECWWorldVerb::ModifyRelation,
-			ECWWorldVerb::EngageHostile,
-			ECWWorldVerb::UpdateBelief
-		});
-		Asset->ValidTargets = {
-			FName(TEXT("None")),
-			FName(TEXT("Gate_StableExit")),
-			FName(TEXT("Item_StableKey")),
-			FName(TEXT("Item_CaravanGold")),
-			FName(TEXT("NPC_InquisitorVael")),
-			FName(TEXT("NPC_AbbotCorvus")),
-			FName(TEXT("NPC_ApothecaryNera"))
-		};
+		if (const FCWSceneNPCSpec* Spec = Registry->FindNPCSpec(InNPCID))
+		{
+			if (const UEnum* VerbEnum = StaticEnum<ECWTwoBeatActionType>())
+			{
+				for (const FName& VerbName : Spec->AllowedVerbs)
+				{
+					const int64 EnumValue = VerbEnum->GetValueByNameString(VerbName.ToString());
+					if (EnumValue != INDEX_NONE)
+					{
+						Asset->AllowedVerbs.AddUnique(static_cast<ECWTwoBeatActionType>(EnumValue));
+					}
+				}
+			}
+			Asset->ValidTargets = Spec->ValidTargets;
+			Asset->AllowedIntents = Spec->AllowedIntents;
+			Asset->AcceptableChipTags = Spec->AcceptableChipTags;
+			Asset->ItemOrServiceCoinCost = Spec->ItemOrServiceCoinCost;
+			return Asset;
+		}
 	}
 
+	// 未知 NPC 默认保底开放基础感知交互，防止阻断通用场景对话
+	Asset->AllowedVerbs.Append({
+		ECWTwoBeatActionType::TransferItem,
+		ECWTwoBeatActionType::UpdateBelief
+	});
 	return Asset;
 }

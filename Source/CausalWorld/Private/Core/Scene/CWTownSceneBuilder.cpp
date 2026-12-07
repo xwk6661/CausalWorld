@@ -9,10 +9,6 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
-#include "Simulation/Quest/CWDeclarativeQuestSubsystem.h"
-#include "Dialogue/CWAgentMind.h"
-#include "Dialogue/CWSemanticProvider.h"
-#include "Dialogue/CWMockSemanticProvider.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
@@ -499,7 +495,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	}
 
 	// 3. Populate Town with Distinct Characters (Find-Or-Spawn: preserve editor-placed NPCs)
-	auto SpawnTownNPC = [&](FName InID, const FString& InName, FName InRole, const FString& InDialoguePath,
+	auto SpawnTownNPC = [&](FName InID, const FString& InName, FName InRole,
 		FVector InLocation, FRotator InRotation, FLinearColor InColor, FName InSmartObjID, FName InTraitTag = NAME_None) -> ACWNPCCharacter*
 	{
 		ACWNPCCharacter* TargetNPC = ExistingNPCs.FindRef(InID);
@@ -508,10 +504,6 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 			if (TargetNPC->DisplayName.IsEmpty())
 			{
 				TargetNPC->DisplayName = FText::FromString(InName);
-			}
-			if (TargetNPC->DialogueScriptRelativePath.IsEmpty())
-			{
-				TargetNPC->DialogueScriptRelativePath = InDialoguePath;
 			}
 			TargetNPC->InitializeDialogue();
 			if (TargetNPC->SpecialStats)
@@ -544,7 +536,6 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 		{
 			NewNPC->NPCID = InID;
 			NewNPC->DisplayName = FText::FromString(InName);
-			NewNPC->DialogueScriptRelativePath = InDialoguePath;
 			NewNPC->SetAvatarColor(InColor);
 			NewNPC->InitializeDialogue();
 
@@ -573,7 +564,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	FRotator RotGuard1 = FRotator(0.f, -90.f, 0.f);
 	ACWNPCCharacter* GuardGreg = SpawnTownNPC(
 		FName(TEXT("Guard_Greg")), TEXT("北门哨卡守卫·格雷格"), FName(TEXT("Faction.Guard")),
-		TEXT("Narrative/Dialogues/NorthGateGuard.dialogue"), PosGuard1, RotGuard1,
+		PosGuard1, RotGuard1,
 		FLinearColor(0.12f, 0.28f, 0.65f), FName(TEXT("SmartObject_Guard_Greg")), FName(TEXT("Trait.Craven")));
 	if (GuardGreg)
 	{
@@ -612,7 +603,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	FRotator RotGuard2 = FRotator(0.f, -90.f, 0.f);
 	ACWNPCCharacter* GuardHans = SpawnTownNPC(
 		FName(TEXT("Guard_Hans")), TEXT("北门哨卡守卫·汉斯"), FName(TEXT("Faction.Guard")),
-		TEXT("Narrative/Dialogues/NorthGateGuard_Hans.dialogue"), PosGuard2, RotGuard2,
+		PosGuard2, RotGuard2,
 		FLinearColor(0.18f, 0.42f, 0.58f), FName(TEXT("SmartObject_Guard_Hans")), FName(TEXT("Trait.Brave")));
 	if (GuardHans)
 	{
@@ -663,7 +654,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	FRotator RotKunesh = FRotator(0.f, SpawnRot.Yaw + 75.f, 0.f);
 	ACWNPCCharacter* DebtorKunesh = SpawnTownNPC(
 		FName(TEXT("NPC_Kunesh")), TEXT("老赖木工·库尼什"), FName(TEXT("Faction.Civilian")),
-		TEXT("Narrative/Dialogues/Kunesh.dialogue"), PosKunesh, RotKunesh,
+		PosKunesh, RotKunesh,
 		FLinearColor(0.55f, 0.38f, 0.22f), FName(TEXT("SmartObject_Kunesh")), FName(TEXT("Trait.Craven")));
 	if (DebtorKunesh)
 	{
@@ -706,7 +697,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	FRotator RotAlena = FRotator(0.f, SpawnRot.Yaw - 45.f, 0.f);
 	ACWNPCCharacter* MerchantAlena = SpawnTownNPC(
 		FName(TEXT("NPC_Alena")), TEXT("杂货商·阿廖娜"), FName(TEXT("Faction.Merchant")),
-		TEXT("Narrative/Dialogues/Alena.dialogue"), PosAlena, RotAlena,
+		PosAlena, RotAlena,
 		FLinearColor(0.85f, 0.55f, 0.15f), FName(TEXT("SmartObject_Alena")));
 	if (MerchantAlena)
 	{
@@ -745,7 +736,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	FRotator RotRadim = FRotator(0.f, SpawnRot.Yaw + 180.f, 0.f);
 	ACWNPCCharacter* BailiffRadim = SpawnTownNPC(
 		FName(TEXT("NPC_Radim")), TEXT("治安官·拉迪姆"), FName(TEXT("Faction.Guard")),
-		TEXT("Narrative/Dialogues/BailiffRadim.dialogue"), PosRadim, RotRadim,
+		PosRadim, RotRadim,
 		FLinearColor(0.68f, 0.12f, 0.18f), FName(TEXT("SmartObject_Radim")));
 	if (BailiffRadim)
 	{
@@ -795,7 +786,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 	FRotator RotFritz = FRotator(0.f, -40.f, 0.f);
 	ACWNPCCharacter* FenceFritz = SpawnTownNPC(
 		FName(TEXT("NPC_Fritz")), TEXT("黑市掮客·弗里茨"), FName(TEXT("Faction.Outlaw")),
-		TEXT("Narrative/Dialogues/Fritz.dialogue"), PosFritz, RotFritz,
+		PosFritz, RotFritz,
 		FLinearColor(0.32f, 0.15f, 0.45f), FName(TEXT("SmartObject_Fritz")));
 	if (FenceFritz)
 	{
@@ -1021,74 +1012,7 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 		SpawnThematicProp(World, SnapItemToGround(PosKunesh - Forward * 130.0f + Right * 110.0f), FRotator::ZeroRotator, TEXT("WineBarrel"));
 	}
 
-	// 4. 预置《城镇暗流：失窃烛台与哨卡戒严》声明式任务图谱 (Declarative Quest Graph)
-	if (GM->QuestSubsystem)
-	{
-		GM->QuestSubsystem->RegisteredNodes.Empty();
-		GM->QuestSubsystem->LinearNodeOrder.Empty();
-		GM->QuestSubsystem->NodeStates.Empty();
-
-		// 阶段 0: 调查起点 - 城镇漫游与哨卡戒严现状
-		FCWQuestCandidateNode NodeStart;
-		NodeStart.NodeID = FName(TEXT("Node_NorthGate_Start"));
-		NodeStart.TargetNPCID = NAME_None;
-		NodeStart.NodeHintText = FText::FromString(TEXT("城镇哨卡戒严，探寻通关出城的途径。"));
-		GM->QuestSubsystem->RegisterNode(NodeStart);
-
-		// 阶段 1: 线索支线 - 西街木工坊查访 (库尼什)
-		FCWQuestCandidateNode NodeKunesh;
-		NodeKunesh.NodeID = FName(TEXT("Node_Investigate_Kunesh"));
-		NodeKunesh.TargetNPCID = FName(TEXT("NPC_Kunesh"));
-		NodeKunesh.JumpablePolicy = ECWJumpablePolicy::Full;
-		NodeKunesh.NodeHintText = FText::FromString(TEXT("西街木工坊的库尼什神色慌张，可搜查工作台欠据或当面对质。"));
-		NodeKunesh.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Inquire"), false));
-		NodeKunesh.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Accuse"), false));
-		GM->QuestSubsystem->RegisterNode(NodeKunesh);
-
-		// 阶段 2: 官方途径 - 执政司审讯与领主悬赏 (拉迪姆)
-		FCWQuestCandidateNode NodeRadim;
-		NodeRadim.NodeID = FName(TEXT("Node_Approach_Bailiff"));
-		NodeRadim.TargetNPCID = FName(TEXT("NPC_Radim"));
-		NodeRadim.JumpablePolicy = ECWJumpablePolicy::Full;
-		NodeRadim.NodeHintText = FText::FromString(TEXT("治安官拉迪姆正在悬赏失窃银烛台，可呈递赃物换取合规通行手谕。"));
-		NodeRadim.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Negotiate"), false));
-		NodeRadim.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Inquire"), false));
-		GM->QuestSubsystem->RegisterNode(NodeRadim);
-
-		// 阶段 3: 黑市走私 - 暗巷掮客弗里茨 (弗里茨)
-		FCWQuestCandidateNode NodeFritz;
-		NodeFritz.NodeID = FName(TEXT("Node_Fence_Blackmarket"));
-		NodeFritz.TargetNPCID = FName(TEXT("NPC_Fritz"));
-		NodeFritz.JumpablePolicy = ECWJumpablePolicy::Full;
-		NodeFritz.NodeHintText = FText::FromString(TEXT("东巷黑市掮客弗里茨愿意接盘银烛台，换取大额金币与脱逃路线。"));
-		NodeFritz.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Bribe"), false));
-		NodeFritz.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Negotiate"), false));
-		GM->QuestSubsystem->RegisterNode(NodeFritz);
-
-		// 阶段 4: 终局收束 - 北门哨卡放行检定 (Forbidden 叙事危机关键节点)
-		FCWQuestCandidateNode NodeGate;
-		NodeGate.NodeID = FName(TEXT("Node_Confront_NorthGate"));
-		NodeGate.TargetNPCID = FName(TEXT("Guard_Greg"));
-		NodeGate.JumpablePolicy = ECWJumpablePolicy::Forbidden;
-		NodeGate.NodeHintText = FText::FromString(TEXT("北门哨卡：出示公堂手谕、双重证据闭环、金钱买通或徒手武力迫使其放行。"));
-		NodeGate.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Persuade"), false));
-		NodeGate.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Intimidate"), false));
-		NodeGate.ContractDSL.AllowedIntents.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Intent.Bribe"), false));
-		GM->QuestSubsystem->RegisterNode(NodeGate);
-
-		// 阶段 5: 最终通关 - 城门大开
-		FCWQuestCandidateNode NodeSuccess;
-		NodeSuccess.NodeID = FName(TEXT("Node_Gate_Passed"));
-		NodeSuccess.TargetNPCID = NAME_None;
-		NodeSuccess.JumpablePolicy = ECWJumpablePolicy::Full;
-		NodeSuccess.NodeHintText = FText::FromString(TEXT("北门哨卡路障已撤除，顺利通关出城！"));
-		GM->QuestSubsystem->RegisterNode(NodeSuccess);
-
-		GM->QuestSubsystem->CurrentActiveNodeID = FName(TEXT("Node_NorthGate_Start"));
-		GM->QuestSubsystem->CurrentStage = 1;
-		UE_LOG(LogCW, Display, TEXT("   Pre-registered 5 Parallel Solution Nodes into DeclarativeQuestSubsystem for NorthGatePass."));
-	}
-
+	// 4. L_Town 归档场景（旧版任务注册已随 WP-04 收口退役）
 	// Trigger initial AutoSave (Skyrim-style: milestone save upon starting/entering world)
 	if (GM->SaveManager)
 	{
