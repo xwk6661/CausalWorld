@@ -1,16 +1,17 @@
-# 黑盐修道院沙盒与对话管线规约
+# 黑盐修道院沙盒与对话管线规约（Step 2 时期 · 部分章节已转历史）
 
-> **文档性质**：《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）的关卡部署、**现行动态语境对话主链路**、7-Slot 遗留链路契约与两拍演出规约。
+> **文档性质**：《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）的关卡部署、三区拓扑与 NPC 角色卡、两拍演出制与防软锁矩阵；**7-Slot / Stage 2 / OfferTray 相关章节已随 v4.1 R2 WP-04 删除，仅作历史契约溯源**。
 > **适用对象**：UE5 客户端主程、关卡策划、系统策划、内容配置与 QA 自动化工程师。
 > **工程基准**：UE 5.6 C++ / Windows PC Standalone。
 >
-> **⚠️ 阅读前必看（现行 / 遗留分界）**：
-> * **现行主链路**：玩家按 `E` → `UCWDialogueSession::GetAvailableChoices()`（`bUseDynamicContextMode = true`）实时生成 2~4 个语境选项 → 高显著性事件触发 `UCWCognitiveScheduler` → `RequestCognitivePlanAsync` → `Epoch/SeqID/三层门禁` → 行为树 + 预烘焙 `GreetingBrief`（0ms 读缓存）+ `CWDialogueRuleDB.csv` 规则库。详见 [§1.1](#11-场景目标与-ai-的真实位置) 与 [§2.1](#21-现行动态语境对话契约与延迟掩盖机制)。
-> * **遗留在线（非主链路，勿新增依赖）**：7-Slot `[T][M][E][F][R][A][X]` 语义路由、Stage 2 后置润色（`cw.Semantic.PostGatePolish`，默认 `1`）、`UCWOfferTrayWidget` 筹码盘。`L_Town` 与 `step2_mirehaven` 仍覆盖，修道院对话顶栏仍有入口。**处置待裁定，见 [01 §5.5 D1](01_研发状态与交接看板.md)。** 相关章节：§1.2 行 1~3、§2.1(遗留)、§2.2、§2.3、§6。
+> **⚠️ 阅读前必看（2026-12-07 v4.1 R2 现状校正）**：
+> * **现行主链路**：玩家按 `E` → `UCWDialogueSession::GetAvailableChoices()`（`bUseDynamicContextMode = true`）实时生成 2~4 个语境选项 → 高显著性事件 → **管线 B `UCWNPCStrategyService::RequestCognitivePlanAsync`**（原 `UCWCognitiveScheduler` 已删除，其冷却/承诺期/Single-Flight 语义由新服务承接）→ **四维门禁（D1 时序 / D2 物理真值 / D3 硬约束与值级锚定 / D4 可达性编译）** → 行为树 + `UCWTwoBeatExecutionService` 两拍演出 + 预烘焙 `GreetingBrief`（0ms 读缓存）+ `CWDialogueRuleDB.csv` 规则库。
+> * **已删除（本文对应章节仅作历史记录，`MUST NOT` 作为施工依据）**：7-Slot `[T][M][E][F][R][A][X]` 语义路由、Stage 2 后置润色（`cw.Semantic.PostGatePolish`）、`UCWOfferTrayWidget` 筹码盘。对应 §2.1L、§2.2、§六、§7.2。**裁定与执行凭证见 [01 §5.5](01_研发状态与交接看板.md) 与 §1.3b。**
+> * **现行内容配置口径**：修道院已迁为 `Content/ContentPacks/MirehavenAbbey.json`，Schema 见 [09](09_世界内容包Schema.md)，谓词与记忆见 [10](10_封闭谓词与三层记忆Schema.md)，提案协议见 [11](11_动态任务提案协议.md)。
 >
-> **更新日期**：2026-12-03（按三态口径校准：确立动态语境为现行主链路，7-Slot 与后置润色降为遗留路径）
-> **信源等级**：B 类工程规约（`L_MirehavenAbbey` 部署与对话管线的唯一权威定义；整体进度与三态口径以 [01_研发状态与交接看板.md](01_研发状态与交接看板.md) 为准）。
-> **关联文档**：[01_研发状态与交接看板.md](01_研发状态与交接看板.md)（**三态口径与待裁定项**）｜[03_C++源码架构与模块导读.md](03_C++源码架构与模块导读.md)（§十 调用拓扑）｜[05_关卡内容与对话脚本配置指南.md](05_关卡内容与对话脚本配置指南.md)｜[测试场景委托与交接规约.md](专项_动画与外包规约/测试场景委托与交接规约.md)｜[02_环境构建与自动化测试规约.md](02_环境构建与自动化测试规约.md)（双闭环门禁）。
+> **更新日期**：2026-12-07（v4.1 R2 校正：`UCWCognitiveScheduler` → `UCWNPCStrategyService`；7-Slot / Stage 2 / OfferTray 章节标记为历史）
+> **信源等级**：B 类工程规约（修道院关卡设定与两拍演出制的唯一权威定义；整体进度、三态口径与内容包 Schema 分别以 [01](01_研发状态与交接看板.md) / [09](09_世界内容包Schema.md) 为准）。
+> **关联文档**：[01_研发状态与交接看板.md](01_研发状态与交接看板.md)（**三态口径与裁定结果**）｜[09_世界内容包Schema.md](09_世界内容包Schema.md)（现行内容包）｜[03_C++源码架构与模块导读.md](03_C++源码架构与模块导读.md)｜[05_关卡内容与对话脚本配置指南.md](05_关卡内容与对话脚本配置指南.md)｜[02_环境构建与自动化测试规约.md](02_环境构建与自动化测试规约.md)（双闭环门禁）。
 
 ---
 
@@ -22,7 +23,7 @@
   - [1.3 能力落地对照总览](#13-能力落地对照总览)
 - [第二章：对话管线、异步调度与两拍演出制](#第二章对话管线异步调度与两拍演出制)
   - [2.1 现行动态语境对话契约与延迟掩盖机制](#21-现行动态语境对话契约与延迟掩盖机制)
-  - [2.1L 遗留：7-Slot 筹码组合盘契约](#21l-遗留7-slot-筹码组合盘契约)
+  - [2.1L 历史（已删除）：7-Slot 筹码组合盘契约](#21l-历史v41-r2-已删除7-slot-筹码组合盘契约)
   - [2.2 通用开放世界七槽封闭枚举权威表（遗留链路参考）](#22-通用开放世界七槽封闭枚举权威表遗留链路参考)
   - [2.3 标准异步 HTTP、双层 Action Gate 与两拍演出制](#23-标准异步-http双层-action-gate-与两拍演出制two-beat-execution)
 - [第三章：三区紧凑空间拓扑、静态入图与 4 名高反差原型 NPC 部署](#第三章三区紧凑空间拓扑静态入图与-4-名高反差原型-npc-部署)
@@ -70,14 +71,16 @@
 
 | 编号 | 硬性边界 | 现行执行标准 | 状态 |
 |---|---|---|---|
-| **1** | **严禁自由打字** | 前端无打字框。修道院 4 NPC 走 `SetDynamicContextMode(true)`：`GreetingBrief`（0ms 缓存）+ 2~4 个实时生成选项（试探近况 / `[出示：X]` / `[告知：线索]` / 职能动作）。`L_Town` 仍走 `.dialogue` 分支 + 筹码盘入口。 | 现行（修道院）/ 遗留（`L_Town`） |
-| **2** | **异步 API + 确定性兜底** | 认知链路走 `RequestCognitivePlanAsync`（3.5s 硬超时、`temperature 0.25`、`max_tokens ≤256`）；无 Key 或连续 3 次失败 → 熔断 → `DeterministicUtility` 0ms。7-Slot 链路另有 `cw.Semantic.UseMock` 双轨（遗留）。 | 现行 |
-| **3** | **门禁优先，AI 只提案** | `Epoch 校验 → SeqID 漂移重验 → L1 白名单/钳位 → L2 职能硬门禁 + `EPISTEMIC_LEAK` → L3 台词清洗`。任一层失败即丢弃并降级。**Stage 2 后置润色仅存在于 7-Slot 遗留链路。** | 现行（三层门禁）/ 遗留（Stage 2） |
+| **1** | **严禁自由打字** | 前端无打字框。修道院 4 NPC 走 `SetDynamicContextMode(true)`：`GreetingBrief`（0ms 缓存）+ 2~4 个实时生成选项（试探近况 / `[出示：X]` / `[告知：线索]` / 职能动作）。`L_Town` 已冻结为历史基线，`.dialogue` 分支与筹码盘入口已于 WP-04 删除。 | 现行（修道院） |
+| **2** | **异步 API + 确定性兜底** | 管线 B `UCWNPCStrategyService::RequestCognitivePlanAsync`（4s 硬超时、`temperature 0.25`、`MaxTokens=320`、`bDisableThinking=true`、并发 ≤4、8s 冷却 + Single-Flight）；无 Key 或连续失败 → 熔断 → `DeterministicUtility` 0ms。`cw.Semantic.UseMock` 双轨开关已随 WP-04 删除。 | 现行 |
+| **3** | **门禁优先，AI 只提案** | `Epoch/SeqID 漂移重验 → D1 时序 → D2 物理真值 → D3 硬约束与值级锚定（`REJECT_EPISTEMIC_UNANCHORED`）→ D4 谓词与钩子可达性编译 → L3 台词清洗`。任一层失败即丢弃并降级。Stage 2 后置润色已随 WP-04 删除。 | 现行（四维门禁） |
 | **4** | **紧凑体量与防绕过** | 4 NPC（+1 尸体容器 `Corpse_Messenger`）/ 9 件一物多用物品 / 3 区域（1.15x 扩宽、`MirehavenFloor` 防闪烁）；交互提示悬浮于三维锚点正上方；核心出口 `Gate_BellTowerSecret` / `Gate_StableExit` 禁止开锁器撬开。 | 现行 |
 
 ## 1.3 能力落地对照总览
 
-| 能力域 | 现行主链路（✅ 已实装 + 回归覆盖） | 遗留在线（⚠️ 非主链路） |
+> **现状校正（2026-12-07）**：下表"遗留在线"一列已随 WP-04 全部删除（`Source/` 0 处引用），保留该列仅用于对照历史演进，**不代表仍有代码在线**。现行实现位置以 [01 §1.1](01_研发状态与交接看板.md) 为准。
+
+| 能力域 | 现行主链路（✅ 已实装 + 回归覆盖） | 历史对照（❌ 已删除） |
 |---|---|---|
 | **对话入口** | `UCWDialogueSession::GetAvailableChoices()` 动态生成 + `ResolveDynamicOpeningText()` 0ms 开场白 | `.dialogue` 分支钻取（`ParentTopicID`）、筹码盘入口 |
 | **AI 调用** | `RequestCognitivePlanAsync`（事件驱动、NPC 幕后） | `RequestSemanticRouteAsync` + `RequestPostGatePolishAsync` |
@@ -108,9 +111,9 @@
 
 > **已知硬编码**：选项 ②③④ 的物证判定、4 条 claim 候选与 `Truth.ItemPlanted.*` 全名写死在 `CWDialogueSession.cpp` 内，为关卡专用，已登记 [01 §5.5 D3](01_研发状态与交接看板.md)。
 
-## 2.1L 遗留：7-Slot 筹码组合盘契约
+## 2.1L 历史（v4.1 R2 已删除）：7-Slot 筹码组合盘契约
 
-> ⚠️ **本节描述遗留链路**，`L_Town` 与回归测试仍在使用，但**不是**修道院主链路，`MUST NOT` 在其上新增玩法依赖。
+> ⚠️ **本节为历史契约记录**：`UCWOfferTrayWidget` / `CWHUDOfferTrayOverlay` 与 7-Slot 协议串已于 2026-12-07（WP-04）从代码中彻底删除，`Source/` 内 0 处实际引用。本节仅用于理解旧版交互与回归用例来历，`MUST NOT` 作为任何新功能的施工依据；现行对话交互见 §2.1 与 [09_世界内容包Schema.md](09_世界内容包Schema.md)。
 
 玩家从对话顶栏按钮切入三栏组合区：
 1. **通用意图槽 `[Intent]`（6 档）**：`RequestAccess` / `TradeOrOffer` / `PersuadeOrNegotiate` / `IntimidateOrExtort` / `ExposeOrAccuse` / `RequestService`。
@@ -123,7 +126,7 @@
 ```
 延迟掩盖：切入 `Contemplating` 姿态（约 0.6~0.8s）+ `Esc` 取消 `CancelRequest()`。
 
-## 2.2 通用开放世界七槽封闭枚举权威表（遗留链路参考）
+## 2.2 通用开放世界七槽封闭枚举权威表（历史参考 · 枚举已随 7-Slot 删除）
 
 > **通用化升级核心**：旧版 M1 `[G]`（`MissLethalState`）及早期委托稿 `[A]`（`Search`/`Arrest`）过分偏重“刑侦破案”题材，难以直接复用至商人、工匠、治疗师、护卫调度与阵营外交。Phase 2 将 `[G]` 泛化为 **`[R]` RationaleCode**，将 `[A]` 扩展为 **9 档领域无关开放世界动词 `Verb.*`**，保证同一协议栈可横跨全开放世界玩法复用（兼容旧 M1 枚举别名）。
 
@@ -328,7 +331,9 @@ sequenceDiagram
 
 ---
 
-# 第六章：门禁后置受控台词工程与两拍短祈使装配
+# 第六章：门禁后置受控台词工程与两拍短祈使装配（历史章节 · Stage 2 已删除）
+
+> ⚠️ **现状校正**：Stage 2 后置润色（`cw.Semantic.PostGatePolish`）与 7-Slot 符号决策已于 WP-04 删除，本章保留的"方向一确定性装配 + 两拍短祈使"仍是现行有效机制（由 `UCWTwoBeatExecutionService` + `CWTextAssembler` 承担）；凡提及 `RequestPostGatePolishAsync` / `FCWPostGatePolishContext` / `cw.Semantic.PostGatePolish` 之处均为历史实现，现行 LLM 文本生成见 [11_动态任务提案协议](11_动态任务提案协议.md)（管线 A 768tok / 管线 B 320tok）。
 
 ## 6.1 管线位置：严格消费 `FCWPostGateVerdict` 与二段式实现路线（方向二主用 / 方向一保留）
 
@@ -388,18 +393,18 @@ struct FCWNPCDialogueState
 
 | 任务项 | 涉及模块 | 状态 |
 |---|---|---|
-| **1. 异步认知规划（现行）** | `CWCognitiveScheduler`, `CWNPCCognitiveComponent`, `CWDialogueSession` | ✅ `RequestCognitivePlanAsync` + Epoch/SeqID/三层门禁 + 两拍 + `GreetingBrief` 缓存；`step3_cognitive` 覆盖 |
+| **1. 异步认知规划（现行）** | `UCWNPCStrategyService`, `CWNPCCognitiveComponent`, `CWDialogueSession` | ✅ `RequestCognitivePlanAsync`（原 `CWCognitiveScheduler` 已删除）+ 四维门禁 + 两拍 + `GreetingBrief` 缓存；`step3_cognitive` / `wp08_strategy_ab` 覆盖 |
 | **2. 动态语境对话（现行）** | `CWDialogueSession`, `CWHUDDialogueOverlay` | ✅ 3 类选项实时生成 + 0ms 开场白 + 栽赃举报解锁 |
 | **3. 双层状态与关系矩阵** | `CWWorldState`, `CWWorldSimulation`, `CWActionValidator`, `CWActionRuleSetDataAsset` | ✅ `WorldTruth`、`IsolatedNPCBeliefs`、`RelationMatrix`、`PlantItem`、`DestroyItemWithTruth` |
 | **4. 反向塞物与交互扩展** | `CWInteractionFlowDispatcher`, `CWHUDDialogueOverlay`, `CWInteractableActor` | ✅ `[Steal / Plant]` 双向扒窃 UI、`bIsPlanted`、`Fireplace`/`Corpse`/`WoodDoor`/`VentHatch` 专用交互 + 45s 掉包拆穿 |
 | **5. 两拍 BT 演出与火并** | `CWAIController`, `CWNPCCharacter`, `CWBTTask*` | ✅ `InspectTarget` / `DispatchMove` / `EngageHostile` 两拍 + `NotifyTwoBeatInspectionSettled` 二次认知；`RelationMatrix ≤ -50` 触发火并 |
 | **6. 遥测看板** | `CWCausalTelemetryWidget` | ✅ 已落地（`F8`，0-Tick + `UInvalidationBox`） |
-| **7. 7-Slot 语义路由 + 筹码盘（遗留）** | `CWAgentMind`, `CWSemanticProvider`, `CWOfferTrayWidget`, `CWDialogueRuleDB` 之外的 `DT_*.csv` | ⚠️ 仍编译在线，`L_Town` 与 `step2_mirehaven` 覆盖；**处置待裁定（[01 §5.5 D1](01_研发状态与交接看板.md)）** |
+| **7. 7-Slot 语义路由 + 筹码盘（已删除）** | ~~`CWAgentMind`, `CWSemanticProvider`, `CWOfferTrayWidget`~~ | ✅ **2026-12-07 WP-04 已彻底删除**（`Source/` 0 处引用）；旧用例已由 `wp05_questweb` 封闭谓词/仲裁断言取代 |
 | **8. 静态入图与双回归验真** | `CWGameModeBase`, `CWBenchmarkRunner`, `L_MirehavenAbbey`, `Run_*.bat` | ✅ `bake_mirehaven_abbey.py` + `step2_mirehaven`（TC-01~15）+ `step3_cognitive`（Suites A/B/C）+ 9 机位探针 |
 
-## 7.2 15 组回归用例矩阵（TC-01 ~ TC-15，**全部为遗留 7-Slot 链路用例**）
+## 7.2 15 组回归用例矩阵（TC-01 ~ TC-15，**历史 7-Slot 链路用例 · 已由 wp05_questweb 接管**）
 
-> ⚠️ **口径说明**：下表全部以"筹码组合盘输入 → 7-Slot 输出"为形式，验证的是**遗留链路**。它们仍是有效的门禁安全性与世界状态断言（`INVALID_AUTH` 拦截、栽赃两拍、关系火并、软锁自愈），**但不代表玩家当前在修道院的实际交互路径**（现行为动态语境选项 + 认知规划）。减法裁定后需重新评估此表的去留。
+> ⚠️ **口径说明**：下表全部以"筹码组合盘输入 → 7-Slot 输出"为形式，验证的是**已于 WP-04 删除的历史链路**。其中仍然有效的世界状态断言（`INVALID_AUTH` 拦截、栽赃两拍、关系火并、软锁自愈）已迁入 `step2_mirehaven`（内容包 + 两拍）与 `wp05_questweb`（封闭谓词 + 四维门禁）两套现行回归；本表仅作历史用例溯源，`MUST NOT` 据此恢复 7-Slot 输入路径。
 
 > 说明：下表输入形式均为**遗留链路的筹码组合盘自由点选**（非修道院当前体验路径）。TC-11~TC-13 同时作为无头回归与双层门禁强拦截测试基线；`Verb.InspectTarget`/`DispatchMove`/`EngageHostile` 均按两拍演出验证——两拍与门禁本身在现行认知链路中共用。
 
@@ -427,8 +432,8 @@ struct FCWNPCDialogueState
 |---|---|---|
 | **G-A（静态入图与寻路）** | `L_MirehavenAbbey.umap` 三区建筑（1.15x 扩容 + 防 Z-Fighting）、`Dynamic` NavMesh 与 4 NPC/1 尸体/9 物品摆位 | ✅ 已通过：`Run_Mirehaven_Probe.bat` 9 张探针截图（`Mirehaven_01~08` 含 `06b`）实看校准，无悬空/穿地与闪烁 |
 | **G-B（数据表与 Linter）** | `DT_EntityDisplayNames`、`DT_Dialogue_L1_Hero`、`DT_Dialogue_L2_Micro`、`Mirehaven_*.dialogue` 及 `Scripts/lint_mirehaven_dialogue.py` | ✅ 已通过：`Content/Narrative/DataTables/*.csv` 零报错 |
-| **G-C（无头自动化回归）** | `Run_Immersion_Benchmark.bat`（`tes_features` 14 套 + `step2_mirehaven` 覆盖 TC-01~TC-15 + `step3_cognitive` Suites A/B/C） | ✅ 三份报告全部 **PASS**（`Regression_Summary.json` / `_Step2` / `_Step3`） |
-| **G-D（异步调度、API 与日志）** | 认知链路 `cw.Cognitive.Mode 0`（3.5s 超时 + 熔断）；遗留链路 `cw.Semantic.UseMock 0`（非思考模式、`ReqId` 兜底、Esc 取消）、`AI_Interactions.log` 追踪、潜行防漏洞 | ✅ 三层门禁覆写、两拍演出、防漏洞与全链路日志已落地；✅ Telemetry HUD 已落地 |
+| **G-C（无头自动化回归）** | `Run_Immersion_Benchmark.bat`（`tes_features` 14 套 + `step2_mirehaven` + `step3_cognitive` + `wp05`~`wp09`，共 8 条脚本场景） | ✅ 报告全部 **PASS**（`Regression_Summary.json` / `_Step2` / `_Step3` / `_WP05`~`_WP09`） |
+| **G-D（异步调度、API 与日志）** | 认知链路 `cw.Cognitive.Mode 0`（管线 B 4s 超时 / 320tok / 并发 ≤4 + 熔断）；~~遗留链路 `cw.Semantic.UseMock 0`~~（已删除）、`AI_Interactions.log` 追踪、潜行防漏洞 | ✅ 四维门禁、两拍演出、防漏洞与全链路日志已落地；✅ Telemetry HUD 已落地 |
 | **G-E（性能与防疲劳）** | Unreal Insights 抓帧 + 连续对话防复读验证 | ✅ Ring Buffer 防复读与 `UInvalidationBox` 架构已就绪；⬜ **未完成**：Unreal Insights 抓帧成片（[01 §5.5 D7](01_研发状态与交接看板.md)） |
 
 ---

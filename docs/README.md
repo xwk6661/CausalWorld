@@ -9,13 +9,13 @@
 
 自 v3.0 重构起，仓库内存在"现行主链路 / 遗留仍在线 / 未实装"三种状态。**任何文档描述某能力时，必须能对应到下表某一栏**，否则视为过期表述。
 
-| 状态 | 含义 | 判定方式 | 当前条目 |
+| 状态 | 含义 | 判定方式 | 当前条目（2026-12-07 v4.1 R2 校准） |
 | :--- | :--- | :--- | :--- |
-| **现行** | 玩家实际体验走这条路径，且有回归覆盖 | 主链路调用 + 对应 Benchmark 断言 | 动态语境选项生成器、`GreetingBrief` 预烘焙、`UCWCognitiveScheduler` 全链路、三层门禁、单写者、Telemetry |
-| **遗留在线** | 代码仍编译、仍有入口或测试覆盖，但不是主链路 | 全局搜索符号仍命中非 Benchmark 调用点 | 7-Slot `[T][M][E][F][R][A][X]` 语义路由、Stage 2 后置润色、`UCWOfferTrayWidget` 筹码盘、`.dialogue` 分支树、`Mirehaven_Topics.csv` 话题卡 |
+| **现行** | 玩家实际体验走这条路径，且有回归覆盖 | 主链路调用 + 对应 Benchmark 断言 | `UCWQuestWebSubsystem` 动态任务网络、双内容包（`MirehavenAbbey.json` / `BlackRiverTrade.json`）、双核管线 A `UCWQuestArbiterService` + B `UCWNPCStrategyService`、四维门禁与值级锚定、三层记忆、确定性 HTN、`UCWSpatialRegistrySubsystem`、动态语境选项 + 两拍演出、单写者与 `EventLog` 环形窗、`F8` 遥测 |
+| **遗留在线** | 代码仍编译、仍有入口或测试覆盖，但不是主链路 | 全局搜索符号仍命中非 Benchmark 调用点 | **已清零**：7-Slot `[T][M][E][F][R][A][X]`、Stage 2 后置润色、`UCWOfferTrayWidget`、`.dialogue` 分支树、`Mirehaven_Topics.csv` 话题卡、`UCWDeclarativeQuestSubsystem`、`UCWCognitiveScheduler` 均已删除（`Source/` 内 0 处实际引用，仅 `CWNPCStrategyService.h` 保留一行"接管自"注释） |
 | **未实装** | 文档曾提及但代码中不存在 | 全局搜索为 0 命中 | 网络复制 / RPC、`AsyncTask` 后台推理线程、打包产物与 CI、音频资产 |
 
-> **遗留项的处置不由本索引决定**，统一收敛在 [01 看板 §5.5 待裁定清单](B_工程规约/01_研发状态与交接看板.md)，等待后续 Agent 按判据裁定。
+> **减法裁定已于 2026-12-07 全部执行完毕**（[01 看板 §5.5](B_工程规约/01_研发状态与交接看板.md) 为裁定结果登记表，不再是待裁定清单）。因此 `04` / `05` 两份文档中涉及 7-Slot、Stage 2、`.dialogue`、话题卡的章节已转为**历史契约记录**，现行内容配置口径以 `09` / `10` / `11` 为准。
 
 ---
 
@@ -36,14 +36,17 @@ Agent 或接手工程师在修改代码、配置资产、编译测试前 **MUST*
 | 序号 | 文档 | 唯一管辖范围（Single Source of Truth） | 适用时机 |
 | :--- | :--- | :--- | :--- |
 | **00** | [00_文档维护规约](B_工程规约/00_文档维护规约.md) | A/B 隔离规范、唯一定义原则、AI 状态声明约束、提交前自检标准 | 新增、修改或归档任何文档前 |
-| **01** | [01_研发状态与交接看板](B_工程规约/01_研发状态与交接看板.md) | 现行阶段进度、已定案决策、工程红线、**§5.5 待裁定减法清单** | **每次新会话开工必读第一份** |
+| **01** | [01_研发状态与交接看板](B_工程规约/01_研发状态与交接看板.md) | 现行阶段进度、已定案决策、工程红线、**§5.5 减法裁定结果登记** | **每次新会话开工必读第一份** |
 | **02** | [02_环境构建与自动化测试规约](B_工程规约/02_环境构建与自动化测试规约.md) | Device A/B 构建隔离、UBT 编译命令、长任务响应式唤醒铁律、无头回归与视觉探针门禁 | 任何编译、测试、截图验收时 |
 | **03** | [03_C++源码架构与模块导读](B_工程规约/03_C++源码架构与模块导读.md) | UE C++ 架构拆分与命名规范（§1.5）、源码分层、核心类职责、**现行/遗留调用拓扑** | 阅读或新建/修改 `Source/CausalWorld/` 代码时 |
-| **04** | [04_黑盐修道院与对话管线规约](B_工程规约/04_Step2_黑盐修道院与7Slot规约.md) | 修道院沙盒设定、**现行动态语境对话主链路**、7-Slot 遗留链路契约、两拍演出、`TC-01~15` 用例 | 维护对话/认知运行时时 |
-| **05** | [05_关卡内容与对话脚本配置指南](B_工程规约/05_关卡内容与对话脚本配置指南.md) | `Find-Or-Spawn` 规范、地面贴合公式、NPC/物品配置、`.dialogue` 语法（**当前仅 `L_Town` 主用**） | 编辑关卡或 `.dialogue` 脚本时 |
+| **04** | [04_黑盐修道院与对话管线规约](B_工程规约/04_Step2_黑盐修道院与7Slot规约.md) | 修道院沙盒设定、三区拓扑与 NPC 角色卡、两拍演出制、防软锁矩阵（**7-Slot / Stage 2 / OfferTray 章节已随 WP-04 删除，仅作历史契约溯源**） | 维护修道院关卡设定与两拍演出时（新内容配置请读 09） |
+| **05** | [05_关卡内容与对话脚本配置指南](B_工程规约/05_关卡内容与对话脚本配置指南.md) | `Find-Or-Spawn` 规范、地面贴合公式、物品/容器与 NPC 配置、罗盘 POI（**第五章 `.dialogue` DSL 已随 WP-04 删除，仅作历史语法溯源**） | 编辑关卡、物品、NPC 配置时（对话内容请读 09 / 11） |
 | **06** | [06_类魂战斗与纯徒手配置指南](B_工程规约/06_类魂战斗与纯徒手配置指南.md) | 纯徒手锁定与多武器重装流程、战斗手感唯一参数表、解剖学骨骼扫掠与类魂 AI 配置 | 调整战斗数值或招式资产时 |
 | **07** | [07_UE5工程避坑手册](B_工程规约/07_UE5工程避坑手册.md) | 42 项全生命周期排坑事故根因与工业化资产命名规范 | 遇到崩溃、输入失灵、编译阻塞、重定向畸变时 |
 | **08** | [08_最小接入示例](B_工程规约/08_最小接入示例.md) | `UCWSceneDefinitionDataAsset` 数据结构、`SetupFromDefinition` 装配契约、`minimal_sandbox` 用例 | 需要"不写 C++ 接入一张新关卡"时 |
+| **09** | [09_世界内容包Schema](B_工程规约/09_世界内容包Schema.md) | v4.1 R2 世界内容包 JSON Schema（`SchemaVersion=2`、`DefaultPackages`、工位、领地规则、HTN 方法表、`QuestFrames`） | 设计或校验 `Content/ContentPacks/*.json` 时 |
+| **10** | [10_封闭谓词与三层记忆Schema](B_工程规约/10_封闭谓词与三层记忆Schema.md) | `ECWPredicateOp`、`FCWPredicateGroup`（组内 AND/组间 OR）、有界 `EventLog`、三层记忆与相关性检索 | 实现或校验谓词求值、世界账本与记忆组件时 |
+| **11** | [11_动态任务提案协议](B_工程规约/11_动态任务提案协议.md) | 双核 LLM JSON 提案协议、四维门禁裁决码、值级锚定（`REJECT_EPISTEMIC_UNANCHORED`）与会话预算档位 | 实现或测试管线 A/B 与四维门禁时 |
 
 ### 专项与外包规约（低频按需读取）
 
@@ -57,12 +60,10 @@ Agent 或接手工程师在修改代码、配置资产、编译测试前 **MUST*
 ## 三、C 类：工具脚本与 Z 类：历史归档
 
 * **工具脚本（[C_工具脚本/](C_工具脚本/)）**：
-  * [lint_mirehaven_dialogue.py](../Scripts/lint_mirehaven_dialogue.py)：修道院台词 CSV 与扁平话题卡的字段、禁词与变体 Linter。**（话题卡属遗留路径，Linter 随之保留）**
-  * [probe_cognitive_planner.py](../Scripts/probe_cognitive_planner.py)：离线认知规划 Prompt 预算（`<= 700` Tokens）与 20 组推演/越权对抗校验。
-  * [generate_topic_variants.py](../Scripts/generate_topic_variants.py)：话题卡情绪变体离线批处理。**（遗留路径配套工具）**
-  * [check_slot_enums.py](C_工具脚本/check_slot_enums.py)：5-Slot 与 7-Slot 枚举静态校验器。**（遗留路径配套工具）**
-  * [verify_scheme8_math.py](C_工具脚本/verify_scheme8_math.py)：三区段临界博弈数值模型验算。
+  * [validate_v4_schemas.py](C_工具脚本/validate_v4_schemas.py)：**现行唯一在线校验器** —— v4.1 R2 世界内容包、析取范式谓词组、双核 LLM 提案（含值级锚定）离线自检，当前 `[PASS]`。
+  * [verify_scheme8_math.py](C_工具脚本/verify_scheme8_math.py)：三区段临界博弈数值模型验算（数学基线，与双轨无关）。
   * [verify_tokenizer_budget.py](C_工具脚本/verify_tokenizer_budget.py)：已封存 0.5B POC 分词器预算验算。
+  * **已随双轨下线的只读留档**（`MUST NOT` 再作为现行流程依赖）：[check_slot_enums.py](C_工具脚本/check_slot_enums.py)（5-Slot / 7-Slot 枚举校验）、[lint_mirehaven_dialogue.py](../Scripts/lint_mirehaven_dialogue.py)（台词 CSV 与话题卡 Linter）、[generate_topic_variants.py](../Scripts/generate_topic_variants.py)（话题卡情绪变体批处理）、[probe_cognitive_planner.py](../Scripts/probe_cognitive_planner.py)（旧 Prompt 预算探针，现行预算见 [11 §预算档位](B_工程规约/11_动态任务提案协议.md)）。
 * **历史归档（`Z_历史归档/`，只读留存，不参与现行开发指导）**：
   * `01_设计体系_05B时期/`：0.5B 语义路由器时期的 GDD、TDD、白皮书与设计过程稿。
   * `02_POC实验与证据/`：W1~W6 实验报告、门禁 JSON 证据与 POC 决策记录。
