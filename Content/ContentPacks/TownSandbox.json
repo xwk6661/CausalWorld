@@ -1,0 +1,73 @@
+{
+  "SchemaVersion": 2,
+  "PackID": "TownSandbox",
+  "SceneName": "北门哨卡城镇",
+  "AuthorityRoleTags": [
+    "Role.Authority",
+    "Role.Guard"
+  ],
+  "Factions": [
+    {
+      "FactionID": "Faction.Guard",
+      "DisplayName": "北门防卫军",
+      "InitialPlayerReputation": 0,
+      "AuthorityCapabilityTags": [
+        "EnforceLaw"
+      ],
+      "ProtectedClass": true,
+      "AssaultBounty": 40
+    },
+    {
+      "FactionID": "Faction.Citizen",
+      "DisplayName": "城镇平民",
+      "InitialPlayerReputation": 0,
+      "AuthorityCapabilityTags": [],
+      "ProtectedClass": true,
+      "AssaultBounty": 40
+    },
+    {
+      "FactionID": "Faction.Merchant",
+      "DisplayName": "集市商户",
+      "InitialPlayerReputation": 0,
+      "AuthorityCapabilityTags": [],
+      "ProtectedClass": false,
+      "AssaultBounty": 0
+    },
+    {
+      "FactionID": "Faction.Smuggler",
+      "DisplayName": "背街走私客",
+      "InitialPlayerReputation": 0,
+      "AuthorityCapabilityTags": [],
+      "ProtectedClass": false,
+      "AssaultBounty": 0
+    }
+  ],
+  "EntityDisplayNames": {
+    "Item_Silver_Candlestick": "失窃的纯银烛台"
+  },
+  "SaveLandmarks": [
+    { "Name": "北门哨卡", "Center": [800, 0, 100], "Radius": 650.0 },
+    { "Name": "中央广场", "Center": [100, -200, 100], "Radius": 550.0 },
+    { "Name": "西侧工坊", "Center": [-400, 350, 100], "Radius": 500.0 },
+    { "Name": "集市摊位", "Center": [0, 400, 100], "Radius": 450.0 },
+    { "Name": "背街暗巷", "Center": [-500, -450, 100], "Radius": 500.0 }
+  ],
+  "MetadataStrings": {
+    "Save.LocationName.Default": "北门哨卡",
+    "Save.ActiveQuestSummary.Default": "调查北门关卡",
+    "HUD.Compass.TownTitle": "北门哨卡 · 城镇动向",
+    "HUD.Compass.Curfew": "全城戒严：北门暂无手谕不得通行",
+    "HUD.Compass.HeldPermit": "行囊凭据：已持有北门手谕",
+    "HUD.Compass.NoPermit": "行囊凭据：暂未持有通关凭证",
+    "HUD.Compass.HeldPermit": "行囊凭据：治安官通行手谕",
+    "HUD.Compass.HeldCandle": "行囊凭据：领主银质烛台",
+    "HUD.Compass.HeldDagger": "随身装备：古铜短剑",
+    "Interact.Default.DisplayName": "交互实体",
+    "Interact.Default.Verb": "交互",
+    "Interact.Fireplace.Empty": "【修道院壁炉】炉火正旺，背包内暂无可投入焚毁的密匣或账本。",
+    "Interact.CurfewNotice.Document": "【北门防卫军戒严通告】\n近日领主官邸遭窃，重要证物【纯银烛台】下落不明。\n全城实施一级宵禁，北门无手谕严禁出入！\n——守卫队长 格雷格",
+    "Notify.GateReleased": "【哨卡放行】北门守卫移步至路旁，哨卡大门已开启！",
+    "Bark.TwoBeat.CellarLedgerDone": "地窖的私酒账我已经记下，现在回大堂继续审案。",
+    "HUD.Dialogue.FireplaceSubtitle": "修道院设施  ·  烈火可销毁物证"
+  }
+}

@@ -11,6 +11,8 @@
 #include "Combat/CWTargetingComponent.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
+#include "Core/Scene/CWSceneDefinitionDataAsset.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
 #include "Dialogue/CWSemanticProvider.h"
@@ -124,13 +126,51 @@ bool UCWBenchmarkCombatSuite::RunCombatDamageAuthority(UCWBenchmarkRunner* Runne
 	}
 
 	// 4. Assault on Guard Crime Bounty Trigger
+	// [P2-5] 赏金判定已结构化（内容包 Factions[].ProtectedClass），不再按 ActorID 子串猜身份；
+	// 纯模拟层实体需显式登记派系，故此处按新契约预置最小派系数据。
 	const FName GuardTargetID(TEXT("Guard_Greg"));
+	const FName OutlawTargetID(TEXT("Outlaw_Rolf"));
+	if (UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(Runner))
+	{
+		if (!Registry->FindFactionSpec(FName(TEXT("Faction.Guard"))))
+		{
+			UCWSceneDefinitionDataAsset* ProbeContent = NewObject<UCWSceneDefinitionDataAsset>(Runner);
+			FCWContentFactionSpec GuardFaction;
+			GuardFaction.FactionID = FName(TEXT("Faction.Guard"));
+			GuardFaction.DisplayName = TEXT("Town Watch");
+			GuardFaction.bProtectedClass = true;
+			GuardFaction.AssaultBounty = 40;
+			ProbeContent->Factions.Add(GuardFaction);
+
+			FCWContentFactionSpec OutlawFaction;
+			OutlawFaction.FactionID = FName(TEXT("Faction.Outlaw"));
+			OutlawFaction.DisplayName = TEXT("Outlaws");
+			OutlawFaction.bProtectedClass = false;
+			OutlawFaction.AssaultBounty = 0;
+			ProbeContent->Factions.Add(OutlawFaction);
+
+			Registry->ApplyContentOverlay(ProbeContent);
+		}
+		Registry->RegisterEntityFaction(GuardTargetID, FName(TEXT("Faction.Guard")));
+		Registry->RegisterEntityFaction(OutlawTargetID, FName(TEXT("Faction.Outlaw")));
+	}
+
 	TestSim->SyncEntityHealth(GuardTargetID, 120.0f);
 	bool bGuardHit = TestSim->ApplyDamage(AttackerID, GuardTargetID, 20.0f, MeleeTag, bKilled);
 	const int32 Bounty = TestState->GetBounty(AttackerID);
 	if (!bGuardHit || Bounty < 40)
 	{
 		UE_LOG(LogCW, Error, TEXT("[Suite 10] Failed: Assault on Guard did not accrue expected bounty (Bounty=%d)"), Bounty);
+		return false;
+	}
+
+	// 4b. 负例：非受保护阶级不产生赏金（结构化判定，不误伤路人/走私客）
+	TestSim->SyncEntityHealth(OutlawTargetID, 120.0f);
+	TestSim->ApplyDamage(AttackerID, OutlawTargetID, 20.0f, MeleeTag, bKilled);
+	if (TestState->GetBounty(AttackerID) != Bounty)
+	{
+		UE_LOG(LogCW, Error, TEXT("[Suite 10] Failed: Assault on unprotected faction wrongly accrued bounty (%d -> %d)"),
+			Bounty, TestState->GetBounty(AttackerID));
 		return false;
 	}
 

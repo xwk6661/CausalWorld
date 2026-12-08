@@ -5,13 +5,14 @@
 #include "AI/CWNPCCognitiveComponent.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWLog.h"
-#include "Dialogue/CWHttpSemanticProvider.h"
+#include "Dialogue/CWSemanticProvider.h"
 #include "Dialogue/CWLLMTransportClient.h"
 #include "Interaction/CWActionValidator.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
 #include "HAL/IConsoleManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -31,7 +32,9 @@ namespace CWQuestArbiterDetail
 	constexpr int32 MaxInFlightConcurrent = 2;
 	constexpr int32 MaxCascadeDepthAllowed = 2;
 	constexpr int32 ArbiterMaxTokens = 768;
-	constexpr int32 SessionSoftBudget = 24;
+	// [P0-1] 原 constexpr int32 SessionSoftBudget = 24 已退役：
+	// 统一由 UCWNPCStrategyService::GetSessionSoftBudgetCap(World) 动态口径
+	// (Max(24, 3 × 具身 NPCCount)) 提供，避免双管线闸门割裂。
 	constexpr int32 CircuitFailureThreshold = 3;
 	constexpr double CircuitOpenCooldownSeconds = 60.0;
 	constexpr int32 MaxReplayCacheEntries = 64;
@@ -131,8 +134,18 @@ void UCWQuestArbiterService::ResetStateForTest()
 	TelemetryHistory.Reset();
 }
 
-ECWCircuitBreakerState UCWQuestArbiterService::GetCircuitBreakerState() const
+void UCWQuestArbiterService::ClearDispatchCooldownForTest()
 {
+	// [P1-3] 套件需在短时间内对同一任务连续派发多组越界事件；只清冷却，保留会话计数与遥测
+	LastQuestDispatchTime.Empty();
+}
+
+bool UCWQuestArbiterService::DispatchEscalationForTest(const FCWQuestArbiterEscalation& Escalation)
+{
+	return DispatchEscalation(Escalation);
+}
+
+ECWCircuitBreakerState UCWQuestArbiterService::GetCircuitBreakerState() const{
 	if (CircuitState == ECWCircuitBreakerState::Open)
 	{
 		const double NowTime = GetWorld() ? GetWorld()->GetTimeSeconds() : FPlatformTime::Seconds();
@@ -155,6 +168,26 @@ int32 UCWQuestArbiterService::GetCombinedSessionLLMCalls() const
 		}
 	}
 	return Combined;
+}
+
+int32 UCWQuestArbiterService::GetSessionSoftBudgetCap()
+{
+	// [P0-1] 静态版本无 World 上下文：优先取当前游戏世界的动态 cap，
+	// 取不到时回落到 Strategy 的基线常量，避免再次出现「硬编码 24」的双口径。
+	if (GEngine)
+	{
+		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		{
+			if (Context.WorldType == EWorldType::Game || Context.WorldType == EWorldType::PIE)
+			{
+				if (const UWorld* World = Context.World())
+				{
+					return UCWNPCStrategyService::GetSessionSoftBudgetCap(World);
+				}
+			}
+		}
+	}
+	return UCWNPCStrategyService::GetSessionSoftBudgetCap(nullptr);
 }
 
 int32 UCWQuestArbiterService::GetCorrectionRejectCount(FName QuestID) const
@@ -256,12 +289,20 @@ bool UCWQuestArbiterService::DispatchEscalation(const FCWQuestArbiterEscalation&
 	UCWLLMTransportClient* Transport = (GM && GM->SemanticProvider) ? GM->SemanticProvider->GetOrCreateTransportClient() : nullptr;
 	const bool bHasApiKey = Transport && Transport->HasConfiguredApiKey();
 	const bool bCircuitOpen = IsCircuitOpen(NowTime);
-	const bool bBudgetTight = GetCombinedSessionLLMCalls() >= CWQuestArbiterDetail::SessionSoftBudget;
+	// [P0-1] 与 Strategy 侧 (UCWNPCStrategyService::GetSessionSoftBudgetCap) 统一动态口径
+	const int32 BudgetCap = UCWNPCStrategyService::GetSessionSoftBudgetCap(World);
+	const int32 CombinedCalls = GetCombinedSessionLLMCalls();
+	const bool bBudgetTight = CombinedCalls >= BudgetCap;
 	const bool bPriorityDropFallback = bBudgetTight && !CWQuestArbiterDetail::IsHighPriorityEscalation(Escalation);
+	// [P0-1] 硬上限兜底：无论优先级如何，越过 2×cap 后必须停发，防止高优风暴穿透预算
+	const bool bHardBudgetExhausted = CombinedCalls >= (BudgetCap * 2);
 	const bool bConcurrencyCapped = (InFlightRequests.Num() >= CWQuestArbiterDetail::MaxInFlightConcurrent);
 
+	// [P0-1] 关键修复：条件中不得再出现裸 bBudgetTight——
+	// 否则预算一紧就恒真短路，bPriorityDropFallback 的「仅降级非高优」语义永远不生效，
+	// 高优事件会被一并拦入兜底分支，违背「预算内优先保高优」的设计意图。
 	if (Mode == ECWCognitiveMode::DeterministicUtility || bCircuitOpen || !bHasApiKey ||
-		bBudgetTight || bPriorityDropFallback || bConcurrencyCapped)
+		bPriorityDropFallback || bHardBudgetExhausted || bConcurrencyCapped)
 	{
 		const FCWQuestMutationBatch Salvage = BuildDeterministicSalvageBatch(
 			Escalation, WS, QuestWeb, UCWContentRegistrySubsystem::Get());
@@ -277,7 +318,11 @@ bool UCWQuestArbiterService::DispatchEscalation(const FCWQuestArbiterEscalation&
 			: ECWCognitiveRejectReason::Approved;
 		const FString Summary = bCircuitOpen
 			? TEXT("PipelineA CircuitOpen -> 4D-Validated Salvage Branch")
-			: (bBudgetTight ? TEXT("PipelineA SessionBudget -> Priority-Drop Salvage Branch") : TEXT("PipelineA Deterministic Salvage Branch"));
+			: (bHardBudgetExhausted
+				? TEXT("PipelineA HardBudgetExhausted -> 4D-Validated Salvage Branch")
+				: (bPriorityDropFallback
+					? TEXT("PipelineA SessionBudget PriorityDrop -> 4D-Validated Salvage Branch")
+					: TEXT("PipelineA Deterministic Salvage Branch")));
 		EmitTelemetryRecord(Escalation.QuestID, CapturedEpoch, 0, Code, 0, true, Verdict.ParsedBatch, Summary);
 		return true;
 	}

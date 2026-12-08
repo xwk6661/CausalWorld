@@ -303,6 +303,46 @@ void UCWSpatialRegistrySubsystem::QueryNPCsInRadius(
 	}
 }
 
+void UCWSpatialRegistrySubsystem::QueryInteractablesInRadius(
+	const FVector& Origin,
+	float Radius,
+	TArray<ACWInteractableActor*>& OutProps) const
+{
+	OutProps.Reset();
+	if (Radius <= 0.0f)
+	{
+		return;
+	}
+
+	const int32 MinX = FMath::FloorToInt((Origin.X - Radius) / DefaultGridCellSize);
+	const int32 MaxX = FMath::FloorToInt((Origin.X + Radius) / DefaultGridCellSize);
+	const int32 MinY = FMath::FloorToInt((Origin.Y - Radius) / DefaultGridCellSize);
+	const int32 MaxY = FMath::FloorToInt((Origin.Y + Radius) / DefaultGridCellSize);
+	const float RadiusSq = FMath::Square(Radius);
+
+	for (int32 CellX = MinX; CellX <= MaxX; ++CellX)
+	{
+		for (int32 CellY = MinY; CellY <= MaxY; ++CellY)
+		{
+			if (const TArray<TWeakObjectPtr<ACWInteractableActor>>* Bucket = InteractableGrid.Find(FIntPoint(CellX, CellY)))
+			{
+				for (const TWeakObjectPtr<ACWInteractableActor>& WeakProp : *Bucket)
+				{
+					ACWInteractableActor* Prop = WeakProp.Get();
+					if (!IsValid(Prop))
+					{
+						continue;
+					}
+					if (FVector::DistSquared2D(Prop->GetActorLocation(), Origin) <= RadiusSq)
+					{
+						OutProps.Add(Prop);
+					}
+				}
+			}
+		}
+	}
+}
+
 void UCWSpatialRegistrySubsystem::QueryNPCsInZone(
 	FName ZoneID,
 	TArray<ACWNPCCharacter*>& OutNPCs,

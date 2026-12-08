@@ -11,6 +11,7 @@
 #include "Core/CWLog.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -266,9 +267,19 @@ ACWNPCCharacter* UCWInteractionComponent::FindBestNPC(
 	float BestDist = MAX_FLT;
 	const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(FMath::Max(MagneticSnapMaxAngle, 20.0f)));
 
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	// [P1-4] 玩家输入节流路径：改走空间网格邻域查询（半径 = TraceDistance）
+	TArray<ACWNPCCharacter*> NearbyNPCs;
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 	{
-		ACWNPCCharacter* Candidate = *It;
+		Spatial->QueryNPCsInRadius(PawnLocation, TraceDistance, NearbyNPCs, /*bAliveOnly*/ false);
+	}
+	else
+	{
+		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It) { NearbyNPCs.Add(*It); }
+	}
+
+	for (ACWNPCCharacter* Candidate : NearbyNPCs)
+	{
 		if (!Candidate || Candidate == GetOwner())
 		{
 			continue;
@@ -347,9 +358,19 @@ ACWInteractableActor* UCWInteractionComponent::FindBestInteractableActor(
 	float BestDist = MAX_FLT;
 	const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(FMath::Max(MagneticSnapMaxAngle, 25.0f)));
 
-	for (TActorIterator<ACWInteractableActor> It(World); It; ++It)
+	// [P1-4] 玩家输入节流路径：改走空间网格邻域交互物查询（半径 = TraceDistance）
+	TArray<ACWInteractableActor*> NearbyProps;
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 	{
-		ACWInteractableActor* Candidate = *It;
+		Spatial->QueryInteractablesInRadius(PawnLocation, TraceDistance, NearbyProps);
+	}
+	else
+	{
+		for (TActorIterator<ACWInteractableActor> It(World); It; ++It) { NearbyProps.Add(*It); }
+	}
+
+	for (ACWInteractableActor* Candidate : NearbyProps)
+	{
 		if (!Candidate || Candidate == GetOwner() || !Candidate->bIsActive)
 		{
 			continue;
@@ -426,16 +447,19 @@ bool UCWInteractionComponent::InteractWithItem(ACWItemActor* ItemActor)
 		bool bWitness = false;
 		if (UWorld* World = GetWorld())
 		{
-			for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+			// [P1-4] 目击判定改走空间网格邻域（视野上限 850cm，取 1200cm 保守包围盒）
+			const FVector WitnessOrigin = GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+			TArray<ACWNPCCharacter*> NearbyWitnesses;
+			if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 			{
-				ACWNPCCharacter* NPC = *It;
-				if (NPC && !NPC->IsDead() && GetOwner())
+				Spatial->QueryNPCsInRadius(WitnessOrigin, 1200.0f, NearbyWitnesses, /*bAliveOnly*/ true);
+			}
+			for (ACWNPCCharacter* NPC : NearbyWitnesses)
+			{
+				if (NPC && GetOwner() && NPC->CanSeeActor(GetOwner()))
 				{
-					if (NPC->CanSeeActor(GetOwner()))
-					{
-						bWitness = true;
-						break;
-					}
+					bWitness = true;
+					break;
 				}
 			}
 		}

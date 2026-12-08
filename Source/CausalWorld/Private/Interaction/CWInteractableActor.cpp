@@ -105,10 +105,14 @@ ACWInteractableActor::ACWInteractableActor()
 
 	SmartObjectComponent = CreateDefaultSubobject<UCWSmartObjectComponent>(TEXT("SmartObjectComponent"));
 
-	DisplayName = FText::FromString(TEXT("交互实体"));
-	InteractVerb = FText::FromString(TEXT("交互"));
-	ContainedItemDisplayName = FText::FromString(TEXT("失窃的纯银烛台"));
-	DocumentContent = FText::FromString(TEXT("【北门防卫军戒严通告】\n近日领主官邸遭窃，重要证物【纯银烛台】下落不明。\n全城实施一级宵禁，北门无手谕严禁出入！\n——守卫队长 格雷格"));
+	// [P0-2] 构造期只设 locale 中性兜底；具体实体文案由场景装配器从内容包注入
+	//（CWTownSceneBuilder / CWSceneSetupSubsystem 读取 InteractionRules / EntityDisplayNames / MetadataStrings）
+	DisplayName = FText::FromString(UCWContentRegistrySubsystem::ResolveMetadataString(
+		this, FName(TEXT("Interact.Default.DisplayName")), TEXT("Interactable")));
+	InteractVerb = FText::FromString(UCWContentRegistrySubsystem::ResolveMetadataString(
+		this, FName(TEXT("Interact.Default.Verb")), TEXT("Interact")));
+	ContainedItemDisplayName = FText::GetEmpty();
+	DocumentContent = FText::GetEmpty();
 }
 
 
@@ -854,7 +858,11 @@ bool ACWInteractableActor::OnInteract(ACWCharacter* Interactor)
 			{
 				if (AIHUD)
 				{
-					AIHUD->ShowNotification(TEXT("【修道院壁炉】炉火正旺，背包内暂无可投入焚毁的密匣或账本。"), FLinearColor(0.85f, 0.75f, 0.55f), 2.5f);
+					AIHUD->ShowNotification(
+						UCWContentRegistrySubsystem::ResolveMetadataString(
+							this, FName(TEXT("Interact.Fireplace.Empty")),
+							TEXT("The fire burns; nothing to burn.")),
+						FLinearColor(0.85f, 0.75f, 0.55f), 2.5f);
 				}
 			}
 		}

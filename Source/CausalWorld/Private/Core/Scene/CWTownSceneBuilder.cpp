@@ -7,6 +7,7 @@
 #include "Combat/CWTargetingComponent.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWTagMatcher.h"
 #include "Dialogue/CWHttpSemanticProvider.h"
@@ -888,7 +889,9 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 			AlleyChest->InteractVerb = FText::FromString(TEXT("开启"));
 			AlleyChest->InteractableType = ECWInteractableType::Chest;
 			AlleyChest->ContainedItemID = FName(TEXT("Item_Silver_Candlestick"));
-			AlleyChest->ContainedItemDisplayName = FText::FromString(TEXT("失窃的纯银烛台"));
+			AlleyChest->ContainedItemDisplayName = FText::FromString(
+				UCWContentRegistrySubsystem::ResolveEntityDisplayName(
+					World, FName(TEXT("Item_Silver_Candlestick")), TEXT("Lost Silver Candelabra")));
 			AlleyChest->ContainedItemCount = 1;
 			AlleyChest->ContainedItemWeight = 3.5f;
 			AlleyChest->bContainedItemStolen = true;
@@ -923,7 +926,9 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 			NoticeBoard->DisplayName = FText::FromString(TEXT("北门戒严告示牌"));
 			NoticeBoard->InteractVerb = FText::FromString(TEXT("阅读"));
 			NoticeBoard->SetInteractableType(ECWInteractableType::NoticeBoard);
-			NoticeBoard->DocumentContent = FText::FromString(TEXT("【北门防卫军戒严通告】\n近日领主官邸遭窃，重要证物【纯银烛台】下落不明。\n全城实施一级宵禁，北门无通行手谕严禁出入！\n——守卫队长 格雷格"));
+			NoticeBoard->DocumentContent = FText::FromString(
+				UCWContentRegistrySubsystem::ResolveMetadataString(
+					World, FName(TEXT("Interact.CurfewNotice.Document")), TEXT("Curfew notice.")));
 			NoticeBoard->ApplyVisualStyling();
 			UE_LOG(LogCW, Display, TEXT("   [Sandbox M1] 兜底部署城门告示牌于: %s"), *NoticePos.ToString());
 		}

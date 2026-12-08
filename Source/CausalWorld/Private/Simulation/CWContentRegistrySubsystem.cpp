@@ -54,11 +54,54 @@ void UCWContentRegistrySubsystem::ClearRegistry()
 	EvidenceWeightRules.Empty();
 	QuestFrames.Empty();
 	CompassPOIs.Empty();
+	SaveLandmarks.Empty();
 	ExposedWorldTruthKeys.Empty();
 	PropagatableEventTagPrefixes.Empty();
 	AuthorityRoleTags.Empty();
 	LLMSystemPrompts.Empty();
 	MetadataStrings.Empty();
+	EntityFactionOverrides.Empty();
+}
+
+void UCWContentRegistrySubsystem::ApplyContentOverlay(const UCWSceneDefinitionDataAsset* Definition)
+{
+	// [P0-2] 叠加注入：不调用 ClearRegistry、不置 bHasLoadedPack，
+	// 仅补齐遗留程序化场景缺失的文案/派系/地标元数据。
+	if (!Definition)
+	{
+		return;
+	}
+	ActiveRegistryWeak = this;
+
+	for (const TPair<FName, FString>& Pair : Definition->MetadataStrings)
+	{
+		MetadataStrings.Add(Pair.Key, Pair.Value);
+	}
+	for (const TPair<FName, FString>& Pair : Definition->EntityDisplayNames)
+	{
+		EntityDisplayNames.Add(Pair.Key, Pair.Value);
+	}
+	for (const FName& Tag : Definition->AuthorityRoleTags)
+	{
+		AuthorityRoleTags.AddUnique(Tag);
+	}
+	for (const FCWContentFactionSpec& F : Definition->Factions)
+	{
+		if (F.FactionID.IsNone())
+		{
+			continue;
+		}
+		FactionList.Add(F);
+		FactionSpecs.Add(F.FactionID, F);
+		if (!F.DisplayName.IsEmpty())
+		{
+			EntityDisplayNames.Add(F.FactionID, F.DisplayName);
+		}
+	}
+	for (const FCWContentSavePOI& POI : Definition->SaveLandmarks)
+	{
+		SaveLandmarks.Add(POI);
+	}
 }
 
 void UCWContentRegistrySubsystem::RegisterContentPack(const UCWSceneDefinitionDataAsset* Definition)
@@ -83,6 +126,7 @@ void UCWContentRegistrySubsystem::RegisterContentPack(const UCWSceneDefinitionDa
 	EvidenceWeightRules = Definition->EvidenceWeightRules;
 	QuestFrames = Definition->QuestFrames;
 	CompassPOIs = Definition->CompassPOIs;
+	SaveLandmarks = Definition->SaveLandmarks;   // [P0-2] 可选节，缺省为空
 	LLMSystemPrompts = Definition->LLMSystemPrompts;
 	MetadataStrings = Definition->MetadataStrings;
 
@@ -280,23 +324,72 @@ bool UCWContentRegistrySubsystem::IsContrabandItem(FName ItemID) const
 	return Props.Contains(ECWCausalProperty::Contraband) || Props.Contains(ECWCausalProperty::Toxic);
 }
 
-bool UCWContentRegistrySubsystem::IsNPCAuthority(FName NPCID, FName RoleTag, const TArray<FName>& ExtraCapabilities) const
+bool UCWContentRegistrySubsystem::IsAuthorityRole(FName RoleTag) const
 {
-	if (AuthorityRoleTags.Contains(RoleTag))
+	// [P2-5] 唯一权威入口：标签表 + 派系能力位。删除按 "Guard"/"Authority"/"Law" 子串猜身份的双轨兜底。
+	if (RoleTag.IsNone())
 	{
-		return true;
+		return false;
 	}
-	const FString RoleStr = RoleTag.ToString();
-	if (RoleStr.Contains(TEXT("Guard")) || RoleStr.Contains(TEXT("Authority")) || RoleStr.Contains(TEXT("Law")))
+	if (AuthorityRoleTags.Contains(RoleTag))
 	{
 		return true;
 	}
 	if (const FCWContentFactionSpec* Faction = FactionSpecs.Find(RoleTag))
 	{
-		if (Faction->AuthorityCapabilityTags.Num() > 0)
+		return Faction->AuthorityCapabilityTags.Num() > 0;
+	}
+	return false;
+}
+
+const FCWContentFactionSpec* UCWContentRegistrySubsystem::FindFactionOfEntity(FName EntityID) const
+{
+	if (EntityID.IsNone())
+	{
+		return nullptr;
+	}
+	if (const FCWContentFactionSpec* Direct = FactionSpecs.Find(EntityID))
+	{
+		return Direct;
+	}
+	if (const FCWSceneNPCSpec* NPC = NPCSpecs.Find(EntityID))
+	{
+		if (!NPC->FactionTag.IsNone())
 		{
-			return true;
+			return FactionSpecs.Find(NPC->FactionTag);
 		}
+	}
+	// [P2-5] 程序化生成的 NPC（不在内容包 NPCSpecs 内）经运行时登记解析派系
+	if (const FName* RegisteredFaction = EntityFactionOverrides.Find(EntityID))
+	{
+		return FactionSpecs.Find(*RegisteredFaction);
+	}
+	return nullptr;
+}
+
+void UCWContentRegistrySubsystem::RegisterEntityFaction(FName EntityID, FName FactionID)
+{
+	if (EntityID.IsNone() || FactionID.IsNone())
+	{
+		return;
+	}
+	EntityFactionOverrides.Add(EntityID, FactionID);
+}
+
+void UCWContentRegistrySubsystem::UnregisterEntityFaction(FName EntityID)
+{
+	if (EntityID.IsNone())
+	{
+		return;
+	}
+	EntityFactionOverrides.Remove(EntityID);
+}
+
+bool UCWContentRegistrySubsystem::IsNPCAuthority(FName NPCID, FName RoleTag, const TArray<FName>& ExtraCapabilities) const
+{
+	if (IsAuthorityRole(RoleTag))
+	{
+		return true;
 	}
 	if (const FCWSceneNPCSpec* Spec = NPCSpecs.Find(NPCID))
 	{
@@ -441,6 +534,30 @@ FString UCWContentRegistrySubsystem::GetMetadataString(FName Key, const FString&
 	if (const FString* Found = MetadataStrings.Find(Key))
 	{
 		return *Found;
+	}
+	return DefaultValue;
+}
+
+FString UCWContentRegistrySubsystem::ResolveMetadataString(const UObject* WorldContext, FName Key, const FString& DefaultValue)
+{
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(WorldContext))
+	{
+		return Registry->GetMetadataString(Key, DefaultValue);
+	}
+	return DefaultValue;
+}
+
+FString UCWContentRegistrySubsystem::ResolveEntityDisplayName(const UObject* WorldContext, FName EntityID, const FString& DefaultValue)
+{
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(WorldContext))
+	{
+		if (const FString* Found = Registry->EntityDisplayNames.Find(EntityID))
+		{
+			if (!Found->IsEmpty())
+			{
+				return *Found;
+			}
+		}
 	}
 	return DefaultValue;
 }

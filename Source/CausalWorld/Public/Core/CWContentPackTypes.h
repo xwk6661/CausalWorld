@@ -27,6 +27,14 @@ struct CAUSALWORLD_API FCWContentFactionSpec
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Faction")
 	TArray<FName> AuthorityCapabilityTags;
+
+	/** @brief [P2-5] 是否受保护阶级（袭击后触发赏金，取代按 ActorID 字符串猜身份） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Faction")
+	bool bProtectedClass = false;
+
+	/** @brief [P2-5] 袭击该派系成员时玩家赏金增量 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Faction")
+	int32 AssaultBounty = 40;
 };
 
 /**
@@ -651,4 +659,24 @@ struct CAUSALWORLD_API FCWContentCompassPOI
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|HUD")
 	FName TrackQuestObjectiveID = NAME_None;
+};
+
+/**
+ * @struct FCWContentSavePOI
+ * @brief 存档元数据定位地标（SaveManager 依据玩家落点就近判定 LocationName）
+ * @note [P0-2] 取代 CWSaveManager.cpp 内原静态地标表，成为「场景资产唯一来源」
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWContentSavePOI
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|SavePOI")
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|SavePOI")
+	FVector Center = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|SavePOI")
+	float Radius = 500.0f;
 };

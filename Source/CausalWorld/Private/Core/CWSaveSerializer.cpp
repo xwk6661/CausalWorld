@@ -277,7 +277,9 @@ bool UCWSaveSerializer::SaveGame(UCWSaveManager* Manager, const FString& SlotNam
 	HeaderObj->SetNumberField(TEXT("Health"), PlayerRec.CurrentHealth);
 	HeaderObj->SetNumberField(TEXT("MaxHealth"), 80.0f + (PlayerRec.Endurance * 20.0f));
 	HeaderObj->SetStringField(TEXT("LocationName"), LocationName);
-	HeaderObj->SetStringField(TEXT("ActiveQuestSummary"), TEXT("主线进行中"));
+	HeaderObj->SetStringField(TEXT("ActiveQuestSummary"),
+		UCWContentRegistrySubsystem::ResolveMetadataString(
+			Manager, FName(TEXT("Save.ActiveQuestSummary.Default")), TEXT("Quest in progress")));
 	HeaderObj->SetNumberField(TEXT("Checksum"), static_cast<double>(Manager->ComputePayloadChecksum(PayloadString)));
 
 	// 8. 组装根对象并执行原子磁盘写入 (.tmp -> .bak -> target)

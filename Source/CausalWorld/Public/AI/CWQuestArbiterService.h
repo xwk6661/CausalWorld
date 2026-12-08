@@ -21,7 +21,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnQuestArbiterTelemetryUpdated, con
  * 架构职责与契约 (CausalWorld v4.1 R2):
  * 1. 纯事件驱动（0-Tick）：消费 UCWQuestWebSubsystem::ConsumePendingEscalations() 触发的图谱升级请求；
  * 2. 四维门禁 (D1 时序 / D2 物理真值 / D3 不可违背公理与认知隔离 / D4 可达性与钩子编译)；
- * 3. 单步纠错重试 (Retry<=1)、网络/Schema 独立熔断器、单局软预算 (24 次含优先级降级兜底)；
+ * 3. 单步纠错重试 (Retry<=1)、网络/Schema 独立熔断器、单局软预算（动态 Max(24, 3×NPCCount)，
+ *    预算内优先保高优事件，2×cap 硬上限一视同仁降级）；
  * 4. 严禁直接修改任何 NPC 的 IsolatedNPCBeliefs，仅允许通过 FactsToCommit / VisibilityHooks / QuestMutationBatch 变更世界图谱。
  */
 UCLASS()
@@ -75,7 +76,8 @@ public:
 	int32 GetCombinedSessionLLMCalls() const;
 
 	UFUNCTION(BlueprintPure, Category = "CW|QuestArbiter")
-	static int32 GetSessionSoftBudgetCap() { return 24; }
+	/** @brief [P0-1] 会话软预算上限（动态口径，转发 UCWNPCStrategyService::GetSessionSoftBudgetCap） */
+	static int32 GetSessionSoftBudgetCap();
 
 	UFUNCTION(BlueprintPure, Category = "CW|QuestArbiter")
 	int32 GetCorrectionRejectCount(FName QuestID) const;
@@ -86,6 +88,12 @@ public:
 	const TArray<FCWQuestArbiterTelemetryRecord>& GetTelemetryHistory() const { return TelemetryHistory; }
 
 	void ResetStateForTest();
+
+	/** @brief [P1-3] 仅清空单任务派发冷却（不触碰会话计数/遥测），供套件连续派发同一任务 */
+	void ClearDispatchCooldownForTest();
+
+	/** @brief [P1-3] 公开派发入口：供基准套件走真实异步管线（内部转发 DispatchEscalation） */
+	bool DispatchEscalationForTest(const FCWQuestArbiterEscalation& Escalation);
 
 	UPROPERTY(BlueprintAssignable, Category = "CW|QuestArbiter|Telemetry")
 	FOnQuestArbiterTelemetryUpdated OnArbiterTelemetryUpdated;

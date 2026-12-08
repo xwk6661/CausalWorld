@@ -347,7 +347,73 @@ bool UCWBenchmarkStressSuite::RunStressSuite(UCWBenchmarkRunner* Runner)
 	IFileManager::Get().MakeDirectory(*SavedDir, true);
 	FFileHelper::SaveStringToFile(MetricsJson, *(SavedDir / TEXT("Regression_Summary_WP09_Metrics.json")));
 
-	UE_LOG(LogCW, Display, TEXT("[WP09 PASS] %d NPCs | 72h Stress in %.2fms | Events=%lld (Buffer=%d) | BudgetDrops=%d (Breaker=Closed)"),
-		Spatial->GetRegisteredNPCCount(), ElapsedWallMs, EventsEmitted, FinalEventLogCount, StrategySvc->GetPriorityDropFallbackCount());
+	const int32 DropCountForReport = StrategySvc->GetPriorityDropFallbackCount();
+
+	// =========================================================================
+	// Part D [WP09-P0-1]: Arbiter 主闸门三断言组
+	// 旧实现里裸 bBudgetTight 排在 bPriorityDropFallback 之前，预算一紧就恒真短路，
+	// 导致高优事件被一并降级；本组用遥测 Summary 直接校验修复后的分级语义。
+	// =========================================================================
+	{
+		const FName ProbeQuest = FName(TEXT("Q1_TradeDispute"));
+		auto MakeProbeEscalation = [](FName QuestID, bool bHighPriority)
+		{
+			FCWQuestArbiterEscalation Esc;
+			Esc.QuestID = QuestID;
+			Esc.TriggerReason = FName(TEXT("WP09BudgetProbe"));
+			Esc.CascadeDepth = 0;
+			Esc.TriggeringEvent.EventTag = FGameplayTag::RequestGameplayTag(
+				bHighPriority ? FName(TEXT("Act.Combat.Eliminated")) : FName(TEXT("Act.Faction.Reputation")), false);
+			Esc.TriggeringEvent.InstigatorID = FName(TEXT("Player"));
+			Esc.TriggeringEvent.TargetID = FName(TEXT("NPC_CaptainVance"));
+			return Esc;
+		};
+		auto LastArbiterSummary = [Arbiter]() -> FString
+		{
+			const TArray<FCWQuestArbiterTelemetryRecord>& Hist = Arbiter->GetTelemetryHistory();
+			return Hist.Num() > 0 ? Hist.Last().Summary : FString();
+		};
+
+		// 组 A：预算顶格 (=cap) 但未越 2×cap —— 高优事件不得被「优先弃策」降级
+		StrategySvc->ResetSessionCountersForTest();
+		Arbiter->ResetStateForTest();
+		StrategySvc->RecordSyntheticLLMCallsForBudgetTest(SoftBudgetCap);
+		Arbiter->ClearDispatchCooldownForTest();
+		Arbiter->DispatchEscalationForTest(MakeProbeEscalation(ProbeQuest, /*bHighPriority*/ true));
+		const FString HighPrioAtCap = LastArbiterSummary();
+		if (HighPrioAtCap.Contains(TEXT("PriorityDrop")) || HighPrioAtCap.Contains(TEXT("HardBudgetExhausted")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[WP09 FAIL D1] 预算顶格时高优事件被降级 (Summary=%s) —— 主闸门短路 Bug 未修复"), *HighPrioAtCap);
+			return false;
+		}
+
+		// 组 B：预算顶格时低优事件必须仍被优先弃策降级
+		Arbiter->ClearDispatchCooldownForTest();
+		Arbiter->DispatchEscalationForTest(MakeProbeEscalation(ProbeQuest, /*bHighPriority*/ false));
+		const FString LowPrioAtCap = LastArbiterSummary();
+		if (!LowPrioAtCap.Contains(TEXT("PriorityDrop")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[WP09 FAIL D2] 预算顶格时低优事件未被优先弃策降级 (Summary=%s)"), *LowPrioAtCap);
+			return false;
+		}
+
+		// 组 C：越过 2×cap 硬上限 —— 高优事件也必须一视同仁停发
+		StrategySvc->RecordSyntheticLLMCallsForBudgetTest(SoftBudgetCap);
+		Arbiter->ClearDispatchCooldownForTest();
+		Arbiter->DispatchEscalationForTest(MakeProbeEscalation(ProbeQuest, /*bHighPriority*/ true));
+		const FString HighPrioAtHardCap = LastArbiterSummary();
+		if (!HighPrioAtHardCap.Contains(TEXT("HardBudgetExhausted")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[WP09 FAIL D3] 越过 2×cap 后高优事件未被硬上限拦停 (Summary=%s)"), *HighPrioAtHardCap);
+			return false;
+		}
+
+		UE_LOG(LogCW, Display, TEXT("[WP09-P0-1] 预算分级语义校验 PASS (cap=%d | 高优@cap=%s | 低优@cap=%s | 高优@2cap=%s)"),
+			SoftBudgetCap, *HighPrioAtCap, *LowPrioAtCap, *HighPrioAtHardCap);
+	}
+
+	// 口径说明：StressNPCs=36 动态生成，Registered=注册表实时总数（含场景具身与装配前遗留实体）
+	UE_LOG(LogCW, Display, TEXT("[WP09 PASS] StressNPCs=%d (Registered=%d) | 72h Stress in %.2fms | Events=%lld (Buffer=%d) | BudgetDrops=%d (Breaker=Closed)"),
+		SpawnCount, Spatial->GetRegisteredNPCCount(), ElapsedWallMs, EventsEmitted, FinalEventLogCount, DropCountForReport);
 	return true;
 }

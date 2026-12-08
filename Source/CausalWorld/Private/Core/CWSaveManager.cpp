@@ -9,6 +9,7 @@
 #include "Inventory/CWItemActor.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "Core/CWHUD.h"
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
@@ -113,35 +114,30 @@ uint32 UCWSaveManager::ComputePayloadChecksum(const FString& PayloadJson)
 
 FString UCWSaveManager::ResolveLocationName(const FVector& Location) const
 {
-	struct FPOIEntry
-	{
-		FString Name;
-		FVector Pos;
-		float Radius;
-	};
-
-	// 预设城镇关键地标兴趣点半径
-	static const FPOIEntry Landmarks[] = {
-		{ TEXT("北门哨卡"), FVector(800.f, 0.f, 100.f), 650.0f },
-		{ TEXT("中央广场"), FVector(100.f, -200.f, 100.f), 550.0f },
-		{ TEXT("西侧工坊"), FVector(-400.f, 350.f, 100.f), 500.0f },
-		{ TEXT("集市摊位"), FVector(0.f, 400.f, 100.f), 450.0f },
-		{ TEXT("背街暗巷"), FVector(-500.f, -450.f, 100.f), 500.0f }
-	};
-
+	// [P0-2] 地标表来自内容包 SaveLandmarks（场景资产唯一来源），此处不再硬编码任何地名。
+	FString BestName;
 	float BestDistSq = MAX_FLT;
-	FString BestName = TEXT("城镇区域");
 
-	for (const FPOIEntry& Entry : Landmarks)
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this))
 	{
-		float DistSq = FVector::DistSquared2D(Location, Entry.Pos);
-		if (DistSq < FMath::Square(Entry.Radius) && DistSq < BestDistSq)
+		for (const FCWContentSavePOI& POI : Registry->GetSaveLandmarks())
 		{
-			BestDistSq = DistSq;
-			BestName = Entry.Name;
+			const float DistSq = static_cast<float>(FVector::DistSquared2D(Location, POI.Center));
+			if (DistSq < FMath::Square(POI.Radius) && DistSq < BestDistSq)
+			{
+				BestDistSq = DistSq;
+				BestName = POI.DisplayName;
+			}
 		}
 	}
-	return BestName;
+
+	// 未配置内容包或玩家在所有 POI 之外：回落到包级默认地名（locale 中性兜底）
+	if (!BestName.IsEmpty())
+	{
+		return BestName;
+	}
+	return UCWContentRegistrySubsystem::ResolveMetadataString(
+		this, FName(TEXT("Save.LocationName.Default")), TEXT("TownArea"));
 }
 
 bool UCWSaveManager::ReadSaveHeader(const FString& FilePath, FCWSaveSlotMetadata& OutMeta)
@@ -233,7 +229,8 @@ bool UCWSaveManager::ReadSaveHeader(const FString& FilePath, FCWSaveSlotMetadata
 		OutMeta.RealTimestamp = ModTime.ToUnixTimestamp();
 		OutMeta.DateFormatted = ModTime.ToString(TEXT("%Y-%m-%d %H:%M:%S"));
 	}
-	OutMeta.LocationName = TEXT("城镇区域");
+	OutMeta.LocationName = UCWContentRegistrySubsystem::ResolveMetadataString(
+		this, FName(TEXT("Save.LocationName.Default")), TEXT("TownArea"));
 	OutMeta.CharacterName = TEXT("探索者");
 	OutMeta.CharacterLevel = 1;
 	OutMeta.Health = 100.f;

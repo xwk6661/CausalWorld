@@ -161,7 +161,31 @@ namespace CWSceneSetupHelper
 	}
 }
 
-void UCWSceneSetupSubsystem::SetupTownSandbox(ACWGameModeBase* GM) { UCWTownSceneBuilder::BuildTownScene(GM); }
+void UCWSceneSetupSubsystem::SetupTownSandbox(ACWGameModeBase* GM)
+{
+	// [P0-2] 遗留程序化城镇场景：先叠加内容包文案/派系/地标，再构建场景，
+	// 使 HUD / 存档 / 交互文案同样来自「场景资产唯一来源」。
+	if (GM)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (UCWContentRegistrySubsystem* Registry = World->GetSubsystem<UCWContentRegistrySubsystem>())
+			{
+				FString OverlayError;
+				if (UCWSceneDefinitionDataAsset* Overlay =
+					UCWSceneDefinitionDataAsset::LoadFromJsonFile(GM, TEXT("ContentPacks/TownSandbox.json"), OverlayError))
+				{
+					Registry->ApplyContentOverlay(Overlay);
+				}
+				else
+				{
+					UE_LOG(LogCW, Warning, TEXT("[SceneSetup] 城镇文案叠加包加载失败: %s"), *OverlayError);
+				}
+			}
+		}
+	}
+	UCWTownSceneBuilder::BuildTownScene(GM);
+}
 void UCWSceneSetupSubsystem::SetupCombatArena(ACWGameModeBase* GM) { UCWArenaSceneBuilder::BuildArenaScene(GM); }
 
 bool UCWSceneSetupSubsystem::SetupContentPackScene(ACWGameModeBase* GM, const FString& PackRelativePath)

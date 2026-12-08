@@ -352,6 +352,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Scene|v2")
 	TArray<FCWContentCompassPOI> CompassPOIs;
 
+	/** @brief [P0-2] 存档定位地标（可选节；缺省时 SaveManager 回落 MetadataStrings 默认地名） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Scene|v2")
+	TArray<FCWContentSavePOI> SaveLandmarks;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Scene|v2")
 	TMap<FString, FString> LLMSystemPrompts;
 

@@ -676,7 +676,10 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		else if (Target->InteractableType == ECWInteractableType::Fireplace)
 		{
 			BadgeChar = TEXT("炉");
-			SubtitleStr = TEXT("修道院设施  ·  烈火可销毁物证");
+			// [P0-2] 字幕来自内容包（修道院/营地场景各自取值）
+			SubtitleStr = UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.FireplaceSubtitle")),
+				TEXT("Facility · Evidence may be burned"));
 		}
 		else
 		{

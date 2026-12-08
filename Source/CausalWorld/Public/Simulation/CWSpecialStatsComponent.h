@@ -302,23 +302,33 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Faction")
 	ECWDispositionLevel GetDispositionLevelTowards(const UCWSpecialStatsComponent* OtherChar, int32 BountyAmount = 0) const;
 
-	/** 便捷记录一条铭心仇恨/恩怨到底账 (AnchorLedger) */
-	UFUNCTION(BlueprintCallable, Category = "Memory")
+	/** @deprecated [P2-5] 影子结构 API，请改用 UCWNPCMemoryComponent::RecordEpisodicMemory（v4.2 删除） */
+	UE_DEPRECATED(5.6, "[P2-5] Use UCWNPCMemoryComponent::RecordEpisodicMemory; scheduled removal in v4.2")
+	UFUNCTION(BlueprintCallable, Category = "Memory", meta = (DeprecatedFunction, DeprecationMessage = "Use UCWNPCMemoryComponent memory API"))
 	void RecordGrievance(FName InSourceEntity, FText InDescription, int32 Severity = 60);
 
-	/** 便捷记录一条感激善举到近期记忆 (RecentWindow) */
-	UFUNCTION(BlueprintCallable, Category = "Memory")
+	/** @deprecated [P2-5] 影子结构 API，请改用 UCWNPCMemoryComponent::PushWorkingMemory（v4.2 删除） */
+	UE_DEPRECATED(5.6, "[P2-5] Use UCWNPCMemoryComponent::PushWorkingMemory; scheduled removal in v4.2")
+	UFUNCTION(BlueprintCallable, Category = "Memory", meta = (DeprecatedFunction, DeprecationMessage = "Use UCWNPCMemoryComponent memory API"))
 	void RecordFavor(FName InSourceEntity, FText InDescription, int32 Benefit = 40);
 
 	// ---------------------------------------------------------------------------
 	// 双层情境记忆系统 (Dual-Layer Memory)
 	// ---------------------------------------------------------------------------
 
-	/** 底账 AnchorLedger: 最多容纳 2 条高严重度铭心恩怨 (Severity >= 50) */
+	/**
+	 * @deprecated [P2-5] 影子结构：权威记忆为 UCWNPCMemoryComponent 三层记忆（v4.2 删除）
+	 * 底账 AnchorLedger: 最多容纳 2 条高严重度铭心恩怨 (Severity >= 50)
+	 */
+	UE_DEPRECATED(5.6, "[P2-5] Shadow memory retired; use UCWNPCMemoryComponent")
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Memory")
 	TArray<FCWMemoryEntry> AnchorLedger;
 
-	/** 近期滑动窗 RecentWindow: 最多容纳 3 条日常短暂事件 (FIFO 队列淘汰) */
+	/**
+	 * @deprecated [P2-5] 影子结构：权威记忆为 UCWNPCMemoryComponent 三层记忆（v4.2 删除）
+	 * 近期滑动窗 RecentWindow: 最多容纳 3 条日常短暂事件 (FIFO 队列淘汰)
+	 */
+	UE_DEPRECATED(5.6, "[P2-5] Shadow memory retired; use UCWNPCMemoryComponent")
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Memory")
 	TArray<FCWMemoryEntry> RecentWindow;
 
@@ -369,8 +379,9 @@ public:
 		int32 ItemValue,
 		bool bTargetAsleep = false);
 
-	/** 向双层记忆系统中录入一条新事件 */
-	UFUNCTION(BlueprintCallable, Category = "Memory")
+	/** @deprecated [P2-5] 影子结构 API，请改用 UCWNPCMemoryComponent::IngestLegacyMemoryEntry（v4.2 删除） */
+	UE_DEPRECATED(5.6, "[P2-5] Use UCWNPCMemoryComponent::IngestLegacyMemoryEntry; scheduled removal in v4.2")
+	UFUNCTION(BlueprintCallable, Category = "Memory", meta = (DeprecatedFunction, DeprecationMessage = "Use UCWNPCMemoryComponent memory API"))
 	void AddMemory(const FCWMemoryEntry& NewMemory);
 
 	/** 当特定任务结案达成时，将底账中的恩怨沉淀归档至全局事实库 */

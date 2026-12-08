@@ -309,6 +309,24 @@ void ACWNPCCharacter::BeginPlay()
 	{
 		Spatial->RegisterNPC(this);
 	}
+
+	// [P2-5] 登记实体所属派系，供权威判定/赏金等结构化查询使用（不依赖 ActorID 字符串猜身份）
+	if (UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this))
+	{
+		if (!NPCID.IsNone())
+		{
+			FName FactionID = NAME_None;
+			if (SpecialStats && SpecialStats->FactionTag.IsValid())
+			{
+				FactionID = FName(*SpecialStats->FactionTag.ToString());
+			}
+			if (FactionID.IsNone() && SpecialStats)
+			{
+				FactionID = SpecialStats->RoleName;
+			}
+			Registry->RegisterEntityFaction(NPCID, FactionID);
+		}
+	}
 }
 
 void ACWNPCCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -316,6 +334,10 @@ void ACWNPCCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this))
 	{
 		Spatial->UnregisterNPC(this);
+	}
+	if (UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this))
+	{
+		Registry->UnregisterEntityFaction(NPCID);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -687,7 +709,11 @@ void ACWNPCCharacter::DispatchBehaviorPackage(ECWNPCBehaviorPackage NewPackage)
 			{
 				if (ACWHUD* HUD = Cast<ACWHUD>(PC->GetHUD()))
 				{
-					HUD->ShowNotification(TEXT("【哨卡放行】北门守卫移步至路旁，哨卡大门已开启！"), FLinearColor(0.2f, 0.9f, 0.4f));
+					HUD->ShowNotification(
+						UCWContentRegistrySubsystem::ResolveMetadataString(
+							this, FName(TEXT("Notify.GateReleased")),
+							TEXT("The gate has been opened.")),
+						FLinearColor(0.2f, 0.9f, 0.4f));
 				}
 			}
 

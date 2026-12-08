@@ -84,13 +84,13 @@ struct CAUSALWORLD_API FCWSaveSlotMetadata
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")
 	float MaxHealth = 100.0f;
 
-	/** @brief 当前所处场景区域地名 */
+	/** @brief 当前所处场景区域地名（[P0-2] 由内容包 MetadataStrings / SaveLandmarks 填充） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")
-	FString LocationName = TEXT("北门哨卡");
+	FString LocationName;
 
-	/** @brief 当前正在追踪的主线任务简述 */
+	/** @brief 当前正在追踪的主线任务简述（[P0-2] 由内容包 MetadataStrings 填充） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")
-	FString ActiveQuestSummary = TEXT("调查北门关卡");
+	FString ActiveQuestSummary;
 
 	/** @brief 存档结构版本号（用于向后兼容迁移） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")

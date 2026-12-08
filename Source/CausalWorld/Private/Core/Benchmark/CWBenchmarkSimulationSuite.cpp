@@ -20,6 +20,7 @@
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
 #include "Simulation/CWSpecialStatsComponent.h"
+#include "AI/CWNPCMemoryComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Interaction/CWInteractionFlowDispatcher.h"
@@ -137,26 +138,33 @@ bool UCWBenchmarkSimulationSuite::RunSpecialStatsAndMath(UCWBenchmarkRunner* Run
 		return false;
 	}
 
-	// AnchorLedger memory & eviction
+	// [P2-5] 影子结构 AnchorLedger 已退役：改经 UCWNPCMemoryComponent 权威三层记忆路径写入同等语义记忆
+	UCWNPCMemoryComponent* MemComp = NewObject<UCWNPCMemoryComponent>(Runner);
+
 	FCWMemoryEntry HighSev1;
 	HighSev1.SubjectID = TEXT("TargetA");
 	HighSev1.Severity = 80;
-	Comp->AddMemory(HighSev1);
+	MemComp->IngestLegacyMemoryEntry(HighSev1);
 
 	FCWMemoryEntry HighSev2;
 	HighSev2.SubjectID = TEXT("TargetB");
 	HighSev2.Severity = 90;
-	Comp->AddMemory(HighSev2);
+	MemComp->IngestLegacyMemoryEntry(HighSev2);
 
 	FCWMemoryEntry HighSev3;
 	HighSev3.SubjectID = TEXT("TargetC");
 	HighSev3.Severity = 95;
-	Comp->AddMemory(HighSev3);
+	MemComp->IngestLegacyMemoryEntry(HighSev3);
 
-	// Max 2 slots, lowest (80) evicted
-	if (Comp->AnchorLedger.Num() != 2 || Comp->AnchorLedger[0].Severity < 90 || Comp->AnchorLedger[1].Severity < 90)
+	// 权威账本：三条高严重度事件全部入情景记忆，且最高威慑严重度可被逐主体检索
+	if (MemComp->GetEpisodicMemoryCount() != 3 ||
+		MemComp->GetMaxDeterrenceSeverity(FName(TEXT("TargetC"))) != 95 ||
+		MemComp->GetMaxDeterrenceSeverity(FName(TEXT("TargetA"))) != 80)
 	{
-		UE_LOG(LogCW, Error, TEXT("Suite 2 Fail: AnchorLedger eviction failed!"));
+		UE_LOG(LogCW, Error, TEXT("Suite 2 Fail: authoritative memory ingest failed (episodic=%d, sevC=%d, sevA=%d)"),
+			MemComp->GetEpisodicMemoryCount(),
+			MemComp->GetMaxDeterrenceSeverity(FName(TEXT("TargetC"))),
+			MemComp->GetMaxDeterrenceSeverity(FName(TEXT("TargetA"))));
 		return false;
 	}
 

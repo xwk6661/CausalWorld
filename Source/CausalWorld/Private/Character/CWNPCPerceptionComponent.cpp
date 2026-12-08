@@ -8,12 +8,43 @@
 #include "Core/CWLog.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWSpatialRegistrySubsystem.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+
+
+namespace CWNPCPerceptionDetail
+{
+	/**
+	 * @brief [P2-5] 结构化守卫/权威判定：派系标签 + 内容包权威角色表，取代 RoleName.Contains("Guard")
+	 */
+	static bool IsGuardLikeNPC(const ACWNPCCharacter* NPC)
+	{
+		if (!NPC || !NPC->SpecialStats)
+		{
+			return false;
+		}
+		static const FGameplayTag GuardFaction = FGameplayTag::RequestGameplayTag(FName(TEXT("Faction.Guard")), false);
+		if (NPC->SpecialStats->FactionTag.IsValid() && NPC->SpecialStats->FactionTag == GuardFaction)
+		{
+			return true;
+		}
+		const FName RoleTag = NPC->SpecialStats->RoleName;
+		if (RoleTag == FName(TEXT("Faction.Guard")))
+		{
+			return true;
+		}
+		if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(NPC))
+		{
+			return Registry->IsAuthorityRole(RoleTag);
+		}
+		return false;
+	}
+}
 
 UCWNPCPerceptionComponent::UCWNPCPerceptionComponent()
 {
@@ -175,8 +206,7 @@ void UCWNPCPerceptionComponent::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 		return;
 	}
 
-	const FString MyRole = NPC->SpecialStats ? NPC->SpecialStats->RoleName.ToString() : FString();
-	const bool bIsGuard = MyRole.Contains(TEXT("Guard"));
+	const bool bIsGuard = CWNPCPerceptionDetail::IsGuardLikeNPC(NPC);
 
 	// 平民 NPC 不具备守卫警备连带协同攻击职能
 	if (!bIsGuard)
@@ -196,8 +226,7 @@ void UCWNPCPerceptionComponent::NotifyNearbyAlliesOfAttack(AActor* Attacker)
 				continue;
 			}
 
-		const FString AllyRole = Ally->SpecialStats ? Ally->SpecialStats->RoleName.ToString() : FString();
-		if (!AllyRole.Contains(TEXT("Guard")))
+		if (!CWNPCPerceptionDetail::IsGuardLikeNPC(Ally))
 		{
 			continue;
 		}
@@ -420,8 +449,7 @@ void UCWNPCPerceptionComponent::DrawPerceptionDebug(float DeltaTime)
 	}
 
 	// 4. 守卫联防互保视线连线（空间网格邻域查询）
-	const FString MyRole = NPC->SpecialStats ? NPC->SpecialStats->RoleName.ToString() : FString();
-	if (MyRole.Contains(TEXT("Guard")))
+	if (CWNPCPerceptionDetail::IsGuardLikeNPC(NPC))
 	{
 		if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 		{
@@ -434,8 +462,7 @@ void UCWNPCPerceptionComponent::DrawPerceptionDebug(float DeltaTime)
 					continue;
 				}
 
-			const FString AllyRole = Ally->SpecialStats ? Ally->SpecialStats->RoleName.ToString() : FString();
-			if (AllyRole.Contains(TEXT("Guard")) && NPC < Ally) // 每对守卫仅绘制一次
+			if (CWNPCPerceptionDetail::IsGuardLikeNPC(Ally) && NPC < Ally) // 每对守卫仅绘制一次
 			{
 				const FVector AllyEye = Ally->GetActorLocation() + FVector(0.f, 0.f, 65.0f);
 				const bool bCanSee = NPC->CanSeeActor(Ally) || Ally->CanSeeActor(NPC);

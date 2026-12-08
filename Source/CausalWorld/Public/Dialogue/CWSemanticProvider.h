@@ -7,6 +7,9 @@
 #include "Core/CWTypes.h"
 #include "CWSemanticProvider.generated.h"
 
+class UCWLLMTransportClient;
+struct FCWCognitiveSnapshot;
+
 UINTERFACE(BlueprintType)
 class CAUSALWORLD_API UCWSemanticProvider : public UInterface
 {
@@ -27,4 +30,16 @@ public:
 
 	/** @brief 取消所有进行中的异步请求 */
 	virtual void CancelAllRequests() = 0;
+
+	// [P1-4] 从 UCWHttpSemanticProvider 提升为接口方法：
+	// 消费方（QuestArbiter / NPCStrategy / Benchmark）仅依赖接口，GameMode 不再编译耦合 HTTP 实现。
+	// 传输客户端本身是稳定的底层设施，故仍以具体类型返回，不再多抽一层。
+	virtual UCWLLMTransportClient* GetOrCreateTransportClient() = 0;
+	virtual bool HasConfiguredApiKey() const = 0;
+
+	/** @brief 异步 NPC 认知规划请求（仅输出 JSON 提案，绝不暴露 WorldTruth） */
+	virtual FGuid RequestCognitivePlanAsync(
+		const FCWCognitiveSnapshot& Snapshot,
+		float TimeoutSecOverride,
+		TFunction<void(const FGuid& /*ReqId*/, bool /*bHttpOk*/, int32 /*ElapsedMs*/, const FString& /*RawJson*/)> Callback) = 0;
 };

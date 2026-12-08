@@ -406,6 +406,9 @@ namespace CWSceneDefJson
 				F.DisplayName = ReadString(FObj, TEXT("DisplayName"));
 				F.InitialPlayerReputation = ReadInt(FObj, TEXT("InitialPlayerReputation"), 0);
 				F.AuthorityCapabilityTags = ReadNameArray(FObj, TEXT("AuthorityCapabilityTags"));
+				// [P2-5] 结构化受保护阶级（取代按 ActorID 字符串猜身份）
+				F.bProtectedClass = ReadBool(FObj, TEXT("ProtectedClass"), false);
+				F.AssaultBounty = ReadInt(FObj, TEXT("AssaultBounty"), 40);
 				Def->Factions.Add(F);
 			}
 		}
@@ -658,6 +661,23 @@ namespace CWSceneDefJson
 				P.Color = ReadColor(PObj, TEXT("Color"), P.Color);
 				P.TrackQuestObjectiveID = FName(*ReadString(PObj, TEXT("TrackQuestObjectiveID")));
 				Def->CompassPOIs.Add(P);
+			}
+		}
+
+		// [P0-2] SaveLandmarks（可选节，缺省为空——调用方回落到 MetadataStrings["Save.LocationName.Default"]）
+		const TArray<TSharedPtr<FJsonValue>>* SavePOIArr = nullptr;
+		if (Root->TryGetArrayField(TEXT("SaveLandmarks"), SavePOIArr) && SavePOIArr)
+		{
+			for (const TSharedPtr<FJsonValue>& V : *SavePOIArr)
+			{
+				const TSharedPtr<FJsonObject> SObj = V.IsValid() ? V->AsObject() : nullptr;
+				if (!SObj.IsValid()) { continue; }
+				FCWContentSavePOI POI;
+				POI.DisplayName = ReadString(SObj, TEXT("Name"));
+				if (POI.DisplayName.IsEmpty()) { continue; }
+				POI.Center = ReadVector(SObj, TEXT("Center"), FVector::ZeroVector);
+				POI.Radius = ReadFloat(SObj, TEXT("Radius"), 500.0f);
+				Def->SaveLandmarks.Add(MoveTemp(POI));
 			}
 		}
 	}

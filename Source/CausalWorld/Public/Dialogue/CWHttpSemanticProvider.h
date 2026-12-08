@@ -28,19 +28,19 @@ public:
 
 	/** @brief 获取底层通用传输客户端 */
 	UFUNCTION(BlueprintPure, Category = "Semantic|HTTP")
-	UCWLLMTransportClient* GetOrCreateTransportClient();
+	virtual UCWLLMTransportClient* GetOrCreateTransportClient() override;
 
 	/** @brief 按需加载本地 Config/aiworld_llm.json 与环境变量覆盖 */
 	void EnsureConfigLoaded();
 
 	/** @brief 异步事件驱动 NPC 认知规划请求（仅输出 JSON 提案，绝不暴露 WorldTruth） */
-	FGuid RequestCognitivePlanAsync(
+	virtual FGuid RequestCognitivePlanAsync(
 		const FCWCognitiveSnapshot& Snapshot,
 		float TimeoutSecOverride,
-		TFunction<void(const FGuid& /*ReqId*/, bool /*bHttpOk*/, int32 /*ElapsedMs*/, const FString& /*RawJson*/)> Callback);
+		TFunction<void(const FGuid& /*ReqId*/, bool /*bHttpOk*/, int32 /*ElapsedMs*/, const FString& /*RawJson*/)> Callback) override;
 
 	/** @brief 校验当前是否配置了可用的云端 API Key */
-	bool HasConfiguredApiKey() const;
+	virtual bool HasConfiguredApiKey() const override;
 
 	virtual void CancelRequest(const FGuid& RequestId) override;
 	virtual void CancelAllRequests() override;

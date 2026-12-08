@@ -31,19 +31,25 @@
       "FactionID": "Faction.Lordship",
       "DisplayName": "领主商站守备队",
       "InitialPlayerReputation": 0,
-      "AuthorityCapabilityTags": ["EnforceLaw"]
+      "AuthorityCapabilityTags": ["EnforceLaw"],
+        "ProtectedClass": true,
+        "AssaultBounty": 40
     },
     {
       "FactionID": "Faction.Caravan",
       "DisplayName": "黑河行商盟",
       "InitialPlayerReputation": 0,
-      "AuthorityCapabilityTags": []
+      "AuthorityCapabilityTags": [],
+        "ProtectedClass": false,
+        "AssaultBounty": 0
     },
     {
       "FactionID": "Faction.Herbalist",
       "DisplayName": "河湾药师会",
       "InitialPlayerReputation": 10,
-      "AuthorityCapabilityTags": []
+      "AuthorityCapabilityTags": [],
+        "ProtectedClass": false,
+        "AssaultBounty": 0
     }
   ],
   "FactionMatrixSeeds": [
@@ -475,8 +481,26 @@
     "QuestArbiterRoleBrief": "你是边境商站《黑河商路》的因果任务仲裁官：维护 HardInvariants，基于玩家越界行为输出可执行、可验证的动态任务目标与交互钩子。",
     "NPCStrategyRoleBrief": "你只能基于该 NPC 自身三层记忆与局部关系进行社会策略判断，严禁引用未见过的世界真值。"
   },
+  "SaveLandmarks": [
+    { "Name": "北岸领主哨卡", "Center": [0, 800, 100], "Radius": 700.0 },
+    { "Name": "黑河商队营地", "Center": [650, 120, 100], "Radius": 600.0 },
+    { "Name": "河湾药师棚", "Center": [-650, 120, 100], "Radius": 550.0 },
+    { "Name": "商路渡口", "Center": [0, -700, 100], "Radius": 800.0 }
+  ],
   "MetadataStrings": {
     "ExitMilestoneFactID": "Fact.Milestone.BlackRiverCleared",
-    "OfficialPassItemID": "Item_TradeCharter"
+    "OfficialPassItemID": "Item_TradeCharter",
+    "Save.LocationName.Default": "黑河商路",
+    "Save.ActiveQuestSummary.Default": "查验商队贸易特许状",
+    "HUD.Compass.TownTitle": "北岸领主哨卡 · 商路动向",
+    "HUD.Compass.Curfew": "哨卡戒严：无贸易特许状不得通行",
+    "Interact.Default.DisplayName": "交互实体",
+    "Interact.Default.Verb": "交互",
+    "Interact.Fireplace.Empty": "【营地火堆】火势正旺，背包内暂无可投入焚毁的密匣或账本。",
+    "Notify.GateReleased": "【哨卡放行】守备队移开路障，哨卡大门已开启！",
+    "Bark.TwoBeat.CellarLedgerDone": "私酒账我已经记下，现在回哨卡继续查验。",
+    "HUD.Dialogue.FireplaceSubtitle": "营地设施  ·  烈火可销毁物证",
+    "Interact.CurfewNotice.Document": "【领主哨卡通行通告】\n近日商队货物失窃，重要证物下落不明。\n哨卡实施一级戒备，无贸易特许状严禁出入！\n——守备队长 万斯",
+    "Item.SilverCandelabra.DisplayName": "失窃的纯银烛台"
   }
 }

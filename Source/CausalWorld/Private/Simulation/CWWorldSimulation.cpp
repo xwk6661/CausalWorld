@@ -486,7 +486,13 @@ void UCWWorldSimulation::AddBounty(FName EntityID, int32 BountyDelta)
 	UE_LOG(LogCW, Log, TEXT("悬赏金额更新 [%s]: 当前 %d (+%d)"), *EntityID.ToString(), Current, BountyDelta);
 }
 
-FCWWorldEvent UCWWorldSimulation::EmitEvent(FGameplayTag EventTag, FName InstigatorID, FName TargetID, const FString& PayloadJSON)
+FCWWorldEvent UCWWorldSimulation::EmitEvent(
+	FGameplayTag EventTag,
+	FName InstigatorID,
+	FName TargetID,
+	const FString& PayloadJSON,
+	bool bInstigatorUnidentified,
+	FName FactionInstigator)
 {
 	FCWWorldEvent Event;
 	if (AuthoritativeState)
@@ -494,6 +500,8 @@ FCWWorldEvent UCWWorldSimulation::EmitEvent(FGameplayTag EventTag, FName Instiga
 		Event.EventSeqID = AuthoritativeState->NextEventSeqID++;
 		Event.Timestamp = FPlatformTime::Seconds();
 		Event.EventTag = EventTag; Event.InstigatorID = InstigatorID; Event.TargetID = TargetID; Event.PayloadJSON = PayloadJSON;
+		Event.bInstigatorUnidentified = bInstigatorUnidentified;
+		Event.FactionInstigator = FactionInstigator;
 		if (AuthoritativeState->EventLog.Num() >= UCWWorldState::MaxEventLogCapacity)
 		{
 			const int32 OverflowCount = AuthoritativeState->EventLog.Num() - UCWWorldState::MaxEventLogCapacity + 1;
@@ -526,11 +534,18 @@ bool UCWWorldSimulation::ApplyDamage(FName AttackerID, FName TargetID, float Dam
 	const FString HitPayload = FString::Printf(TEXT("{\"Damage\":%.1f,\"RemainingHP\":%.1f}"), DamageAmount, NewHP);
 	EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Combat.Hit"), false), AttackerID, TargetID, HitPayload);
 
-	const FString TargetStr = TargetID.ToString();
-	if (TargetStr.Contains(TEXT("Guard")) || TargetStr.Contains(TEXT("Citizen")))
+	// [P2-5] 赏金判定走内容包派系 ProtectedClass（结构化），不再按 ActorID 字符串猜身份
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(this))
 	{
-		AddBounty(AttackerID, 40);
-		EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Assault"), false), AttackerID, TargetID, TEXT("{\"Reason\":\"AssaultOnCitizen\"}"));
+		if (const FCWContentFactionSpec* TargetFaction = Registry->FindFactionOfEntity(TargetID))
+		{
+			if (TargetFaction->bProtectedClass)
+			{
+				AddBounty(AttackerID, TargetFaction->AssaultBounty);
+				EmitEvent(FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Assault"), false), AttackerID, TargetID,
+					TEXT("{\"Reason\":\"AssaultOnProtectedClass\"}"));
+			}
+		}
 	}
 
 	if (NewHP <= 0.0f)

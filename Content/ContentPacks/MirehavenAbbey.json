@@ -31,10 +31,18 @@
     "Faction.Guard"
   ],
   "Factions": [
-    { "FactionID": "Faction.Guard", "DisplayName": "圣座宗教裁判所", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": ["EnforceLaw"] },
-    { "FactionID": "Faction.Clergy", "DisplayName": "黑盐修道院僧团", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [] },
-    { "FactionID": "Faction.Merchant", "DisplayName": "药房与行会杂商", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [] },
-    { "FactionID": "Faction.Outlaw", "DisplayName": "黑盐走私商队", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [] }
+    { "FactionID": "Faction.Guard", "DisplayName": "圣座宗教裁判所", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": ["EnforceLaw"],
+        "ProtectedClass": true,
+        "AssaultBounty": 40 },
+    { "FactionID": "Faction.Clergy", "DisplayName": "黑盐修道院僧团", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [],
+        "ProtectedClass": false,
+        "AssaultBounty": 0 },
+    { "FactionID": "Faction.Merchant", "DisplayName": "药房与行会杂商", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [],
+        "ProtectedClass": false,
+        "AssaultBounty": 0 },
+    { "FactionID": "Faction.Outlaw", "DisplayName": "黑盐走私商队", "InitialPlayerReputation": 0, "AuthorityCapabilityTags": [],
+        "ProtectedClass": false,
+        "AssaultBounty": 0 }
   ],
   "FactionMatrixSeeds": [
     { "FactionA": "Faction.Guard", "FactionB": "Faction.Clergy", "Relation": 20 },
@@ -860,6 +868,13 @@
     "NPCStrategyRoleBrief": "你只能基于该 NPC 自身三层记忆与局部关系进行社会策略判断，严禁引用未见过的世界真值。",
     "SemanticRouterCapabilityHints": "1. EnforceLaw: ExposeOrAccuse targeting suspect NPC -> Verb.InspectTarget unless strong Toxic+HighValue evidence justifies EngageHostile. ExposeOrAccuse+SmugglingRecord+Zone -> DispatchMove.\n2. AnalyzeSubstance: RequestService + Toxic/UnknownSubstance -> PerformService(X=item). Intimidate+MedicalRecord+Toxic -> PerformService(Item_FakePlagueNote).\n3. BlackmailTarget / Gatekeepers: release locked exits for HighValue/Fake items unless destroyed truth applies, or yield key under BlackmailLeverage."
   },
+  "SaveLandmarks": [
+    { "Name": "修道院大堂", "Center": [280, 0, 96], "Radius": 450.0 },
+    { "Name": "草药地窖", "Center": [880, -350, 96], "Radius": 420.0 },
+    { "Name": "马厩与书房偏院", "Center": [980, 240, 96], "Radius": 450.0 },
+    { "Name": "院长书房禁区", "Center": [1454, 546, 0], "Radius": 320.0 },
+    { "Name": "驿站前庭", "Center": [0, -900, 100], "Radius": 600.0 }
+  ],
   "MetadataStrings": {
     "BurnCipherTruthKey": "Truth.CipherBox.Destroyed",
     "BurnLedgerTruthKey": "Truth.Ledger.Destroyed",
@@ -883,6 +898,18 @@
     "ProvokeRivalRuleKey": "Claim_VaelTargetsDorn",
     "ProvokeRivalBeliefKey": "Belief.Dorn.VaelTargetsCargo",
     "VentGateID": "Gate_CellarVent",
-    "VentUnlockedTruthKey": "Truth.Vent.Unlocked"
+    "VentUnlockedTruthKey": "Truth.Vent.Unlocked",
+    "Save.LocationName.Default": "黑盐修道院",
+    "Save.ActiveQuestSummary.Default": "彻查修道院瘟疫传闻",
+    "HUD.Compass.TownTitle": "黑盐修道院 · 场区动向",
+    "HUD.Compass.Curfew": "晚祷时刻：未经许可不得擅入院长书房",
+    "Interact.Default.DisplayName": "交互实体",
+    "Interact.Default.Verb": "交互",
+    "Interact.Fireplace.Empty": "【修道院壁炉】炉火正旺，背包内暂无可投入焚毁的密匣或账本。",
+    "Notify.GateReleased": "【偏院放行】守门修士移步至路旁，偏院大门已开启！",
+    "Bark.TwoBeat.CellarLedgerDone": "地窖的私酒账我已经记下，现在回大堂继续审案。",
+    "HUD.Dialogue.FireplaceSubtitle": "修道院设施  ·  烈火可销毁物证",
+    "Interact.CurfewNotice.Document": "【黑盐修道院晚祷通告】\n近日院长书房封存卷宗失窃，重要证物下落不明。\n晚祷后全院静默，未持手谕严禁出入偏院！\n——宗教裁判所 巡查官",
+    "Item.SilverCandelabra.DisplayName": "失窃的纯银烛台"
   }
 }

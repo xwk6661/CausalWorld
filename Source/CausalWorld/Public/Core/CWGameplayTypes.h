@@ -239,6 +239,19 @@ struct FCWWorldEvent
 	/** 附加 JSON 结构化负载数据 */
 	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
 	FString PayloadJSON;
+
+	/**
+	 * @brief [P2-5] 施害者身份是否未识别（目击者只见「一名穿制服的人」等遮蔽场景）
+	 *
+	 * 取代旧实现里把 InstigatorID 伪造成字符串 "Unknown" 的做法：
+	 * 结构化标记可区分「真的不知道」与「恰好叫 Unknown 的实体」。
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
+	bool bInstigatorUnidentified = false;
+
+	/** @brief [P2-5] 派系级归因（bInstigatorUnidentified 时有效，如 Faction.Guard） */
+	UPROPERTY(BlueprintReadOnly, Category = "WorldEvent")
+	FName FactionInstigator = NAME_None;
 };
 
 /**

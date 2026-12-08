@@ -830,7 +830,10 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 			AI->bTwoBeatActive = false;
 			AI->TwoBeatVerb = ECWTwoBeatActionType::None;
 			AI->TwoBeatTargetID = NAME_None;
-			AI->EmitBark(FText::FromString(TEXT("地窖的私酒账我已经记下，现在回大堂继续审案。")));
+			AI->EmitBark(FText::FromString(
+				UCWContentRegistrySubsystem::ResolveMetadataString(
+					AI, FName(TEXT("Bark.TwoBeat.CellarLedgerDone")),
+					TEXT("(The cellar ledger is noted.)"))));
 			AI->EvaluateActivePackage();
 		}
 	}

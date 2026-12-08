@@ -106,6 +106,11 @@ protected:
 	void HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent);
 
 private:
+	/**
+	 * @note [P2-5] 本数组**不是**记忆权威账本，只是「同证人同事件 15s 去重 + 权威通报派发」的瞬态缓存；
+	 * 目击记忆的真实落账走 UCWNPCMemoryComponent::RecordEpisodicMemory → WorldState NPCMemoryBanks（单写者）。
+	 * 因此无需按影子结构退役，仅保留派发簿记职责。
+	 */
 	UPROPERTY()
 	TArray<FCWWitnessMemory> WitnessMemories;
 

@@ -11,7 +11,7 @@
 #include "Character/CWNPCPerceptionComponent.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWLog.h"
-#include "Dialogue/CWHttpSemanticProvider.h"
+#include "Dialogue/CWSemanticProvider.h"
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWInteractableActor.h"
 #include "Simulation/CWCausalOntologyLibrary.h"
@@ -848,6 +848,8 @@ bool UCWNPCStrategyService::RequestReplanForNPC(
 	const int32 SoftBudgetCap = GetSessionSoftBudgetCap(World);
 	const bool bBudgetTight = GetCombinedSessionLLMCalls() >= SoftBudgetCap;
 	const bool bPriorityDropFallback = bBudgetTight && (SalienceScore < 0.90f);
+	// [P0-1] 与 Arbiter 主闸门对称的硬上限：越过 2×cap 后一律停发真实请求
+	const bool bHardBudgetExhausted = GetCombinedSessionLLMCalls() >= (SoftBudgetCap * 2);
 	const bool bConcurrencyCapped = InFlightRequestMeta.Num() >= CWNPCStrategyDetail::MaxInFlightConcurrent;
 
 	if (Mode == ECWCognitiveMode::RecordedReplay)
@@ -860,7 +862,7 @@ bool UCWNPCStrategyService::RequestReplanForNPC(
 		}
 	}
 
-	if (Mode == ECWCognitiveMode::DeterministicUtility || bCircuitOpen || !bHasApiKey || bPriorityDropFallback || bConcurrencyCapped || !GM->SemanticProvider)
+	if (Mode == ECWCognitiveMode::DeterministicUtility || bCircuitOpen || !bHasApiKey || bPriorityDropFallback || bHardBudgetExhausted || bConcurrencyCapped || !GM->SemanticProvider)
 	{
 		if (bPriorityDropFallback)
 		{
@@ -881,8 +883,9 @@ bool UCWNPCStrategyService::RequestReplanForNPC(
 			bCircuitOpen ? ECWCognitiveRejectReason::CircuitBreakerFallback : Verdict.RejectReason,
 			FallbackJson,
 			bCircuitOpen ? TEXT("Circuit Open -> Deterministic Fallback")
+			: (bHardBudgetExhausted ? TEXT("Hard Budget Exhausted -> Deterministic HTN")
 			: (bPriorityDropFallback ? TEXT("Soft Budget Priority Drop -> Deterministic HTN")
-			: TEXT("Deterministic Strategy Plan")));
+			: TEXT("Deterministic Strategy Plan"))));
 		Cog->LastPlanCompletedWorldTime = NowTime;
 		return true;
 	}

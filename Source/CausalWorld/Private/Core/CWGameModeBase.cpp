@@ -129,8 +129,10 @@ void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, F
 	TagMatcher->InitializeDefaultRules();
 
 	// 4. 初始化异步传输与受控文本组装/交互服务
-	SemanticProvider = NewObject<UCWHttpSemanticProvider>(this, TEXT("SemanticProvider"));
-	SemanticProvider->EnsureConfigLoaded();
+	UCWHttpSemanticProvider* HttpProvider = NewObject<UCWHttpSemanticProvider>(this, TEXT("SemanticProvider"));
+	HttpProvider->EnsureConfigLoaded();
+	// [P1-4] 成员以接口持有；具体实现只在装配处出现，消费方不再编译耦合 HTTP 层
+	SemanticProvider = HttpProvider;
 	TextAssembler = NewObject<UCWTextAssembler>(this, TEXT("TextAssembler"));
 	InteractionDispatcher = NewObject<UCWInteractionFlowDispatcher>(this, TEXT("InteractionDispatcher"));
 

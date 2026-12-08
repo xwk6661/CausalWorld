@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Combat/CWTargetingComponent.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/ICWCombatEntityInterface.h"
 #include "Character/CWNPCCharacter.h"
@@ -213,9 +214,19 @@ AActor* UCWTargetingComponent::FindBestLockOnTarget(float SwitchDirection) const
 	AActor* BestCandidate = nullptr;
 	float BestScore = 999999.0f;
 
-	for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+	// [P1-4] 每帧热路径：锁定候选改走空间网格邻域查询（半径 = MaxLockOnDistance）
+	TArray<ACWNPCCharacter*> Candidates;
+	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 	{
-		ACWNPCCharacter* NPC = *It;
+		Spatial->QueryNPCsInRadius(PlayerChar->GetActorLocation(), MaxLockOnDistance, Candidates, /*bAliveOnly*/ true);
+	}
+	else
+	{
+		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It) { Candidates.Add(*It); }
+	}
+
+	for (ACWNPCCharacter* NPC : Candidates)
+	{
 		if (!NPC || NPC->IsDead() || NPC == PlayerChar)
 		{
 			continue;

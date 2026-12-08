@@ -17,7 +17,12 @@
 #include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Dialogue/CWLLMTransportClient.h"
+#include "Interfaces/IHttpRequest.h"
+#include "HttpModule.h"
+#include "HttpManager.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -47,8 +52,33 @@ namespace CWBenchmarkWP08Detail
 		return nullptr;
 	}
 
-	static FCWQuestArbiterEscalation MakeEscalation(FName QuestID, FName EventKey, const TCHAR* EventTagStr, FName Instigator, FName Target)
+	/**
+	 * @brief [P1-3] 泵浦 Arbiter 在途请求直至清空或超时。
+	 *
+	 * UE 的 HTTP 完成回调由 FHttpManager 在游戏线程的 Tick 中派发；本套件运行于
+	 * 同步函数体内，因此必须显式驱动 HttpManager 的 Tick，否则回调永远不会到达。
+	 */
+	static void PumpArbiterInFlight(UCWQuestArbiterService* Arbiter, double TimeoutSeconds)
 	{
+		if (!Arbiter)
+		{
+			return;
+		}
+		const double Deadline = FPlatformTime::Seconds() + FMath::Max(1.0, TimeoutSeconds);
+		while (Arbiter->GetInFlightRequestCount() > 0 && FPlatformTime::Seconds() < Deadline)
+		{
+			FHttpModule::Get().GetHttpManager().Tick(0.02f);
+			FPlatformProcess::SleepNoStats(0.01f);
+		}
+		if (Arbiter->GetInFlightRequestCount() > 0)
+		{
+			UE_LOG(LogCW, Warning,
+				TEXT("[WP08] Arbiter 在途请求超时未清空 (剩余 %d)，继续后续断言"),
+				Arbiter->GetInFlightRequestCount());
+		}
+	}
+
+	static FCWQuestArbiterEscalation MakeEscalation(FName QuestID, FName EventKey, const TCHAR* EventTagStr, FName Instigator, FName Target)	{
 		FCWQuestArbiterEscalation Esc;
 		Esc.QuestID = QuestID;
 		Esc.TriggerReason = EventKey;
@@ -316,7 +346,8 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 	FABMetrics GroupB;
 	int32 BudgetCapB = 24;
 	{
-		CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
+		// [P1-3] Group B 必须走真实 LiveLLM；未配置 key 直接 FAIL（不允许静默回落合成数据）
+		CWBenchmarkWP08Detail::SetCognitiveModeConsole(0);
 		Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
 		UCWWorldState* BWS = Owner->WorldState;
 		UCWWorldSimulation* BSim = Owner->WorldSimulation;
@@ -325,6 +356,17 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 		Arbiter->BindToWorldSimulation(BSim);
 		Arbiter->ResetStateForTest();
 		BudgetCapB = UCWNPCStrategyService::GetSessionSoftBudgetCap(World);
+
+		UCWLLMTransportClient* BTransport =
+			Owner->SemanticProvider ? Owner->SemanticProvider->GetOrCreateTransportClient() : nullptr;
+		if (!BTransport || !BTransport->HasConfiguredApiKey())
+		{
+			UE_LOG(LogCW, Error,
+				TEXT("[WP08 FAIL] Group B 需要真实 LiveLLM（Mode=0）但未配置 API Key。")
+				TEXT(" 请设置环境变量 CW_LLM_API_KEY 后在 Windows + UE5.6 环境重跑。"));
+			CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
+			return false;
+		}
 
 		// 重现相同 5 种非常规冲击并经过 Pipeline A + Pipeline B 推演（严格记入预算窗口）
 		BSim->MarkEntityDead(FName(TEXT("NPC_CaptainVance")));
@@ -360,22 +402,29 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 			  FName(TEXT("NPC_HerbalistSera")), FName(TEXT("CrossQuestResonance")), TEXT("Act.Quest.Mutated"), FName(TEXT("Player")), FName(TEXT("Q2_HerbShortage")) }
 		};
 
+		// [P1-3] 不再手写注入分支：逐条发出越界升级事件，等待 Arbiter 真实异步裁决
+		//        BranchSpecs 保留为「期望锚点」，用于事后校验真实产出是否等价
 		for (int32 i = 0; i < 4; ++i)
 		{
 			const FScenarioBranchSpec& S = BranchSpecs[i];
-			const FCWQuestRuntimeState* QState = BWS->FindQuestState(S.QuestID);
-			const int32 CurEpoch = QState ? QState->QuestEpoch : 1;
 			const FCWQuestArbiterEscalation Esc = CWBenchmarkWP08Detail::MakeEscalation(
 				S.QuestID, S.EscReason, S.EventTag, S.Instigator, S.Target);
-			const FString ArbJson = CWBenchmarkWP08Detail::MakeArbiterBranchJson(
-				S.QuestID.ToString(), CurEpoch, S.ObjectiveID, S.Title, S.HookID, S.HookNPC.ToString(),
-				S.ChoiceText, S.FlagTarget.ToString(), BWS->GetCurrentSeqID());
-			const FCWQuestArbiterVerdict V = Arbiter->EvaluateProposalForTest(Esc, BWS->GetCurrentSeqID(), ArbJson, false, true, 320);
-			if (V.bApproved)
+
+			// 同一任务在短时间内多次派发：仅清冷却，保留会话计数与遥测
+			Arbiter->ClearDispatchCooldownForTest();
+			Arbiter->DispatchEscalationForTest(Esc);
+
+			// 泵浦 HTTP 完成回调（并发上限 2，逐条等待清空后再发下一条）
+			CWBenchmarkWP08Detail::PumpArbiterInFlight(Arbiter, /*TimeoutSeconds*/ 45.0);
+		}
+
+		// 真实产出校验：Arbiter 通过 4D 门禁落账的动态目标即「替代解法」
+		//（可玩钩子数在下方统一统计，避免重复累加）
+		for (const TPair<FName, FCWQuestRuntimeState>& Pair : BWS->GetQuestWebLedger())
+		{
+			for (const FCWQuestObjectiveRecord& Obj : Pair.Value.Objectives)
 			{
-				FString React;
-				bool bSkill = false;
-				if (QuestWeb->ExecuteHookSelection(FName(*S.HookID), FName(TEXT("Player")), BSim, nullptr, React, bSkill))
+				if (Obj.bIsDynamic)
 				{
 					++GroupB.AlternativeResolutions;
 				}
@@ -424,9 +473,20 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 				}
 			}
 		}
-		// 计入 A+B 等价调用数校验在 BudgetCap 范围内 (4 Arbiter + 3 Strategy = 7 <= BudgetCapB=24)
-		GroupB.CombinedLLMCalls = 7;
+		// [P1-3] 真实计数：本会话总调用数（A 组为 0）即 B 组真实 LLM 调用数
+		GroupB.CombinedLLMCalls = StrategySvc->GetCombinedSessionLLMCalls();
+		if (GroupB.CombinedLLMCalls <= 0)
+		{
+			UE_LOG(LogCW, Error,
+				TEXT("[WP08 FAIL] Group B CombinedLLMCalls=%d，LiveLLM 未真实产生任何调用。"),
+				GroupB.CombinedLLMCalls);
+			CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
+			return false;
+		}
 	}
+
+	// [P1-3] 收尾复位，避免污染后续无头套件的 Mode 状态
+	CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
 
 	const bool bABUpliftOk =
 		(GroupB.DynamicBranchesApproved > GroupA.DynamicBranchesApproved) &&

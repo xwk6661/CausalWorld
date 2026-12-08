@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Core/CWTypes.h"
+#include "Dialogue/CWSemanticProvider.h"
 #include "CWGameModeBase.generated.h"
 
 class UCWWorldState;
@@ -49,9 +50,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
 	UCWTagMatcher* TagMatcher;
 
-	/** @brief 异步大模型传输与认知规划提供器 */
+	/** @brief 异步大模型传输与认知规划提供器（[P1-4] 接口持有，切断对 HTTP 实现的编译耦合） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")
-	UCWHttpSemanticProvider* SemanticProvider;
+	TScriptInterface<ICWSemanticProvider> SemanticProvider;
 
 	/** @brief Step 2 门禁后置受控台词组装器 (L1/L2/L3 + 4 条反疲劳裁剪) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Simulation")

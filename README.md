@@ -97,7 +97,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 
 | 脚本 / 场景 | 内容 | 产物口径 |
 | :--- | :--- | :--- |
-| `Run_Immersion_Benchmark.bat` | `-nullrhi` 全量无头回归：`tes_features`（14 套基座）+ `step2_mirehaven` + `step3_cognitive` + `wp05_questweb` + `wp06_memory` + `wp07_htn` + `wp08_strategy_ab` + `wp09_stress` | `Saved/CausalWorld/Regression_Summary*.json` 全部 `PASS` |
+| `Run_Immersion_Benchmark.bat` | `-nullrhi` 全量无头回归：`tes_features`（14 套基座）+ `step2_mirehaven` + `step3_cognitive` + `wp05_questweb` + `wp06_memory` + `wp07_htn` + `wp08_strategy_ab` + `wp09_stress` | `Saved/CausalWorld/Regression_Summary*.json` 全 `PASS`；⚠️ `wp08_strategy_ab` 的 Group B 走真实 LiveLLM（`Mode=0`），需先设置环境变量 `CW_LLM_API_KEY`，未配置时会明确 `FAIL`（不再静默使用合成数据） |
 | `Run_Minimal_Test.bat` | `-aiwscenario=minimal_sandbox`（数据驱动 + Schema 自检） | PASS |
 | `python docs/C_工具脚本/validate_v4_schemas.py` | 内容包与动态提案/谓词组 Schema 离线校验 | `[PASS]` |
 

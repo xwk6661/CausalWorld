@@ -19,6 +19,7 @@
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWWorldClockSubsystem.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -269,15 +270,21 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 				BorderCol = FLinearColor(1.0f, 0.65f, 0.1f, 0.92f);
 
 				bool bWitnessedByOther = false;
+				// [P1-4] 每帧热路径：改走空间网格邻域查询（视野上限 850cm，取 1200cm 保守包围盒）
 				if (UWorld* W = HUD->GetWorld())
 				{
-					for (TActorIterator<ACWNPCCharacter> It(W); It; ++It)
+					if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(W))
 					{
-						ACWNPCCharacter* Other = *It;
-						if (Other && Other != NPC && !Other->IsDead() && Other->CanSeeActor(Pawn))
+						TArray<ACWNPCCharacter*> Watchers;
+						Spatial->QueryNPCsInRadius(Pawn ? Pawn->GetActorLocation() : NPC->GetActorLocation(),
+							1200.0f, Watchers, /*bAliveOnly*/ true);
+						for (ACWNPCCharacter* Other : Watchers)
 						{
-							bWitnessedByOther = true;
-							break;
+							if (Other && Other != NPC && Other->CanSeeActor(Pawn))
+							{
+								bWitnessedByOther = true;
+								break;
+							}
 						}
 					}
 				}
@@ -361,15 +368,21 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 		if (Interactable->bContainedItemStolen && Interactable->IsContainerLikeType() && !Interactable->bIsOpened)
 		{
 			bool bWitnessed = false;
+			// [P1-4] 每帧热路径：改走空间网格邻域查询
 			if (UWorld* W = HUD->GetWorld())
 			{
-				for (TActorIterator<ACWNPCCharacter> It(W); It; ++It)
+				if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(W))
 				{
-					ACWNPCCharacter* Watcher = *It;
-					if (Watcher && !Watcher->IsDead() && Watcher->CanSeeActor(Pawn))
+					TArray<ACWNPCCharacter*> Watchers;
+					Spatial->QueryNPCsInRadius(Pawn ? Pawn->GetActorLocation() : Interactable->GetActorLocation(),
+						1200.0f, Watchers, /*bAliveOnly*/ true);
+					for (ACWNPCCharacter* Watcher : Watchers)
 					{
-						bWitnessed = true;
-						break;
+						if (Watcher && Watcher->CanSeeActor(Pawn))
+						{
+							bWitnessed = true;
+							break;
+						}
 					}
 				}
 			}
@@ -548,15 +561,24 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 	}
 	else
 	{
-		HUD->DrawText(TEXT("北门哨卡 · 城镇动向"), GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
+		// [P0-2] 城镇卡文案来自内容包（TownSandbox.json / 对应场景包），不再硬编码
+		static const FName KeyTownTitle(TEXT("HUD.Compass.TownTitle"));
+		static const FName KeyCurfew(TEXT("HUD.Compass.Curfew"));
+		const FString TownTitleStr = UCWContentRegistrySubsystem::ResolveMetadataString(
+			HUD, KeyTownTitle, TEXT("Town Watch"));
+		const FString CurfewStr = UCWContentRegistrySubsystem::ResolveMetadataString(
+			HUD, KeyCurfew, TEXT("Movement restricted."));
+
+		HUD->DrawText(TownTitleStr, GoldTitle, CardX + 14.0f, CurrentY, nullptr, 1.08f);
 		CurrentY += 26.0f;
 		HUD->DrawLine(CardX + 14.0f, CurrentY, CardX + CardW - 14.0f, CurrentY, FLinearColor(0.85f, 0.68f, 0.28f, 0.35f), 1.0f);
 		CurrentY += 10.0f;
 
-		HUD->DrawText(TEXT("全城戒严：北门暂无手谕不得通行"), FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.92f);
+		HUD->DrawText(CurfewStr, FLinearColor(0.92f, 0.94f, 0.97f, 1.0f), CardX + 14.0f, CurrentY, nullptr, 0.92f);
 		CurrentY += 22.0f;
 
-		FString HeldStr = TEXT("行囊凭据：暂未持有通关凭证");
+		FString HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
+			HUD, FName(TEXT("HUD.Compass.NoPermit")), TEXT("Papers: no passage writ held"));
 		FLinearColor HeldColor(0.68f, 0.74f, 0.82f);
 
 		if (GM && GM->WorldState)
@@ -575,17 +597,20 @@ void UCWHUDCompassRenderer::DrawSituationWidget(ACWHUD* HUD, float ScreenWidth, 
 
 				if (bHasPermit)
 				{
-					HeldStr = TEXT("行囊凭据：治安官通行手谕");
+					HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Compass.HeldPermit")), TEXT("Papers: magistrate writ"));
 					HeldColor = FLinearColor(0.42f, 0.92f, 0.58f);
 				}
 				else if (bHasCandle)
 				{
-					HeldStr = TEXT("行囊凭据：领主银质烛台");
+					HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Compass.HeldCandle")), TEXT("Papers: lordship candlestick"));
 					HeldColor = GoldTitle;
 				}
 				else if (bHasDagger)
 				{
-					HeldStr = TEXT("随身装备：古铜短剑");
+					HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Compass.HeldDagger")), TEXT("Kit: bronze dagger"));
 					HeldColor = FLinearColor(0.45f, 0.85f, 1.0f);
 				}
 			}

@@ -78,7 +78,11 @@ bool UCWKnowledgePropagationSubsystem::IsPropagatableEventTag(const FGameplayTag
 
 void UCWKnowledgePropagationSubsystem::ResolveDefaultBeliefForEvent(const FCWWorldEvent& Event, FName& OutBeliefKey, FString& OutBeliefValue) const
 {
-	const FString InstigatorStr = Event.InstigatorID.IsNone() ? TEXT("Unknown") : Event.InstigatorID.ToString();
+	// [P2-5] 结构化未识别施害者：不再把 InstigatorID 伪造成 "Unknown"，
+	// 而是区分「身份未识别但有派系归因」(Unknown@Faction.X) 与「明确实体」
+	const FString InstigatorStr = Event.bInstigatorUnidentified
+		? FString::Printf(TEXT("Unknown@%s"), *Event.FactionInstigator.ToString())
+		: (Event.InstigatorID.IsNone() ? TEXT("Unknown@None") : Event.InstigatorID.ToString());
 	const FString CleanEventName = Event.EventTag.ToString().Replace(TEXT("."), TEXT("_"));
 	OutBeliefKey = FName(*FString::Printf(TEXT("Belief.Witnessed.%s.%s"), *CleanEventName, *InstigatorStr));
 	OutBeliefValue = TEXT("true");
@@ -96,7 +100,9 @@ FCWStructuredPredicate UCWKnowledgePropagationSubsystem::ResolveDefaultPredicate
 	else if (TagStr.StartsWith(TEXT("Act.Crime")) || TagStr.StartsWith(TEXT("Act.Item.")))
 	{
 		Pred.Op = ECWPredicateOp::EntityStateEquals;
-		Pred.SubjectID = Event.InstigatorID;
+		// [P2-5] 派系路由：未识别个人但有派系归因 → 信念 Subject 落到派系实体，
+		// 后续派系好感/传闻扩散按派系走，而非一个名为 Unknown 的伪实体
+		Pred.SubjectID = Event.bInstigatorUnidentified ? Event.FactionInstigator : Event.InstigatorID;
 		Pred.TargetID = Event.TargetID;
 		Pred.TagOrKey = BeliefKey;
 		Pred.ExpectedValue = TEXT("true");
@@ -167,10 +173,9 @@ bool UCWKnowledgePropagationSubsystem::IsAuthorityNPC(const ACWNPCCharacter* NPC
 			return true;
 		}
 	}
-	const FString RoleStr = RoleTag.ToString();
-	const FString IDStr = NPC->NPCID.ToString();
-	return RoleStr.Contains(TEXT("Guard")) || RoleStr.Contains(TEXT("Inquisitor")) || RoleStr.Contains(TEXT("Authority")) ||
-		IDStr.Contains(TEXT("Guard"));
+	// [P2-5] 删除字符串兜底：权威判定唯一入口为 Registry->IsAuthorityRole / IsNPCAuthority
+	//（上方已查询；无注册表时按「非权威」处理，避免按 ActorID 猜身份的双轨判定）
+	return false;
 }
 
 ACWNPCCharacter* UCWKnowledgePropagationSubsystem::FindNearestAuthorityNPC(const FVector& NearLocation, FName ExcludeNPCID, FName PreferredID) const

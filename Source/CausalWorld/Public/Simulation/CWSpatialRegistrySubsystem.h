@@ -64,6 +64,12 @@ public:
 		TArray<ACWNPCCharacter*>& OutNPCs,
 		bool bAliveOnly = true) const;
 
+	/** @brief 均匀网格裁剪的 2D 半径邻域交互物查询（与 QueryNPCsInRadius 同构，走 InteractableGrid） */
+	void QueryInteractablesInRadius(
+		const FVector& Origin,
+		float Radius,
+		TArray<ACWInteractableActor*>& OutProps) const;
+
 	/** @brief 按 ContentPack Zone 边界查询当前落入该区域的在场 NPC */
 	void QueryNPCsInZone(
 		FName ZoneID,

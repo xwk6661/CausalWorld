@@ -10,6 +10,7 @@
 #include "Simulation/CWTagMatcher.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Dialogue/CWTextAssembler.h"
@@ -544,9 +545,14 @@ bool UCWWorldActionService::HandleDialogueWorldEvent(UWorld* World,
 			UE_LOG(LogCW, Log, TEXT("[InteractionDispatcher] Act.Gate.Open 已派发，守卫妥协放行！"));
 		}
 
-		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		// [P1-4] 全城守卫联动：走注册表全集（不做全图 TActorIterator）
+		TArray<ACWNPCCharacter*> AllNPCs;
+		if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 		{
-			ACWNPCCharacter* GuardNPC = *It;
+			Spatial->GetAllRegisteredNPCs(AllNPCs, /*bAliveOnly*/ true);
+		}
+		for (ACWNPCCharacter* GuardNPC : AllNPCs)
+		{
 			if (GuardNPC && (GuardNPC->RoleTags.Contains(FName(TEXT("Role.Authority"))) ||
 				(GuardNPC->SpecialStats && GuardNPC->SpecialStats->RoleName == FName(TEXT("Faction.Guard")))))
 			{
@@ -648,6 +654,8 @@ void UCWWorldActionService::RetractSceneBarriers(UWorld* World)
 	}
 
 	int32 RetractedCount = 0;
+	// 注：路障/关卡阻挡物是带标签的通用 AActor，未纳入 NPC/Interactable 空间注册表；
+	// 本函数仅在「守卫妥协放行」事件时调用一次（非 Tick 热路径），故保留场景级一次性扫描。
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		AActor* Act = *It;

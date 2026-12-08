@@ -20,6 +20,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameplayTagContainer.h"
@@ -663,11 +664,17 @@ void UCWHUDInventoryOverlay::DrawDocumentReaderModal(ACWHUD* HUD, float ScreenWi
 	HUD->DrawText(HUD->ActiveDocumentTitle.ToString(), FLinearColor(0.28f, 0.12f, 0.05f), ModalX + 28.0f, ModalY + 22.0f, nullptr, 1.15f);
 	if (UWorld* World = HUD->GetWorld())
 	{
-		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+		// [P1-4] 每帧热路径：改走空间网格邻域查询（威胁判定半径 3000cm）
+		const APlayerController* OwningPC = HUD->GetOwningPlayerController();
+		APawn* PlayerPawn = OwningPC ? OwningPC->GetPawn() : nullptr;
+		const FVector ThreatOrigin = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
+		if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 		{
-			if (ACWNPCCharacter* NPC = *It)
+			TArray<ACWNPCCharacter*> NearbyNPCs;
+			Spatial->QueryNPCsInRadius(ThreatOrigin, 3000.0f, NearbyNPCs, /*bAliveOnly*/ true);
+			for (ACWNPCCharacter* NPC : NearbyNPCs)
 			{
-				if (!NPC->IsDead() && NPC->GetCWAIController() && NPC->GetCWAIController()->GetAlertLevel() == ECWAlertLevel::Hostile)
+				if (NPC && NPC->GetCWAIController() && NPC->GetCWAIController()->GetAlertLevel() == ECWAlertLevel::Hostile)
 				{
 					HUD->DrawText(TEXT("⚠ 附近存在敌对威胁，请留意自身安全"), FLinearColor(0.75f, 0.10f, 0.10f), ModalX + ModalW - 285.0f, ModalY + 26.0f, nullptr, 0.82f);
 					break;
