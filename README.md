@@ -2,7 +2,7 @@
 
 > **项目定位**：基于 **Unreal Engine 5.6 C++** 的**v4.1 R2 动态任务网络驱动的开放世界网状叙事框架**——以 `UCWQuestWebSubsystem`（组内 AND / 组间 OR 封闭谓词图谱）为核心中枢，结合**数据驱动世界内容包**（`MirehavenAbbey.json` / `BlackRiverTrade.json`）、**双核硬隔离异步 LLM 管线**（管线 A 任务分支推演 `UCWQuestArbiterService` + 管线 B 零上帝视角社交策略 `UCWNPCStrategyService`）与四维确定性门禁（D1 时序 / D2 物理真值 / D3 硬约束与值级认识论锚定 `REJECT_EPISTEMIC_UNANCHORED` / D4 可达性编译）、**三层记忆 + 确定性 HTN 与有界计划栈**及 **空间分区与距离 Tick 降频**。
 >
-> **工程基准**：UE 5.6 C++ ／ Windows PC Standalone ／ 单机。**规模**：`104 .h + 96 .cpp + 3 .cs`（共 203 文件，61,725 行，其中非空 53,944 行）。
+> **工程基准**：UE 5.6 C++ ／ Windows PC Standalone ／ 单机。**规模**：`105 .h + 97 .cpp + 3 .cs`（共 205 文件，63,706 行，其中非空 55,756 行）。
 >
 > **定位边界（重要）**：**未实装**网络同步层（0 行 `Replication`/`RPC`），**无**自建音频资产，仍无独立打包产物 / CI（通过 `-nullrhi` 无头回归 + 探针脚本验收）。详见 [八、明确没做什么](#八明确没做什么)。
 
@@ -14,6 +14,8 @@
 | :--- | :--- | :--- |
 | **世界权威核** | `UCWWorldState` 编译期单写者（`private` + `friend UCWWorldSimulation`）、派系/区域/任务/三层记忆账本、`MaxEventLogCapacity=2048` 环形窗 + `bOutWindowEvicted`、`UCWWorldStateSerializer` | ✅ 已实装 |
 | **内容包与场景零硬编码** | `UCWContentRegistrySubsystem`、`UCWSceneDefinitionDataAsset`、双主内容包 `MirehavenAbbey.json` + `BlackRiverTrade.json`（核心源码硬编码词表 0 命中） | ✅ 已实装 |
+| **五区域静态关卡 & 视觉探针** | `L_BlackRiverTrade`（哨卡/营地/药棚/码头/驿集，12 NPC / 10 交互物）+ `Scripts/bake_blackriver_trade.py` 幂等重建 + `Run_BlackRiver_Probe.bat` 8 机位自动截图 | ✅ 已实装 |
+| **多跳知识传播 & 动态条款** | `UCWKnowledgePropagationSubsystem`（450cm 同派系/中立转述，12s 冷却，Withhold/Distort 计数）+ `UCWDialogueSession` 条款接受（区域乘数、原子扣费/发物/写事实） | ✅ 已实装 |
 | **动态任务网络中枢** | `UCWQuestWebSubsystem`（O(1) 反向索引、AND-within-OR 封闭谓词求值、动态 `FCWDynamicInteractionHook`、SPECIAL 检定、`CWHUDQuestLogOverlay`） | ✅ 已实装 |
 | **四维门禁 & 值级锚定** | `UCWActionValidator`：D1 时序漂移 → D2 物理真值 → D3 硬约束与值级锚定（`REJECT_EPISTEMIC_UNANCHORED`）→ D4 谓词与钩子可达性编译（至多 1 次纠偏重试） | ✅ 已实装 |
 | **双核异步 LLM 管线** | 管线 A `UCWQuestArbiterService`（分支推演/禁用写 NPC 信念，10s/768tok）+ 管线 B `UCWNPCStrategyService`（严禁 `WorldTruth`，4s/320tok，流言策略/HTN 动机权重/交易条款），统一 `cw.Cognitive.Mode` + 软预算优先弃策降级 | ✅ 已实装 |
@@ -56,14 +58,19 @@ UCWQuestWebSubsystem (封闭谓词 0ms推进)    UCWNPCPlannerComponent (五维�
 
 ## 三、快速上手
 
-四个启动脚本，均为 `1280×720` 独立窗口：
+五个启动脚本，均为 `1280×720` 独立窗口：
 
 ```bat
-Run_Mirehaven_Abbey.bat      :: 主测试舞台《黑盐修道院》
+Run_BlackRiver_Trade.bat     :: 主测试舞台《黑河商路》（L_BlackRiverTrade）
+Run_Mirehaven_Abbey.bat      :: 第二内容包《黑盐修道院》
 Run_Playable_Demo.bat        :: L_Town 城镇沙盒（基线冻结）
 Run_Combat_Arena.bat         :: L_CombatArena 徒手战斗（基线冻结）
 Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 ```
+
+### 《黑河商路》（`L_BlackRiverTrade`）
+
+**目标**：穿越领主哨卡、商队营地、药棚、河码头与驿集 5 个区域，在 Vance / Orin / Sera / Rolf 之间完成条款、情报与走私交易。`Run_BlackRiver_Probe.bat` 会依次采集 8 张机位截图至 `Saved/Screenshots/WindowsEditor/BlackRiver_*.png`。
 
 ### 《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）
 
@@ -100,6 +107,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 | `Scripts/audit_scene_assets.py` | 场景资产唯一来源三合一审查门（蓝图词表 / 玩家文案抽样 / 每帧热路径迭代器），`--strict` 时命中即返回码 1 | 三门 0 命中（退出码 0） |
 | `Run_Immersion_Benchmark.bat` | `-nullrhi` 全量无头回归：`tes_features`（14 套基座）+ `step2_mirehaven` + `step3_cognitive` + `wp05_questweb` + `wp06_memory` + `wp07_htn` + `wp08_strategy_ab` + `wp09_stress` + `wp10_i18n` | `Saved/CausalWorld/Regression_Summary*.json` 全 `PASS`；⚠️ `wp08_strategy_ab` 的 Group B 走真实 LiveLLM（`Mode=0`），需先设置环境变量 `CW_LLM_API_KEY`，未配置时会明确 `FAIL`（不再静默使用合成数据） |
 | `Run_Minimal_Test.bat` | `-aiwscenario=minimal_sandbox`（数据驱动 + Schema 自检） | PASS |
+| `Run_BlackRiver_Probe.bat` | 标准 RHI 窗口化加载 `L_BlackRiverTrade`，自动 8 机位截图并退出 | `BlackRiver_01~08*.png`（8 张） |
 | `python docs/C_工具脚本/validate_v4_schemas.py` | 内容包与动态提案/谓词组 Schema 离线校验 | `[PASS]` |
 
 **测试有效性说明**：除全功能基准外，WP-05~09 均包含**负例与对抗断言**——验证未携带 `NPCID` 的信念读取拒绝、合法键+幻觉值（`REJECT_EPISTEMIC_UNANCHORED`）、死亡目标钩子撤下（`HookUnreachable`）、`Forbidden` 越权阻断、管线 B 零 `WorldTruth` 泄露、A/B 对照增量与 36-NPC 72 小时压测预算优策降级。
@@ -119,6 +127,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
   * [03 C++ 源码架构与模块导读](docs/B_工程规约/03_C++源码架构与模块导读.md) — 渐进式代码阅读路线
   * [04 黑盐修道院与对话管线规约](docs/B_工程规约/04_Step2_黑盐修道院与7Slot规约.md) — 修道院关卡设定与两拍演出（7-Slot 章节已转历史）
   * [07 UE5 工程避坑手册](docs/B_工程规约/07_UE5工程避坑手册.md) — 42 项事故根因与修法
+  * [黑河商路扩容实施专项](docs/B_工程规约/专项_黑河商路扩容实施/README.md) — 5 份实施/验收文档与落地对照表（内容包、HTN、关卡、终验）
 
 ---
 
@@ -139,7 +148,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 | 项 | 位置 |
 | :--- | :--- |
 | 无头回归结果 | `Saved/CausalWorld/Regression_Summary*.json`、`SEAL_BENCHMARK_CERT.txt` |
-| 实机截图（21 张） | `Saved/Screenshots/WindowsEditor/`（Sandbox_01~09 / Mirehaven_01~08 / Minimal_01~03） |
+| 实机截图（29 张） | `Saved/Screenshots/WindowsEditor/`（Sandbox_01~09 / Mirehaven_01~08（含 06b）/ Minimal_01~03 / BlackRiver_01~08） |
 | AI 全链路请求/响应日志 | `Saved/Logs/AI_Interactions.log` |
 | 历史归档（只读溯源） | `docs/Z_历史归档/` |
 

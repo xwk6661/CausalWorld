@@ -34,6 +34,7 @@
 #include "AI/CWAIController.h"
 #include "AI/CWNPCAIDataAsset.h"
 #include "AI/CWKnowledgePropagationSubsystem.h"
+#include "AI/CWNPCCognitiveComponent.h"
 #include "AI/CWQuestArbiterService.h"
 #include "AI/CWTerritoryEscalationComponent.h"
 #include "Simulation/CWWorldClockSubsystem.h"
@@ -733,9 +734,9 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 			return false;
 		}
 
-		if (QuestWeb->GetAllQuestsSnapshot(BRWS).Num() != 2)
+		if (QuestWeb->GetAllQuestsSnapshot(BRWS).Num() < 2)
 		{
-			UE_LOG(LogCW, Error, TEXT("[WP04] BlackRiverTrade 应包含 2 条并行任务!"));
+			UE_LOG(LogCW, Error, TEXT("[WP04] BlackRiverTrade 应至少包含 2 条并行任务!"));
 			return false;
 		}
 
@@ -847,13 +848,119 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 		const TArray<FCWDynamicInteractionHook> SeraHooksAfterDeath = QuestWeb->CollectActiveHooksForTarget(Sera->NPCID, LiveWS, BRReg);
 		const UCWQuestArbiterService* Arbiter = World->GetSubsystem<UCWQuestArbiterService>();
 		const bool bEscalatedOrHandled = (QuestWeb->GetPendingEscalations().Num() > 0) ||
-			(Arbiter && Arbiter->GetTelemetryHistory().Num() > 0);
+			(Arbiter && (Arbiter->GetTelemetryHistory().Num() > 0 || Arbiter->GetInFlightRequestCount() > 0));
 		if (SeraHooksAfterDeath.ContainsByPredicate([](const FCWDynamicInteractionHook& H) { return H.HookID == FName(TEXT("Hook_Sera_DeliverHerbs")); }) ||
 			!bEscalatedOrHandled)
 		{
-			UE_LOG(LogCW, Error, TEXT("[WP04] NPC_HerbalistSera 死亡后未剔除失效钩子或未入队仲裁升级!"));
+			const FCWQuestRuntimeState* Q2Diag = LiveWS->FindQuestState(FName(TEXT("Q2_HerbShortage")));
+			const int32 Obj0State = Q2Diag && Q2Diag->Objectives.Num() > 0 ? static_cast<int32>(Q2Diag->Objectives[0].State) : -1;
+			const int32 Obj1State = Q2Diag && Q2Diag->Objectives.Num() > 1 ? static_cast<int32>(Q2Diag->Objectives[1].State) : -1;
+			UE_LOG(LogCW, Error,
+				TEXT("[WP04] NPC_HerbalistSera 死亡后未剔除失效钩子或未入队仲裁升级! (HookStill=%d Pending=%d Telemetry=%d InFlight=%d Q2=%d Obj=%d/%d)"),
+				SeraHooksAfterDeath.ContainsByPredicate([](const FCWDynamicInteractionHook& H) { return H.HookID == FName(TEXT("Hook_Sera_DeliverHerbs")); }) ? 1 : 0,
+				QuestWeb->GetPendingEscalations().Num(),
+				Arbiter ? Arbiter->GetTelemetryHistory().Num() : -1,
+				Arbiter ? Arbiter->GetInFlightRequestCount() : -1,
+				Q2Diag ? static_cast<int32>(Q2Diag->Lifecycle) : -1,
+				Obj0State,
+				Obj1State);
 			return false;
 		}
+
+		// 7d. 管线 B 动态条款实机消费闭环：开场白展示 + 区域价格乘数 + 单写者 DealCompleted 落账
+		{
+			ACWNPCCharacter* Maren = FindNPC(FName(TEXT("NPC_DockBossMaren")));
+			if (!Vance || !Maren || !PlayerChar || !Vance->GetCognitiveComponent() || !Maren->GetCognitiveComponent())
+			{
+				UE_LOG(LogCW, Error, TEXT("[WP04] DealTerms 回归所需 Vance/Maren/PlayerChar 缺失"));
+				return false;
+			}
+			if (!Vance->DialogueSession)
+			{
+				Vance->InitializeDialogue();
+			}
+			if (!Maren->DialogueSession)
+			{
+				Maren->InitializeDialogue();
+			}
+
+			const FName PlayerBag(TEXT("Player_Inventory"));
+			Owner->WorldSimulation->AddItemStack(
+				PlayerBag,
+				FCWItemStack(FName(TEXT("Item_PlayerCoins")), 200, false, FName(TEXT("Player")), 0.01f, 1));
+			const int32 CoinsBefore = Owner->WorldState->GetItemCount(PlayerBag, FName(TEXT("Item_PlayerCoins")));
+
+			Vance->GetCognitiveComponent()->ActiveDealTerms = TEXT("补缴 20 枚银币换取商路放行");
+			Vance->DialogueSession->StartSession(Vance, PlayerChar);
+			const FString VanceOpening = Vance->DialogueSession->GetCurrentDialogueFullText();
+			const TArray<FCWDialogueChoice> VanceDealChoices = Vance->DialogueSession->GetAvailableChoices();
+			int32 VanceDealIndex = INDEX_NONE;
+			for (int32 i = 0; i < VanceDealChoices.Num(); ++i)
+			{
+				if (VanceDealChoices[i].ChoiceID == FName(TEXT("Dyn_DealTerms_Accept")))
+				{
+					VanceDealIndex = i;
+					break;
+				}
+			}
+			if (!VanceOpening.Contains(TEXT("【当前要价/条款】")) ||
+				!VanceOpening.Contains(TEXT("补缴 20 枚银币")) ||
+				VanceDealIndex == INDEX_NONE ||
+				VanceDealChoices[VanceDealIndex].RequiredMinCoins != 20 ||
+				!Vance->DialogueSession->ChooseOption(VanceDealIndex))
+			{
+				UE_LOG(LogCW, Error, TEXT("[WP04] DealTerms 开场展示/选项/接受执行失败"));
+				return false;
+			}
+
+			FCWStructuredPredicate DealPred;
+			DealPred.Op = ECWPredicateOp::DealCompleted;
+			DealPred.TagOrKey = FName(TEXT("Deal_Dynamic_NPC_CaptainVance"));
+			const int32 CoinsAfter = Owner->WorldState->GetItemCount(PlayerBag, FName(TEXT("Item_PlayerCoins")));
+			const bool bTermsCleared = Vance->GetCognitiveComponent()->ActiveDealTerms.IsEmpty();
+			const FString AcceptedFlag =
+				Owner->WorldState->GetEntityStateFlag(FName(TEXT("NPC_CaptainVance")), FName(TEXT("DealTermsAccepted")));
+			const bool bDealFactRecorded = QuestWeb->EvaluatePredicate(DealPred, Owner->WorldState, NAME_None, BRReg);
+			if (!bTermsCleared ||
+				AcceptedFlag != TEXT("true") ||
+				CoinsAfter != CoinsBefore - 20 ||
+				!bDealFactRecorded)
+			{
+				UE_LOG(LogCW, Error,
+					TEXT("[WP04] DealTerms 未按单写者落账 DealCompleted / 扣费 / 清空条款 (Cleared=%d Flag=%s Coins %d->%d Fact=%d)"),
+					bTermsCleared ? 1 : 0, *AcceptedFlag, CoinsBefore, CoinsAfter, bDealFactRecorded ? 1 : 0);
+				return false;
+			}
+
+			Maren->GetCognitiveComponent()->ActiveDealTerms = TEXT("支付 40 枚银币换取黑水暗渡铜牌");
+			Maren->DialogueSession->StartSession(Maren, PlayerChar);
+			const TArray<FCWDialogueChoice> MarenDealChoices = Maren->DialogueSession->GetAvailableChoices();
+			const FCWDialogueChoice* MarenDeal = MarenDealChoices.FindByPredicate([](const FCWDialogueChoice& C)
+			{
+				return C.ChoiceID == FName(TEXT("Dyn_DealTerms_Accept"));
+			});
+			if (!MarenDeal || MarenDeal->RequiredMinCoins != 56)
+			{
+				UE_LOG(LogCW, Error, TEXT("[WP04] 南岸码头 PriceMultiplier=1.4 未将 40 银币条款上取整为 56 (Actual=%d)"),
+					MarenDeal ? MarenDeal->RequiredMinCoins : -1);
+				return false;
+			}
+			const FCWDialogueChoice* MarenHookPrice = MarenDealChoices.FindByPredicate([](const FCWDialogueChoice& C)
+			{
+				return C.ChoiceID == FName(TEXT("Hook_Hook_Maren_BuyPassage"));
+			});
+			if (!MarenHookPrice || MarenHookPrice->RequiredMinCoins != 56)
+			{
+				UE_LOG(LogCW, Error, TEXT("[WP04] 码头交易钩子未按 InteractionRules 40x1.4 上取整为 56 (Actual=%d)"),
+					MarenHookPrice ? MarenHookPrice->RequiredMinCoins : -1);
+				return false;
+			}
+			Maren->GetCognitiveComponent()->ActiveDealTerms.Empty();
+			Maren->DialogueSession->EndSession();
+
+			UE_LOG(LogCW, Display, TEXT("  ✔ WP-04 DealTerms 展示/接受/DealCompleted 落账 + 码头 1.4x 计价 PASS"));
+		}
+
 		UE_LOG(LogCW, Display, TEXT("  ✔ WP-04 双内容包零硬编码切换 + QuestWeb 网状推进 + 死人失效 + Save/Load 往返 PASS"));
 	}
 

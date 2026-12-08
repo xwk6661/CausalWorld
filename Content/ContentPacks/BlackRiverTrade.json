@@ -1,27 +1,52 @@
 {
   "SchemaVersion": 2,
   "PackID": "BlackRiverTrade",
-  "SceneName": "BlackRiverTrade",
-  "PlayerStart": { "Location": [0, -700, 100], "Yaw": 90 },
-  "Ground": { "Center": [0, 100, -25], "Extent": [2600, 2600] },
+  "SceneName": "黑河商路：十字河湾",
+  "PlayerStart": {
+    "Location": [
+      -200,
+      -900,
+      100
+    ],
+    "Yaw": 80
+  },
+  "Ground": {
+    "Center": [
+      0,
+      100,
+      -25
+    ],
+    "Extent": [
+      3600,
+      3600
+    ]
+  },
   "StartingCoins": 80,
   "CrisisSeconds": 0,
   "WorldTruth": {
     "Truth.Herbs.Destroyed": "false",
     "Truth.CaravanLedger.Destroyed": "false",
-    "Truth.GateUnlocked.Gate_RiverBridge": "false"
+    "Truth.BribeNote.Destroyed": "false",
+    "Truth.BlackMarketHerbs.Destroyed": "false",
+    "Truth.GateUnlocked.Gate_RiverBridge": "false",
+    "Truth.GateUnlocked.Gate_SmugglerPier": "false"
   },
   "ExposedWorldTruthKeys": [
     "Truth.Herbs.Destroyed",
     "Truth.CaravanLedger.Destroyed",
-    "Truth.GateUnlocked.Gate_RiverBridge"
+    "Truth.BribeNote.Destroyed",
+    "Truth.BlackMarketHerbs.Destroyed",
+    "Truth.GateUnlocked.Gate_RiverBridge",
+    "Truth.GateUnlocked.Gate_SmugglerPier"
   ],
   "PropagatableEventTags": [
     "Act.Crime",
     "Act.Combat.Eliminated",
     "Act.Item.Planted",
     "Act.Item.Destroyed",
-    "Act.Gate.Open"
+    "Act.Gate.Open",
+    "Act.Faction.Reputation",
+    "Act.Zone.ControlChanged"
   ],
   "AuthorityRoleTags": [
     "Role.Authority"
@@ -31,62 +56,188 @@
       "FactionID": "Faction.Lordship",
       "DisplayName": "领主商站守备队",
       "InitialPlayerReputation": 0,
-      "AuthorityCapabilityTags": ["EnforceLaw"],
-        "ProtectedClass": true,
-        "AssaultBounty": 40
+      "AuthorityCapabilityTags": [
+        "EnforceLaw"
+      ],
+      "ProtectedClass": true,
+      "AssaultBounty": 40
     },
     {
       "FactionID": "Faction.Caravan",
       "DisplayName": "黑河行商盟",
       "InitialPlayerReputation": 0,
       "AuthorityCapabilityTags": [],
-        "ProtectedClass": false,
-        "AssaultBounty": 0
+      "ProtectedClass": false,
+      "AssaultBounty": 0
     },
     {
       "FactionID": "Faction.Herbalist",
       "DisplayName": "河湾药师会",
       "InitialPlayerReputation": 10,
       "AuthorityCapabilityTags": [],
-        "ProtectedClass": false,
-        "AssaultBounty": 0
+      "ProtectedClass": true,
+      "AssaultBounty": 25
+    },
+    {
+      "FactionID": "Faction.RiverGuild",
+      "DisplayName": "黑水渡帮",
+      "InitialPlayerReputation": -5,
+      "AuthorityCapabilityTags": [],
+      "ProtectedClass": false,
+      "AssaultBounty": 0
     }
   ],
   "FactionMatrixSeeds": [
-    { "FactionA": "Faction.Lordship", "FactionB": "Faction.Caravan", "Relation": -25 },
-    { "FactionA": "Faction.Lordship", "FactionB": "Faction.Herbalist", "Relation": 20 },
-    { "FactionA": "Faction.Caravan", "FactionB": "Faction.Herbalist", "Relation": 10 }
+    {
+      "FactionA": "Faction.Lordship",
+      "FactionB": "Faction.Caravan",
+      "Relation": -25
+    },
+    {
+      "FactionA": "Faction.Lordship",
+      "FactionB": "Faction.Herbalist",
+      "Relation": 20
+    },
+    {
+      "FactionA": "Faction.Lordship",
+      "FactionB": "Faction.RiverGuild",
+      "Relation": -55
+    },
+    {
+      "FactionA": "Faction.Caravan",
+      "FactionB": "Faction.Herbalist",
+      "Relation": 10
+    },
+    {
+      "FactionA": "Faction.Caravan",
+      "FactionB": "Faction.RiverGuild",
+      "Relation": 15
+    },
+    {
+      "FactionA": "Faction.Herbalist",
+      "FactionB": "Faction.RiverGuild",
+      "Relation": -15
+    }
   ],
   "Zones": [
     {
       "ZoneID": "Zone_LordCheckpoint",
       "DisplayName": "北岸领主哨卡",
-      "Center": [0, 800, 0],
-      "Extent": [500, 350, 240],
+      "Center": [
+        0,
+        2200,
+        0
+      ],
+      "Extent": [
+        650,
+        450,
+        260
+      ],
       "ControllingFactionID": "Faction.Lordship",
       "AlertStateTag": "Zone.Normal",
-      "ZoneFlags": { "GateAccess": "Restricted", "PatrolLevel": "High" }
+      "ZoneFlags": {
+        "GateAccess": "Restricted",
+        "PatrolLevel": "High"
+      }
     },
     {
       "ZoneID": "Zone_CaravanCamp",
       "DisplayName": "黑河商队营地",
-      "Center": [650, 120, 0],
-      "Extent": [450, 450, 240],
+      "Center": [
+        2100,
+        300,
+        0
+      ],
+      "Extent": [
+        650,
+        600,
+        260
+      ],
       "ControllingFactionID": "Faction.Caravan",
       "AlertStateTag": "Zone.Normal",
-      "ZoneFlags": { "SupplyStatus": "Blockaded" },
+      "ZoneFlags": {
+        "SupplyStatus": "Blockaded",
+        "PatrolLevel": "Normal"
+      },
       "ArchwayFallbacks": [
-        { "ArchwayID": "Arch_CampGate", "Location": [220, 120, 96], "AxisRangeMin": [100, -100], "AxisRangeMax": [350, 300] }
+        {
+          "ArchwayID": "Arch_CampGate",
+          "Location": [
+            1420,
+            300,
+            96
+          ],
+          "AxisRangeMin": [
+            1200,
+            150
+          ],
+          "AxisRangeMax": [
+            1650,
+            450
+          ]
+        }
       ]
     },
     {
       "ZoneID": "Zone_HerbalistShed",
       "DisplayName": "河湾药师棚",
-      "Center": [-650, 120, 0],
-      "Extent": [380, 380, 240],
+      "Center": [
+        -2100,
+        300,
+        0
+      ],
+      "Extent": [
+        550,
+        550,
+        260
+      ],
       "ControllingFactionID": "Faction.Herbalist",
       "AlertStateTag": "Zone.Normal",
-      "ZoneFlags": { "SupplyStatus": "CriticalLow", "PriceMultiplier": "1.6" }
+      "ZoneFlags": {
+        "SupplyStatus": "CriticalLow",
+        "PriceMultiplier": "1.6"
+      }
+    },
+    {
+      "ZoneID": "Zone_RiverSmugglerDock",
+      "DisplayName": "黑水暗渡码头",
+      "Center": [
+        600,
+        -2100,
+        0
+      ],
+      "Extent": [
+        650,
+        500,
+        260
+      ],
+      "ControllingFactionID": "Faction.RiverGuild",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": {
+        "GateAccess": "Restricted",
+        "PatrolLevel": "High",
+        "PriceMultiplier": "1.4"
+      }
+    },
+    {
+      "ZoneID": "Zone_CrossroadMarket",
+      "DisplayName": "河湾中转驿集",
+      "Center": [
+        0,
+        0,
+        0
+      ],
+      "Extent": [
+        600,
+        550,
+        260
+      ],
+      "ControllingFactionID": "Faction.Caravan",
+      "AlertStateTag": "Zone.Normal",
+      "ZoneFlags": {
+        "SupplyStatus": "Normal",
+        "PatrolLevel": "Normal"
+      }
     }
   ],
   "EntityDisplayNames": {
@@ -94,45 +245,211 @@
     "NPC_MerchantOrin": "行商执事·奥林",
     "NPC_HerbalistSera": "草药师·塞拉",
     "NPC_SmugglerRolf": "渡口暗桩·罗尔夫",
+    "NPC_DockBossMaren": "渡帮头目·玛伦",
+    "NPC_GuardBram": "哨卡巡兵·布拉姆",
+    "NPC_ClerkHale": "税关书吏·黑尔",
+    "NPC_CaravanPorter": "商队脚夫·托比",
+    "NPC_CaravanGuard": "商队护卫·加雷斯",
+    "NPC_ApprenticeLina": "药棚学徒·莉娜",
+    "NPC_DockLookout": "码头望风·克鲁",
+    "NPC_InnkeeperToma": "驿栈掌柜·托马",
+    "Zone_LordCheckpoint": "北岸领主哨卡",
+    "Zone_CaravanCamp": "黑河商队营地",
+    "Zone_HerbalistShed": "河湾药师棚",
+    "Zone_RiverSmugglerDock": "黑水暗渡码头",
+    "Zone_CrossroadMarket": "河湾中转驿集",
     "Item_PlayerCoins": "行省银币",
     "Item_TradeCharter": "领主商路特许状",
     "Item_SmuggledHerbs": "走私清热草药箱",
     "Item_CaravanLedger": "黑河税关暗账",
     "Item_FeverRemedy": "急症退热合剂",
-    "Gate_RiverBridge": "黑河吊桥铁闸"
+    "Item_BlackMarketHerbs": "灰市替代草药包",
+    "Item_TaxSealCopy": "税关副印鉴",
+    "Item_SmuggleToken": "黑水暗渡铜牌",
+    "Item_DockBribeNote": "渡帮行贿密信",
+    "Item_LockpickSet": "精钢开锁工具",
+    "Item_CaravanManifest": "商队货单",
+    "Gate_RiverBridge": "黑河吊桥铁闸",
+    "Gate_SmugglerPier": "暗渡水门",
+    "Board_BlackRiverDecree": "黑河封锁告示"
   },
   "ItemOntologies": [
     {
-      "ItemID": "Item_PlayerCoins", "DisplayName": "行省银币",
+      "ItemID": "Item_PlayerCoins",
+      "DisplayName": "行省银币",
       "Description": "黑河商站通行的银铸先令。",
-      "Category": "Misc", "Rarity": "Common", "CausalProperties": ["Currency"], "UnitWeight": 0.01, "UnitValue": 1
+      "Category": "Misc",
+      "Rarity": "Common",
+      "CausalProperties": [
+        "Currency"
+      ],
+      "UnitWeight": 0.01,
+      "UnitValue": 1,
+      "bCanPlant": false
     },
     {
-      "ItemID": "Item_TradeCharter", "DisplayName": "领主商路特许状",
+      "ItemID": "Item_TradeCharter",
+      "DisplayName": "领主商路特许状",
       "Description": "盖有黑河领主火漆印章的商队过桥文书。",
-      "Category": "Document", "Rarity": "KeyItem", "CausalProperties": ["OfficialSeal", "HighValue"], "UnitWeight": 0.1, "UnitValue": 150
+      "Category": "Document",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "OfficialSeal",
+        "HighValue"
+      ],
+      "UnitWeight": 0.1,
+      "UnitValue": 150,
+      "bCanPlant": false
     },
     {
-      "ItemID": "Item_SmuggledHerbs", "DisplayName": "走私清热草药箱",
+      "ItemID": "Item_SmuggledHerbs",
+      "DisplayName": "走私清热草药箱",
       "Description": "藏在商队货垛中的急需清热草药，既可交付药师会救急，也可上缴哨卡充公或焚毁。",
-      "Category": "Evidence", "Rarity": "KeyItem", "CausalProperties": ["Contraband", "MedicalRecord", "HighValue"],
-      "bCanPlant": true, "bContraband": true, "UnitWeight": 2.0, "UnitValue": 120,
+      "Category": "Evidence",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "Contraband",
+        "MedicalRecord",
+        "HighValue"
+      ],
+      "bCanPlant": true,
+      "bContraband": true,
+      "UnitWeight": 2.0,
+      "UnitValue": 120,
       "OnDestroyTruthKey": "Truth.Herbs.Destroyed"
     },
     {
-      "ItemID": "Item_CaravanLedger", "DisplayName": "黑河税关暗账",
+      "ItemID": "Item_CaravanLedger",
+      "DisplayName": "黑河税关暗账",
       "Description": "记录奥林与罗尔夫绕开领主哨卡私运药材逃税的账册。",
-      "Category": "Document", "Rarity": "KeyItem", "CausalProperties": ["SmugglingRecord", "IncriminatingEvidence", "BlackmailLeverage"],
-      "bCanPlant": true, "bReadable": true, "UnitWeight": 0.3, "UnitValue": 90,
+      "Category": "Document",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "SmugglingRecord",
+        "IncriminatingEvidence",
+        "BlackmailLeverage"
+      ],
+      "bCanPlant": true,
+      "bReadable": true,
+      "UnitWeight": 0.3,
+      "UnitValue": 90,
       "OnDestroyTruthKey": "Truth.CaravanLedger.Destroyed",
       "DocumentFactID": "Fact.BlackRiver.LedgerExamined",
       "DocumentTitle": "黑河税关暗账",
       "DocumentBody": "七月廿二：清热药材二十箱自西渡绕行商队营地入库，未向北岸哨卡报关。"
     },
     {
-      "ItemID": "Item_FeverRemedy", "DisplayName": "急症退热合剂",
+      "ItemID": "Item_FeverRemedy",
+      "DisplayName": "急症退热合剂",
       "Description": "药师塞拉赶制出的救命药剂。",
-      "Category": "Consumable", "Rarity": "KeyItem", "CausalProperties": ["MedicalRecord", "HighValue"], "UnitWeight": 0.4, "UnitValue": 80
+      "Category": "Consumable",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "MedicalRecord",
+        "HighValue"
+      ],
+      "UnitWeight": 0.4,
+      "UnitValue": 80,
+      "bUsable": true,
+      "HealAmount": 50.0,
+      "bCanPlant": false
+    },
+    {
+      "ItemID": "Item_BlackMarketHerbs",
+      "DisplayName": "灰市替代草药包",
+      "Description": "玛伦经暗渡水路囤积的替代药材，成色参差但足以暂缓病棚急症。",
+      "Category": "Evidence",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "Contraband",
+        "MedicalRecord"
+      ],
+      "bCanPlant": true,
+      "bContraband": true,
+      "UnitWeight": 1.8,
+      "UnitValue": 70,
+      "OnDestroyTruthKey": "Truth.BlackMarketHerbs.Destroyed"
+    },
+    {
+      "ItemID": "Item_TaxSealCopy",
+      "DisplayName": "税关副印鉴",
+      "Description": "书吏黑尔私藏的税关副印，可伪造通行文书，也是其受贿的铁证。",
+      "Category": "Document",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "OfficialSeal",
+        "BlackmailLeverage",
+        "IncriminatingEvidence"
+      ],
+      "bCanPlant": true,
+      "UnitWeight": 0.2,
+      "UnitValue": 110
+    },
+    {
+      "ItemID": "Item_SmuggleToken",
+      "DisplayName": "黑水暗渡铜牌",
+      "Description": "渡帮发放的水路凭证，可在南岸暗渡闸门通行。",
+      "Category": "Evidence",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "Key",
+        "Contraband"
+      ],
+      "bCanPlant": true,
+      "UnitWeight": 0.1,
+      "UnitValue": 60
+    },
+    {
+      "ItemID": "Item_DockBribeNote",
+      "DisplayName": "渡帮行贿密信",
+      "Description": "写明玛伦每月向税关书吏黑尔行贿、以换取吊桥长期封锁的密信。",
+      "Category": "Document",
+      "Rarity": "KeyItem",
+      "CausalProperties": [
+        "IncriminatingEvidence",
+        "SmugglingRecord",
+        "BlackmailLeverage"
+      ],
+      "bCanPlant": true,
+      "bReadable": true,
+      "UnitWeight": 0.1,
+      "UnitValue": 100,
+      "OnDestroyTruthKey": "Truth.BribeNote.Destroyed",
+      "DocumentFactID": "Fact.BlackRiver.BribeNoteRead",
+      "DocumentTitle": "渡帮行贿密信",
+      "DocumentBody": "黑尔亲启：本月渡资照旧，吊桥再锁十日，官面由你周旋。——玛伦"
+    },
+    {
+      "ItemID": "Item_LockpickSet",
+      "DisplayName": "精钢开锁工具",
+      "Description": "驿栈暗卖的细钢撬具，可撬开营地锁箱与码头暗箱，但对领主吊桥铁闸无效。",
+      "Category": "Misc",
+      "Rarity": "Uncommon",
+      "CausalProperties": [
+        "LockpickTool",
+        "Contraband"
+      ],
+      "bCanPlant": false,
+      "bContraband": true,
+      "UnitWeight": 0.3,
+      "UnitValue": 30
+    },
+    {
+      "ItemID": "Item_CaravanManifest",
+      "DisplayName": "商队货单",
+      "Description": "奥林随身携带的货单，列有营地在册货箱与缺失批次。",
+      "Category": "Document",
+      "Rarity": "Common",
+      "CausalProperties": [
+        "SmugglingRecord"
+      ],
+      "bCanPlant": true,
+      "bReadable": true,
+      "UnitWeight": 0.1,
+      "UnitValue": 40,
+      "DocumentFactID": "Fact.BlackRiver.ManifestRead",
+      "DocumentTitle": "商队货单",
+      "DocumentBody": "在册货箱三十六口，另有西渡草药二十箱未入官册。"
     }
   ],
   "NPCs": [
@@ -140,22 +457,183 @@
       "NPCID": "NPC_CaptainVance",
       "DisplayName": "守备队长·万斯",
       "Faction": "Faction.Lordship",
-      "Location": [60, 740, 96],
-      "Yaw": -90,
-      "RoleTags": ["Role.Authority", "Trait.Brave"],
-      "Capabilities": ["EnforceLaw", "UnlockAccess"],
-      "AllowedVerbs": ["GrantAccess", "InspectTarget", "DispatchMove", "EngageHostile", "UpdateBelief", "TransferItem"],
-      "ValidTargets": ["NPC_MerchantOrin", "NPC_SmugglerRolf", "Zone_CaravanCamp", "Gate_RiverBridge", "Item_TradeCharter"],
+      "Location": [
+        0,
+        2240,
+        96
+      ],
+      "Yaw": 180,
+      "RoleTags": [
+        "Role.Authority",
+        "Trait.Brave"
+      ],
+      "Capabilities": [
+        "EnforceLaw",
+        "UnlockAccess"
+      ],
+      "AllowedVerbs": [
+        "GrantAccess",
+        "InspectTarget",
+        "DispatchMove",
+        "EngageHostile",
+        "UpdateBelief",
+        "TransferItem"
+      ],
+      "AllowedIntents": [
+        "ExposeOrAccuse",
+        "RequestAccess",
+        "PersuadeOrNegotiate",
+        "TradeOrOffer"
+      ],
+      "ValidTargets": [
+        "NPC_MerchantOrin",
+        "NPC_SmugglerRolf",
+        "NPC_DockBossMaren",
+        "NPC_ClerkHale",
+        "Zone_CaravanCamp",
+        "Zone_RiverSmugglerDock",
+        "Gate_RiverBridge",
+        "Item_TradeCharter"
+      ],
       "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.16,
+        0.24,
+        0.48,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.88,
+            0.7,
+            0.2,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
       "InitialBeliefs": {
-        "Belief.Vance.SuspiciousOfCaravan": "true"
+        "Belief.Vance.SuspiciousOfCaravan": "true",
+        "Belief.Vance.DockSmugglingAlert": "false"
+      },
+      "InitialRelations": {
+        "NPC_MerchantOrin": -20,
+        "NPC_ClerkHale": 25,
+        "NPC_GuardBram": 30,
+        "NPC_DockBossMaren": -40
       },
       "PocketItems": [
-        { "ItemID": "Item_TradeCharter", "Count": 1, "Weight": 0.1, "Value": 150 }
+        {
+          "ItemID": "Item_TradeCharter",
+          "Count": 1,
+          "Weight": 0.1,
+          "Value": 150,
+          "bCanPlant": false
+        },
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 50,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
       ],
       "DefaultPackages": [
-        { "PackageName": "Sentry_Checkpoint", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [60, 740, 96], "AcceptanceRadius": 90 }
+        {
+          "PackageName": "Sentry_Checkpoint",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            0,
+            2240,
+            96
+          ],
+          "AcceptanceRadius": 90
+        },
+        {
+          "PackageName": "Guard_NorthBridge",
+          "PackageType": "GuardZone",
+          "Priority": 12,
+          "AnchorLocation": [
+            0,
+            2450,
+            96
+          ],
+          "AcceptanceRadius": 110
+        }
       ],
+      "TerritoryRule": {
+        "ZoneID": "Zone_LordCheckpoint",
+        "ZoneCenter": [
+          0,
+          2200,
+          0
+        ],
+        "ZoneRadius": 360,
+        "GuardHomeAnchor": [
+          0,
+          2380,
+          96
+        ],
+        "LeashDistance": 950,
+        "RequiredInventoryPassItemID": "Item_TradeCharter",
+        "WarningGraceSeconds": 5.0
+      },
       "HTNMethods": [
         {
           "MethodID": "Method_Vance_SeizeCaravan",
@@ -164,13 +642,72 @@
           "PreconditionGroups": [
             {
               "Predicates": [
-                { "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.LedgerExamined" },
-                { "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Caravan" },
-                { "Op": "EntityDead", "SubjectID": "NPC_MerchantOrin", "bNegate": true }
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.LedgerExamined"
+                },
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_CaravanCamp",
+                  "TargetID": "Faction.Caravan"
+                },
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_MerchantOrin",
+                  "bNegate": true
+                }
               ]
             }
           ],
-          "SubTasks": ["Patrol_To_Camp", "Guard_Camp", "Arrest_Orin"]
+          "SubTasks": [
+            "Patrol_To_Camp",
+            "Guard_Camp",
+            "Arrest_Orin"
+          ]
+        },
+        {
+          "MethodID": "Method_Vance_RaidDock",
+          "CompoundTaskID": "InvestigateZone",
+          "BaseUtility": 80,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.HaleExposed"
+                },
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_RiverSmugglerDock",
+                  "TargetID": "Faction.RiverGuild"
+                },
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_DockBossMaren",
+                  "bNegate": true
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "NPCBeliefMatches",
+                  "SubjectID": "NPC_CaptainVance",
+                  "TagOrKey": "Belief.Vance.DockSmugglingAlert",
+                  "ExpectedValue": "true"
+                },
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_DockBossMaren",
+                  "bNegate": true
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Patrol_To_Dock",
+            "Inspect_DockPier"
+          ]
         },
         {
           "MethodID": "Method_Vance_GuardCheckpoint",
@@ -179,11 +716,43 @@
           "PreconditionGroups": [
             {
               "Predicates": [
-                { "Op": "ZoneControlledBy", "SubjectID": "Zone_LordCheckpoint", "TargetID": "Faction.Lordship" }
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_LordCheckpoint",
+                  "TargetID": "Faction.Lordship"
+                }
               ]
             }
           ],
-          "SubTasks": ["Guard_LordCheckpoint"]
+          "SubTasks": [
+            "Guard_LordCheckpoint"
+          ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Vance_ShowCharter",
+          "ConditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ContainerHasItem",
+                  "SubjectID": "Player_Inventory",
+                  "TagOrKey": "Item_TradeCharter",
+                  "Threshold": 1
+                }
+              ]
+            }
+          ],
+          "PlayerOptionLabel": "出示领主商路特许状请求放行",
+          "NPCLine": "特许状核对无误。开闸放行，别在桥面上逗留。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.CheckpointCharterShown"
+            }
+          ],
+          "bOneShot": true
         }
       ]
     },
@@ -191,23 +760,196 @@
       "NPCID": "NPC_MerchantOrin",
       "DisplayName": "行商执事·奥林",
       "Faction": "Faction.Caravan",
-      "Location": [640, 140, 96],
+      "Location": [
+        2120,
+        320,
+        96
+      ],
       "Yaw": 180,
-      "RoleTags": ["Role.Merchant", "Trait.Greedy"],
-      "Capabilities": ["HostileRival", "TradeTools"],
-      "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief"],
-      "ValidTargets": ["Item_TradeCharter", "Item_SmuggledHerbs", "NPC_CaptainVance"],
+      "RoleTags": [
+        "Role.Merchant",
+        "Trait.Greedy"
+      ],
+      "Capabilities": [
+        "HostileRival",
+        "TradeTools"
+      ],
+      "AllowedVerbs": [
+        "GrantAccess",
+        "TransferItem",
+        "UpdateBelief",
+        "ModifyRelation"
+      ],
+      "AllowedIntents": [
+        "TradeOrOffer",
+        "PersuadeOrNegotiate",
+        "ExposeOrAccuse"
+      ],
+      "ValidTargets": [
+        "NPC_CaptainVance",
+        "NPC_SmugglerRolf",
+        "NPC_DockBossMaren",
+        "Item_TradeCharter",
+        "Item_SmuggledHerbs",
+        "Item_CaravanLedger"
+      ],
       "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.62,
+        0.4,
+        0.16,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.82,
+            0.55,
+            0.18,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
       "InitialBeliefs": {
-        "Belief.Orin.ProtectsSmuggling": "true"
+        "Belief.Orin.ProtectsSmuggling": "true",
+        "Belief.Orin.RolfBetrayed": "false"
+      },
+      "InitialRelations": {
+        "NPC_SmugglerRolf": 30,
+        "NPC_CaptainVance": -20,
+        "NPC_DockBossMaren": 10,
+        "NPC_CaravanPorter": 20
       },
       "PocketItems": [
-        { "ItemID": "Item_PlayerCoins", "Count": 60, "Weight": 0.01, "Value": 1 }
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 80,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        },
+        {
+          "ItemID": "Item_CaravanManifest",
+          "Count": 1,
+          "Weight": 0.1,
+          "Value": 40,
+          "bCanPlant": true
+        }
       ],
       "DefaultPackages": [
-        { "PackageName": "Sentry_Camp", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [640, 140, 96], "AcceptanceRadius": 100 }
+        {
+          "PackageName": "Sentry_Camp",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            2120,
+            320,
+            96
+          ],
+          "AcceptanceRadius": 100
+        },
+        {
+          "PackageName": "Work_Orin_CheckLedger",
+          "PackageType": "WorkStation",
+          "Priority": 16,
+          "AnchorLocation": [
+            2120,
+            320,
+            96
+          ],
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 7.0,
+          "ScheduleEndHour": 19.0,
+          "DesiredSlotActionTag": "SO.Work.Inspect",
+          "SmartObjectSearchRadius": 700,
+          "DwellTimeMin": 5.0,
+          "DwellTimeMax": 8.0,
+          "WorkGestureOverride": "Kneeling_Inspecting",
+          "bLoopWorkGesture": true
+        }
       ],
       "HTNMethods": [
+        {
+          "MethodID": "Method_Orin_ConfrontRolf",
+          "CompoundTaskID": "ArrestOrConfront",
+          "BaseUtility": 85,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "NPCBeliefMatches",
+                  "SubjectID": "NPC_MerchantOrin",
+                  "TagOrKey": "Belief.Orin.RolfBetrayed",
+                  "ExpectedValue": "true"
+                },
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_SmugglerRolf",
+                  "bNegate": true
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Move_To_Rolf",
+            "Confront_Rolf"
+          ]
+        },
         {
           "MethodID": "Method_Orin_TradeRun",
           "CompoundTaskID": "TradeRun",
@@ -215,11 +957,18 @@
           "PreconditionGroups": [
             {
               "Predicates": [
-                { "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Caravan" }
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_CaravanCamp",
+                  "TargetID": "Faction.Caravan"
+                }
               ]
             }
           ],
-          "SubTasks": ["Work_InventoryCargo", "Patrol_CampPerimeter"]
+          "SubTasks": [
+            "Work_InventoryCargo",
+            "Patrol_CampPerimeter"
+          ]
         }
       ]
     },
@@ -227,43 +976,2066 @@
       "NPCID": "NPC_HerbalistSera",
       "DisplayName": "草药师·塞拉",
       "Faction": "Faction.Herbalist",
-      "Location": [-640, 130, 96],
+      "Location": [
+        -2100,
+        300,
+        96
+      ],
       "Yaw": 0,
-      "RoleTags": ["Role.Healer", "Trait.Devout"],
-      "Capabilities": ["AnalyzeSubstance", "TradeTools"],
-      "AllowedVerbs": ["PerformService", "TransferItem", "UpdateBelief"],
-      "ValidTargets": ["Item_SmuggledHerbs", "Item_FeverRemedy"],
+      "RoleTags": [
+        "Role.Healer",
+        "Trait.Devout"
+      ],
+      "Capabilities": [
+        "AnalyzeSubstance",
+        "TradeTools"
+      ],
+      "AllowedVerbs": [
+        "PerformService",
+        "TransferItem",
+        "UpdateBelief"
+      ],
+      "AllowedIntents": [
+        "RequestService",
+        "TradeOrOffer",
+        "PersuadeOrNegotiate"
+      ],
+      "ValidTargets": [
+        "NPC_ApprenticeLina",
+        "NPC_InnkeeperToma",
+        "NPC_DockBossMaren",
+        "Item_SmuggledHerbs",
+        "Item_BlackMarketHerbs",
+        "Item_FeverRemedy"
+      ],
       "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.2,
+        0.58,
+        0.32,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.7,
+            0.9,
+            0.45,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
       "InitialBeliefs": {
-        "Belief.Sera.NeedsHerbs": "true"
+        "Belief.Sera.NeedsHerbs": "true",
+        "Belief.Sera.SupplyCritical": "true"
+      },
+      "InitialRelations": {
+        "NPC_ApprenticeLina": 25,
+        "NPC_InnkeeperToma": 10,
+        "NPC_DockBossMaren": -10
       },
       "PocketItems": [
-        { "ItemID": "Item_FeverRemedy", "Count": 1, "Weight": 0.4, "Value": 80 }
+        {
+          "ItemID": "Item_FeverRemedy",
+          "Count": 1,
+          "Weight": 0.4,
+          "Value": 80,
+          "bCanPlant": false
+        },
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 30,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
       ],
       "DefaultPackages": [
-        { "PackageName": "Work_Herbalist", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [-640, 130, 96], "AcceptanceRadius": 100 }
-      ]
+        {
+          "PackageName": "Sentry_Herbalist",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            -2100,
+            300,
+            96
+          ],
+          "AcceptanceRadius": 100
+        },
+        {
+          "PackageName": "Work_Sera_Brew",
+          "PackageType": "WorkStation",
+          "Priority": 16,
+          "AnchorLocation": [
+            -2100,
+            300,
+            96
+          ],
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 6.0,
+          "ScheduleEndHour": 21.0,
+          "DesiredSlotActionTag": "SO.Work.Brew",
+          "SmartObjectSearchRadius": 700,
+          "DwellTimeMin": 6.0,
+          "DwellTimeMax": 10.0,
+          "WorkGestureOverride": "Working_On_Device",
+          "bLoopWorkGesture": true,
+          "TraitUtilityModifiers": {
+            "Trait.Devout": 8
+          }
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Sera_SeekAltHerbs",
+          "CompoundTaskID": "EscortEntity",
+          "BaseUtility": 75,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneFlagEquals",
+                  "SubjectID": "Zone_HerbalistShed",
+                  "TagOrKey": "SupplyStatus",
+                  "ExpectedValue": "CriticalLow"
+                },
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Truth.Herbs.Destroyed"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Move_To_Market",
+            "Negotiate_AltHerbs"
+          ]
+        },
+        {
+          "MethodID": "Method_Sera_BrewRoutine",
+          "CompoundTaskID": "MaintainRoutine",
+          "BaseUtility": 25,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_HerbalistShed",
+                  "TargetID": "Faction.Herbalist"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Work_BrewRemedy"
+          ]
+        }
+      ],
+      "ItemOrServiceCoinCost": {
+        "Item_FeverRemedy": 50
+      }
     },
     {
       "NPCID": "NPC_SmugglerRolf",
       "DisplayName": "渡口暗桩·罗尔夫",
       "Faction": "Faction.Caravan",
-      "Location": [780, -120, 96],
-      "Yaw": 135,
-      "RoleTags": ["Role.Outlaw", "Trait.Craven"],
-      "Capabilities": ["BlackmailTarget", "UnlockAccess"],
-      "AllowedVerbs": ["GrantAccess", "TransferItem", "UpdateBelief"],
-      "ValidTargets": ["Gate_RiverBridge", "Item_CaravanLedger"],
+      "Location": [
+        2260,
+        40,
+        96
+      ],
+      "Yaw": 200,
+      "RoleTags": [
+        "Role.Outlaw",
+        "Trait.Craven"
+      ],
+      "Capabilities": [
+        "BlackmailTarget",
+        "UnlockAccess"
+      ],
+      "AllowedVerbs": [
+        "GrantAccess",
+        "TransferItem",
+        "UpdateBelief"
+      ],
+      "AllowedIntents": [
+        "TradeOrOffer",
+        "IntimidateOrExtort",
+        "PersuadeOrNegotiate"
+      ],
+      "ValidTargets": [
+        "NPC_MerchantOrin",
+        "NPC_DockBossMaren",
+        "Gate_SmugglerPier",
+        "Item_CaravanLedger",
+        "Item_SmuggleToken"
+      ],
       "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.28,
+        0.26,
+        0.24,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.45,
+            0.42,
+            0.38,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
       "InitialBeliefs": {
-        "Belief.Rolf.FearsLordship": "true"
+        "Belief.Rolf.FearsLordship": "true",
+        "Belief.Rolf.KnowsDockRoute": "true"
+      },
+      "InitialRelations": {
+        "NPC_MerchantOrin": 30,
+        "NPC_DockBossMaren": 15,
+        "NPC_CaptainVance": -30
       },
       "PocketItems": [
-        { "ItemID": "Item_PlayerCoins", "Count": 35, "Weight": 0.01, "Value": 1 }
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 35,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        },
+        {
+          "ItemID": "Item_SmuggleToken",
+          "Count": 1,
+          "Weight": 0.1,
+          "Value": 60,
+          "bCanPlant": true
+        }
       ],
       "DefaultPackages": [
-        { "PackageName": "Patrol_Camp", "PackageType": "Sentry", "Priority": 10, "AnchorLocation": [780, -120, 96], "AcceptanceRadius": 120 }
+        {
+          "PackageName": "Sentry_CampSouth",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            2260,
+            40,
+            96
+          ],
+          "AcceptanceRadius": 120,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 6.0,
+          "ScheduleEndHour": 18.0
+        },
+        {
+          "PackageName": "Patrol_CampToDock",
+          "PackageType": "Patrol",
+          "Priority": 15,
+          "AnchorLocation": [
+            2260,
+            40,
+            96
+          ],
+          "AcceptanceRadius": 120,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 18.0,
+          "ScheduleEndHour": 6.0,
+          "PatrolWaypoints": [
+            [
+              2260,
+              40,
+              96
+            ],
+            [
+              600,
+              -2100,
+              96
+            ]
+          ]
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Rolf_DockRoutine",
+          "CompoundTaskID": "MaintainRoutine",
+          "BaseUtility": 30,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_RiverSmugglerDock",
+                  "TargetID": "Faction.RiverGuild"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Patrol_DockEdge"
+          ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Rolf_WarnVanceComing",
+          "ConditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.LedgerExamined"
+                }
+              ]
+            }
+          ],
+          "PlayerOptionLabel": "警告罗尔夫守备队已盯上营地",
+          "NPCLine": "什么？万斯已经看过那本账了……我得立刻去码头避一避！",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.RolfWarned"
+            },
+            {
+              "Op": "NPCBeliefMatches",
+              "SubjectID": "NPC_SmugglerRolf",
+              "TagOrKey": "Belief.Rolf.FearsLordship",
+              "ExpectedValue": "true"
+            }
+          ],
+          "bOneShot": true
+        }
       ]
+    },
+    {
+      "NPCID": "NPC_DockBossMaren",
+      "DisplayName": "渡帮头目·玛伦",
+      "Faction": "Faction.RiverGuild",
+      "Location": [
+        620,
+        -2140,
+        96
+      ],
+      "Yaw": 90,
+      "RoleTags": [
+        "Role.Outlaw",
+        "Trait.Greedy"
+      ],
+      "Capabilities": [
+        "UnlockAccess",
+        "HostileRival",
+        "TradeTools"
+      ],
+      "AllowedVerbs": [
+        "GrantAccess",
+        "TransferItem",
+        "UpdateBelief",
+        "ModifyRelation",
+        "EngageHostile"
+      ],
+      "AllowedIntents": [
+        "TradeOrOffer",
+        "IntimidateOrExtort",
+        "PersuadeOrNegotiate",
+        "RequestAccess"
+      ],
+      "ValidTargets": [
+        "NPC_SmugglerRolf",
+        "NPC_DockLookout",
+        "NPC_ClerkHale",
+        "NPC_CaptainVance",
+        "Gate_SmugglerPier",
+        "Item_BlackMarketHerbs",
+        "Item_SmuggleToken",
+        "Item_DockBribeNote"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.22,
+        0.2,
+        0.22,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.62,
+            0.3,
+            0.75,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Maren.BribedClerkHale": "true",
+        "Belief.Maren.ControlsPier": "true"
+      },
+      "InitialRelations": {
+        "NPC_ClerkHale": 25,
+        "NPC_SmugglerRolf": 15,
+        "NPC_CaptainVance": -40,
+        "NPC_DockLookout": 30
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_BlackMarketHerbs",
+          "Count": 1,
+          "Weight": 1.8,
+          "Value": 70,
+          "bCanPlant": true
+        },
+        {
+          "ItemID": "Item_SmuggleToken",
+          "Count": 1,
+          "Weight": 0.1,
+          "Value": 60,
+          "bCanPlant": true
+        },
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 120,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Sentry_Dock",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            620,
+            -2140,
+            96
+          ],
+          "AcceptanceRadius": 100
+        },
+        {
+          "PackageName": "Work_Maren_Smuggle",
+          "PackageType": "WorkStation",
+          "Priority": 16,
+          "AnchorLocation": [
+            620,
+            -2140,
+            96
+          ],
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 20.0,
+          "ScheduleEndHour": 5.0,
+          "DesiredSlotActionTag": "SO.Work.Smuggle",
+          "SmartObjectSearchRadius": 700,
+          "DwellTimeMin": 6.0,
+          "DwellTimeMax": 10.0,
+          "WorkGestureOverride": "Working_On_Device",
+          "bLoopWorkGesture": true
+        }
+      ],
+      "TerritoryRule": {
+        "ZoneID": "Zone_RiverSmugglerDock",
+        "ZoneCenter": [
+          600,
+          -2100,
+          0
+        ],
+        "ZoneRadius": 320,
+        "GuardHomeAnchor": [
+          620,
+          -2180,
+          96
+        ],
+        "LeashDistance": 800,
+        "RequiredInventoryPassItemID": "Item_SmuggleToken",
+        "WarningGraceSeconds": 6.0
+      },
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Maren_GuardPier",
+          "CompoundTaskID": "GuardZone",
+          "BaseUtility": 85,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneFlagEquals",
+                  "SubjectID": "Zone_RiverSmugglerDock",
+                  "TagOrKey": "PatrolLevel",
+                  "ExpectedValue": "High"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "FactionRelationLE",
+                  "SubjectID": "Player",
+                  "TargetID": "Faction.RiverGuild",
+                  "Threshold": -40
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Guard_SmugglerPier"
+          ]
+        },
+        {
+          "MethodID": "Method_Maren_SmuggleRun",
+          "CompoundTaskID": "TradeRun",
+          "BaseUtility": 55,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_RiverSmugglerDock",
+                  "TargetID": "Faction.RiverGuild"
+                },
+                {
+                  "Op": "ZoneFlagEquals",
+                  "SubjectID": "Zone_LordCheckpoint",
+                  "TagOrKey": "GateAccess",
+                  "ExpectedValue": "Restricted"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Work_SmuggleCargo",
+            "Patrol_DockEdge"
+          ]
+        }
+      ],
+      "ItemOrServiceCoinCost": {
+        "Item_SmuggleToken": 40
+      }
+    },
+    {
+      "NPCID": "NPC_GuardBram",
+      "DisplayName": "哨卡巡兵·布拉姆",
+      "Faction": "Faction.Lordship",
+      "Location": [
+        -140,
+        1400,
+        96
+      ],
+      "Yaw": 0,
+      "RoleTags": [
+        "Role.Authority",
+        "Trait.Diligent"
+      ],
+      "Capabilities": [
+        "EnforceLaw"
+      ],
+      "AllowedVerbs": [
+        "InspectTarget",
+        "EngageHostile",
+        "UpdateBelief",
+        "DispatchMove"
+      ],
+      "AllowedIntents": [
+        "ExposeOrAccuse",
+        "RequestAccess",
+        "PersuadeOrNegotiate"
+      ],
+      "ValidTargets": [
+        "NPC_CaptainVance",
+        "NPC_ClerkHale",
+        "NPC_CaravanPorter",
+        "Zone_CrossroadMarket"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.18,
+        0.3,
+        0.55,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.8,
+            0.82,
+            0.9,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Bram.WitnessedCampTheft": "false",
+        "Belief.Bram.PatrolNorth": "true"
+      },
+      "InitialRelations": {
+        "NPC_CaptainVance": 30,
+        "NPC_ClerkHale": 10,
+        "NPC_CaravanPorter": -10
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 20,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Patrol_CheckpointMarket",
+          "PackageType": "Patrol",
+          "Priority": 12,
+          "AnchorLocation": [
+            0,
+            1900,
+            96
+          ],
+          "AcceptanceRadius": 110,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 6.0,
+          "ScheduleEndHour": 20.0,
+          "PatrolWaypoints": [
+            [
+              0,
+              1900,
+              96
+            ],
+            [
+              0,
+              350,
+              96
+            ]
+          ]
+        },
+        {
+          "PackageName": "Sentry_Bridgehead",
+          "PackageType": "Sentry",
+          "Priority": 14,
+          "AnchorLocation": [
+            0,
+            2350,
+            96
+          ],
+          "AcceptanceRadius": 100,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 20.0,
+          "ScheduleEndHour": 6.0
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Bram_ReportIntel",
+          "CompoundTaskID": "ReportToAuthority",
+          "BaseUtility": 65,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "NPCBeliefMatches",
+                  "SubjectID": "NPC_GuardBram",
+                  "TagOrKey": "Belief.Bram.WitnessedCampTheft",
+                  "ExpectedValue": "true"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Move_To_Leader",
+            "Deliver_Report"
+          ]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_ClerkHale",
+      "DisplayName": "税关书吏·黑尔",
+      "Faction": "Faction.Lordship",
+      "Location": [
+        220,
+        2080,
+        96
+      ],
+      "Yaw": 180,
+      "RoleTags": [
+        "Role.Official",
+        "Trait.Craven"
+      ],
+      "Capabilities": [
+        "EnforceLaw",
+        "AnalyzeSubstance",
+        "BlackmailTarget"
+      ],
+      "AllowedVerbs": [
+        "TransferItem",
+        "UpdateBelief",
+        "PerformService",
+        "GrantAccess"
+      ],
+      "AllowedIntents": [
+        "TradeOrOffer",
+        "IntimidateOrExtort",
+        "ExposeOrAccuse",
+        "RequestService"
+      ],
+      "ValidTargets": [
+        "NPC_CaptainVance",
+        "NPC_DockBossMaren",
+        "Item_TaxSealCopy",
+        "Item_TradeCharter",
+        "Item_DockBribeNote"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.42,
+        0.38,
+        0.22,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.75,
+            0.75,
+            0.78,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Hale.BribedByMaren": "true",
+        "Belief.Hale.FearsExposure": "false"
+      },
+      "InitialRelations": {
+        "NPC_DockBossMaren": 25,
+        "NPC_CaptainVance": 15
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_TaxSealCopy",
+          "Count": 1,
+          "Weight": 0.2,
+          "Value": 110,
+          "bCanPlant": true
+        },
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 40,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Work_Hale_TaxDesk",
+          "PackageType": "WorkStation",
+          "Priority": 15,
+          "AnchorLocation": [
+            220,
+            2140,
+            96
+          ],
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 7.0,
+          "ScheduleEndHour": 18.0,
+          "DesiredSlotActionTag": "SO.Work.Desk",
+          "SmartObjectSearchRadius": 500,
+          "DwellTimeMin": 6.0,
+          "DwellTimeMax": 9.0,
+          "bLoopWorkGesture": true
+        },
+        {
+          "PackageName": "Wander_Hale_Evening",
+          "PackageType": "Wander",
+          "Priority": 8,
+          "AnchorLocation": [
+            0,
+            120,
+            96
+          ],
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 18.0,
+          "ScheduleEndHour": 23.0,
+          "WanderRadius": 420
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Hale_MaintainDesk",
+          "CompoundTaskID": "MaintainRoutine",
+          "BaseUtility": 25,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_LordCheckpoint",
+                  "TargetID": "Faction.Lordship"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Work_TaxDesk"
+          ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Hale_QuestionDelay",
+          "ConditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.NoticeRead"
+                }
+              ]
+            }
+          ],
+          "PlayerOptionLabel": "追问吊桥为何迟迟不解封",
+          "RequiredSkillName": "Speech",
+          "SkillCheckDC": 35,
+          "NPCLine": "咳……南岸那边自有安排，你少打听。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.HaleSlip"
+            },
+            {
+              "Op": "NPCBeliefMatches",
+              "SubjectID": "NPC_ClerkHale",
+              "TagOrKey": "Belief.Hale.FearsExposure",
+              "ExpectedValue": "true"
+            }
+          ],
+          "bOneShot": true
+        }
+      ],
+      "ItemOrServiceCoinCost": {
+        "Item_TradeCharter": 50
+      }
+    },
+    {
+      "NPCID": "NPC_CaravanPorter",
+      "DisplayName": "商队脚夫·托比",
+      "Faction": "Faction.Caravan",
+      "Location": [
+        1780,
+        280,
+        96
+      ],
+      "Yaw": 180,
+      "RoleTags": [
+        "Role.Merchant",
+        "Trait.Craven"
+      ],
+      "Capabilities": [
+        "TradeTools"
+      ],
+      "AllowedVerbs": [
+        "TransferItem",
+        "UpdateBelief",
+        "DispatchMove"
+      ],
+      "AllowedIntents": [
+        "TradeOrOffer",
+        "PersuadeOrNegotiate"
+      ],
+      "ValidTargets": [
+        "NPC_MerchantOrin",
+        "NPC_CaravanGuard",
+        "NPC_InnkeeperToma",
+        "Zone_CrossroadMarket"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.58,
+        0.36,
+        0.18,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.72,
+            0.5,
+            0.22,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Toby.WitnessedCampTheft": "false",
+        "Belief.Toby.KnowsCampSchedule": "true"
+      },
+      "InitialRelations": {
+        "NPC_MerchantOrin": 20,
+        "NPC_CaravanGuard": 10,
+        "NPC_InnkeeperToma": 15
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 15,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Patrol_CampMarket",
+          "PackageType": "Patrol",
+          "Priority": 12,
+          "AnchorLocation": [
+            1780,
+            280,
+            96
+          ],
+          "AcceptanceRadius": 110,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 7.0,
+          "ScheduleEndHour": 19.0,
+          "PatrolWaypoints": [
+            [
+              1980,
+              300,
+              96
+            ],
+            [
+              350,
+              120,
+              96
+            ]
+          ]
+        },
+        {
+          "PackageName": "Sentry_CampNight",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            1780,
+            280,
+            96
+          ],
+          "AcceptanceRadius": 100,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 19.0,
+          "ScheduleEndHour": 7.0
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Toby_ReportIntel",
+          "CompoundTaskID": "ReportToAuthority",
+          "BaseUtility": 55,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "NPCBeliefMatches",
+                  "SubjectID": "NPC_CaravanPorter",
+                  "TagOrKey": "Belief.Toby.WitnessedCampTheft",
+                  "ExpectedValue": "true"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Move_To_Leader",
+            "Deliver_Report"
+          ]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_CaravanGuard",
+      "DisplayName": "商队护卫·加雷斯",
+      "Faction": "Faction.Caravan",
+      "Location": [
+        1900,
+        520,
+        96
+      ],
+      "Yaw": 225,
+      "RoleTags": [
+        "Role.Outlaw",
+        "Trait.Brave"
+      ],
+      "Capabilities": [
+        "HostileRival"
+      ],
+      "AllowedVerbs": [
+        "EngageHostile",
+        "InspectTarget",
+        "UpdateBelief",
+        "DispatchMove"
+      ],
+      "AllowedIntents": [
+        "IntimidateOrExtort",
+        "PersuadeOrNegotiate"
+      ],
+      "ValidTargets": [
+        "NPC_MerchantOrin",
+        "NPC_CaravanPorter",
+        "NPC_CaptainVance",
+        "Zone_CaravanCamp"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.34,
+        0.22,
+        0.16,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.9,
+            0.55,
+            0.2,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Gareth.ProtectsCargo": "true",
+        "Belief.Gareth.DistrustsLordship": "true"
+      },
+      "InitialRelations": {
+        "NPC_MerchantOrin": 25,
+        "NPC_CaravanPorter": 10,
+        "NPC_CaptainVance": -30
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 25,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Patrol_CampPerimeter",
+          "PackageType": "Patrol",
+          "Priority": 14,
+          "AnchorLocation": [
+            1900,
+            520,
+            96
+          ],
+          "AcceptanceRadius": 120,
+          "PatrolWaypoints": [
+            [
+              1900,
+              520,
+              96
+            ],
+            [
+              2350,
+              520,
+              96
+            ],
+            [
+              2350,
+              100,
+              96
+            ],
+            [
+              1900,
+              100,
+              96
+            ]
+          ]
+        }
+      ],
+      "TerritoryRule": {
+        "ZoneID": "Zone_CaravanCamp",
+        "ZoneCenter": [
+          2100,
+          300,
+          0
+        ],
+        "ZoneRadius": 300,
+        "GuardHomeAnchor": [
+          1900,
+          520,
+          96
+        ],
+        "LeashDistance": 700,
+        "WarningGraceSeconds": 4.0
+      },
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Gareth_GuardCargo",
+          "CompoundTaskID": "GuardZone",
+          "BaseUtility": 60,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_CaravanCamp",
+                  "TargetID": "Faction.Caravan"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Guard_CampCargo"
+          ]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_ApprenticeLina",
+      "DisplayName": "药棚学徒·莉娜",
+      "Faction": "Faction.Herbalist",
+      "Location": [
+        -1720,
+        240,
+        96
+      ],
+      "Yaw": 0,
+      "RoleTags": [
+        "Role.Healer",
+        "Trait.Diligent"
+      ],
+      "Capabilities": [
+        "TradeTools"
+      ],
+      "AllowedVerbs": [
+        "TransferItem",
+        "UpdateBelief",
+        "DispatchMove"
+      ],
+      "AllowedIntents": [
+        "RequestService",
+        "TradeOrOffer",
+        "PersuadeOrNegotiate"
+      ],
+      "ValidTargets": [
+        "NPC_HerbalistSera",
+        "NPC_InnkeeperToma",
+        "Zone_CrossroadMarket"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.26,
+        0.52,
+        0.34,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.62,
+            0.86,
+            0.42,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Lina.MarketPricesRising": "true",
+        "Belief.Lina.WitnessedCampTheft": "false"
+      },
+      "InitialRelations": {
+        "NPC_HerbalistSera": 25,
+        "NPC_InnkeeperToma": 10
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 10,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Patrol_ShedMarket",
+          "PackageType": "Patrol",
+          "Priority": 12,
+          "AnchorLocation": [
+            -1720,
+            240,
+            96
+          ],
+          "AcceptanceRadius": 110,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 7.0,
+          "ScheduleEndHour": 18.0,
+          "PatrolWaypoints": [
+            [
+              -1950,
+              260,
+              96
+            ],
+            [
+              -320,
+              80,
+              96
+            ]
+          ]
+        },
+        {
+          "PackageName": "Sentry_ShedNight",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            -1720,
+            240,
+            96
+          ],
+          "AcceptanceRadius": 100,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 18.0,
+          "ScheduleEndHour": 7.0
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Lina_ReportPrices",
+          "CompoundTaskID": "ReportToAuthority",
+          "BaseUtility": 45,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "NPCBeliefMatches",
+                  "SubjectID": "NPC_ApprenticeLina",
+                  "TagOrKey": "Belief.Lina.MarketPricesRising",
+                  "ExpectedValue": "true"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Move_To_Leader",
+            "Deliver_Report"
+          ]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_DockLookout",
+      "DisplayName": "码头望风·克鲁",
+      "Faction": "Faction.RiverGuild",
+      "Location": [
+        380,
+        -1350,
+        96
+      ],
+      "Yaw": 90,
+      "RoleTags": [
+        "Role.Outlaw",
+        "Trait.Craven"
+      ],
+      "Capabilities": [
+        "BlackmailTarget"
+      ],
+      "AllowedVerbs": [
+        "UpdateBelief",
+        "DispatchMove",
+        "TransferItem"
+      ],
+      "AllowedIntents": [
+        "IntimidateOrExtort",
+        "TradeOrOffer",
+        "PersuadeOrNegotiate"
+      ],
+      "ValidTargets": [
+        "NPC_DockBossMaren",
+        "NPC_SmugglerRolf",
+        "Zone_RiverSmugglerDock"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.24,
+        0.24,
+        0.3,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.5,
+            0.36,
+            0.72,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Lookout.WitnessedDockActivity": "true",
+        "Belief.Lookout.HaleBribed": "false"
+      },
+      "InitialRelations": {
+        "NPC_DockBossMaren": 30,
+        "NPC_SmugglerRolf": 10
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 10,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Sentry_MarketSouth",
+          "PackageType": "Sentry",
+          "Priority": 10,
+          "AnchorLocation": [
+            380,
+            -1350,
+            96
+          ],
+          "AcceptanceRadius": 120,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 6.0,
+          "ScheduleEndHour": 20.0
+        },
+        {
+          "PackageName": "Patrol_SouthToDock",
+          "PackageType": "Patrol",
+          "Priority": 14,
+          "AnchorLocation": [
+            380,
+            -1350,
+            96
+          ],
+          "AcceptanceRadius": 120,
+          "bUseScheduleWindow": true,
+          "ScheduleStartHour": 20.0,
+          "ScheduleEndHour": 5.0,
+          "PatrolWaypoints": [
+            [
+              380,
+              -1350,
+              96
+            ],
+            [
+              600,
+              -2100,
+              96
+            ]
+          ]
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Lookout_ReportIntel",
+          "CompoundTaskID": "ReportToAuthority",
+          "BaseUtility": 55,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "NPCBeliefMatches",
+                  "SubjectID": "NPC_DockLookout",
+                  "TagOrKey": "Belief.Lookout.WitnessedDockActivity",
+                  "ExpectedValue": "true"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Move_To_Leader",
+            "Deliver_Report"
+          ]
+        }
+      ]
+    },
+    {
+      "NPCID": "NPC_InnkeeperToma",
+      "DisplayName": "驿栈掌柜·托马",
+      "Faction": "Faction.Caravan",
+      "Location": [
+        -80,
+        120,
+        96
+      ],
+      "Yaw": 0,
+      "RoleTags": [
+        "Role.Merchant",
+        "Trait.Greedy"
+      ],
+      "Capabilities": [
+        "TradeTools"
+      ],
+      "AllowedVerbs": [
+        "TransferItem",
+        "UpdateBelief",
+        "ModifyRelation"
+      ],
+      "AllowedIntents": [
+        "TradeOrOffer",
+        "PersuadeOrNegotiate",
+        "ExposeOrAccuse"
+      ],
+      "ValidTargets": [
+        "NPC_CaptainVance",
+        "NPC_MerchantOrin",
+        "NPC_DockBossMaren",
+        "NPC_HerbalistSera"
+      ],
+      "bPreferDynamicDialogueContext": true,
+      "AvatarColor": [
+        0.5,
+        0.34,
+        0.2,
+        1.0
+      ],
+      "VisualRolePieces": [
+        {
+          "PartName": "RoleTabard",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            2
+          ],
+          "Scale": [
+            0.3,
+            0.25,
+            0.38
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 1.0,
+          "Roughness": 0.72,
+          "Metallic": 0.05
+        },
+        {
+          "PartName": "RoleCloak",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            -12.5,
+            -4
+          ],
+          "Rotation": [
+            0,
+            0,
+            4
+          ],
+          "Scale": [
+            0.34,
+            0.04,
+            0.56
+          ],
+          "bUseAvatarTint": true,
+          "AvatarTintScale": 0.78,
+          "Roughness": 0.8,
+          "Metallic": 0.0
+        },
+        {
+          "PartName": "RoleCollar",
+          "SocketName": "spine_03",
+          "Offset": [
+            0,
+            0,
+            21
+          ],
+          "Scale": [
+            0.42,
+            0.26,
+            0.07
+          ],
+          "Color": [
+            0.8,
+            0.62,
+            0.3,
+            1.0
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0.85
+        }
+      ],
+      "InitialBeliefs": {
+        "Belief.Toma.RumorsActive": "true",
+        "Belief.Toma.KnowsDockTraffic": "true"
+      },
+      "InitialRelations": {
+        "NPC_CaptainVance": 5,
+        "NPC_MerchantOrin": 10,
+        "NPC_DockBossMaren": 5,
+        "NPC_HerbalistSera": 10
+      },
+      "PocketItems": [
+        {
+          "ItemID": "Item_PlayerCoins",
+          "Count": 60,
+          "Weight": 0.01,
+          "Value": 1,
+          "bCanPlant": false
+        },
+        {
+          "ItemID": "Item_LockpickSet",
+          "Count": 1,
+          "Weight": 0.3,
+          "Value": 30,
+          "bCanPlant": false
+        }
+      ],
+      "DefaultPackages": [
+        {
+          "PackageName": "Work_Toma_Counter",
+          "PackageType": "WorkStation",
+          "Priority": 14,
+          "AnchorLocation": [
+            -80,
+            160,
+            96
+          ],
+          "DesiredSlotActionTag": "SO.Work.Counter",
+          "SmartObjectSearchRadius": 400,
+          "DwellTimeMin": 8.0,
+          "DwellTimeMax": 12.0,
+          "bLoopWorkGesture": true
+        }
+      ],
+      "HTNMethods": [
+        {
+          "MethodID": "Method_Toma_MaintainCounter",
+          "CompoundTaskID": "MaintainRoutine",
+          "BaseUtility": 30,
+          "PreconditionGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_CrossroadMarket",
+                  "TargetID": "Faction.Caravan"
+                }
+              ]
+            }
+          ],
+          "SubTasks": [
+            "Work_MarketCounter"
+          ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Toma_BuyRumors",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "向托马打听最近的四岸流言",
+          "RequiredSkillName": "Perception",
+          "SkillCheckDC": 30,
+          "NPCLine": "南岸的灯昨夜亮到三更，北岸的书吏却说不清吊桥何时开——你说怪不怪？",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.RumorsHeard"
+            }
+          ],
+          "bOneShot": true
+        }
+      ],
+      "ItemOrServiceCoinCost": {
+        "Item_LockpickSet": 30
+      }
     }
   ],
   "Props": [
@@ -272,38 +3044,107 @@
       "Type": "Chest",
       "DisplayName": "封扣货箱",
       "InteractVerb": "搜索",
-      "Location": [720, 260, 0],
+      "Location": [
+        2240,
+        460,
+        0
+      ],
       "Yaw": 0,
-      "PrimaryItem": { "ItemID": "Item_SmuggledHerbs", "Count": 1, "Weight": 2.0, "Value": 120, "bStolen": false, "bCanPlant": true },
+      "PrimaryItem": {
+        "ItemID": "Item_SmuggledHerbs",
+        "Count": 1,
+        "Weight": 2.0,
+        "Value": 120,
+        "bStolen": false,
+        "bCanPlant": true
+      },
       "OwnerID": "NPC_MerchantOrin",
       "InspectionLead": "商队货箱缝隙里透出一股浓烈的清热苦药草气息。",
       "InvestigationPrompt": "撬开封条查验货物清单",
       "InvestigationResult": "箱底压着整箱未报关的急需清热草药。",
-      "InvestigationFactID": "Fact.BlackRiver.CrateExamined"
+      "InvestigationFactID": "Fact.BlackRiver.CrateExamined",
+      "SmartObjectSlots": [
+        {
+          "SlotID": "Slot_Cargo_Inspect",
+          "ActionTag": "SO.Work.Inspect",
+          "LocalOffset": [
+            105,
+            0,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            180,
+            0
+          ],
+          "GestureName": "Kneeling_Inspecting",
+          "bUseUpperBodySlot": false
+        }
+      ]
     },
     {
       "PropID": "Desk_CheckLedger",
       "Type": "Chest",
       "DisplayName": "暗桩货台",
       "InteractVerb": "翻找",
-      "Location": [820, -40, 0],
+      "Location": [
+        2320,
+        140,
+        0
+      ],
       "Yaw": 180,
-      "PrimaryItem": { "ItemID": "Item_CaravanLedger", "Count": 1, "Weight": 0.3, "Value": 90, "bStolen": false, "bCanPlant": true },
+      "PrimaryItem": {
+        "ItemID": "Item_CaravanLedger",
+        "Count": 1,
+        "Weight": 0.3,
+        "Value": 90,
+        "bStolen": false,
+        "bCanPlant": true
+      },
       "OwnerID": "NPC_SmugglerRolf",
       "InspectionLead": "货台夹层露出一角发黄的税关账册。",
       "InvestigationPrompt": "抽出账册仔细核对账目",
       "InvestigationResult": "账册清楚记录了奥林私扣药材绕关避税的全部批次。",
-      "InvestigationFactID": "Fact.BlackRiver.LedgerExamined"
+      "InvestigationFactID": "Fact.BlackRiver.LedgerExamined",
+      "SmartObjectSlots": [
+        {
+          "SlotID": "Slot_Ledger_Inspect",
+          "ActionTag": "SO.Work.Inspect",
+          "LocalOffset": [
+            105,
+            0,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            180,
+            0
+          ],
+          "GestureName": "Kneeling_Inspecting",
+          "bUseUpperBodySlot": false
+        }
+      ]
     },
     {
       "PropID": "Prop_CampBrazier",
       "Type": "Fireplace",
       "DisplayName": "营地铁火盆",
       "InteractVerb": "查看",
-      "Location": [500, 40, 0],
+      "Location": [
+        1950,
+        160,
+        0
+      ],
       "Yaw": 0,
-      "PropTags": ["Prop.Burnable"],
-      "BurnableItems": ["Item_CaravanLedger", "Item_SmuggledHerbs"],
+      "PropTags": [
+        "Prop.Burnable"
+      ],
+      "BurnableItems": [
+        "Item_CaravanLedger",
+        "Item_SmuggledHerbs",
+        "Item_DockBribeNote",
+        "Item_BlackMarketHerbs"
+      ],
       "OnDestroyTruthTemplate": "Truth.{ItemID}.Destroyed",
       "InspectionLead": "烧得正旺的炭火盆，丢进去的纸册与药捆会瞬间化作灰烬。",
       "InvestigationPrompt": "拨动余烬查验残灰",
@@ -312,19 +3153,247 @@
     },
     {
       "PropID": "Gate_RiverBridge",
-      "Type": "Door",
+      "Type": "Gate",
       "DisplayName": "黑河吊桥铁闸",
       "InteractVerb": "开启",
-      "Location": [0, 980, 0],
+      "Location": [
+        0,
+        2750,
+        0
+      ],
       "Yaw": 90,
-      "bLocked": true,
-      "RequiredItemID": "Item_TradeCharter",
+      "bIsLocked": true,
+      "RequiredKeyID": "Item_TradeCharter",
+      "bAllowLockpickItem": false,
       "bConsumeKey": false,
-      "PropTags": ["Prop.ExitGate"],
+      "PropTags": [
+        "Prop.ExitGate"
+      ],
       "MilestoneFactID": "Fact.Milestone.BlackRiverCleared",
       "MilestoneFactText": "突破黑河商路封锁",
       "OnOpenTruthKey": "Truth.GateUnlocked.Gate_RiverBridge",
       "InspectionLead": "横跨黑河的铁闸门紧闭，必须凭领主商路特许状放行。"
+    },
+    {
+      "PropID": "Board_BlackRiverDecree",
+      "Type": "NoticeBoard",
+      "DisplayName": "黑河封锁告示",
+      "InteractVerb": "阅读",
+      "Location": [
+        -120,
+        -220,
+        0
+      ],
+      "Yaw": 0,
+      "InvestigationFactID": "Fact.BlackRiver.NoticeRead",
+      "InspectionLead": "驿集中央立着一块新钉上的领主封锁告示。",
+      "InvestigationPrompt": "阅读告示全文",
+      "InvestigationResult": "告示宣布北岸吊桥与南岸水门同时戒严，四岸往来须凭官凭或渡帮铜牌。",
+      "DocumentTitle": "黑河封锁告示",
+      "DocumentFactID": "Fact.BlackRiver.NoticeRead",
+      "DocumentBody": "奉领主商站令：黑河两岸即刻戒严。北岸吊桥凭商路特许状通行；南岸水门凭渡帮铜牌放行。私渡者以走私论处。"
+    },
+    {
+      "PropID": "Station_MarketCounter",
+      "Type": "Generic",
+      "DisplayName": "驿栈长桌",
+      "InteractVerb": "查看",
+      "Location": [
+        -80,
+        160,
+        0
+      ],
+      "Yaw": 0,
+      "InspectionLead": "驿栈长桌上摊着四面八方的货单与酒渍。",
+      "InvestigationPrompt": "翻看桌面上的零散消息",
+      "InvestigationResult": "几张货单的批注都在议论吊桥封锁与南岸夜船。",
+      "InvestigationFactID": "Fact.BlackRiver.MarketCounterChecked",
+      "SmartObjectSlots": [
+        {
+          "SlotID": "Slot_Market_Counter",
+          "ActionTag": "SO.Work.Counter",
+          "LocalOffset": [
+            0,
+            0,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            180,
+            0
+          ],
+          "GestureName": "Working_On_Device",
+          "bUseUpperBodySlot": true
+        },
+        {
+          "SlotID": "Slot_Market_BrowseA",
+          "ActionTag": "SO.Work.Browse",
+          "LocalOffset": [
+            120,
+            0,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            180,
+            0
+          ],
+          "GestureName": "Standing_Idle",
+          "bUseUpperBodySlot": true
+        },
+        {
+          "SlotID": "Slot_Market_BrowseB",
+          "ActionTag": "SO.Work.Browse",
+          "LocalOffset": [
+            -120,
+            0,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            0,
+            0
+          ],
+          "GestureName": "Standing_Idle",
+          "bUseUpperBodySlot": true
+        }
+      ]
+    },
+    {
+      "PropID": "Station_HerbalistTable",
+      "Type": "Generic",
+      "DisplayName": "药师配药台",
+      "InteractVerb": "查看",
+      "Location": [
+        -2100,
+        380,
+        0
+      ],
+      "Yaw": 0,
+      "InspectionLead": "配药台上摆着切碎的草药与半空的药瓶。",
+      "InvestigationPrompt": "清点病棚药材库存",
+      "InvestigationResult": "清热药材只剩零星碎末，退热合剂也已见底。",
+      "InvestigationFactID": "Fact.BlackRiver.HerbalistStockChecked",
+      "SmartObjectSlots": [
+        {
+          "SlotID": "Slot_Herbalist_Brew",
+          "ActionTag": "SO.Work.Brew",
+          "LocalOffset": [
+            120,
+            35,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            180,
+            0
+          ],
+          "GestureName": "Working_On_Device",
+          "bUseUpperBodySlot": false
+        }
+      ]
+    },
+    {
+      "PropID": "Desk_TaxOffice",
+      "Type": "Generic",
+      "DisplayName": "税关书案",
+      "InteractVerb": "查看",
+      "Location": [
+        220,
+        2140,
+        0
+      ],
+      "Yaw": 180,
+      "InspectionLead": "书案上压着未盖完的税关文书与半截火漆。",
+      "InvestigationPrompt": "检查书案抽屉",
+      "InvestigationResult": "抽屉里残留着副印的印泥痕迹与几封未署名的便笺。",
+      "InvestigationFactID": "Fact.BlackRiver.TaxDeskChecked",
+      "SmartObjectSlots": [
+        {
+          "SlotID": "Slot_Tax_Desk",
+          "ActionTag": "SO.Work.Desk",
+          "LocalOffset": [
+            0,
+            0,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            180,
+            0
+          ],
+          "GestureName": "Working_On_Device",
+          "bUseUpperBodySlot": true
+        }
+      ]
+    },
+    {
+      "PropID": "Chest_DockBribeBox",
+      "Type": "Chest",
+      "DisplayName": "码头暗箱",
+      "InteractVerb": "撬开",
+      "Location": [
+        760,
+        -2240,
+        0
+      ],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "RequiredKeyID": "Item_LockpickSet",
+      "bAllowLockpickItem": true,
+      "PrimaryItem": {
+        "ItemID": "Item_DockBribeNote",
+        "Count": 1,
+        "Weight": 0.1,
+        "Value": 100,
+        "bStolen": false,
+        "bCanPlant": true
+      },
+      "OwnerID": "NPC_DockBossMaren",
+      "InspectionLead": "一只上了暗锁的木箱压在酒桶堆后。",
+      "InvestigationPrompt": "撬开暗锁翻检箱底",
+      "InvestigationResult": "箱底压着一封写有税关书吏名字的密信。",
+      "InvestigationFactID": "Fact.BlackRiver.BribeBoxChecked",
+      "SmartObjectSlots": [
+        {
+          "SlotID": "Slot_Dock_Smuggle",
+          "ActionTag": "SO.Work.Smuggle",
+          "LocalOffset": [
+            105,
+            0,
+            96
+          ],
+          "LocalRotation": [
+            0,
+            180,
+            0
+          ],
+          "GestureName": "Working_On_Device",
+          "bUseUpperBodySlot": false
+        }
+      ]
+    },
+    {
+      "PropID": "Gate_SmugglerPier",
+      "Type": "WoodDoor",
+      "DisplayName": "暗渡水门",
+      "InteractVerb": "开启",
+      "Location": [
+        600,
+        -2620,
+        0
+      ],
+      "Yaw": 0,
+      "bIsLocked": true,
+      "RequiredKeyID": "Item_SmuggleToken",
+      "bAllowLockpickItem": false,
+      "PropTags": [
+        "Prop.ExitGate"
+      ],
+      "MilestoneFactID": "Fact.Milestone.BlackRiverCleared",
+      "MilestoneFactText": "经黑水暗渡离开河湾",
+      "OnOpenTruthKey": "Truth.GateUnlocked.Gate_SmugglerPier",
+      "InspectionLead": "水门后是通往黑河下游的暗渡栈道，门闩只认渡帮铜牌。"
     }
   ],
   "QuestFrames": [
@@ -333,19 +3402,75 @@
       "Title": "商路风波",
       "Summary": "解决北岸哨卡与黑河行商盟的封锁僵局：核查走私、迫使执事就范、接管营地或取得商路特许状。",
       "InitialLifecycle": "Active",
-      "InvolvedNPCs": ["NPC_CaptainVance", "NPC_MerchantOrin", "NPC_SmugglerRolf"],
-      "InvolvedFactions": ["Faction.Lordship", "Faction.Caravan"],
-      "KeyItemTags": ["Item_CaravanLedger", "Item_TradeCharter", "Item_SmuggledHerbs"],
-      "KeyZones": ["Zone_CaravanCamp", "Zone_LordCheckpoint"],
-      "WatchedFacts": ["Fact.BlackRiver.LedgerExamined", "Truth.CaravanLedger.Destroyed"],
+      "InvolvedNPCs": [
+        "NPC_CaptainVance",
+        "NPC_MerchantOrin",
+        "NPC_SmugglerRolf",
+        "NPC_ClerkHale"
+      ],
+      "InvolvedFactions": [
+        "Faction.Lordship",
+        "Faction.Caravan"
+      ],
+      "KeyItemTags": [
+        "Item_CaravanLedger",
+        "Item_TradeCharter",
+        "Item_SmuggledHerbs",
+        "Item_TaxSealCopy"
+      ],
+      "KeyZones": [
+        "Zone_CaravanCamp",
+        "Zone_LordCheckpoint"
+      ],
+      "WatchedFacts": [
+        "Fact.BlackRiver.LedgerExamined",
+        "Truth.CaravanLedger.Destroyed",
+        "Fact.DealCompleted.Deal_BribeCharter"
+      ],
       "HardInvariants": [
         "Faction.Lordship 绝不与击杀守备队长的凶手结盟",
         "不可在无证据且未通过检定时凭空签发特许状"
       ],
       "ResolutionPredicateGroups": [
-        { "Predicates": [{ "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Lordship" }] },
-        { "Predicates": [{ "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" }] },
-        { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_TradeCharter", "Threshold": 1 }] }
+        {
+          "Predicates": [
+            {
+              "Op": "ZoneControlledBy",
+              "SubjectID": "Zone_CaravanCamp",
+              "TargetID": "Faction.Lordship"
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "EntityStateEquals",
+              "SubjectID": "NPC_MerchantOrin",
+              "TagOrKey": "Arrested",
+              "ExpectedValue": "true"
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "ContainerHasItem",
+              "SubjectID": "Player_Inventory",
+              "TagOrKey": "Item_TradeCharter",
+              "Threshold": 1
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "DealCompleted",
+              "SubjectID": "NPC_ClerkHale",
+              "TargetID": "Item_TradeCharter",
+              "TagOrKey": "Deal_BribeCharter"
+            }
+          ]
+        }
       ],
       "Objectives": [
         {
@@ -353,11 +3478,32 @@
           "LogSummary": "查明黑河商队滞留与逃税风波的实据",
           "JumpablePolicy": "Full",
           "CompletionPredicateGroups": [
-            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.LedgerExamined" }] },
-            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.CrateExamined" }] }
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.LedgerExamined"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.CrateExamined"
+                }
+              ]
+            }
           ],
           "InvalidationPredicateGroups": [
-            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.CaravanLedger.Destroyed" }] }
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Truth.CaravanLedger.Destroyed"
+                }
+              ]
+            }
           ],
           "InteractionHooks": [
             {
@@ -365,27 +3511,82 @@
               "QuestID": "Q1_TradeDispute",
               "TargetNPCOrPropID": "NPC_CaptainVance",
               "PlayerOptionLabel": "[指证(口才)：呈报黑河税关暗账请守备队拿办奥林]",
+              "InvalidationPredicateGroups": [
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_CaptainVance"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_MerchantOrin"
+                    }
+                  ]
+                }
+              ],
+              "OnSelectEffectPredicate": {
+                "Op": "EntityStateEquals",
+                "SubjectID": "NPC_MerchantOrin",
+                "TagOrKey": "Arrested",
+                "ExpectedValue": "true"
+              },
+              "ImmediateNPCReaction": "证据确凿！来人，立刻封控商队营地并押下奥林！",
+              "bOneShot": true,
               "RequiredSkillName": "Speech",
               "SkillCheckDC": 20,
-              "RequiredItemOrFactID": "Item_CaravanLedger",
-              "OnSelectEffectPredicate": { "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" },
-              "InvalidationPredicateGroups": [
-                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_CaptainVance" }] },
-                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_MerchantOrin" }] }
-              ],
-              "ImmediateNPCReaction": "证据确凿！来人，立刻封控商队营地并押下奥林！",
-              "bOneShot": true
+              "RequiredItemOrFactID": "Item_CaravanLedger"
             }
           ]
         },
         {
           "ObjectiveID": "Q1_Obj_ResolveBlockade",
-          "LogSummary": "通过逮捕执事、营地易主或取得商路特许状打破封锁",
+          "LogSummary": "通过逮捕执事、营地易主、取得商路特许状或贿赂书吏打破封锁",
           "JumpablePolicy": "Partial",
           "CompletionPredicateGroups": [
-            { "Predicates": [{ "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Lordship" }] },
-            { "Predicates": [{ "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" }] },
-            { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_TradeCharter", "Threshold": 1 }] }
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_CaravanCamp",
+                  "TargetID": "Faction.Lordship"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "EntityStateEquals",
+                  "SubjectID": "NPC_MerchantOrin",
+                  "TagOrKey": "Arrested",
+                  "ExpectedValue": "true"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "ContainerHasItem",
+                  "SubjectID": "Player_Inventory",
+                  "TagOrKey": "Item_TradeCharter",
+                  "Threshold": 1
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "DealCompleted",
+                  "SubjectID": "NPC_ClerkHale",
+                  "TargetID": "Item_TradeCharter",
+                  "TagOrKey": "Deal_BribeCharter"
+                }
+              ]
+            }
           ],
           "InvalidationPredicateGroups": [],
           "InteractionHooks": [
@@ -394,15 +3595,72 @@
               "QuestID": "Q1_TradeDispute",
               "TargetNPCOrPropID": "NPC_MerchantOrin",
               "PlayerOptionLabel": "[斡旋：说服奥林补缴税款并让步和解]",
-              "RequiredSkillName": "Speech",
-              "SkillCheckDC": 25,
-              "OnSelectEffectPredicate": { "Op": "ZoneControlledBy", "SubjectID": "Zone_CaravanCamp", "TargetID": "Faction.Lordship" },
               "InvalidationPredicateGroups": [
-                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_MerchantOrin" }] },
-                { "Predicates": [{ "Op": "EntityStateEquals", "SubjectID": "NPC_MerchantOrin", "TagOrKey": "Arrested", "ExpectedValue": "true" }] }
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_MerchantOrin"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityStateEquals",
+                      "SubjectID": "NPC_MerchantOrin",
+                      "TagOrKey": "Arrested",
+                      "ExpectedValue": "true"
+                    }
+                  ]
+                }
               ],
+              "OnSelectEffectPredicate": {
+                "Op": "ZoneControlledBy",
+                "SubjectID": "Zone_CaravanCamp",
+                "TargetID": "Faction.Lordship"
+              },
               "ImmediateNPCReaction": "行吧……营地交由哨卡接管核验，只要别封死我们明天的货路！",
-              "bOneShot": true
+              "bOneShot": true,
+              "RequiredSkillName": "Speech",
+              "SkillCheckDC": 25
+            },
+            {
+              "HookID": "Hook_Hale_BribeCharter",
+              "QuestID": "Q1_TradeDispute",
+              "TargetNPCOrPropID": "NPC_ClerkHale",
+              "PlayerOptionLabel": "[贿赂(口才)：以五十银币换取黑尔私签商路特许状]",
+              "InvalidationPredicateGroups": [
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_ClerkHale"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "ContainerHasItem",
+                      "SubjectID": "Player_Inventory",
+                      "TagOrKey": "Item_TradeCharter",
+                      "Threshold": 1
+                    }
+                  ]
+                }
+              ],
+              "OnSelectEffectPredicate": {
+                "Op": "DealCompleted",
+                "SubjectID": "NPC_ClerkHale",
+                "TargetID": "Item_TradeCharter",
+                "TagOrKey": "Deal_BribeCharter"
+              },
+              "ImmediateNPCReaction": "嘘——把银币留下。这张特许状……就当没经过我的手。",
+              "bOneShot": true,
+              "RequiredSkillName": "Speech",
+              "SkillCheckDC": 30,
+              "RequiredItemOrFactID": "Item_PlayerCoins"
             }
           ]
         }
@@ -411,19 +3669,68 @@
     {
       "QuestID": "Q2_HerbShortage",
       "Title": "药材短缺",
-      "Summary": "河湾药师会急需被商队私扣的清热草药来抑制下游急症蔓延。",
+      "Summary": "河湾药师会急需被商队私扣的清热草药来抑制下游急症蔓延，灰市药源亦是一条险路。",
       "InitialLifecycle": "Active",
-      "InvolvedNPCs": ["NPC_HerbalistSera", "NPC_MerchantOrin", "NPC_SmugglerRolf"],
-      "InvolvedFactions": ["Faction.Herbalist", "Faction.Caravan"],
-      "KeyItemTags": ["Item_SmuggledHerbs", "Item_CaravanLedger", "Item_FeverRemedy"],
-      "KeyZones": ["Zone_HerbalistShed", "Zone_CaravanCamp"],
-      "WatchedFacts": ["Fact.BlackRiver.HerbsSecured", "Truth.Herbs.Destroyed"],
+      "InvolvedNPCs": [
+        "NPC_HerbalistSera",
+        "NPC_ApprenticeLina",
+        "NPC_MerchantOrin",
+        "NPC_SmugglerRolf",
+        "NPC_DockBossMaren"
+      ],
+      "InvolvedFactions": [
+        "Faction.Herbalist",
+        "Faction.Caravan",
+        "Faction.RiverGuild"
+      ],
+      "KeyItemTags": [
+        "Item_SmuggledHerbs",
+        "Item_BlackMarketHerbs",
+        "Item_FeverRemedy"
+      ],
+      "KeyZones": [
+        "Zone_HerbalistShed",
+        "Zone_CaravanCamp",
+        "Zone_RiverSmugglerDock"
+      ],
+      "WatchedFacts": [
+        "Fact.BlackRiver.HerbsSecured",
+        "Truth.Herbs.Destroyed",
+        "Truth.BlackMarketHerbs.Destroyed"
+      ],
       "HardInvariants": [
-        "被焚毁的草药箱不可凭空复原"
+        "被焚毁的草药箱不可凭空复原",
+        "不可在未交付任何药材的情况下凭空恢复药棚库存"
       ],
       "ResolutionPredicateGroups": [
-        { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" }] },
-        { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_FeverRemedy", "Threshold": 1 }] }
+        {
+          "Predicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.HerbsSecured"
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "ContainerHasItem",
+              "SubjectID": "Player_Inventory",
+              "TagOrKey": "Item_FeverRemedy",
+              "Threshold": 1
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "ZoneFlagEquals",
+              "SubjectID": "Zone_HerbalistShed",
+              "TagOrKey": "SupplyStatus",
+              "ExpectedValue": "Restored"
+            }
+          ]
+        }
       ],
       "Objectives": [
         {
@@ -431,24 +3738,96 @@
           "LogSummary": "寻找并取回被扣押或走私的清热草药箱",
           "JumpablePolicy": "Full",
           "CompletionPredicateGroups": [
-            { "Predicates": [{ "Op": "ContainerHasItem", "SubjectID": "Player_Inventory", "TagOrKey": "Item_SmuggledHerbs", "Threshold": 1 }] },
-            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" }] }
+            {
+              "Predicates": [
+                {
+                  "Op": "ContainerHasItem",
+                  "SubjectID": "Player_Inventory",
+                  "TagOrKey": "Item_SmuggledHerbs",
+                  "Threshold": 1
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "ContainerHasItem",
+                  "SubjectID": "Player_Inventory",
+                  "TagOrKey": "Item_BlackMarketHerbs",
+                  "Threshold": 1
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.HerbsSecured"
+                }
+              ]
+            }
           ],
           "InvalidationPredicateGroups": [
-            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.Herbs.Destroyed" }] }
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Truth.Herbs.Destroyed"
+                },
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Truth.BlackMarketHerbs.Destroyed"
+                }
+              ]
+            }
           ],
           "InteractionHooks": []
         },
         {
           "ObjectiveID": "Q2_Obj_DeliverToSera",
-          "LogSummary": "将清热草药送交草药师·塞拉以平息河湾疫情",
+          "LogSummary": "将清热草药或灰市替代药送交草药师·塞拉以平息河湾疫情",
           "JumpablePolicy": "Partial",
           "CompletionPredicateGroups": [
-            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" }] }
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.HerbsSecured"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneFlagEquals",
+                  "SubjectID": "Zone_HerbalistShed",
+                  "TagOrKey": "SupplyStatus",
+                  "ExpectedValue": "Restored"
+                }
+              ]
+            }
           ],
           "InvalidationPredicateGroups": [
-            { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_HerbalistSera" }] },
-            { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.Herbs.Destroyed" }] }
+            {
+              "Predicates": [
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_HerbalistSera"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Truth.Herbs.Destroyed"
+                },
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Truth.BlackMarketHerbs.Destroyed"
+                }
+              ]
+            }
           ],
           "InteractionHooks": [
             {
@@ -456,51 +3835,599 @@
               "QuestID": "Q2_HerbShortage",
               "TargetNPCOrPropID": "NPC_HerbalistSera",
               "PlayerOptionLabel": "[交付：把走私清热草药箱交予塞拉制药]",
-              "RequiredItemOrFactID": "Item_SmuggledHerbs",
-              "OnSelectEffectPredicate": { "Op": "GlobalFactPresent", "TagOrKey": "Fact.BlackRiver.HerbsSecured" },
               "InvalidationPredicateGroups": [
-                { "Predicates": [{ "Op": "EntityDead", "SubjectID": "NPC_HerbalistSera" }] },
-                { "Predicates": [{ "Op": "GlobalFactPresent", "TagOrKey": "Truth.Herbs.Destroyed" }] }
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_HerbalistSera"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "GlobalFactPresent",
+                      "TagOrKey": "Truth.Herbs.Destroyed"
+                    }
+                  ]
+                }
               ],
+              "OnSelectEffectPredicate": {
+                "Op": "GlobalFactPresent",
+                "TagOrKey": "Fact.BlackRiver.HerbsSecured"
+              },
               "ImmediateNPCReaction": "谢天谢地，这批清热草药来得太及时了，病棚有救了！",
-              "bOneShot": true
+              "bOneShot": true,
+              "RequiredItemOrFactID": "Item_SmuggledHerbs"
+            },
+            {
+              "HookID": "Hook_Sera_DeliverAltHerbs",
+              "QuestID": "Q2_HerbShortage",
+              "TargetNPCOrPropID": "NPC_HerbalistSera",
+              "PlayerOptionLabel": "[交付：把灰市替代草药包交予塞拉应急]",
+              "InvalidationPredicateGroups": [
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_HerbalistSera"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "GlobalFactPresent",
+                      "TagOrKey": "Truth.BlackMarketHerbs.Destroyed"
+                    }
+                  ]
+                }
+              ],
+              "OnSelectEffectPredicate": {
+                "Op": "ZoneFlagEquals",
+                "SubjectID": "Zone_HerbalistShed",
+                "TagOrKey": "SupplyStatus",
+                "ExpectedValue": "Restored"
+              },
+              "ImmediateNPCReaction": "成色差些，但总比看着病人熬不过今夜强。我这就去配药。",
+              "bOneShot": true,
+              "RequiredItemOrFactID": "Item_BlackMarketHerbs"
             }
           ]
+        }
+      ]
+    },
+    {
+      "QuestID": "Q3_SmugglerUndercurrent",
+      "Title": "黑水暗流",
+      "Summary": "追查渡帮与税关书吏的暗渡勾连，在灰市结盟、官府清剿与反腐破局之间选择河湾的下一任秩序。",
+      "InitialLifecycle": "Active",
+      "InvolvedNPCs": [
+        "NPC_DockBossMaren",
+        "NPC_DockLookout",
+        "NPC_SmugglerRolf",
+        "NPC_ClerkHale",
+        "NPC_CaptainVance"
+      ],
+      "InvolvedFactions": [
+        "Faction.RiverGuild",
+        "Faction.Lordship",
+        "Faction.Caravan"
+      ],
+      "KeyItemTags": [
+        "Item_DockBribeNote",
+        "Item_TaxSealCopy",
+        "Item_SmuggleToken",
+        "Item_BlackMarketHerbs"
+      ],
+      "KeyZones": [
+        "Zone_RiverSmugglerDock",
+        "Zone_LordCheckpoint",
+        "Zone_CrossroadMarket"
+      ],
+      "WatchedFacts": [
+        "Fact.BlackRiver.BribeNoteRead",
+        "Fact.BlackRiver.HaleExposed",
+        "Fact.DealCompleted.Deal_SmugglePassage"
+      ],
+      "HardInvariants": [
+        "Faction.RiverGuild 绝不向导致码头被查封或击杀玛伦者提供免费水路",
+        "不可在未持有密信或副印鉴时无凭无据将税关书吏定罪"
+      ],
+      "ResolutionPredicateGroups": [
+        {
+          "Predicates": [
+            {
+              "Op": "DealCompleted",
+              "SubjectID": "NPC_DockBossMaren",
+              "TargetID": "Gate_SmugglerPier",
+              "TagOrKey": "Deal_SmugglePassage"
+            },
+            {
+              "Op": "FactionRelationGE",
+              "SubjectID": "Player",
+              "TargetID": "Faction.RiverGuild",
+              "Threshold": 20
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "ZoneControlledBy",
+              "SubjectID": "Zone_RiverSmugglerDock",
+              "TargetID": "Faction.Lordship"
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "SkillCheckPassed",
+              "SubjectID": "Player",
+              "TagOrKey": "Hook_Vance_ExposeHale"
+            },
+            {
+              "Op": "EntityRelationGE",
+              "SubjectID": "NPC_CaptainVance",
+              "TargetID": "Player",
+              "Threshold": 25
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "SkillCheckPassed",
+              "SubjectID": "Player",
+              "TagOrKey": "Hook_Vance_ExposeHaleSeal"
+            },
+            {
+              "Op": "EntityRelationGE",
+              "SubjectID": "NPC_CaptainVance",
+              "TargetID": "Player",
+              "Threshold": 25
+            }
+          ]
+        }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Q3_Obj_TraceDockConnection",
+          "LogSummary": "查明渡帮与税关书吏之间的行贿暗线",
+          "JumpablePolicy": "Full",
+          "CompletionPredicateGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.BribeNoteRead"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "ContainerHasItem",
+                  "SubjectID": "Player_Inventory",
+                  "TagOrKey": "Item_TaxSealCopy",
+                  "Threshold": 1
+                }
+              ]
+            }
+          ],
+          "InvalidationPredicateGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Truth.BribeNote.Destroyed"
+                },
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_ClerkHale"
+                }
+              ]
+            }
+          ],
+          "InteractionHooks": []
+        },
+        {
+          "ObjectiveID": "Q3_Obj_ChooseUndercurrentSide",
+          "LogSummary": "选择与渡帮交易、借官府清剿，或以证据揭发税关书吏",
+          "JumpablePolicy": "Partial",
+          "CompletionPredicateGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "DealCompleted",
+                  "SubjectID": "NPC_DockBossMaren",
+                  "TargetID": "Gate_SmugglerPier",
+                  "TagOrKey": "Deal_SmugglePassage"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.BlackRiver.HaleExposed"
+                }
+              ]
+            }
+          ],
+          "InvalidationPredicateGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_DockBossMaren"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "EntityDead",
+                  "SubjectID": "NPC_CaptainVance"
+                }
+              ]
+            }
+          ],
+          "InteractionHooks": [
+            {
+              "HookID": "Hook_Maren_BuyPassage",
+              "QuestID": "Q3_SmugglerUndercurrent",
+              "TargetNPCOrPropID": "NPC_DockBossMaren",
+              "PlayerOptionLabel": "[交易(议价)：支付渡资换取黑水暗渡铜牌]",
+              "InvalidationPredicateGroups": [
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_DockBossMaren"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "FactionRelationLE",
+                      "SubjectID": "Player",
+                      "TargetID": "Faction.RiverGuild",
+                      "Threshold": -50
+                    }
+                  ]
+                }
+              ],
+              "OnSelectEffectPredicate": {
+                "Op": "DealCompleted",
+                "SubjectID": "NPC_DockBossMaren",
+                "TargetID": "Gate_SmugglerPier",
+                "TagOrKey": "Deal_SmugglePassage"
+              },
+              "ImmediateNPCReaction": "铜牌拿好。今夜水门只认牌不认人，别带官兵来。",
+              "bOneShot": true,
+              "RequiredSkillName": "Barter",
+              "SkillCheckDC": 25,
+              "RequiredItemOrFactID": "Item_PlayerCoins"
+            },
+            {
+              "HookID": "Hook_Vance_ExposeHale",
+              "QuestID": "Q3_SmugglerUndercurrent",
+              "TargetNPCOrPropID": "NPC_CaptainVance",
+              "PlayerOptionLabel": "[揭发(口才)：呈上渡帮行贿密信，指证税关书吏黑尔]",
+              "InvalidationPredicateGroups": [
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_CaptainVance"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_ClerkHale"
+                    }
+                  ]
+                }
+              ],
+              "OnSelectEffectPredicate": {
+                "Op": "GlobalFactPresent",
+                "TagOrKey": "Fact.BlackRiver.HaleExposed"
+              },
+              "ImmediateNPCReaction": "好一个监守自盗！黑尔的事我亲自查——你最好别让我发现你也在船上。",
+              "bOneShot": true,
+              "RequiredSkillName": "Speech",
+              "SkillCheckDC": 30,
+              "RequiredItemOrFactID": "Item_DockBribeNote"
+            },
+            {
+              "HookID": "Hook_Vance_ExposeHaleSeal",
+              "QuestID": "Q3_SmugglerUndercurrent",
+              "TargetNPCOrPropID": "NPC_CaptainVance",
+              "PlayerOptionLabel": "[揭发(口才)：出示税关副印鉴，指证黑尔私签文书]",
+              "InvalidationPredicateGroups": [
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_CaptainVance"
+                    }
+                  ]
+                },
+                {
+                  "Predicates": [
+                    {
+                      "Op": "EntityDead",
+                      "SubjectID": "NPC_ClerkHale"
+                    }
+                  ]
+                }
+              ],
+              "OnSelectEffectPredicate": {
+                "Op": "GlobalFactPresent",
+                "TagOrKey": "Fact.BlackRiver.HaleExposed"
+              },
+              "ImmediateNPCReaction": "副印怎会在你手里？黑尔……这次你跑不了。",
+              "bOneShot": true,
+              "RequiredSkillName": "Speech",
+              "SkillCheckDC": 30,
+              "RequiredItemOrFactID": "Item_TaxSealCopy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "QuestID": "Q4_BlackRiverUpheaval",
+      "Title": "黑河变局",
+      "Summary": "当四岸的旧秩序被彻底撕开，河湾将迎来新的掌控者，或一场无人能收拾的混战。",
+      "InitialLifecycle": "Latent",
+      "InvolvedNPCs": [
+        "NPC_CaptainVance",
+        "NPC_MerchantOrin",
+        "NPC_HerbalistSera",
+        "NPC_DockBossMaren",
+        "NPC_ClerkHale"
+      ],
+      "InvolvedFactions": [
+        "Faction.Lordship",
+        "Faction.Caravan",
+        "Faction.Herbalist",
+        "Faction.RiverGuild"
+      ],
+      "KeyItemTags": [
+        "Item_TradeCharter",
+        "Item_SmuggleToken",
+        "Item_BlackMarketHerbs"
+      ],
+      "KeyZones": [
+        "Zone_LordCheckpoint",
+        "Zone_CaravanCamp",
+        "Zone_HerbalistShed",
+        "Zone_RiverSmugglerDock",
+        "Zone_CrossroadMarket"
+      ],
+      "WatchedFacts": [
+        "Fact.Milestone.BlackRiverCleared",
+        "Truth.Herbs.Destroyed"
+      ],
+      "HardInvariants": [
+        "被摧毁的物证不可凭空复原",
+        "不可在未取得任一出口通行凭证时宣称已离开河湾"
+      ],
+      "ResolutionPredicateGroups": [
+        {
+          "Predicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.Milestone.BlackRiverCleared"
+            }
+          ]
+        },
+        {
+          "Predicates": [
+            {
+              "Op": "ZoneControlledBy",
+              "SubjectID": "Zone_CaravanCamp",
+              "TargetID": "Faction.Lordship"
+            },
+            {
+              "Op": "ZoneFlagEquals",
+              "SubjectID": "Zone_HerbalistShed",
+              "TagOrKey": "SupplyStatus",
+              "ExpectedValue": "Restored"
+            }
+          ]
+        }
+      ],
+      "Objectives": [
+        {
+          "ObjectiveID": "Q4_Obj_LeaveOrStabilize",
+          "LogSummary": "从任一水陆出口离开河湾，或让营地与药棚同时恢复秩序",
+          "JumpablePolicy": "Forbidden",
+          "CompletionPredicateGroups": [
+            {
+              "Predicates": [
+                {
+                  "Op": "GlobalFactPresent",
+                  "TagOrKey": "Fact.Milestone.BlackRiverCleared"
+                }
+              ]
+            },
+            {
+              "Predicates": [
+                {
+                  "Op": "ZoneControlledBy",
+                  "SubjectID": "Zone_CaravanCamp",
+                  "TargetID": "Faction.Lordship"
+                },
+                {
+                  "Op": "ZoneFlagEquals",
+                  "SubjectID": "Zone_HerbalistShed",
+                  "TagOrKey": "SupplyStatus",
+                  "ExpectedValue": "Restored"
+                }
+              ]
+            }
+          ],
+          "InvalidationPredicateGroups": [],
+          "InteractionHooks": []
         }
       ]
     }
   ],
   "DialogueRules": [
-    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_CaptainVance", "Text": "「黑河哨卡奉令盘查所有商队货车。你是来递交证据，还是替哪方说情？」" },
-    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_MerchantOrin", "Text": "「守备队卡死渡口已经三天了，再拖下去整批货都要烂在营地里。」" },
-    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_HerbalistSera", "Text": "「病棚里的退热草药只剩半天用量了，听说商队货垛里押着一批货……」" },
-    { "RuleKey": "OpeningPrompt", "SpeakerID": "NPC_SmugglerRolf", "Text": "「别声张，想过河还是想查账，小声报个价吧。」" },
-    { "RuleKey": "Claim_SuspectContraband", "SpeakerID": "NPC_CaptainVance", "Text": "私藏违禁货物？本队长这便亲自核查！" }
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_CaptainVance",
+      "Text": "「黑河哨卡奉令盘查所有商队货车。你是来递交证据，还是替哪方说情？」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_MerchantOrin",
+      "Text": "「守备队卡死渡口已经三天了，再拖下去整批货都要烂在营地里。」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_HerbalistSera",
+      "Text": "「病棚里的退热草药只剩半天用量了，听说商队货垛里押着一批货……」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_SmugglerRolf",
+      "Text": "「别声张，想过河还是想查账，小声报个价吧。」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_DockBossMaren",
+      "Text": "「官道堵了，水路可没堵。想从这儿过，得看你懂不懂规矩。」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_GuardBram",
+      "Text": "「站住。哨卡之内，没有官凭就老实交代来意。」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_ClerkHale",
+      "Text": "「文书、印章、批文……你到底要办哪一件？别耽误我核账。」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_CaravanPorter",
+      "Text": "「货都在册上，别乱翻……哎，你刚才看见营地那边有人影吗？」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_CaravanGuard",
+      "Text": "「离货箱远点。营地里丢的东西已经够多了。」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_ApprenticeLina",
+      "Text": "「师父说草药快没了，可驿集那边……你最近听到什么风声没有？」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_DockLookout",
+      "Text": "「嘘——看水面的灯。你要么是来送货的，要么就是来惹麻烦的。」"
+    },
+    {
+      "RuleKey": "OpeningPrompt",
+      "SpeakerID": "NPC_InnkeeperToma",
+      "Text": "「坐吧。四岸的消息都从我这张长桌上过，就看你出不出得起价。」"
+    },
+    {
+      "RuleKey": "Claim_SuspectContraband",
+      "SpeakerID": "NPC_CaptainVance",
+      "Text": "私藏违禁货物？本队长这便亲自核查！"
+    },
+    {
+      "RuleKey": "TradeOrOffer",
+      "SpeakerID": "NPC_InnkeeperToma",
+      "Text": "「价钱好说，先把银币摆出来。」"
+    }
   ],
   "LLMSystemPrompts": {
     "QuestArbiterRoleBrief": "你是边境商站《黑河商路》的因果任务仲裁官：维护 HardInvariants，基于玩家越界行为输出可执行、可验证的动态任务目标与交互钩子。",
     "NPCStrategyRoleBrief": "你只能基于该 NPC 自身三层记忆与局部关系进行社会策略判断，严禁引用未见过的世界真值。"
   },
   "SaveLandmarks": [
-    { "Name": "北岸领主哨卡", "Center": [0, 800, 100], "Radius": 700.0 },
-    { "Name": "黑河商队营地", "Center": [650, 120, 100], "Radius": 600.0 },
-    { "Name": "河湾药师棚", "Center": [-650, 120, 100], "Radius": 550.0 },
-    { "Name": "商路渡口", "Center": [0, -700, 100], "Radius": 800.0 }
+    {
+      "Name": "北岸领主哨卡",
+      "Center": [
+        0,
+        2200,
+        100
+      ],
+      "Radius": 700.0
+    },
+    {
+      "Name": "黑河商队营地",
+      "Center": [
+        2100,
+        300,
+        100
+      ],
+      "Radius": 750.0
+    },
+    {
+      "Name": "河湾药师棚",
+      "Center": [
+        -2100,
+        300,
+        100
+      ],
+      "Radius": 650.0
+    },
+    {
+      "Name": "黑水暗渡码头",
+      "Center": [
+        600,
+        -2100,
+        100
+      ],
+      "Radius": 700.0
+    },
+    {
+      "Name": "河湾中转驿集",
+      "Center": [
+        0,
+        0,
+        100
+      ],
+      "Radius": 700.0
+    },
+    {
+      "Name": "南岸入站渡口",
+      "Center": [
+        -200,
+        -900,
+        100
+      ],
+      "Radius": 650.0
+    }
   ],
   "MetadataStrings": {
     "ExitMilestoneFactID": "Fact.Milestone.BlackRiverCleared",
     "OfficialPassItemID": "Item_TradeCharter",
     "Save.LocationName.Default": "黑河商路",
-    "Save.ActiveQuestSummary.Default": "查验商队贸易特许状",
-    "HUD.Compass.TownTitle": "北岸领主哨卡 · 商路动向",
-    "HUD.Compass.Curfew": "哨卡戒严：无贸易特许状不得通行",
+    "Save.ActiveQuestSummary.Default": "查明黑河商路封锁与暗渡风波",
+    "HUD.Compass.TownTitle": "黑河商路 · 十字河湾",
+    "HUD.Compass.Curfew": "哨卡戒严：官道凭特许状，水路凭渡帮铜牌",
     "Interact.Default.DisplayName": "交互实体",
     "Interact.Default.Verb": "交互",
-    "Interact.Fireplace.Empty": "【营地火堆】火势正旺，背包内暂无可投入焚毁的密匣或账本。",
+    "Interact.Fireplace.Empty": "【营地火盆】火势正旺，背包内暂无可投入焚毁的密匣或账本。",
     "Notify.GateReleased": "【哨卡放行】守备队移开路障，哨卡大门已开启！",
     "Bark.TwoBeat.CellarLedgerDone": "私酒账我已经记下，现在回哨卡继续查验。",
     "HUD.Dialogue.FireplaceSubtitle": "营地设施  ·  烈火可销毁物证",
-    "Interact.CurfewNotice.Document": "【领主哨卡通行通告】\n近日商队货物失窃，重要证物下落不明。\n哨卡实施一级戒备，无贸易特许状严禁出入！\n——守备队长 万斯",
+    "Interact.CurfewNotice.Document": "【黑河封锁告示】\n北岸吊桥凭领主商路特许状通行，南岸水门凭渡帮铜牌放行。\n四岸戒严期间，私渡者以走私论处！\n——领主商站守备队",
     "Item.SilverCandelabra.DisplayName": "失窃的纯银烛台",
     "HUD.Compass.Dir.N": "北",
     "HUD.Compass.Dir.NE": "东北",
@@ -525,6 +4452,190 @@
     "HUD.Dialogue.Corpse.Empty": "现场勘验  ·  随身已空",
     "HUD.Dialogue.Container.Remain": "容器查探  ·  内含 %d 件物品",
     "HUD.Dialogue.Container.Empty": "容器查探  ·  箱内已空",
-    "Save.CharacterName.Default": "黑河行旅"
-  }
+    "Save.CharacterName.Default": "黑河行旅",
+    "HUD.Dialogue.DealTerms.Label": "【当前要价/条款】",
+    "HUD.Dialogue.DealTerms.Accept": "[回应条件：%s]",
+    "Notify.DealAccepted": "【条款达成】对方接受了你的回应，交易已由单写者落账。"
+  },
+  "InteractionRules": [
+    {
+      "RuleID": "Rule_Toma_BuyLockpick",
+      "TriggerAction": "Act.BlackRiver.BuyLockpick",
+      "ActorNPCID": "NPC_InnkeeperToma",
+      "TargetID": "Item_LockpickSet",
+      "RequiredItemOrFactID": "Item_PlayerCoins",
+      "FeedbackRuleKey": "TradeOrOffer",
+      "NotificationMessage": "【交易达成】支付 30 枚银币，购得【精钢开锁工具】！",
+      "NotificationColor": [
+        0.3,
+        0.95,
+        0.48,
+        1.0
+      ],
+      "Effects": [
+        {
+          "EffectType": "RemoveItem",
+          "TargetID": "Item_PlayerCoins",
+          "IntValue": 30
+        },
+        {
+          "EffectType": "AddItem",
+          "TargetID": "Item_LockpickSet",
+          "IntValue": 1
+        }
+      ]
+    },
+    {
+      "RuleID": "Rule_Hale_BribeCharter",
+      "TriggerAction": "Hook_Hale_BribeCharter",
+      "ActorNPCID": "NPC_ClerkHale",
+      "TargetID": "Item_TradeCharter",
+      "RequiredItemOrFactID": "Item_PlayerCoins",
+      "FeedbackRuleKey": "TradeOrOffer",
+      "NotificationMessage": "【暗盘成交】五十枚银币换来一张私签的商路特许状。",
+      "NotificationColor": [
+        0.86,
+        0.7,
+        0.24,
+        1.0
+      ],
+      "Effects": [
+        {
+          "EffectType": "RemoveItem",
+          "TargetID": "Item_PlayerCoins",
+          "IntValue": 50
+        },
+        {
+          "EffectType": "AddItem",
+          "TargetID": "Item_TradeCharter",
+          "IntValue": 1
+        }
+      ]
+    },
+    {
+      "RuleID": "Rule_Maren_GrantSmuggleToken",
+      "TriggerAction": "Hook_Maren_BuyPassage",
+      "ActorNPCID": "NPC_DockBossMaren",
+      "TargetID": "Item_SmuggleToken",
+      "RequiredItemOrFactID": "Item_PlayerCoins",
+      "FeedbackRuleKey": "TradeOrOffer",
+      "NotificationMessage": "【暗渡成交】渡资两讫，玛伦递来一枚黑水暗渡铜牌。",
+      "NotificationColor": [
+        0.35,
+        0.9,
+        0.55,
+        1.0
+      ],
+      "Effects": [
+        {
+          "EffectType": "RemoveItem",
+          "TargetID": "Item_PlayerCoins",
+          "IntValue": 40
+        },
+        {
+          "EffectType": "AddItem",
+          "TargetID": "Item_SmuggleToken",
+          "IntValue": 1
+        }
+      ]
+    }
+  ],
+  "CompassPOIs": [
+    {
+      "POIID": "POI_LordCheckpoint",
+      "DisplayName": "北岸领主哨卡",
+      "Location": [
+        0,
+        2200,
+        120
+      ],
+      "Color": [
+        0.22,
+        0.46,
+        0.92,
+        1.0
+      ],
+      "TrackQuestObjectiveID": "Q1_Obj_ResolveBlockade"
+    },
+    {
+      "POIID": "POI_CaravanCamp",
+      "DisplayName": "黑河商队营地",
+      "Location": [
+        2100,
+        300,
+        120
+      ],
+      "Color": [
+        0.86,
+        0.58,
+        0.2,
+        1.0
+      ],
+      "TrackQuestObjectiveID": "Q1_Obj_InspectCaravan"
+    },
+    {
+      "POIID": "POI_HerbalistShed",
+      "DisplayName": "河湾药师棚",
+      "Location": [
+        -2100,
+        300,
+        120
+      ],
+      "Color": [
+        0.26,
+        0.76,
+        0.42,
+        1.0
+      ],
+      "TrackQuestObjectiveID": "Q2_Obj_DeliverToSera"
+    },
+    {
+      "POIID": "POI_RiverDock",
+      "DisplayName": "黑水暗渡码头",
+      "Location": [
+        600,
+        -2100,
+        120
+      ],
+      "Color": [
+        0.58,
+        0.32,
+        0.82,
+        1.0
+      ],
+      "TrackQuestObjectiveID": "Q3_Obj_TraceDockConnection"
+    },
+    {
+      "POIID": "POI_CrossroadMarket",
+      "DisplayName": "河湾中转驿集",
+      "Location": [
+        0,
+        0,
+        120
+      ],
+      "Color": [
+        0.9,
+        0.78,
+        0.32,
+        1.0
+      ],
+      "TrackQuestObjectiveID": "None"
+    },
+    {
+      "POIID": "POI_RiverBridge",
+      "DisplayName": "黑河吊桥",
+      "Location": [
+        0,
+        2750,
+        140
+      ],
+      "Color": [
+        0.32,
+        0.82,
+        0.88,
+        1.0
+      ],
+      "TrackQuestObjectiveID": "Q4_Obj_LeaveOrStabilize"
+    }
+  ]
 }

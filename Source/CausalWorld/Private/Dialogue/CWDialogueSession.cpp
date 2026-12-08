@@ -20,6 +20,107 @@
 
 namespace CWDialogueHelper
 {
+	static FName ResolveZoneIDForLocation(const FVector& Location, const UCWContentRegistrySubsystem* Reg)
+	{
+		if (!Reg)
+		{
+			return NAME_None;
+		}
+		FName BestZoneID = NAME_None;
+		float BestArea = TNumericLimits<float>::Max();
+		for (const FCWContentZoneSpec& Zone : Reg->GetAllZones())
+		{
+			if (FMath::Abs(Location.X - Zone.Center.X) > Zone.Extent.X ||
+				FMath::Abs(Location.Y - Zone.Center.Y) > Zone.Extent.Y)
+			{
+				continue;
+			}
+			const float Area = FMath::Max(1.0f, Zone.Extent.X) * FMath::Max(1.0f, Zone.Extent.Y);
+			if (Area < BestArea)
+			{
+				BestArea = Area;
+				BestZoneID = Zone.ZoneID;
+			}
+		}
+		return BestZoneID;
+	}
+
+	static float ResolveZonePriceMultiplier(const UCWWorldState* WS, FName ZoneID)
+	{
+		if (!WS || ZoneID.IsNone())
+		{
+			return 1.0f;
+		}
+		const FString RawMultiplier = WS->GetZoneFlag(
+			ZoneID,
+			FName(TEXT("PriceMultiplier")),
+			TEXT("1.0"));
+		const float Multiplier = FCString::Atof(*RawMultiplier);
+		return Multiplier > 0.0f ? Multiplier : 1.0f;
+	}
+
+	static int32 ScaleCoinCost(int32 BaseCost, float Multiplier)
+	{
+		if (BaseCost <= 0)
+		{
+			return 0;
+		}
+		return FMath::CeilToInt(static_cast<float>(BaseCost) * FMath::Max(0.01f, Multiplier));
+	}
+
+	static int32 ParseFirstInteger(const FString& Text)
+	{
+		FString Digits;
+		for (int32 Index = 0; Index < Text.Len(); ++Index)
+		{
+			const TCHAR Ch = Text[Index];
+			if (FChar::IsDigit(Ch))
+			{
+				Digits.AppendChar(Ch);
+			}
+			else if (!Digits.IsEmpty())
+			{
+				break;
+			}
+		}
+		return Digits.IsEmpty() ? 0 : FCString::Atoi(*Digits);
+	}
+
+	static int32 ResolveHookBaseCoinCost(
+		const UCWContentRegistrySubsystem* Reg,
+		FName NPCID,
+		FName HookID)
+	{
+		if (!Reg)
+		{
+			return 0;
+		}
+		for (const FCWContentInteractionRule& Rule : Reg->GetAllInteractionRules())
+		{
+			if (Rule.TriggerAction != HookID)
+			{
+				continue;
+			}
+			if (!Rule.ActorNPCID.IsNone() && Rule.ActorNPCID != NPCID)
+			{
+				continue;
+			}
+			for (const FCWContentInteractionEffect& Effect : Rule.Effects)
+			{
+				if (Effect.EffectType != FName(TEXT("RemoveItem")))
+				{
+					continue;
+				}
+				const FName ItemID = Effect.KeyOrItemID.IsNone() ? Effect.TargetID : Effect.KeyOrItemID;
+				if (ItemID == FName(TEXT("Item_PlayerCoins")))
+				{
+					return FMath::Max(1, Effect.IntValue);
+				}
+			}
+		}
+		return 0;
+	}
+
 	static int32 EvaluateSkillOrStatScore(const UCWSpecialStatsComponent* Stats, FName StatOrSkillName)
 	{
 		if (!Stats || StatOrSkillName.IsNone())
@@ -147,37 +248,58 @@ FString UCWDialogueSession::ResolveDynamicOpeningText() const
 		return TEXT("对方正打量着你，等待你开口。");
 	}
 
+	FString Opening;
 	if (UCWNPCCognitiveComponent* Cog = NPC->GetCognitiveComponent())
 	{
 		const FString Brief = Cog->GetValidGreetingBrief();
 		if (!Brief.IsEmpty())
 		{
-			return Brief;
+			Opening = Brief;
 		}
 	}
 
-	if (UWorld* World = NPC->GetWorld())
+	if (Opening.IsEmpty())
 	{
-		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		if (UWorld* World = NPC->GetWorld())
 		{
-			if (!GM->TextAssembler)
+			if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 			{
-				GM->TextAssembler = NewObject<UCWTextAssembler>(GM);
+				if (!GM->TextAssembler)
+				{
+					GM->TextAssembler = NewObject<UCWTextAssembler>(GM);
+				}
+				const int32 Rel = GM->WorldState ? GM->WorldState->GetRelation(NPC->NPCID, FName(TEXT("Player")), 0) : 0;
+				FString Tag = TEXT("OpeningPrompt");
+				if (Rel <= -50 || NPC->IsCombatActive())
+				{
+					Tag = TEXT("Greeting_Hostile");
+				}
+				else if (Rel <= -10)
+				{
+					Tag = TEXT("Greeting_Suspicious");
+				}
+				Opening = GM->TextAssembler->QueryContextualRuleLine(NPC->NPCID, Tag, Rel, NPC->DialogueState);
 			}
-			const int32 Rel = GM->WorldState ? GM->WorldState->GetRelation(NPC->NPCID, FName(TEXT("Player")), 0) : 0;
-			FString Tag = TEXT("OpeningPrompt");
-			if (Rel <= -50 || NPC->IsCombatActive())
-			{
-				Tag = TEXT("Greeting_Hostile");
-			}
-			else if (Rel <= -10)
-			{
-				Tag = TEXT("Greeting_Suspicious");
-			}
-			return GM->TextAssembler->QueryContextualRuleLine(NPC->NPCID, Tag, Rel, NPC->DialogueState);
 		}
 	}
-	return TEXT("有话请直说吧。");
+	if (Opening.IsEmpty())
+	{
+		Opening = TEXT("有话请直说吧。");
+	}
+
+	if (UCWNPCCognitiveComponent* Cog = NPC->GetCognitiveComponent())
+	{
+		const FString DealTerms = Cog->ActiveDealTerms.TrimStartAndEnd();
+		if (!DealTerms.IsEmpty())
+		{
+			const UCWContentRegistrySubsystem* Reg = UCWContentRegistrySubsystem::Get(NPC);
+			const FString Label = Reg
+				? Reg->GetMetadataString(FName(TEXT("HUD.Dialogue.DealTerms.Label")), TEXT("【当前要价/条款】"))
+				: TEXT("【当前要价/条款】");
+			Opening += FString::Printf(TEXT("\n%s%s"), *Label, *DealTerms);
+		}
+	}
+	return Opening;
 }
 
 TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
@@ -196,6 +318,8 @@ TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 	const UCWQuestWebSubsystem* QuestWeb = UCWQuestWebSubsystem::Get(World);
 	const FName NPCID = NPC->NPCID;
 	const FName PlayerInv(TEXT("Player_Inventory"));
+	const FName NPCZoneID = CWDialogueHelper::ResolveZoneIDForLocation(NPC->GetActorLocation(), Reg);
+	const float ZonePriceMultiplier = CWDialogueHelper::ResolveZonePriceMultiplier(WS, NPCZoneID);
 
 	// 1. 询问近况与局势
 	{
@@ -240,6 +364,44 @@ TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 		}
 	}
 
+	// 2.5 管线 B 动态交易/让步条款：开场白展示由 ResolveDynamicOpeningText 注入，此处提供可点击回应项
+	if (UCWNPCCognitiveComponent* Cog = NPC->GetCognitiveComponent())
+	{
+		const FString DealTerms = Cog->ActiveDealTerms.TrimStartAndEnd();
+		const FName DealChoiceID(TEXT("Dyn_DealTerms_Accept"));
+		if (!DealTerms.IsEmpty() && !ChoicesTaken.Contains(DealChoiceID))
+		{
+			FCWDialogueChoice DealChoice;
+			DealChoice.ChoiceID = DealChoiceID;
+			DealChoice.bOneShot = true;
+
+			FString Summary = DealTerms;
+			if (Summary.Len() > 36)
+			{
+				Summary = Summary.Left(36) + TEXT("…");
+			}
+			const FString AcceptFormat = Reg
+				? Reg->GetMetadataString(FName(TEXT("HUD.Dialogue.DealTerms.Accept")), TEXT("[回应条件：%s]"))
+				: TEXT("[回应条件：%s]");
+			DealChoice.ChoiceText = FText::FromString(AcceptFormat.Replace(TEXT("%s"), *Summary));
+
+			const int32 BaseCost = CWDialogueHelper::ParseFirstInteger(DealTerms);
+			if (BaseCost > 0)
+			{
+				DealChoice.RequiredMinCoins = CWDialogueHelper::ScaleCoinCost(BaseCost, ZonePriceMultiplier);
+				DealChoice.EffectiveCoinCost = DealChoice.RequiredMinCoins;
+				if (ZonePriceMultiplier > 1.001f)
+				{
+					DealChoice.ChoiceText = FText::FromString(FString::Printf(
+						TEXT("%s（本区计价 %d 银币）"),
+						*DealChoice.ChoiceText.ToString(),
+						DealChoice.RequiredMinCoins));
+				}
+			}
+			Result.Add(DealChoice);
+		}
+	}
+
 	// 3. 任务中枢动态交互钩子（CollectActiveHooksForTarget 实时过滤 InvalidationPredicateGroups 与存活态）
 	if (QuestWeb && WS)
 	{
@@ -259,6 +421,20 @@ TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 			else
 			{
 				C.ChoiceText = Hook.PlayerOptionLabel;
+			}
+
+			const int32 HookBaseCoins = CWDialogueHelper::ResolveHookBaseCoinCost(Reg, NPCID, Hook.HookID);
+			if (HookBaseCoins > 0)
+			{
+				C.RequiredMinCoins = CWDialogueHelper::ScaleCoinCost(HookBaseCoins, ZonePriceMultiplier);
+				C.EffectiveCoinCost = C.RequiredMinCoins;
+				if (ZonePriceMultiplier > 1.001f)
+				{
+					C.ChoiceText = FText::FromString(FString::Printf(
+						TEXT("%s（本区计价 %d 银币）"),
+						*C.ChoiceText.ToString(),
+						C.RequiredMinCoins));
+				}
 			}
 			Result.Add(C);
 		}
@@ -393,20 +569,24 @@ TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 		if (!WS->HasItem(PlayerInv, FName(TEXT("Item_LockpickSet")), 1) &&
 			Reg && Reg->FindItemSpec(FName(TEXT("Item_LockpickSet"))) != nullptr)
 		{
+			const int32 BuyCost = CWDialogueHelper::ScaleCoinCost(25, ZonePriceMultiplier);
 			FCWDialogueChoice BuyTools;
 			BuyTools.ChoiceID = FName(TEXT("Dyn_Action_BuyLockpick"));
-			BuyTools.ChoiceText = FText::FromString(TEXT("[交易：花 25 枚银币购买撬锁器具]"));
-			BuyTools.RequiredMinCoins = 25;
+			BuyTools.ChoiceText = FText::FromString(FString::Printf(TEXT("[交易：花 %d 枚银币购买撬锁器具]"), BuyCost));
+			BuyTools.RequiredMinCoins = BuyCost;
+			BuyTools.EffectiveCoinCost = BuyCost;
 			Result.Add(BuyTools);
 		}
 		const FString VentGateStr = Reg ? Reg->GetMetadataString(TEXT("VentGateID")) : FString();
 		const FName VentUnlockedKey = Reg ? FName(*Reg->GetMetadataString(TEXT("VentUnlockedTruthKey"), TEXT("Truth.Vent.Unlocked"))) : FName(TEXT("Truth.Vent.Unlocked"));
 		if (!VentGateStr.IsEmpty() && !WS->IsWorldTruthTrue(VentUnlockedKey))
 		{
+			const int32 VentCost = CWDialogueHelper::ScaleCoinCost(15, ZonePriceMultiplier);
 			FCWDialogueChoice VentBribe;
 			VentBribe.ChoiceID = FName(TEXT("Dyn_Action_OpenVent"));
-			VentBribe.ChoiceText = FText::FromString(TEXT("[交易：花 15 枚银币买通潜行通风铁栅]"));
-			VentBribe.RequiredMinCoins = 15;
+			VentBribe.ChoiceText = FText::FromString(FString::Printf(TEXT("[交易：花 %d 枚银币买通潜行通风铁栅]"), VentCost));
+			VentBribe.RequiredMinCoins = VentCost;
+			VentBribe.EffectiveCoinCost = VentCost;
 			Result.Add(VentBribe);
 		}
 	}
@@ -654,6 +834,28 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 		if (QuestWeb->ExecuteHookSelection(HookID, FName(TEXT("Player")), GM->WorldSimulation, PlayerStats, ReactionLine, bSkillPassed))
 		{
 			ReactionMood = bSkillPassed ? ECWEmotion::Cooperative : ECWEmotion::Defensive;
+			if (bSkillPassed)
+			{
+				// 数据驱动交割：银币扣费/物品发放统一走 InteractionRules，价格按区域乘数覆盖。
+				FString RuleNotification;
+				FLinearColor RuleColor = FLinearColor::White;
+				float RuleDuration = 0.0f;
+				UCWWorldActionService::HandleDialogueWorldEvent(
+					World,
+					HookID,
+					NPC,
+					CachedPlayer.Get(),
+					NAME_None,
+					RuleNotification,
+					RuleColor,
+					RuleDuration,
+					Choice.EffectiveCoinCost);
+				if (!RuleNotification.IsEmpty())
+				{
+					UE_LOG(LogCW, Display, TEXT("[DialogueSession] Hook %s 规则交割: %s"),
+						*HookID.ToString(), *RuleNotification);
+				}
+			}
 		}
 	}
 	else if (ChoiceIDStr.StartsWith(TEXT("Dyn_Present_")) && NPC)
@@ -770,6 +972,45 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 				FString::Printf(TEXT("Player claimed %s to %s"), *ClaimKey.ToString(), *NPC->NPCID.ToString()));
 		}
 	}
+	else if (Choice.ChoiceID == FName(TEXT("Dyn_DealTerms_Accept")) && NPC && GM && GM->WorldSimulation && GM->WorldState)
+	{
+		UCWNPCCognitiveComponent* Cog = NPC->GetCognitiveComponent();
+		const FString AcceptedTerms = Cog ? Cog->ActiveDealTerms : FString();
+		const int32 AgreedCost = Choice.EffectiveCoinCost;
+		const FName PlayerInv(TEXT("Player_Inventory"));
+
+		if (AgreedCost > 0 &&
+			!GM->WorldSimulation->RemoveItemStack(PlayerInv, FName(TEXT("Item_PlayerCoins")), AgreedCost))
+		{
+			ReactionLine = TEXT("银币不够，这条件没得谈。");
+			ReactionMood = ECWEmotion::Defensive;
+		}
+		else
+		{
+			FCWSemanticEntry DealFact;
+			DealFact.EntryID = FName(*FString::Printf(
+				TEXT("Fact.DealCompleted.Deal_Dynamic_%s"),
+				*NPC->NPCID.ToString()));
+			DealFact.PayloadType = ECWPayloadType::WorldFact;
+			DealFact.DisplayName = FText::FromString(AcceptedTerms);
+			GM->WorldSimulation->AddGlobalFact(DealFact);
+			GM->WorldSimulation->SetEntityStateFlag(
+				NPC->NPCID,
+				FName(TEXT("DealTermsAccepted")),
+				TEXT("true"));
+			if (Cog)
+			{
+				Cog->ActiveDealTerms.Empty();
+			}
+			ChoicesTaken.Add(Choice.ChoiceID);
+			ReactionLine = Reg
+				? Reg->GetMetadataString(FName(TEXT("Notify.DealAccepted")), TEXT("【条款达成】对方接受了你的回应，交易已由单写者落账。"))
+				: TEXT("【条款达成】对方接受了你的回应，交易已由单写者落账。");
+			ReactionMood = ECWEmotion::Cooperative;
+			UE_LOG(LogCW, Display, TEXT("[DialogueSession] 动态条款已落账: %s (NPC=%s, Cost=%d)"),
+				*DealFact.EntryID.ToString(), *NPC->NPCID.ToString(), AgreedCost);
+		}
+	}
 	else if (Choice.ChoiceID == FName(TEXT("Dyn_Action_AnalyzePoison")) && GM && GM->WorldSimulation && GM->WorldState && NPC)
 	{
 		const FName PlayerBeliefKey = Reg ? FName(*Reg->GetMetadataString(TEXT("AnalyzedPoisonPlayerBeliefKey"), TEXT("Belief.Player.PoisonIsAconite"))) : FName(TEXT("Belief.Player.PoisonIsAconite"));
@@ -781,7 +1022,8 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 	}
 	else if (Choice.ChoiceID == FName(TEXT("Dyn_Action_BuyLockpick")) && GM && GM->WorldSimulation && NPC)
 	{
-		if (GM->WorldSimulation->RemoveItemStack(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")), 25))
+		const int32 BuyCost = Choice.EffectiveCoinCost > 0 ? Choice.EffectiveCoinCost : 25;
+		if (GM->WorldSimulation->RemoveItemStack(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")), BuyCost))
 		{
 			GM->WorldSimulation->AddItemStack(FName(TEXT("Player_Inventory")), FCWItemStack(FName(TEXT("Item_LockpickSet")), 1, false, NPC->NPCID, 0.3f, 25));
 			ReactionLine = GM->TextAssembler->QueryContextualRuleLine(NPC->NPCID, TEXT("Trade_BuyLockpick"), RelScore, NPC->DialogueState);
@@ -790,7 +1032,8 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 	}
 	else if (Choice.ChoiceID == FName(TEXT("Dyn_Action_OpenVent")) && GM && GM->WorldSimulation && NPC)
 	{
-		if (GM->WorldSimulation->RemoveItemStack(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")), 15))
+		const int32 VentCost = Choice.EffectiveCoinCost > 0 ? Choice.EffectiveCoinCost : 15;
+		if (GM->WorldSimulation->RemoveItemStack(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")), VentCost))
 		{
 			const FName VentUnlockedKey = Reg ? FName(*Reg->GetMetadataString(TEXT("VentUnlockedTruthKey"), TEXT("Truth.Vent.Unlocked"))) : FName(TEXT("Truth.Vent.Unlocked"));
 			const FName VentGateID = Reg ? FName(*Reg->GetMetadataString(TEXT("VentGateID"), TEXT("Gate_EscapeVent"))) : FName(TEXT("Gate_EscapeVent"));

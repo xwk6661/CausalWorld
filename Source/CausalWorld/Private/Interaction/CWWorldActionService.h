@@ -28,6 +28,7 @@ public:
 	FName CurrentDialogueNode,
 	FString& OutNotificationMsg,
 	FLinearColor& OutNotificationColor,
-	float& OutNotificationDuration);
+	float& OutNotificationDuration,
+	int32 CoinCostOverride = 0);
 	static void RetractSceneBarriers(UWorld* World);
 };

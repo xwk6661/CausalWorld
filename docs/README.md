@@ -9,9 +9,9 @@
 
 自 v3.0 重构起，仓库内存在"现行主链路 / 遗留仍在线 / 未实装"三种状态。**任何文档描述某能力时，必须能对应到下表某一栏**，否则视为过期表述。
 
-| 状态 | 含义 | 判定方式 | 当前条目（2026-12-07 v4.1 R2 校准） |
+| 状态 | 含义 | 判定方式 | 当前条目（2026-12-08 黑河扩容校准） |
 | :--- | :--- | :--- | :--- |
-| **现行** | 玩家实际体验走这条路径，且有回归覆盖 | 主链路调用 + 对应 Benchmark 断言 | `UCWQuestWebSubsystem` 动态任务网络、双内容包（`MirehavenAbbey.json` / `BlackRiverTrade.json`）、双核管线 A `UCWQuestArbiterService` + B `UCWNPCStrategyService`、四维门禁与值级锚定、三层记忆、确定性 HTN、`UCWSpatialRegistrySubsystem`、动态语境选项 + 两拍演出、单写者与 `EventLog` 环形窗、`F8` 遥测 |
+| **现行** | 玩家实际体验走这条路径，且有回归覆盖 | 主链路调用 + 对应 Benchmark 断言 | `UCWQuestWebSubsystem` 动态任务网络、双内容包（`MirehavenAbbey.json` / `BlackRiverTrade.json`）、双核管线 A `UCWQuestArbiterService` + B `UCWNPCStrategyService`、四维门禁与值级锚定、三层记忆、确定性 HTN、`UCWSpatialRegistrySubsystem`、动态语境选项 + 两拍演出、单写者与 `EventLog` 环形窗、`F8` 遥测、`L_BlackRiverTrade` 五区域静态关卡与 8 机位探针、多跳知识传播（Withhold/Distort）、动态交易条款闭环 |
 | **遗留在线** | 代码仍编译、仍有入口或测试覆盖，但不是主链路 | 全局搜索符号仍命中非 Benchmark 调用点 | **已清零**：7-Slot `[T][M][E][F][R][A][X]`、Stage 2 后置润色、`UCWOfferTrayWidget`、`.dialogue` 分支树、`Mirehaven_Topics.csv` 话题卡、`UCWDeclarativeQuestSubsystem`、`UCWCognitiveScheduler` 均已删除（`Source/` 内 0 处实际引用，仅 `CWNPCStrategyService.h` 保留一行"接管自"注释） |
 | **未实装** | 文档曾提及但代码中不存在 | 全局搜索为 0 命中 | 网络复制 / RPC、`AsyncTask` 后台推理线程、打包产物与 CI、音频资产 |
 
@@ -48,12 +48,18 @@ Agent 或接手工程师在修改代码、配置资产、编译测试前 **MUST*
 | **10** | [10_封闭谓词与三层记忆Schema](B_工程规约/10_封闭谓词与三层记忆Schema.md) | `ECWPredicateOp`、`FCWPredicateGroup`（组内 AND/组间 OR）、有界 `EventLog`、三层记忆与相关性检索 | 实现或校验谓词求值、世界账本与记忆组件时 |
 | **11** | [11_动态任务提案协议](B_工程规约/11_动态任务提案协议.md) | 双核 LLM JSON 提案协议、四维门禁裁决码、值级锚定（`REJECT_EPISTEMIC_UNANCHORED`）与会话预算档位 | 实现或测试管线 A/B 与四维门禁时 |
 
-### 专项与外包规约（低频按需读取）
+### 专项规约（按需读取）
 
 * [动画资源委托与交接规约](B_工程规约/专项_动画与外包规约/动画资源委托与交接规约.md)：面向第三方动作供应商的骨架与动作交付验收标准
 * [骨骼动画重定向通用指南](B_工程规约/专项_动画与外包规约/骨骼动画重定向通用指南.md)：任意骨架 UE5 IK Rig / Retargeter 原理与流程
 * [YBot到Manny重定向指南](B_工程规约/专项_动画与外包规约/YBot到Manny重定向指南.md)：Mixamo YBot → `SK_Mannequin` 14 步实操
 * [测试场景委托与交接规约](B_工程规约/专项_动画与外包规约/测试场景委托与交接规约.md)：面向第三方策划的场景能力边界与交付规格
+* **《黑河商路》扩容专项**：[专项索引与落地对照](B_工程规约/专项_黑河商路扩容实施/README.md)
+  * [00 实施总览与依赖路线](B_工程规约/专项_黑河商路扩容实施/00_实施总览与依赖路线.md)
+  * [01 世界生态与空间关卡搭建指南](B_工程规约/专项_黑河商路扩容实施/01_世界生态与空间关卡搭建指南.md)
+  * [02 NPC 派系与内容包数据配置规约](B_工程规约/专项_黑河商路扩容实施/02_NPC派系与内容包数据配置规约.md)
+  * [03 HTN 任务网络与跨昼夜演化设计](B_工程规约/专项_黑河商路扩容实施/03_HTN任务网络与跨昼夜演化设计.md)
+  * [04 引擎消费闭环与测试验收规约](B_工程规约/专项_黑河商路扩容实施/04_引擎消费闭环与测试验收规约.md)
 
 ---
 

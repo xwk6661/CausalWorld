@@ -128,7 +128,8 @@ public:
 		FName CurrentDialogueNode,
 		FString& OutNotificationMsg,
 		FLinearColor& OutNotificationColor,
-		float& OutNotificationDuration);
+		float& OutNotificationDuration,
+		int32 CoinCostOverride = 0);
 
 	/**
 	 * @brief 收起/禁用场景物理路障碰撞与显示（门开启或守卫妥协时统一调用）

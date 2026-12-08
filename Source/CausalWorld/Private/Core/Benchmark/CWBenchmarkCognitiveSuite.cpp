@@ -365,7 +365,15 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		const bool bFallbackPlanned = Scheduler->RequestReplanForNPC(Vael, 0.9f, TEXT("CircuitFallbackReplan"), false);
 		if (!bFallbackPlanned)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite C1 FAIL] 熔断 Open 期间 0ms Utility 兜底重规划未激活!"));
+			UE_LOG(LogCW, Error,
+				TEXT("[Suite C1 FAIL] 熔断 Open 期间 0ms Utility 兜底重规划未激活! (Dead=%d InFlight=%d Salience=%.2f Dirty=%d LastPlan=%.2f Now=%.2f Circuit=%d)"),
+				Vael->IsDead() ? 1 : 0,
+				VaelCog->bHasInFlightRequest ? 1 : 0,
+				VaelCog->AccumulatedSalience,
+				VaelCog->bHasPendingDirtyBeliefs ? 1 : 0,
+				VaelCog->LastPlanCompletedWorldTime,
+				World->GetTimeSeconds(),
+				static_cast<int32>(Scheduler->GetCircuitBreakerState()));
 			return false;
 		}
 		UE_LOG(LogCW, Display, TEXT("  [Suite C1 PASS] 3 次故障自动熔断 (Open) 与 0ms 效用兜底接管通过"));

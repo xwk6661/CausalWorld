@@ -137,13 +137,13 @@ bool UCWBenchmarkI18nSuite::RunI18nSuite(UCWBenchmarkRunner* Runner)
 		}
 
 		const TArray<FCWContentSavePOI>& Landmarks = Registry->GetSaveLandmarks();
-		if (Landmarks.Num() != 4)
+		if (Landmarks.Num() != 6)
 		{
-			UE_LOG(LogCW, Error, TEXT("[WP10 FAIL A2] BlackRiverTrade SaveLandmarks 数量应为 4，实为 %d"), Landmarks.Num());
+			UE_LOG(LogCW, Error, TEXT("[WP10 FAIL A2] BlackRiverTrade SaveLandmarks 数量应为 6，实为 %d"), Landmarks.Num());
 			return false;
 		}
 
-		const FString AtCheckpoint = SaveManager->ResolveLocationName(FVector(0.0f, 800.0f, 100.0f));
+		const FString AtCheckpoint = SaveManager->ResolveLocationName(FVector(0.0f, 2200.0f, 100.0f));
 		if (AtCheckpoint != TEXT("北岸领主哨卡"))
 		{
 			UE_LOG(LogCW, Error, TEXT("[WP10 FAIL A3] 哨卡坐标地名解析错误: 期望「北岸领主哨卡」实为「%s」"), *AtCheckpoint);
@@ -185,7 +185,7 @@ bool UCWBenchmarkI18nSuite::RunI18nSuite(UCWBenchmarkRunner* Runner)
 			return false;
 		}
 
-		UE_LOG(LogCW, Display, TEXT("  ✔ A. BlackRiverTrade: Landmarks=4 | 哨卡解析=%s | 默认回落=%s | 权威冒烟 %d NPC PASS"),
+		UE_LOG(LogCW, Display, TEXT("  ✔ A. BlackRiverTrade: Landmarks=6 | 哨卡解析=%s | 默认回落=%s | 权威冒烟 %d NPC PASS"),
 			*AtCheckpoint, *FarAway, AChecked);
 	}
 

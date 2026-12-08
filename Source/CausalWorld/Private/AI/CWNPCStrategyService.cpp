@@ -807,12 +807,16 @@ bool UCWNPCStrategyService::RequestReplanForNPC(
 	}
 
 	const double NowTime = World->GetTimeSeconds();
+	// [C1] 熔断优先于 Single-Flight：熔断 Open 时必须取消在途请求并立即走确定性兜底，
+	// 否则在途标记会把 0ms Utility 规划挡在门外，导致降级失效。
+	const bool bCircuitOpen = IsCircuitOpenForNewRequests(NowTime);
+	const bool bPreemptInFlight = bEmergencyInterrupt || bCircuitOpen;
 	const int32 RejectCnt = GetCorrectionRejectCount(NPC->NPCID);
 	const float Cooldown = (RejectCnt >= 3)
 		? (CWNPCStrategyDetail::PerNPCCooldownSeconds * 2.0f)
 		: CWNPCStrategyDetail::PerNPCCooldownSeconds;
 
-	if (!bEmergencyInterrupt && (NowTime - Cog->LastPlanCompletedWorldTime) < Cooldown)
+	if (!bEmergencyInterrupt && !bCircuitOpen && (NowTime - Cog->LastPlanCompletedWorldTime) < Cooldown)
 	{
 		return false;
 	}
@@ -820,9 +824,9 @@ bool UCWNPCStrategyService::RequestReplanForNPC(
 	if (Cog->bHasInFlightRequest)
 	{
 		Cog->bHasPendingDirtyBeliefs = true;
-		if (bEmergencyInterrupt)
+		if (bPreemptInFlight)
 		{
-			Cog->IncrementEpoch(TEXT("EmergencyInterruptDuringInFlight"));
+			Cog->IncrementEpoch(bCircuitOpen ? TEXT("CircuitOpenPreemptInFlight") : TEXT("EmergencyInterruptDuringInFlight"));
 			if (GM->SemanticProvider)
 			{
 				GM->SemanticProvider->CancelRequest(Cog->InFlightRequestId);
@@ -843,7 +847,6 @@ bool UCWNPCStrategyService::RequestReplanForNPC(
 	const FCWCognitiveSnapshot Snapshot = BuildNPCSnapshot(NPC, EventDesc);
 
 	const ECWCognitiveMode Mode = GetCognitiveMode();
-	const bool bCircuitOpen = IsCircuitOpenForNewRequests(NowTime);
 	const bool bHasApiKey = GM->SemanticProvider && GM->SemanticProvider->HasConfiguredApiKey();
 	const int32 SoftBudgetCap = GetSessionSoftBudgetCap(World);
 	const bool bBudgetTight = GetCombinedSessionLLMCalls() >= SoftBudgetCap;

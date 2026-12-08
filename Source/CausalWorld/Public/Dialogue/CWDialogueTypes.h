@@ -69,6 +69,10 @@ struct CAUSALWORLD_API FCWDialogueChoice
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	int32 RequiredMinCoins = 0;
 
+	/** @brief 本会话实际生效的银币价格（已按区域 PriceMultiplier 向上取整；0 表示无扣费） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	int32 EffectiveCoinCost = 0;
+
 	/** @brief 可选的前置属性阈值（如力量 Strength >= 6） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	int32 RequiredMinStatValue = 0;

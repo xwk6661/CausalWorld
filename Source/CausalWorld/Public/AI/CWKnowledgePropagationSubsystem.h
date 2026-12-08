@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
+#include "AI/CWCognitiveTypes.h"
 #include "Core/CWTypes.h"
 #include "CWKnowledgePropagationSubsystem.generated.h"
 
@@ -95,6 +96,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CW|Knowledge")
 	int32 GetWitnessMemoryCount() const { return WitnessMemories.Num(); }
 
+	/** @brief 获取因 RumorPolicy=Withhold 被压制的上报次数 */
+	UFUNCTION(BlueprintPure, Category = "CW|Knowledge")
+	int32 GetWithheldReportCount() const { return WithheldReportCount; }
+
+	/** @brief 获取因 RumorPolicy=Distort 生成的扭曲通报次数 */
+	UFUNCTION(BlueprintPure, Category = "CW|Knowledge")
+	int32 GetDistortedRumorCount() const { return DistortedRumorCount; }
+
+	/** @brief 获取成功写入的单跳社交转述条数 */
+	UFUNCTION(BlueprintPure, Category = "CW|Knowledge")
+	int32 GetSocialPropagationCount() const { return SocialPropagationCount; }
+
 	/** @brief 寻找距离指定位置最近的存活守卫/权威执法节点 NPC */
 	ACWNPCCharacter* FindNearestAuthorityNPC(const FVector& NearLocation, FName ExcludeNPCID = NAME_None, FName PreferredID = NAME_None) const;
 
@@ -131,4 +144,14 @@ private:
 	bool IsPropagatableEventTag(const FGameplayTag& EventTag) const;
 	FVector ResolveEventWorldLocation(const FCWWorldEvent& Event) const;
 	ACWNPCCharacter* FindNPCByID(FName TargetNPCID) const;
+
+	/** @brief 在 300~500cm 内执行受策略约束的单跳同派系/中立转述（空间网格查询，无全图扫描） */
+	void TrySocialPropagation(ACWNPCCharacter* Witness, FName BeliefKey, ECWRumorStrategy Policy);
+
+	int32 WithheldReportCount = 0;
+	int32 DistortedRumorCount = 0;
+	int32 SocialPropagationCount = 0;
+
+	/** @brief 同一发送者的社交转述冷却，避免短时间刷屏 */
+	TMap<FName, float> LastSocialPropagationTime;
 };

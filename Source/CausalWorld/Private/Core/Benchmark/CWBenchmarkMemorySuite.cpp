@@ -6,6 +6,7 @@
 #include "Core/CWLog.h"
 #include "AI/CWNPCStrategyService.h"
 #include "AI/CWKnowledgePropagationSubsystem.h"
+#include "AI/CWNPCCognitiveComponent.h"
 #include "AI/CWNPCMemoryComponent.h"
 #include "Character/CWNPCCharacter.h"
 #include "Simulation/CWSpecialStatsComponent.h"
@@ -307,6 +308,85 @@ bool UCWBenchmarkMemorySuite::RunMemorySuite(UCWBenchmarkRunner* Runner)
 		}
 
 		UE_LOG(LogCW, Display, TEXT("[R5 PASS] Unknown@Faction.Lordship 归因路由（事件字段 + 信念键 + Subject 三验）"));
+	}
+
+	// =========================================================================
+	// Part 9 [Stage 2]: RumorPolicy 实机消费闭环（Withhold 抑制 / Distort 扭曲 / 私有记忆保留）
+	// =========================================================================
+	{
+		UCWNPCCognitiveComponent* SeraCog = Sera ? Sera->GetCognitiveComponent() : nullptr;
+		ACWNPCCharacter* Lina = CWBenchmarkWP06Detail::FindNPC(World, FName(TEXT("NPC_ApprenticeLina")));
+		if (!WS || !SeraCog || !Lina)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Stage2 Rumor FAIL] Sera 认知组件或同派系近邻 Lina 缺失"));
+			return false;
+		}
+
+		ACWNPCCharacter* NearestAuthority = KnowledgeBus->FindNearestAuthorityNPC(Sera->GetActorLocation(), Sera->NPCID);
+		if (!NearestAuthority)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Stage2 Rumor FAIL] 未找到可用于断言的目标权威 NPC"));
+			return false;
+		}
+
+		Lina->SetActorLocation(Sera->GetActorLocation() + FVector(120.0f, 0.0f, 0.0f));
+
+		const FGameplayTag RumorTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Trespass")), false);
+		const FName WithholdKey(TEXT("Belief.Test.Rumor.Withhold"));
+		SeraCog->ActiveRumorStrategy = ECWRumorStrategy::Withhold;
+		if (!KnowledgeBus->RecordWitnessedStimulus(
+			Sera->NPCID, RumorTag, FName(TEXT("Player")), FName(TEXT("Gate_RiverBridge")),
+			Sera->GetActorLocation(), WithholdKey, TEXT("true")) ||
+			WS->HasIsolatedBelief(NearestAuthority->NPCID, WithholdKey) ||
+			WS->HasIsolatedBelief(Lina->NPCID, WithholdKey) ||
+			!SeraMem->HasMatchingPredicateMemory(
+				ECWPredicateOp::EntityStateEquals, FName(TEXT("Player")), WithholdKey))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Stage2 Rumor FAIL] Withhold 未同时满足「抑制权威/近邻上报 + 保留私有情景记忆」"));
+			return false;
+		}
+		if (KnowledgeBus->GetWithheldReportCount() < 1)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Stage2 Rumor FAIL] Withhold 压制的上报计数未递增"));
+			return false;
+		}
+
+		const FName DistortKey(TEXT("Belief.Test.Rumor.Distort"));
+		const FGameplayTag DistortTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Crime.Intrusion")), false);
+		SeraCog->ActiveRumorStrategy = ECWRumorStrategy::Distort;
+		if (!KnowledgeBus->RecordWitnessedStimulus(
+			Sera->NPCID, DistortTag, FName(TEXT("Player")), FName(TEXT("Gate_RiverBridge")),
+			Sera->GetActorLocation(), DistortKey, TEXT("true")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[Stage2 Rumor FAIL] Distort 目击注入失败"));
+			return false;
+		}
+
+		const FCWBeliefEntry* AuthorityBelief = WS->FindIsolatedBeliefEntry(NearestAuthority->NPCID, DistortKey);
+		const FCWBeliefEntry* PeerBelief = WS->FindIsolatedBeliefEntry(Lina->NPCID, DistortKey);
+		if (!AuthorityBelief || !PeerBelief ||
+			!AuthorityBelief->Value.StartsWith(TEXT("Distorted_")) ||
+			!PeerBelief->Value.StartsWith(TEXT("Distorted_")) ||
+			AuthorityBelief->Confidence >= 0.9f ||
+			PeerBelief->Confidence >= 0.9f)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Stage2 Rumor FAIL] Distort 未写入衰减置信度的扭曲认知 (Auth=%s/%.2f Peer=%s/%.2f)"),
+				AuthorityBelief ? *AuthorityBelief->Value : TEXT("None"),
+				AuthorityBelief ? AuthorityBelief->Confidence : -1.0f,
+				PeerBelief ? *PeerBelief->Value : TEXT("None"),
+				PeerBelief ? PeerBelief->Confidence : -1.0f);
+			return false;
+		}
+		if (KnowledgeBus->GetDistortedRumorCount() < 1 ||
+			KnowledgeBus->GetSocialPropagationCount() < 1)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Stage2 Rumor FAIL] Distort/社交转述计数未递增 (%d/%d)"),
+				KnowledgeBus->GetDistortedRumorCount(), KnowledgeBus->GetSocialPropagationCount());
+			return false;
+		}
+		SeraCog->ActiveRumorStrategy = ECWRumorStrategy::None;
+
+		UE_LOG(LogCW, Display, TEXT("  ✔ Stage 2 RumorPolicy: Withhold 抑制 + Distort 扭曲/衰减 + 单跳社交转述 PASS"));
 	}
 
 	UE_LOG(LogCW, Display, TEXT("[WP06 PASS] Three-Tier Memory, 72h Relevance Retrieval, Closed Predicate Propagation & Lossless Save/Load Verified!"));

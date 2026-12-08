@@ -446,6 +446,12 @@ void UCWVisualProbeSubsystem::RunScenarioVisualProbe(ACWGameModeBase* GM, const 
 
 	if (GEngine) { GEngine->Exec(World, TEXT("DisableAllScreenMessages")); }
 
+	if (ProbeTag.Equals(TEXT("BlackRiverTrade"), ESearchCase::IgnoreCase))
+	{
+		RunBlackRiverVisualProbe(GM);
+		return;
+	}
+
 	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
 	TWeakObjectPtr<APlayerController> WeakPC(PC);
 	TWeakObjectPtr<ACWGameModeBase> WeakThis(GM);
@@ -526,6 +532,124 @@ void UCWVisualProbeSubsystem::RunScenarioVisualProbe(ACWGameModeBase* GM, const 
 	{
 		if (WeakCam.IsValid()) WeakCam->Destroy();
 		UE_LOG(LogCW, Warning, TEXT("[ScenarioProbe] 所有多机位校准截图抓取完毕。"));
+	});
+	ScheduleAt(6.6f, []()
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("cwsceneprobeexit")))
+		{
+			FGenericPlatformMisc::RequestExit(false);
+		}
+	});
+}
+
+
+void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
+{
+	if (!GM) { return; }
+
+	UWorld* World = GM->GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PC || !PlayerChar) { return; }
+
+	TWeakObjectPtr<ACWCharacter> WeakChar(PlayerChar);
+	TWeakObjectPtr<APlayerController> WeakPC(PC);
+	TWeakObjectPtr<ACWGameModeBase> WeakThis(GM);
+
+	auto Snapshot = [](const FString& Suffix)
+	{
+		const FString Label = FString::Printf(TEXT("BlackRiver_%s"), *Suffix);
+		UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] >>> Capture: %s"), *Label);
+		FScreenshotRequest::RequestScreenshot(Label, false, false);
+	};
+
+	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
+	{
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
+	};
+
+	auto AimCamera = [WeakPC](ACameraActor* Cam, const FVector& Loc, const FRotator& Rot)
+	{
+		if (!WeakPC.IsValid() || !Cam) { return; }
+		Cam->SetActorLocationAndRotation(Loc, Rot);
+		WeakPC->SetViewTarget(Cam);
+	};
+
+	ACameraActor* Camera = World->SpawnActor<ACameraActor>(FVector(0.0f, 100.0f, 2600.0f), FRotator(-89.0f, 0.0f, 0.0f));
+	TWeakObjectPtr<ACameraActor> WeakCam(Camera);
+
+	ScheduleAt(0.8f, [WeakChar, WeakPC]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid()) { return; }
+		WeakPC->SetViewTarget(WeakChar.Get());
+		WeakPC->SetControlRotation(FRotator(-6.0f, 80.0f, 0.0f));
+	});
+	ScheduleAt(1.35f, [Snapshot]() { Snapshot(TEXT("01_PlayerStart")); });
+
+	ScheduleAt(1.6f, [WeakCam, AimCamera]()
+	{
+		AimCamera(WeakCam.Get(), FVector(0.0f, 100.0f, 2850.0f), FRotator(-89.0f, 0.0f, 0.0f));
+	});
+	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("02_TopDown_Overview")); });
+
+	ScheduleAt(2.4f, [WeakCam, AimCamera]()
+	{
+		AimCamera(WeakCam.Get(), FVector(0.0f, 1150.0f, 420.0f), FRotator(-8.0f, 90.0f, 0.0f));
+	});
+	ScheduleAt(2.95f, [Snapshot]() { Snapshot(TEXT("03_LordCheckpoint")); });
+
+	ScheduleAt(3.2f, [WeakCam, AimCamera]()
+	{
+		AimCamera(WeakCam.Get(), FVector(900.0f, 300.0f, 380.0f), FRotator(-9.0f, 0.0f, 0.0f));
+	});
+	ScheduleAt(3.75f, [Snapshot]() { Snapshot(TEXT("04_CaravanCamp")); });
+
+	ScheduleAt(4.0f, [WeakCam, AimCamera]()
+	{
+		AimCamera(WeakCam.Get(), FVector(-900.0f, 300.0f, 380.0f), FRotator(-9.0f, 180.0f, 0.0f));
+	});
+	ScheduleAt(4.55f, [Snapshot]() { Snapshot(TEXT("05_HerbalistShed")); });
+
+	ScheduleAt(4.8f, [WeakCam, AimCamera]()
+	{
+		AimCamera(WeakCam.Get(), FVector(600.0f, -950.0f, 420.0f), FRotator(-14.0f, -90.0f, 0.0f));
+	});
+	ScheduleAt(5.35f, [Snapshot]() { Snapshot(TEXT("06_RiverDock")); });
+
+	ScheduleAt(5.6f, [WeakCam, AimCamera]()
+	{
+		AimCamera(WeakCam.Get(), FVector(-900.0f, -900.0f, 520.0f), FRotator(-12.0f, 48.0f, 0.0f));
+	});
+	ScheduleAt(6.15f, [Snapshot]() { Snapshot(TEXT("07_MarketApproach")); });
+
+	ScheduleAt(6.4f, [WeakChar, WeakPC, WeakThis]()
+	{
+		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) { return; }
+		WeakPC->SetViewTarget(WeakChar.Get());
+		WeakPC->SetControlRotation(FRotator(-6.0f, 80.0f, 0.0f));
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
+			{
+				if (It->NPCID == FName(TEXT("NPC_InnkeeperToma")))
+				{
+					HUD->OpenDialogue(*It);
+					break;
+				}
+			}
+		}
+	});
+	ScheduleAt(7.0f, [Snapshot]() { Snapshot(TEXT("08_Dialogue_UI")); });
+
+	ScheduleAt(7.6f, [WeakCam]()
+	{
+		if (WeakCam.IsValid()) { WeakCam->Destroy(); }
+		UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] 8 机位校准截图抓取完毕 (Saved/Screenshots/WindowsEditor/BlackRiver_*.png)。"));
+		if (FParse::Param(FCommandLine::Get(), TEXT("cwsceneprobeexit")))
+		{
+			FGenericPlatformMisc::RequestExit(false);
+		}
 	});
 }
 

@@ -114,6 +114,7 @@ void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 
 		if (FApp::IsUnattended())
 		{
+			GLog->Flush();
 			FPlatformMisc::RequestExit(!bStep2Passed);
 		}
 		return;

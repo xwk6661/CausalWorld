@@ -5,6 +5,7 @@
 #include "AI/CWAIController.h"
 #include "AI/CWNPCStrategyService.h"
 #include "AI/CWNPCAIDataAsset.h"
+#include "AI/CWNPCCognitiveComponent.h"
 #include "AI/CWNPCMemoryComponent.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWNPCPerceptionComponent.h"
@@ -224,6 +225,88 @@ ACWNPCCharacter* UCWKnowledgePropagationSubsystem::FindNearestAuthorityNPC(const
 	return Best;
 }
 
+namespace
+{
+	static bool IsSameOrNeutralFactionForRumor(const ACWNPCCharacter* Speaker, const ACWNPCCharacter* Listener)
+	{
+		if (!Speaker || !Listener)
+		{
+			return false;
+		}
+		const FName SpeakerFaction = Speaker->SpecialStats ? Speaker->SpecialStats->RoleName : NAME_None;
+		const FName ListenerFaction = Listener->SpecialStats ? Listener->SpecialStats->RoleName : NAME_None;
+		if (SpeakerFaction.IsNone() || ListenerFaction.IsNone())
+		{
+			return true;
+		}
+		return SpeakerFaction == ListenerFaction ||
+			ListenerFaction == FName(TEXT("Faction.Civilian"));
+	}
+}
+
+void UCWKnowledgePropagationSubsystem::TrySocialPropagation(
+	ACWNPCCharacter* Witness,
+	FName BeliefKey,
+	ECWRumorStrategy Policy)
+{
+	if (!Witness || BeliefKey.IsNone() ||
+		(Policy != ECWRumorStrategy::Truthful && Policy != ECWRumorStrategy::Distort))
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	UCWNPCStrategyService* StrategySvc = World ? World->GetSubsystem<UCWNPCStrategyService>() : nullptr;
+	const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(this);
+	if (!StrategySvc || !Spatial)
+	{
+		return;
+	}
+
+	const float NowTime = World->GetTimeSeconds();
+	constexpr float PropagationCooldownSeconds = 12.0f;
+	if (const float* LastTime = LastSocialPropagationTime.Find(Witness->NPCID))
+	{
+		if ((NowTime - *LastTime) < PropagationCooldownSeconds)
+		{
+			return;
+		}
+	}
+
+	TArray<ACWNPCCharacter*> NearbyNPCs;
+	Spatial->QueryNPCsInRadius(Witness->GetActorLocation(), 450.0f, NearbyNPCs, true);
+
+	int32 PropagatedCount = 0;
+	for (ACWNPCCharacter* Listener : NearbyNPCs)
+	{
+		if (!Listener || Listener == Witness || Listener->IsDead() ||
+			Listener->NPCID == Witness->NPCID || IsAuthorityNPC(Listener))
+		{
+			continue;
+		}
+		if (!IsSameOrNeutralFactionForRumor(Witness, Listener))
+		{
+			continue;
+		}
+		if (StrategySvc->DispatchRumorWithPolicy(Witness->NPCID, Listener->NPCID, BeliefKey, Policy))
+		{
+			++PropagatedCount;
+		}
+	}
+
+	if (PropagatedCount > 0)
+	{
+		LastSocialPropagationTime.Add(Witness->NPCID, NowTime);
+		SocialPropagationCount += PropagatedCount;
+		UE_LOG(LogCW, Display,
+			TEXT("[KnowledgeBus] %s 按 RumorPolicy=%s 向 %d 名近邻单跳转述 %s"),
+			*Witness->NPCID.ToString(),
+			Policy == ECWRumorStrategy::Distort ? TEXT("Distort") : TEXT("Truthful"),
+			PropagatedCount,
+			*BeliefKey.ToString());
+	}
+}
+
 void UCWKnowledgePropagationSubsystem::HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent)
 {
 	if (!IsPropagatableEventTag(EmittedEvent.EventTag))
@@ -396,9 +479,74 @@ bool UCWKnowledgePropagationSubsystem::RecordWitnessedStimulus(
 		WitnessMem->PushWorkingMemory(Ep, BoundSimulation.Get());
 	}
 
+	// [Stage 2] 管线 B 社会策略在目击 -> 上报链路的第一道闸门：
+	// Withhold 仅保留私有记忆；Distort 走策略服务写入带衰减置信度的扭曲认知；
+	// Truthful/None 维持既有真实上报。非权威目击者先持有私有信念，供转述服务作为源。
+	UCWNPCCognitiveComponent* WitnessCog = Witness->GetCognitiveComponent();
+	const ECWRumorStrategy RumorPolicy = WitnessCog
+		? WitnessCog->ActiveRumorStrategy
+		: ECWRumorStrategy::None;
+
+	if (RumorPolicy != ECWRumorStrategy::Withhold && BoundSimulation.IsValid())
+	{
+		BoundSimulation->SetIsolatedNPCBelief(
+			WitnessNPCID,
+			BeliefKey,
+			BeliefValue,
+			0.9f,
+			ECWBeliefSource::DirectWitness,
+			InstigatorID);
+	}
+
+	if (RumorPolicy == ECWRumorStrategy::Withhold)
+	{
+		++WithheldReportCount;
+		Mem.bDispatchedReport = false;
+		UE_LOG(LogCW, Display,
+			TEXT("[KnowledgeBus] %s 采用 RumorPolicy=Withhold，压制事件 %s 的权威上报（仅保留私有情景记忆）"),
+			*WitnessNPCID.ToString(),
+			*EventTag.ToString());
+		return true;
+	}
+
 	ACWNPCCharacter* Authority = FindNearestAuthorityNPC(Witness->GetActorLocation(), WitnessNPCID, ExplicitAuthorityNPCID);
 	if (!Authority)
 	{
+		return true;
+	}
+
+	if (RumorPolicy == ECWRumorStrategy::Distort)
+	{
+		if (UCWNPCStrategyService* StrategySvc = World->GetSubsystem<UCWNPCStrategyService>())
+		{
+			if (StrategySvc->DispatchRumorWithPolicy(
+				WitnessNPCID,
+				Authority->NPCID,
+				BeliefKey,
+				ECWRumorStrategy::Distort))
+			{
+				++DistortedRumorCount;
+				Mem.bDispatchedReport = true;
+				StrategySvc->RequestReplanForNPC(
+					Authority,
+					0.75f,
+					FString::Printf(TEXT("HeardDistortedRumor:%s"), *WitnessNPCID.ToString()),
+					false);
+				if (ACWAIController* AuthAI = Authority->GetCWAIController())
+				{
+					if (AuthAI->GetAlertLevel() == ECWAlertLevel::Normal)
+					{
+						AuthAI->TriggerSuspiciousInvestigation(EventLocation);
+					}
+				}
+				UE_LOG(LogCW, Display,
+					TEXT("[KnowledgeBus] %s 以 Distort 口径向 %s 通报 %s（置信度低于直击）"),
+					*WitnessNPCID.ToString(),
+					*Authority->NPCID.ToString(),
+					*BeliefKey.ToString());
+			}
+		}
+		TrySocialPropagation(Witness, BeliefKey, ECWRumorStrategy::Distort);
 		return true;
 	}
 
@@ -428,6 +576,11 @@ bool UCWKnowledgePropagationSubsystem::RecordWitnessedStimulus(
 			*EventTag.ToString(),
 			*Authority->NPCID.ToString(),
 			*BeliefKey.ToString());
+	}
+
+	if (RumorPolicy == ECWRumorStrategy::Truthful)
+	{
+		TrySocialPropagation(Witness, BeliefKey, ECWRumorStrategy::Truthful);
 	}
 	return true;
 }

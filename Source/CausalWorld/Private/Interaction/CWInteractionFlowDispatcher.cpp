@@ -118,9 +118,9 @@ FCWPickpocketAttemptResult UCWInteractionFlowDispatcher::ExecutePickpocketAttemp
 	return UCWWorldActionService::ExecutePickpocketAttempt(World, TargetNPC, ItemIndex);
 }
 
-bool UCWInteractionFlowDispatcher::HandleDialogueWorldEvent(UWorld* World, FName EventTag, ACWNPCCharacter* SourceNPC, APawn* PlayerPawn, FName CurrentDialogueNode, FString& OutNotificationMsg, FLinearColor& OutNotificationColor, float& OutNotificationDuration)
+bool UCWInteractionFlowDispatcher::HandleDialogueWorldEvent(UWorld* World, FName EventTag, ACWNPCCharacter* SourceNPC, APawn* PlayerPawn, FName CurrentDialogueNode, FString& OutNotificationMsg, FLinearColor& OutNotificationColor, float& OutNotificationDuration, int32 CoinCostOverride)
 {
-	return UCWWorldActionService::HandleDialogueWorldEvent(World, EventTag, SourceNPC, PlayerPawn, CurrentDialogueNode, OutNotificationMsg, OutNotificationColor, OutNotificationDuration);
+	return UCWWorldActionService::HandleDialogueWorldEvent(World, EventTag, SourceNPC, PlayerPawn, CurrentDialogueNode, OutNotificationMsg, OutNotificationColor, OutNotificationDuration, CoinCostOverride);
 }
 
 void UCWInteractionFlowDispatcher::RetractSceneBarriers(UWorld* World)

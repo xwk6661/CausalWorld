@@ -521,7 +521,8 @@ bool UCWWorldActionService::HandleDialogueWorldEvent(UWorld* World,
 	FName CurrentDialogueNode,
 	FString& OutNotificationMsg,
 	FLinearColor& OutNotificationColor,
-	float& OutNotificationDuration)
+	float& OutNotificationDuration,
+	int32 CoinCostOverride)
 {
 	OutNotificationMsg.Empty();
 	OutNotificationColor = FLinearColor::White;
@@ -590,6 +591,7 @@ bool UCWWorldActionService::HandleDialogueWorldEvent(UWorld* World,
 
 			for (const FCWContentInteractionEffect& Eff : Rule->Effects)
 			{
+				const FName EffectTarget = Eff.KeyOrItemID.IsNone() ? Eff.TargetID : Eff.KeyOrItemID;
 				if (Eff.EffectType == FName(TEXT("SetNPCBelief")))
 				{
 					GM->WorldSimulation->SetIsolatedNPCBelief(
@@ -609,14 +611,43 @@ bool UCWWorldActionService::HandleDialogueWorldEvent(UWorld* World,
 					Fact.DisplayName = FText::FromString(Eff.StringValue);
 					GM->WorldSimulation->AddGlobalFact(Fact);
 				}
-				else if (Eff.EffectType == FName(TEXT("GiveItem")) || Eff.EffectType == FName(TEXT("TransferItem")))
+				else if (Eff.EffectType == FName(TEXT("RemoveItem")))
+				{
+					int32 Quantity = FMath::Max(1, Eff.IntValue);
+					if (EffectTarget == FName(TEXT("Item_PlayerCoins")) && CoinCostOverride > 0)
+					{
+						Quantity = CoinCostOverride;
+					}
+					if (!GM->WorldSimulation->RemoveItemStack(PlayerInvID, EffectTarget, Quantity))
+					{
+						OutNotificationMsg = FString::Printf(TEXT("交割失败：随身物品不足以支付 %s。"), *EffectTarget.ToString());
+						OutNotificationColor = FLinearColor(1.0f, 0.4f, 0.2f);
+						return false;
+					}
+				}
+				else if (Eff.EffectType == FName(TEXT("GiveItem")) ||
+					Eff.EffectType == FName(TEXT("AddItem")) ||
+					Eff.EffectType == FName(TEXT("TransferItem")))
 				{
 					const int32 Qty = FMath::Max(1, Eff.IntValue);
-					GM->WorldSimulation->AddItemStack(PlayerInvID, FCWItemStack(Eff.KeyOrItemID, Qty, false, SourceNPC ? SourceNPC->NPCID : NAME_None, 0.2f, 25));
+					GM->WorldSimulation->AddItemStack(PlayerInvID, FCWItemStack(EffectTarget, Qty, false, SourceNPC ? SourceNPC->NPCID : NAME_None, 0.2f, 25));
+				}
+				else if (Eff.EffectType == FName(TEXT("SetEntityStateFlag")))
+				{
+					GM->WorldSimulation->SetEntityStateFlag(
+						Eff.SubjectID.IsNone() && SourceNPC ? SourceNPC->NPCID : Eff.SubjectID,
+						EffectTarget,
+						Eff.StringValue.IsEmpty() ? TEXT("true") : Eff.StringValue);
+				}
+				else if (Eff.EffectType == FName(TEXT("AddBounty")))
+				{
+					GM->WorldSimulation->AddBounty(
+						Eff.SubjectID.IsNone() ? FName(TEXT("Player")) : Eff.SubjectID,
+						Eff.IntValue);
 				}
 				else if (Eff.EffectType == FName(TEXT("OpenGate")))
 				{
-					const FName GateID = Eff.KeyOrItemID.IsNone() ? Rule->TargetID : Eff.KeyOrItemID;
+					const FName GateID = EffectTarget.IsNone() ? Rule->TargetID : EffectTarget;
 					GM->WorldSimulation->SetWorldTruth(FName(*FString::Printf(TEXT("Truth.GateUnlocked.%s"), *GateID.ToString())), TEXT("true"));
 					GM->WorldSimulation->EmitEvent(FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false), SourceNPC ? SourceNPC->NPCID : FName(TEXT("Player")), GateID, TEXT("{\"Reason\":\"ContentRule\"}"));
 				}
