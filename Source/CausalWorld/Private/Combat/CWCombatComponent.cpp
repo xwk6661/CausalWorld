@@ -371,6 +371,7 @@ void UCWCombatComponent::DrawCombatDebugVisuals()
 
 	// 2. 附近敌人（<= 2500cm / 25m）的受击碰撞箱与躯干判定范围可视化
 	const FVector PlayerLoc = OwnerActor->GetActorLocation();
+	// 注：本处 TActorIterator 仅服务于调试探针/调试可视化，按迁移策略豁免（非运行时业务路径）。
 	for (TActorIterator<ACharacter> It(World); It; ++It)
 	{
 		ACharacter* OtherChar = *It;

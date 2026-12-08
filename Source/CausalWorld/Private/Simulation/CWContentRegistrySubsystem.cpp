@@ -2,6 +2,8 @@
 
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "Engine/World.h"
+#include "Character/CWNPCCharacter.h"
+#include "Simulation/CWSpecialStatsComponent.h"
 
 TWeakObjectPtr<UCWContentRegistrySubsystem> UCWContentRegistrySubsystem::ActiveRegistryWeak = nullptr;
 
@@ -340,6 +342,21 @@ bool UCWContentRegistrySubsystem::IsAuthorityRole(FName RoleTag) const
 		return Faction->AuthorityCapabilityTags.Num() > 0;
 	}
 	return false;
+}
+
+bool UCWContentRegistrySubsystem::IsAuthorityNPC(const ACWNPCCharacter* NPC)
+{
+	if (!NPC)
+	{
+		return false;
+	}
+	const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(NPC);
+	if (!Registry)
+	{
+		return false;
+	}
+	const FName RoleTag = NPC->SpecialStats ? NPC->SpecialStats->RoleName : NAME_None;
+	return Registry->IsNPCAuthority(NPC->NPCID, RoleTag, NPC->Capabilities);
 }
 
 const FCWContentFactionSpec* UCWContentRegistrySubsystem::FindFactionOfEntity(FName EntityID) const

@@ -2,7 +2,7 @@
 chcp 65001 >nul
 setlocal
 echo ================================================================
-echo   CausalWorld 全量无头自动化回归测试 (9 场景: Step 1/2/3 + WP-05~WP-09)
+echo   CausalWorld 全量无头自动化回归测试 (10 场景: Step 1/2/3 + WP-05~WP-10)
 echo   1. Step 1 基线 14 套基准回归 (-aiwscenario=tes_features)
 echo   2. Step 2 黑盐修道院内容包与任务中枢 (-aiwscenario=step2_mirehaven)
 echo   3. Step 3 异步认知与四维门禁 Suites A/B/C (-aiwscenario=step3_cognitive)
@@ -10,7 +10,8 @@ echo   4. WP-05 管线A/四维门禁/值级锚定 (-aiwscenario=wp05_questweb)
 echo   5. WP-06 三层记忆/封闭谓词/存档往返 (-aiwscenario=wp06_memory)
 echo   6. WP-07 确定性 HTN/五维效用/计划栈 (-aiwscenario=wp07_htn)
 echo   7. WP-08 管线B 零泄露 + A/B 对照 (-aiwscenario=wp08_strategy_ab)
-echo   8. WP-09 空间分区/距离降频/46-NPC 72h 压测 (-aiwscenario=wp09_stress)
+echo   8. WP-09 空间分区/距离降频/40-NPC 72h 压测 (-aiwscenario=wp09_stress)
+echo   9. WP-10 场景文案数据驱动/权威判定单入口 (-aiwscenario=wp10_i18n)
 echo ================================================================
 
 if not defined UE_ENGINE_ROOT (
@@ -31,44 +32,48 @@ if not exist "%ENGINE_CMD%" (
     exit /b 1
 )
 
-echo [1/8] 正在执行 Step 1 (14 套回归)...
+echo [1/9] 正在执行 Step 1 (14 套回归)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=tes_features
 set "STEP1_EXIT=%ERRORLEVEL%"
 
 echo.
-echo [2/8] 正在执行 Step 2 (内容包 + 动态任务中枢)...
+echo [2/9] 正在执行 Step 2 (内容包 + 动态任务中枢)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=step2_mirehaven
 set "STEP2_EXIT=%ERRORLEVEL%"
 
 echo.
-echo [3/8] 正在执行 Step 3 (Suites A/B/C 认知与门禁重构回归)...
+echo [3/9] 正在执行 Step 3 (Suites A/B/C 认知与门禁重构回归)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=step3_cognitive
 set "STEP3_EXIT=%ERRORLEVEL%"
 
 echo.
-echo [4/8] 正在执行 WP-05 (Pipeline A / 4D Gate / 黑河商路极限破局回归)...
+echo [4/9] 正在执行 WP-05 (Pipeline A / 4D Gate / 黑河商路极限破局回归)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=wp05_questweb
 set "WP05_EXIT=%ERRORLEVEL%"
 
 echo.
-echo [5/8] 正在执行 WP-06 (三层记忆 / 72h 防挤出检索 / 封闭谓词 / 存档往返)...
+echo [5/9] 正在执行 WP-06 (三层记忆 / 72h 防挤出检索 / 封闭谓词 / 存档往返)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=wp06_memory
 set "WP06_EXIT=%ERRORLEVEL%"
 
 echo.
-echo [6/8] 正在执行 WP-07 (48h 确定性 HTN / 五维效用 / GuardZone / 计划栈双向闭环)...
+echo [6/9] 正在执行 WP-07 (48h 确定性 HTN / 五维效用 / GuardZone / 计划栈双向闭环)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=wp07_htn
 set "WP07_EXIT=%ERRORLEVEL%"
 
 echo.
-echo [7/8] 正在执行 WP-08 (Pipeline B 社交策略零泄露验证 + A/B 对照基准)...
+echo [7/9] 正在执行 WP-08 (Pipeline B 社交策略零泄露验证 + A/B 对照基准)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=wp08_strategy_ab
 set "WP08_EXIT=%ERRORLEVEL%"
 
 echo.
-echo [8/8] 正在执行 WP-09 (空间分区 / 距离降频 / 46-NPC 72h 压测 / 软预算优先弃策)...
+echo [8/9] 正在执行 WP-09 (空间分区 / 距离降频 / 40-NPC 72h 压测 / 软预算优先弃策)...
 "%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=wp09_stress
 set "WP09_EXIT=%ERRORLEVEL%"
+echo.
+echo [9/9] 正在执行 WP-10 (内容包文案/SaveLandmarks/权威判定单入口 数据驱动回归)...
+"%ENGINE_CMD%" "%PROJECT_PATH%" -game -nullrhi -unattended -nosplash -aiwbench -aiwscenario=wp10_i18n
+set "WP10_EXIT=%ERRORLEVEL%"
 
 echo.
 echo ================================================================
@@ -131,6 +136,13 @@ if exist "%~dp0Saved\CausalWorld\Regression_Summary_WP09.json" (
 )
 if exist "%~dp0Saved\CausalWorld\Regression_Summary_WP09_Metrics.json" (
     type "%~dp0Saved\CausalWorld\Regression_Summary_WP09_Metrics.json"
+)
+echo.
+echo ================================================================
+echo   WP-10 SUMMARY
+echo ================================================================
+if exist "%~dp0Saved\CausalWorld\Regression_Summary_WP10.json" (
+    type "%~dp0Saved\CausalWorld\Regression_Summary_WP10.json"
 )
 echo ================================================================
 

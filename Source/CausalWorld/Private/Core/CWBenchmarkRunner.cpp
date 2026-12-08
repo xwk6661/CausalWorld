@@ -13,6 +13,7 @@
 #include "Core/Benchmark/CWBenchmarkHTNSuite.h"
 #include "Core/Benchmark/CWBenchmarkStrategyABSuite.h"
 #include "Core/Benchmark/CWBenchmarkStressSuite.h"
+#include "Core/Benchmark/CWBenchmarkI18nSuite.h"
 #include "Core/Benchmark/CWBenchmarkMinimalSuite.h"
 #include "Core/CWGameModeBase.h"
 #include "UI/CWInventoryWidget.h"
@@ -246,6 +247,28 @@ void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 		if (FApp::IsUnattended())
 		{
 			FPlatformMisc::RequestExitWithStatus(false, bWP09Passed ? 0 : 1);
+		}
+		return;
+	}
+
+	if (Scenario.Equals(TEXT("wp10_i18n"), ESearchCase::IgnoreCase))
+	{
+		const bool bWP10Passed = UCWBenchmarkI18nSuite::RunI18nSuite(this);
+		const FString WP10Status = bWP10Passed ? TEXT("PASS") : TEXT("FAIL");
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+		UE_LOG(LogCW, Display, TEXT("   WP-10 CONTENT-DRIVEN TEXT & AUTHORITY RESULT: [%s]"), *WP10Status);
+		UE_LOG(LogCW, Display, TEXT("================================================================"));
+
+		FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		FString JsonOutput = FString::Printf(
+			TEXT("{\n  \"Scenario\": \"%s\",\n  \"Status\": \"%s\",\n  \"WP10_ContentDrivenTextAndAuthority\": %s\n}\n"),
+			*Scenario, *WP10Status, bWP10Passed ? TEXT("true") : TEXT("false"));
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / TEXT("Regression_Summary_WP10.json")));
+
+		if (FApp::IsUnattended())
+		{
+			FPlatformMisc::RequestExitWithStatus(false, bWP10Passed ? 0 : 1);
 		}
 		return;
 	}

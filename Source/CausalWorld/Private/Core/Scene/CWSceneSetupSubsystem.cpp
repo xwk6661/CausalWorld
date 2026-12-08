@@ -277,6 +277,8 @@ bool UCWSceneSetupSubsystem::SetupFromDefinition(ACWGameModeBase* GM, const UCWS
 
 	// ---------------- 2. 兜底地面（关卡已有静态地面时不重复生成，避免 Z-Fighting） ----------------
 	bool bHasFloor = false;
+	// 注：本文件内的 TActorIterator 均为「构建/装配期一次性扫描（非运行时热路径）」，
+	// 按 WP-09 分批迁移策略保留（批3），不在每帧 Tick 中执行。
 	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
 	{
 		AStaticMeshActor* SMA = *It;

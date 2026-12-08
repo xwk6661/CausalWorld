@@ -100,6 +100,14 @@ public:
 	/** @brief [P2-5] 结构化权威判定：仅凭 RoleTag 权威标签表 + 派系能力位，无字符串兜底 */
 	bool IsAuthorityRole(FName RoleTag) const;
 
+	/**
+	 * @brief [P2-5] 空安全静态入口：按 NPC 实体判定是否具备守卫/权威职能。
+	 *
+	 * 全仓「守卫协同 / 守卫不溃逃 / 权威通报」等逻辑的唯一判定入口，
+	 * 取代原先散落的 RoleName.Contains("Guard") / NPCID.Contains("Guard") 字符串猜测。
+	 */
+	static bool IsAuthorityNPC(const class ACWNPCCharacter* NPC);
+
 	/** @brief [P2-5] 查询实体所属派系规格（内容包 NPC 规格 → 运行时注册的实体派系 → FactionID） */
 	const FCWContentFactionSpec* FindFactionOfEntity(FName EntityID) const;
 

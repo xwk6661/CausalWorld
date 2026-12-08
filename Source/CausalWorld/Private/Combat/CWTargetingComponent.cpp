@@ -220,10 +220,6 @@ AActor* UCWTargetingComponent::FindBestLockOnTarget(float SwitchDirection) const
 	{
 		Spatial->QueryNPCsInRadius(PlayerChar->GetActorLocation(), MaxLockOnDistance, Candidates, /*bAliveOnly*/ true);
 	}
-	else
-	{
-		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It) { Candidates.Add(*It); }
-	}
 
 	for (ACWNPCCharacter* NPC : Candidates)
 	{

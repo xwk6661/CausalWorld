@@ -23,20 +23,28 @@ if exist "%VSWHERE%" (
 )
 if not defined VCROOT if exist "D:\Program Files\Microsoft Visual Studio\2022\VC\Tools\MSVC" set "VCROOT=D:\Program Files\Microsoft Visual Studio\2022"
 if not defined VCROOT if exist "C:\Program Files\Microsoft Visual Studio\2022\VC\Tools\MSVC" set "VCROOT=C:\Program Files\Microsoft Visual Studio\2022"
-if not defined VCROOT (
-    echo [RepairLink] 未能定位 Visual Studio 2022。
-    exit /b 1
-)
+REM Standalone VS is optional: fallback to the engine-bundled toolchain below
 
 set "MSVC="
-for /d %%d in ("%VCROOT%\VC\Tools\MSVC\*") do set "MSVC=%%~d"
-if not defined MSVC (
-    echo [RepairLink] 未找到 MSVC 工具目录。
+set "TOOLBIN="
+if defined VCROOT (
+    for /d %%d in ("%VCROOT%\VC\Tools\MSVC\*") do set "MSVC=%%~d"
+    if defined MSVC set "TOOLBIN=%MSVC%\bin\Hostx64\x64"
+)
+
+REM 回退：本机未安装独立 VS 时，改用随引擎捆绑的 E:\UE_AutoSDK 工具链（UBT 实际使用的就是它）
+if not defined TOOLBIN (
+    for /d %%d in ("E:\UE_AutoSDK\HostWin64\Win64\VS2022\*") do (
+        if exist "%%~d\bin\Hostx64\x64\link.exe" set "TOOLBIN=%%~d\bin\Hostx64\x64"
+    )
+)
+if not defined TOOLBIN (
+    echo [RepairLink] 未能定位 MSVC 工具链（既无独立 VS 也无捆绑 E:\UE_AutoSDK）。
     exit /b 1
 )
 
-set "PATH=%MSVC%\bin\Hostx64\x64;%PATH%"
-echo [RepairLink] 工具链: %MSVC%
+set "PATH=%TOOLBIN%;%PATH%"
+echo [RepairLink] 工具链: %TOOLBIN%
 
 if not defined UE_ENGINE_ROOT if exist "D:\UnrealEngine\UE_5.6\Engine\Source" set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
 if not defined UE_ENGINE_ROOT if exist "F:\UnrealEngine\UE_5.6\Engine\Source" set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"

@@ -725,7 +725,7 @@ void ACWNPCCharacter::DispatchBehaviorPackage(ECWNPCBehaviorPackage NewPackage)
 				for (ACWNPCCharacter* OtherGuard : NearbyNPCs)
 				{
 					if (OtherGuard && OtherGuard != this &&
-						OtherGuard->SpecialStats && OtherGuard->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")) &&
+						UCWContentRegistrySubsystem::IsAuthorityNPC(OtherGuard) &&
 						OtherGuard->CurrentBehaviorPackage != ECWNPCBehaviorPackage::Yield_OpenGate)
 					{
 						OtherGuard->DispatchBehaviorPackage(ECWNPCBehaviorPackage::Yield_OpenGate);
@@ -870,7 +870,8 @@ bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate, bool bUpper
 
 UAnimSequenceBase* ACWNPCCharacter::GetPeacefulIdleAnimation() const
 {
-	const bool bIsGuard = NPCID.ToString().Contains(TEXT("Guard")) ||
+	// [P2-5] 站姿选择同样走结构化判定（不再用 NPCID 含 "Guard" 的子串兜底）
+	const bool bIsGuard = UCWContentRegistrySubsystem::IsAuthorityNPC(this) ||
 		(SpecialStats && SpecialStats->FactionTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Faction.Guard"), false)));
 
 	// 阵营为卫兵且处于站岗待命状态时，播放严谨挺拔的哨兵站姿 MM_Standing_Idle_3

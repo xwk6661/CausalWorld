@@ -224,6 +224,7 @@ void ACWGameModeBase::StartPlay()
 						}
 
 					// 确保 ArenaEnemy 已与玩家完成战斗锁定与战术 AI 激活
+	// 注：本处 TActorIterator 仅服务于调试探针/调试可视化，按迁移策略豁免（非运行时业务路径）。
 					for (TActorIterator<ACWNPCCharacter> It(ProbeWorld); It; ++It)
 					{
 						ACWNPCCharacter* Enemy = *It;

@@ -311,6 +311,8 @@ void UCWTownSceneBuilder::BuildTownScene(ACWGameModeBase* GM)
 
 	// 0. Collect pre-existing actors placed in level (Find-Or-Spawn: preserve editor-placed layout & properties)
 	TMap<FName, ACWNPCCharacter*> ExistingNPCs;
+	// 注：本文件内的 TActorIterator 均为「构建/装配期一次性扫描（非运行时热路径）」，
+	// 按 WP-09 分批迁移策略保留（批3），不在每帧 Tick 中执行。
 	for (TActorIterator<ACWNPCCharacter> NPCIt(World); NPCIt; ++NPCIt)
 	{
 		if (ACWNPCCharacter* NPC = *NPCIt)

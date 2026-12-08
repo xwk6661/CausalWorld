@@ -140,6 +140,8 @@ bool UCWBenchmarkCombatSuite::RunCombatDamageAuthority(UCWBenchmarkRunner* Runne
 			GuardFaction.DisplayName = TEXT("Town Watch");
 			GuardFaction.bProtectedClass = true;
 			GuardFaction.AssaultBounty = 40;
+			// 与真实内容包一致：守备队同时具备执法能力位（IsAuthorityRole 的结构化依据）
+			GuardFaction.AuthorityCapabilityTags.Add(FName(TEXT("EnforceLaw")));
 			ProbeContent->Factions.Add(GuardFaction);
 
 			FCWContentFactionSpec OutlawFaction;

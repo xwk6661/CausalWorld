@@ -1,6 +1,7 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "AI/CWAIController.h"
+#include "Simulation/CWContentRegistrySubsystem.h"
 #include "AI/CWAIPackageExecutor.h"
 #include "AI/CWAICombatTactics.h"
 #include "Character/CWNPCCharacter.h"
@@ -253,8 +254,8 @@ bool ACWAIController::ShouldFleeFromThreat(AActor* InThreatActor) const
 		return false;
 	}
 
-	const FString RoleStr = NPC->SpecialStats->RoleName.ToString();
-	const bool bIsGuard = RoleStr.Contains(TEXT("Guard"));
+	// [P2-5] 守卫/权威判定统一走内容注册表单入口（结构化标签 + 派系能力位），不再按名称子串猜身份
+	const bool bIsGuard = UCWContentRegistrySubsystem::IsAuthorityNPC(NPC);
 	const bool bHasBrave = NPC->SpecialStats->Traits.HasTag(
 		FGameplayTag::RequestGameplayTag(FName(TEXT("Trait.Brave")), false));
 	const bool bHasCraven = NPC->SpecialStats->Traits.HasTag(
@@ -279,7 +280,12 @@ bool ACWAIController::ShouldFleeFromThreat(AActor* InThreatActor) const
 	}
 
 	// 3. 胆怯平民 (Trait.Craven) 或非武装平民/商人：遇袭恐慌狂奔
-	if (bHasCraven || RoleStr.Contains(TEXT("Civilian")) || RoleStr.Contains(TEXT("Merchant")))
+	//    [P2-5] 平民/商人判定同样走结构化派系标签，不再按 RoleName 子串匹配
+	const bool bIsCivilianOrMerchant =
+		(NPC->SpecialStats && NPC->SpecialStats->FactionTag.IsValid() &&
+			(NPC->SpecialStats->FactionTag.ToString().Equals(TEXT("Faction.Civilian"), ESearchCase::CaseSensitive) ||
+			 NPC->SpecialStats->FactionTag.ToString().Equals(TEXT("Faction.Merchant"), ESearchCase::CaseSensitive)));
+	if (bHasCraven || bIsCivilianOrMerchant)
 	{
 		return true;
 	}

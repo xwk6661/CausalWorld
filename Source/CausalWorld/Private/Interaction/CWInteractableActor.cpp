@@ -376,8 +376,8 @@ bool ACWInteractableActor::CanStealthBypass(const ACWCharacter* Interactor, cons
 		Spatial->QueryNPCsInRadius(GetActorLocation(), 1200.0f, NearbyNPCs, true);
 		for (const ACWNPCCharacter* NPC : NearbyNPCs)
 		{
-			if (NPC && !NPC->IsDead() && NPC->SpecialStats &&
-				NPC->SpecialStats->RoleName.ToString().Contains(TEXT("Guard")) &&
+			if (NPC && !NPC->IsDead() &&
+				UCWContentRegistrySubsystem::IsAuthorityNPC(NPC) &&
 				NPC->CanSeeActor(Interactor))
 			{
 				return false;

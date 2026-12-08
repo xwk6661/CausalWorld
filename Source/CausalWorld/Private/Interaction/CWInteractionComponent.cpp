@@ -153,6 +153,9 @@ ACWItemActor* UCWInteractionComponent::FindBestInteractable(
 	float BestScore = MAX_FLT;
 	const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(MagneticSnapMaxAngle));
 
+	// 注：ACWItemActor 未纳入 UCWSpatialRegistrySubsystem（当前仅索引 NPC 与 Interactable），
+	// 故此处保留物品层扫描；仅发生在「磁性吸附」候选判定（TraceDistance 内、玩家输入节流路径），
+	// 后续若将 ItemActor 注册进空间网格可一并迁移。
 	for (TActorIterator<ACWItemActor> It(World); It; ++It)
 	{
 		ACWItemActor* Candidate = *It;
@@ -273,10 +276,6 @@ ACWNPCCharacter* UCWInteractionComponent::FindBestNPC(
 	{
 		Spatial->QueryNPCsInRadius(PawnLocation, TraceDistance, NearbyNPCs, /*bAliveOnly*/ false);
 	}
-	else
-	{
-		for (TActorIterator<ACWNPCCharacter> It(World); It; ++It) { NearbyNPCs.Add(*It); }
-	}
 
 	for (ACWNPCCharacter* Candidate : NearbyNPCs)
 	{
@@ -363,10 +362,6 @@ ACWInteractableActor* UCWInteractionComponent::FindBestInteractableActor(
 	if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
 	{
 		Spatial->QueryInteractablesInRadius(PawnLocation, TraceDistance, NearbyProps);
-	}
-	else
-	{
-		for (TActorIterator<ACWInteractableActor> It(World); It; ++It) { NearbyProps.Add(*It); }
 	}
 
 	for (ACWInteractableActor* Candidate : NearbyProps)
