@@ -144,6 +144,19 @@ echo ================================================================
 if exist "%~dp0Saved\CausalWorld\Regression_Summary_WP10.json" (
     type "%~dp0Saved\CausalWorld\Regression_Summary_WP10.json"
 )
+echo.
+echo ================================================================
+echo   ARCHIVE: 归档回归报告到 docs\B_工程规约\regression-archives
+echo ================================================================
+set "ARCHIVE_DIR=%~dp0docs\B_工程规约\regression-archives"
+if not exist "%ARCHIVE_DIR%" mkdir "%ARCHIVE_DIR%"
+set "STAMP="
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd"') do set "STAMP=%%i"
+if not defined STAMP set "STAMP=manual"
+for %%F in ("%~dp0Saved\CausalWorld\Regression_Summary*.json") do (
+    copy /y "%%~fF" "%ARCHIVE_DIR%\%%~nF_%STAMP%.json" >nul
+)
+echo   [ARCHIVE] 已归档至 %ARCHIVE_DIR% (日期后缀 %STAMP%)
 echo ================================================================
 
 if "%~1"=="-pause" (

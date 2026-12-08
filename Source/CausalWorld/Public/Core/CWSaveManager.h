@@ -70,7 +70,7 @@ struct CAUSALWORLD_API FCWSaveSlotMetadata
 
 	/** @brief 玩家角色名 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")
-	FString CharacterName = TEXT("探索者");
+	FString CharacterName;   // [R4] 由内容包 Save.CharacterName.Default 填充
 
 	/** @brief 玩家角色等级 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SaveMetadata")

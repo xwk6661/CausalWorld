@@ -345,6 +345,7 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 	// --- Group B: Pipeline A (QuestArbiter) + Pipeline B (NPCStrategyService) 在软预算口径内协同 ---
 	FABMetrics GroupB;
 	int32 BudgetCapB = 24;
+	int32 GroupB_SalvageCount = 0;   // [R2] B 组 Salvage 兜底分支计数（期望 0）
 	{
 		// [P1-3] Group B 必须走真实 LiveLLM；未配置 key 直接 FAIL（不允许静默回落合成数据）
 		CWBenchmarkWP08Detail::SetCognitiveModeConsole(0);
@@ -483,6 +484,24 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 			CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
 			return false;
 		}
+
+		// [R2] 4D 门禁零逃逸：B 组落账分支必须全部来自真实 4D-Approved，而非 Salvage 兜底。
+		//      旧口径只能靠 uplift 差值间接推断，此处直接统计遥测摘要。
+		for (const FCWQuestArbiterTelemetryRecord& Rec : Arbiter->GetTelemetryHistory())
+		{
+			if (Rec.Summary.Contains(TEXT("Salvage")))
+			{
+				++GroupB_SalvageCount;
+			}
+		}
+		if (GroupB_SalvageCount > 0)
+		{
+			UE_LOG(LogCW, Error,
+				TEXT("[WP08 FAIL] Group B 出现 %d 条 Salvage 兜底分支，LiveLLM 产出未全数通过 4D 门禁。"),
+				GroupB_SalvageCount);
+			CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
+			return false;
+		}
 	}
 
 	// [P1-3] 收尾复位，避免污染后续无头套件的 Mode 状态
@@ -499,13 +518,13 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 		"{\n"
 		"  \"Scenario\": \"wp08_strategy_ab\",\n"
 		"  \"Status\": \"%s\",\n"
-		"  \"BudgetGovernance\": { \"SessionSoftBudgetCap\": %d, \"GroupB_CombinedCalls\": %d, \"WithinBudget\": %s },\n"
+		"  \"BudgetGovernance\": { \"SessionSoftBudgetCap\": %d, \"GroupB_CombinedCalls\": %d, \"WithinBudget\": %s, \"GroupB_SalvageCount\": %d },\n"
 		"  \"GroupA_DeterministicOnly\": { \"PresetQuests\": %d, \"DynamicBranches\": %d, \"PlayableDynamicHooks\": %d, \"SocialDealsAndRumors\": %d, \"AlternativeResolutions\": %d, \"LLMCalls\": %d },\n"
 		"  \"GroupB_DualPipelineAB\":    { \"PresetQuests\": %d, \"DynamicBranches\": %d, \"PlayableDynamicHooks\": %d, \"SocialDealsAndRumors\": %d, \"AlternativeResolutions\": %d, \"LLMCalls\": %d },\n"
 		"  \"UpliftDelta\": { \"DynamicBranchDelta\": %d, \"PlayableHookDelta\": %d, \"SocialStrategyDelta\": %d, \"AlternativeResolutionDelta\": %d }\n"
 		"}\n"),
 		bABUpliftOk ? TEXT("PASS") : TEXT("FAIL"),
-		BudgetCapB, GroupB.CombinedLLMCalls, (GroupB.CombinedLLMCalls <= BudgetCapB) ? TEXT("true") : TEXT("false"),
+		BudgetCapB, GroupB.CombinedLLMCalls, (GroupB.CombinedLLMCalls <= BudgetCapB) ? TEXT("true") : TEXT("false"), GroupB_SalvageCount,
 		GroupA.PresetQuestsTracked, GroupA.DynamicBranchesApproved, GroupA.PlayableDynamicHooks, GroupA.SocialDealsOrRumorStrategies, GroupA.AlternativeResolutions, GroupA.CombinedLLMCalls,
 		GroupB.PresetQuestsTracked, GroupB.DynamicBranchesApproved, GroupB.PlayableDynamicHooks, GroupB.SocialDealsOrRumorStrategies, GroupB.AlternativeResolutions, GroupB.CombinedLLMCalls,
 		GroupB.DynamicBranchesApproved - GroupA.DynamicBranchesApproved,

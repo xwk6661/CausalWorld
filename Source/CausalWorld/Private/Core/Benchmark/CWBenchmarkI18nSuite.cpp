@@ -28,6 +28,14 @@ namespace CWBenchmarkI18nDetail
 		TEXT("Notify.GateReleased"),
 		TEXT("Bark.TwoBeat.CellarLedgerDone"),
 		TEXT("HUD.Dialogue.FireplaceSubtitle"),
+		// [R4] 同族文案收尾后的新增键（方位词 / 对话动作族 / 存档角色名）
+		TEXT("HUD.Compass.Dir.N"),
+		TEXT("HUD.Compass.Dir.NW"),
+		TEXT("HUD.Dialogue.Action.Leave"),
+		TEXT("HUD.Dialogue.Action.Burn"),
+		TEXT("HUD.Dialogue.Badge.Fireplace"),
+		TEXT("HUD.Dialogue.Container.Remain"),
+		TEXT("Save.CharacterName.Default"),
 	};
 
 	static UCWSceneDefinitionDataAsset* LoadPack(UObject* Outer, const TCHAR* RelativePath)
@@ -40,6 +48,36 @@ namespace CWBenchmarkI18nDetail
 			UE_LOG(LogCW, Error, TEXT("[WP10 FAIL] 内容包加载失败 (%s): %s"), RelativePath, *Error);
 		}
 		return Def;
+	}
+
+	/**
+	 * @brief [R3] 权威判定前置冒烟：包内「具备 EnforceLaw 能力位 ⇔ 被判定为权威」必须等价
+	 * @note 这是 IsNPCAuthority 单入口的契约级断言，覆盖两包全部具身 NPC
+	 */
+	static bool SmokeAuthorityPerNPC(const UCWContentRegistrySubsystem* Registry, const TCHAR* PackLabel, int32& OutChecked)
+	{
+		OutChecked = 0;
+		bool bAllMatch = true;
+		for (const TPair<FName, FCWSceneNPCSpec>& Pair : Registry->GetNPCSpecMap())
+		{
+			const FCWSceneNPCSpec& Spec = Pair.Value;
+			const bool bExpected = Spec.Capabilities.Contains(FName(TEXT("EnforceLaw")));
+			const bool bActual = Registry->IsNPCAuthority(Spec.NPCID, Spec.FactionTag, Spec.Capabilities);
+			++OutChecked;
+			if (bActual != bExpected)
+			{
+				UE_LOG(LogCW, Error,
+					TEXT("[WP10 FAIL R3] %s NPC %s 权威判定与能力位不一致 (EnforceLaw=%d, IsAuthority=%d)"),
+					PackLabel, *Spec.NPCID.ToString(), bExpected ? 1 : 0, bActual ? 1 : 0);
+				bAllMatch = false;
+			}
+		}
+		if (OutChecked == 0)
+		{
+			UE_LOG(LogCW, Error, TEXT("[WP10 FAIL R3] %s 未解析到任何 NPC 规格，冒烟无意义"), PackLabel);
+			bAllMatch = false;
+		}
+		return bAllMatch;
 	}
 
 	/** 校验必备文案键非空 */
@@ -141,8 +179,14 @@ bool UCWBenchmarkI18nSuite::RunI18nSuite(UCWBenchmarkRunner* Runner)
 			}
 		}
 
-		UE_LOG(LogCW, Display, TEXT("  ✔ A. BlackRiverTrade: Landmarks=4 | 哨卡解析=%s | 默认回落=%s | 权威角色冒烟 PASS"),
-			*AtCheckpoint, *FarAway);
+		int32 AChecked = 0;
+		if (!CWBenchmarkI18nDetail::SmokeAuthorityPerNPC(Registry, TEXT("BlackRiverTrade"), AChecked))
+		{
+			return false;
+		}
+
+		UE_LOG(LogCW, Display, TEXT("  ✔ A. BlackRiverTrade: Landmarks=4 | 哨卡解析=%s | 默认回落=%s | 权威冒烟 %d NPC PASS"),
+			*AtCheckpoint, *FarAway, AChecked);
 	}
 
 	// =========================================================================
@@ -197,8 +241,14 @@ bool UCWBenchmarkI18nSuite::RunI18nSuite(UCWBenchmarkRunner* Runner)
 			return false;
 		}
 
-		UE_LOG(LogCW, Display, TEXT("  ✔ B. MirehavenAbbey: Landmarks=5 | 大堂解析=%s | 默认回落=%s | 场景隔离 PASS"),
-			*AtGreatHall, *FarAway);
+		int32 BChecked = 0;
+		if (!CWBenchmarkI18nDetail::SmokeAuthorityPerNPC(Registry, TEXT("MirehavenAbbey"), BChecked))
+		{
+			return false;
+		}
+
+		UE_LOG(LogCW, Display, TEXT("  ✔ B. MirehavenAbbey: Landmarks=5 | 大堂解析=%s | 默认回落=%s | 权威冒烟 %d NPC PASS"),
+			*AtGreatHall, *FarAway, BChecked);
 	}
 
 	// =========================================================================

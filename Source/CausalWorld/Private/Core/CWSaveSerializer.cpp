@@ -274,7 +274,9 @@ bool UCWSaveSerializer::SaveGame(UCWSaveManager* Manager, const FString& SlotNam
 	HeaderObj->SetStringField(TEXT("DateFormatted"), FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S")));
 	HeaderObj->SetNumberField(TEXT("PlayTimeSeconds"), Manager->AccumulatedPlayTime);
 	HeaderObj->SetStringField(TEXT("PlayTimeFormatted"), Manager->FormatPlayTime(Manager->AccumulatedPlayTime));
-	HeaderObj->SetStringField(TEXT("CharacterName"), TEXT("主角"));
+	HeaderObj->SetStringField(TEXT("CharacterName"),
+		UCWContentRegistrySubsystem::ResolveMetadataString(
+			Manager, FName(TEXT("Save.CharacterName.Default")), TEXT("Wanderer")));
 	HeaderObj->SetNumberField(TEXT("CharacterLevel"), PlayerRec.CharacterLevel);
 	HeaderObj->SetNumberField(TEXT("Health"), PlayerRec.CurrentHealth);
 	HeaderObj->SetNumberField(TEXT("MaxHealth"), 80.0f + (PlayerRec.Endurance * 20.0f));

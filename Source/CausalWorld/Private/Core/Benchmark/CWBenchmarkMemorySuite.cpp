@@ -259,6 +259,56 @@ bool UCWBenchmarkMemorySuite::RunMemorySuite(UCWBenchmarkRunner* Runner)
 		return false;
 	}
 
+	// =========================================================================
+	// Part 8 [R5]: 结构化 Unknown 施害者实弹用例（黑河夜袭：只见「一名穿制服的人」）
+	// =========================================================================
+	{
+		UCWWorldSimulation* R5Sim = Owner ? Owner->WorldSimulation : nullptr;
+		UCWKnowledgePropagationSubsystem* R5Bus = World ? World->GetSubsystem<UCWKnowledgePropagationSubsystem>() : nullptr;
+		if (!R5Sim || !R5Bus)
+		{
+			UE_LOG(LogCW, Error, TEXT("[R5 FAIL] 世界模拟器或知识传播子系统缺失"));
+			return false;
+		}
+
+		const FGameplayTag AssaultTag = FGameplayTag::RequestGameplayTag(TEXT("Act.Crime.Assault"), false);
+		const FCWWorldEvent NightAssault = R5Sim->EmitEvent(
+			AssaultTag,
+			/*InstigatorID*/ NAME_None,
+			/*TargetID*/ FName(TEXT("NPC_SmugglerRolf")),
+			TEXT("{}"),
+			/*bInstigatorUnidentified*/ true,
+			/*FactionInstigator*/ FName(TEXT("Faction.Lordship")));
+
+		if (!NightAssault.bInstigatorUnidentified || NightAssault.FactionInstigator != FName(TEXT("Faction.Lordship")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[R5 FAIL] 事件未携带结构化归因字段 (Unidentified=%d Faction=%s)"),
+				NightAssault.bInstigatorUnidentified ? 1 : 0, *NightAssault.FactionInstigator.ToString());
+			return false;
+		}
+
+		FName BeliefKey;
+		FString BeliefValue;
+		R5Bus->ResolveDefaultBeliefForEvent(NightAssault, BeliefKey, BeliefValue);
+		const FName ExpectedKey(TEXT("Belief.Witnessed.Act_Crime_Assault.Unknown@Faction.Lordship"));
+		if (BeliefKey != ExpectedKey)
+		{
+			UE_LOG(LogCW, Error, TEXT("[R5 FAIL] 信念键非派系归因形态: 期望 %s 实为 %s"),
+				*ExpectedKey.ToString(), *BeliefKey.ToString());
+			return false;
+		}
+
+		const FCWStructuredPredicate Pred =
+			UCWKnowledgePropagationSubsystem::ResolveDefaultPredicateForEvent(NightAssault, BeliefKey);
+		if (Pred.SubjectID != FName(TEXT("Faction.Lordship")))
+		{
+			UE_LOG(LogCW, Error, TEXT("[R5 FAIL] 信念 Subject 未路由到派系实体: %s"), *Pred.SubjectID.ToString());
+			return false;
+		}
+
+		UE_LOG(LogCW, Display, TEXT("[R5 PASS] Unknown@Faction.Lordship 归因路由（事件字段 + 信念键 + Subject 三验）"));
+	}
+
 	UE_LOG(LogCW, Display, TEXT("[WP06 PASS] Three-Tier Memory, 72h Relevance Retrieval, Closed Predicate Propagation & Lossless Save/Load Verified!"));
 	return true;
 }

@@ -335,6 +335,11 @@ public:
 	// ---------------------------------------------------------------------------
 	// 语义载荷背包 (随身携带的实体道具、线索与事实)
 	// ---------------------------------------------------------------------------
+	/**
+	 * @deprecated [R5] 死存储：全仓零调用方（权威载体为 WorldState 容器/全局事实）。
+	 * 计划 v4.2 移除；保留一版用于存档字段兼容。
+	 */
+	UE_DEPRECATED(5.6, "[R5] Dead storage (zero callers); scheduled removal in v4.2")
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Payloads")
 	TArray<FCWSemanticEntry> SemanticEntries;
 
@@ -388,8 +393,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Memory")
 	void ArchiveSettledMemories(FName QuestID, class UCWWorldSimulation* WorldSimulation);
 
-	/** 添加语义载荷条目 */
-	UFUNCTION(BlueprintCallable, Category = "Payloads")
+	/** @deprecated [R5] 请改用 UCWWorldSimulation::AddGlobalFact（v4.2 移除） */
+	UE_DEPRECATED(5.6, "[R5] Use UCWWorldSimulation::AddGlobalFact; scheduled removal in v4.2")
+	UFUNCTION(BlueprintCallable, Category = "Payloads", meta = (DeprecatedFunction, DeprecationMessage = "Use UCWWorldSimulation::AddGlobalFact"))
 	void AddSemanticPayload(const FCWSemanticEntry& Entry);
 
 	/**

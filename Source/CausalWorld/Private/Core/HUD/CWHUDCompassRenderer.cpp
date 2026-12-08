@@ -48,31 +48,58 @@ void UCWHUDCompassRenderer::DrawCompassBar(ACWHUD* HUD, float CenterX, float Top
 	HUD->DrawLine(CenterX, TopY + HUD->CompassHeight, CenterX, TopY + HUD->CompassHeight + 7.0f, FLinearColor(1.0f, 0.85f, 0.25f, 1.0f), 2.0f);
 
 	// 4. Eight cardinal & intercardinal ticks
+	// [R4] 方位词改为内容包 MetadataStrings 驱动（HUD.Compass.Dir.*），
+	//      渲染器按「注册表 + 包 ID」缓存一次，避免每帧查表；北向高亮改由索引判定而非文案比较。
 	struct FHeadingDef
 	{
-		const TCHAR* Label;
-		float Angle;
-		bool bMajor;
+		FString Label;
+		float Angle = 0.0f;
+		bool bMajor = false;
+		bool bIsNorth = false;
 	};
 
-	static const FHeadingDef Headings[] = {
-		{ TEXT("北"),   0.0f,   true },
-		{ TEXT("东北"),  45.0f,  false },
-		{ TEXT("东"),   90.0f,  true },
-		{ TEXT("东南"),  135.0f, false },
-		{ TEXT("南"),   180.0f, true },
-		{ TEXT("西南"),  -135.0f,false },
-		{ TEXT("西"),   -90.0f, true },
-		{ TEXT("西北"),  -45.0f, false },
+	static const TCHAR* HeadingKeys[] = {
+		TEXT("HUD.Compass.Dir.N"),  TEXT("HUD.Compass.Dir.NE"), TEXT("HUD.Compass.Dir.E"),  TEXT("HUD.Compass.Dir.SE"),
+		TEXT("HUD.Compass.Dir.S"),  TEXT("HUD.Compass.Dir.SW"), TEXT("HUD.Compass.Dir.W"),  TEXT("HUD.Compass.Dir.NW")
 	};
+	static const TCHAR* HeadingFallbacks[] = {
+		TEXT("N"), TEXT("NE"), TEXT("E"), TEXT("SE"), TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW")
+	};
+	static const float HeadingAngles[] = { 0.0f, 45.0f, 90.0f, 135.0f, 180.0f, -135.0f, -90.0f, -45.0f };
+	static const bool HeadingMajor[] = { true, false, true, false, true, false, true, false };
 
-	for (const FHeadingDef& H : Headings)
+	const UCWContentRegistrySubsystem* HeadingRegistry = UCWContentRegistrySubsystem::Get(HUD);
+	static TWeakObjectPtr<const UCWContentRegistrySubsystem> CachedHeadingRegistry;
+	static FName CachedHeadingPackID = NAME_None;
+	static TArray<FHeadingDef> CachedHeadings;
+
+	const FName CurrentPackID = HeadingRegistry ? HeadingRegistry->GetActivePackID() : NAME_None;
+	if (CachedHeadings.Num() != 8 ||
+		CachedHeadingRegistry.Get() != HeadingRegistry ||
+		CachedHeadingPackID != CurrentPackID)
+	{
+		CachedHeadings.Reset(8);
+		for (int32 Idx = 0; Idx < 8; ++Idx)
+		{
+			FHeadingDef Def;
+			Def.Label = UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(HeadingKeys[Idx]), HeadingFallbacks[Idx]);
+			Def.Angle = HeadingAngles[Idx];
+			Def.bMajor = HeadingMajor[Idx];
+			Def.bIsNorth = (Idx == 0);
+			CachedHeadings.Add(MoveTemp(Def));
+		}
+		CachedHeadingRegistry = HeadingRegistry;
+		CachedHeadingPackID = CurrentPackID;
+	}
+
+	for (const FHeadingDef& H : CachedHeadings)
 	{
 		float ScreenX = 0.0f;
 		if (HUD->CalculateCompassPosition(CenterX, HUD->CompassWidth, HUD->CompassHalfFOV, CameraYaw, H.Angle, ScreenX))
 		{
 			const float TickHeight = H.bMajor ? 8.0f : 4.0f;
-			const bool bIsNorth = (FCString::Strcmp(H.Label, TEXT("北")) == 0);
+			const bool bIsNorth = H.bIsNorth;
 			const FLinearColor TickCol = bIsNorth ? FLinearColor(1.0f, 0.3f, 0.3f, 1.0f) : FLinearColor(0.7f, 0.8f, 0.9f, 0.8f);
 
 			HUD->DrawLine(ScreenX, TopY, ScreenX, TopY + TickHeight, TickCol, 1.0f);

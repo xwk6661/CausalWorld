@@ -101,6 +101,17 @@ public:
 	/** @brief 判定 NPC 是否具备权威/执法身份 */
 	static bool IsAuthorityNPC(const ACWNPCCharacter* NPC);
 
+	/**
+	 * @brief [R5] 目击信念键解析（纯函数，无副作用）
+	 *
+	 * 结构化归因契约：身份未识别但有派系归因时产出 `...Unknown@Faction.X`，
+	 * 供派系路由与回归断言共用同一口径。
+	 */
+	void ResolveDefaultBeliefForEvent(const FCWWorldEvent& Event, FName& OutBeliefKey, FString& OutBeliefValue) const;
+
+	/** @brief [R5] 目击谓词解析（纯静态）：未识别施害者时 Subject 落到派系实体 */
+	static FCWStructuredPredicate ResolveDefaultPredicateForEvent(const FCWWorldEvent& Event, FName BeliefKey);
+
 protected:
 	UFUNCTION()
 	void HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent);
@@ -118,8 +129,6 @@ private:
 	TWeakObjectPtr<UCWWorldSimulation> BoundSimulation;
 
 	bool IsPropagatableEventTag(const FGameplayTag& EventTag) const;
-	void ResolveDefaultBeliefForEvent(const FCWWorldEvent& Event, FName& OutBeliefKey, FString& OutBeliefValue) const;
-	static FCWStructuredPredicate ResolveDefaultPredicateForEvent(const FCWWorldEvent& Event, FName BeliefKey);
 	FVector ResolveEventWorldLocation(const FCWWorldEvent& Event) const;
 	ACWNPCCharacter* FindNPCByID(FName TargetNPCID) const;
 };

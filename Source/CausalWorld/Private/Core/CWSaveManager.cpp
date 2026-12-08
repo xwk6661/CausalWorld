@@ -231,7 +231,9 @@ bool UCWSaveManager::ReadSaveHeader(const FString& FilePath, FCWSaveSlotMetadata
 	}
 	OutMeta.LocationName = UCWContentRegistrySubsystem::ResolveMetadataString(
 		this, FName(TEXT("Save.LocationName.Default")), TEXT("TownArea"));
-	OutMeta.CharacterName = TEXT("探索者");
+	// [R4] 角色默认名由内容包提供（各场景可差异化），缺省为 locale 中性兜底
+	OutMeta.CharacterName = UCWContentRegistrySubsystem::ResolveMetadataString(
+		this, FName(TEXT("Save.CharacterName.Default")), TEXT("Wanderer"));
 	OutMeta.CharacterLevel = 1;
 	OutMeta.Health = 100.f;
 	OutMeta.MaxHealth = 100.f;

@@ -120,6 +120,21 @@ namespace
 	}
 }
 
+namespace CWHUDDialogueOverlayDetail
+{
+	/**
+	 * @brief [R4] 运行期模板填充：内容包文案含 %d / %s 占位，UE 5.6 的 FString::Printf
+	 *        对运行期格式串启用格式串校验（要求编译期字面量），故改用显式替换。
+	 */
+	static FString FillTemplate(const FString& Template, const FString& Arg)
+	{
+		FString Out = Template;
+		Out.ReplaceInline(TEXT("%d"), *Arg);
+		Out.ReplaceInline(TEXT("%s"), *Arg);
+		return Out;
+	}
+}
+
 void UCWHUDDialogueOverlay::RebuildSceneInteractableOptions(ACWHUD* HUD)
 {
 	if (!HUD)
@@ -143,10 +158,13 @@ void UCWHUDDialogueOverlay::RebuildSceneInteractableOptions(ACWHUD* HUD)
 	if (!Target->bHasBeenInvestigated && !Target->InvestigationResultText.IsEmpty())
 	{
 		HUD->SceneDialogueActionIDs.Add(FName(TEXT("Investigate")));
+		// [R4] 动作标签/分类标签走内容包（HUD.Dialogue.Action.*）
 		HUD->SceneDialogueActionLabels.Add(Target->InvestigationPromptText.IsEmpty()
-			? TEXT("仔细勘验周边与细节痕迹")
+			? UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.Action.Investigate")), TEXT("Inspect surroundings"))
 			: Target->InvestigationPromptText.ToString());
-		HUD->SceneDialogueActionTags.Add(TEXT("现场调查"));
+		HUD->SceneDialogueActionTags.Add(UCWContentRegistrySubsystem::ResolveMetadataString(
+			HUD, FName(TEXT("HUD.Dialogue.Tag.Investigate")), TEXT("Investigation")));
 	}
 
 	if (Target->IsContainerLikeType())
@@ -157,13 +175,22 @@ void UCWHUDDialogueOverlay::RebuildSceneInteractableOptions(ACWHUD* HUD)
 			HUD->SceneDialogueActionIDs.Add(FName(TEXT("OpenContainer")));
 			if (Target->InteractableType == ECWInteractableType::Corpse)
 			{
-				HUD->SceneDialogueActionLabels.Add(FString::Printf(TEXT("翻检随身遗物与行囊 (剩余 %d 件)"), RemCount));
+				HUD->SceneDialogueActionLabels.Add(CWHUDDialogueOverlayDetail::FillTemplate(
+					UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Dialogue.Action.OpenContainer.Remain")),
+						TEXT("Search remains and pack (%d left)")),
+					FString::FromInt(RemCount)));
 			}
 			else
 			{
-				HUD->SceneDialogueActionLabels.Add(FString::Printf(TEXT("打开箱子查看内部物品 (剩余 %d 件)"), RemCount));
+				HUD->SceneDialogueActionLabels.Add(CWHUDDialogueOverlayDetail::FillTemplate(
+					UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Dialogue.Action.OpenContainer.Box")),
+						TEXT("Open the box (%d left)")),
+					FString::FromInt(RemCount)));
 			}
-			HUD->SceneDialogueActionTags.Add(TEXT("打开容器"));
+			HUD->SceneDialogueActionTags.Add(UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.Tag.OpenContainer")), TEXT("Container")));
 		}
 	}
 	else if (Target->InteractableType == ECWInteractableType::Fireplace && WS)
@@ -189,15 +216,20 @@ void UCWHUDDialogueOverlay::RebuildSceneInteractableOptions(ACWHUD* HUD)
 			if (WS->HasItem(PlayerInv, BurnItemID, 1))
 			{
 				HUD->SceneDialogueActionIDs.Add(FName(*FString::Printf(TEXT("Burn_%s"), *BurnItemID.ToString())));
-				HUD->SceneDialogueActionLabels.Add(FString::Printf(TEXT("将【%s】投入烈火彻底焚毁"),
-					*FCWItemUtils::GetItemDisplayName(BurnItemID).ToString()));
-				HUD->SceneDialogueActionTags.Add(TEXT("销毁物证"));
+				HUD->SceneDialogueActionLabels.Add(CWHUDDialogueOverlayDetail::FillTemplate(
+					UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Dialogue.Action.Burn")),
+						TEXT("Burn [%s] in the fire")),
+					FCWItemUtils::GetItemDisplayName(BurnItemID).ToString()));
+				HUD->SceneDialogueActionTags.Add(UCWContentRegistrySubsystem::ResolveMetadataString(
+					HUD, FName(TEXT("HUD.Dialogue.Tag.Burn")), TEXT("DestroyEvidence")));
 			}
 		}
 	}
 
 	HUD->SceneDialogueActionIDs.Add(FName(TEXT("Leave")));
-	HUD->SceneDialogueActionLabels.Add(TEXT("起身离开"));
+	HUD->SceneDialogueActionLabels.Add(UCWContentRegistrySubsystem::ResolveMetadataString(
+		HUD, FName(TEXT("HUD.Dialogue.Action.Leave")), TEXT("Leave")));
 	HUD->SceneDialogueActionTags.Add(TEXT(""));
 }
 
@@ -666,16 +698,24 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		const int32 RemItems = Target->GetRemainingContainerItemCount(GM ? GM->WorldState : nullptr);
 
 		DisplayTitle = Target->DisplayName.IsEmpty() ? Target->InteractableID.ToString() : Target->DisplayName.ToString();
+		// [R4] 徽章字与容器/尸体字幕模板一并走内容包，避免同族残留
 		if (Target->InteractableType == ECWInteractableType::Corpse)
 		{
-			BadgeChar = TEXT("尸");
+			BadgeChar = UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.Badge.Corpse")), TEXT("C"));
 			SubtitleStr = RemItems > 0
-				? FString::Printf(TEXT("现场勘验  ·  可翻检 %d 件物品"), RemItems)
-				: TEXT("现场勘验  ·  随身已空");
+				? CWHUDDialogueOverlayDetail::FillTemplate(
+					UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Dialogue.Corpse.Remain")),
+						TEXT("On-site inspection · %d item(s) to search")),
+					FString::FromInt(RemItems))
+				: UCWContentRegistrySubsystem::ResolveMetadataString(
+					HUD, FName(TEXT("HUD.Dialogue.Corpse.Empty")), TEXT("On-site inspection · empty"));
 		}
 		else if (Target->InteractableType == ECWInteractableType::Fireplace)
 		{
-			BadgeChar = TEXT("炉");
+			BadgeChar = UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.Badge.Fireplace")), TEXT("F"));
 			// [P0-2] 字幕来自内容包（修道院/营地场景各自取值）
 			SubtitleStr = UCWContentRegistrySubsystem::ResolveMetadataString(
 				HUD, FName(TEXT("HUD.Dialogue.FireplaceSubtitle")),
@@ -683,10 +723,16 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		}
 		else
 		{
-			BadgeChar = TEXT("箱");
+			BadgeChar = UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.Badge.Container")), TEXT("B"));
 			SubtitleStr = RemItems > 0
-				? FString::Printf(TEXT("容器查探  ·  内含 %d 件物品"), RemItems)
-				: TEXT("容器查探  ·  箱内已空");
+				? CWHUDDialogueOverlayDetail::FillTemplate(
+					UCWContentRegistrySubsystem::ResolveMetadataString(
+						HUD, FName(TEXT("HUD.Dialogue.Container.Remain")),
+						TEXT("Container search · %d item(s) inside")),
+					FString::FromInt(RemItems))
+				: UCWContentRegistrySubsystem::ResolveMetadataString(
+					HUD, FName(TEXT("HUD.Dialogue.Container.Empty")), TEXT("Container search · empty"));
 		}
 	}
 	else
@@ -1047,11 +1093,16 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		if (bIsSceneInteractableMode && CustomRightTags.IsValidIndex(ChoiceIdx) && !CustomRightTags[ChoiceIdx].IsEmpty())
 		{
 			TagStr = CustomRightTags[ChoiceIdx];
-			if (TagStr == TEXT("打开容器"))
+			// [R4] 标签着色比较同样取内容包文案，避免与 JSON 值脱钩
+			const FString TagOpenContainer = UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.Tag.OpenContainer")), TEXT("Container"));
+			const FString TagBurn = UCWContentRegistrySubsystem::ResolveMetadataString(
+				HUD, FName(TEXT("HUD.Dialogue.Tag.Burn")), TEXT("DestroyEvidence"));
+			if (TagStr == TagOpenContainer)
 			{
 				TagCol = FLinearColor(1.0f, 0.85f, 0.28f);
 			}
-			else if (TagStr == TEXT("销毁物证"))
+			else if (TagStr == TagBurn)
 			{
 				TagCol = FLinearColor(1.0f, 0.45f, 0.22f);
 			}
