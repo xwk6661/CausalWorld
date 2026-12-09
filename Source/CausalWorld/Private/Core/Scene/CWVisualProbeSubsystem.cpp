@@ -33,6 +33,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMeshActor.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "UnrealClient.h"
 #include "GameFramework/PlayerStart.h"
@@ -569,15 +570,25 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 		World->GetTimerManager().SetTimer(Handle, MoveTemp(Fn), Delay, false);
 	};
 
-	auto AimCamera = [WeakPC](ACameraActor* Cam, const FVector& Loc, const FRotator& Rot)
+	auto AimCamera = [WeakPC](ACameraActor* Cam, const FVector& Loc, const FRotator& Rot,
+		float FieldOfView = 72.0f)
 	{
 		if (!WeakPC.IsValid() || !Cam) { return; }
 		Cam->SetActorLocationAndRotation(Loc, Rot);
+		if (UCameraComponent* CameraComponent = Cam->GetCameraComponent())
+		{
+			CameraComponent->SetProjectionMode(ECameraProjectionMode::Perspective);
+			CameraComponent->SetFieldOfView(FieldOfView);
+		}
 		WeakPC->SetViewTarget(Cam);
 	};
 
 	ACameraActor* Camera = World->SpawnActor<ACameraActor>(FVector(0.0f, 100.0f, 2600.0f), FRotator(-89.0f, 0.0f, 0.0f));
 	TWeakObjectPtr<ACameraActor> WeakCam(Camera);
+	if (Camera && Camera->GetCameraComponent())
+	{
+		Camera->GetCameraComponent()->SetFieldOfView(72.0f);
+	}
 
 	ScheduleAt(0.8f, [WeakChar, WeakPC]()
 	{
@@ -589,45 +600,51 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 
 	ScheduleAt(1.6f, [WeakCam, AimCamera]()
 	{
-		AimCamera(WeakCam.Get(), FVector(0.0f, 100.0f, 2850.0f), FRotator(-89.0f, 0.0f, 0.0f));
+		AimCamera(WeakCam.Get(), FVector(0.0f, 80.0f, 6000.0f), FRotator(-89.0f, 0.0f, 0.0f), 68.0f);
+		if (ACameraActor* Cam = WeakCam.Get())
+		{
+			if (UCameraComponent* CameraComponent = Cam->GetCameraComponent())
+			{
+				CameraComponent->SetProjectionMode(ECameraProjectionMode::Orthographic);
+				CameraComponent->SetOrthoWidth(15000.0f);
+			}
+		}
 	});
 	ScheduleAt(2.15f, [Snapshot]() { Snapshot(TEXT("02_TopDown_Overview")); });
 
 	ScheduleAt(2.4f, [WeakCam, AimCamera]()
 	{
-		AimCamera(WeakCam.Get(), FVector(0.0f, 1150.0f, 420.0f), FRotator(-8.0f, 90.0f, 0.0f));
+		AimCamera(WeakCam.Get(), FVector(2300.0f, 3850.0f, 880.0f), FRotator(-14.0f, -160.0f, 0.0f), 72.0f);
 	});
 	ScheduleAt(2.95f, [Snapshot]() { Snapshot(TEXT("03_LordCheckpoint")); });
 
 	ScheduleAt(3.2f, [WeakCam, AimCamera]()
 	{
-		AimCamera(WeakCam.Get(), FVector(900.0f, 300.0f, 380.0f), FRotator(-9.0f, 0.0f, 0.0f));
+		AimCamera(WeakCam.Get(), FVector(2100.0f, -850.0f, 740.0f), FRotator(-10.0f, 90.0f, 0.0f), 72.0f);
 	});
 	ScheduleAt(3.75f, [Snapshot]() { Snapshot(TEXT("04_CaravanCamp")); });
 
 	ScheduleAt(4.0f, [WeakCam, AimCamera]()
 	{
-		AimCamera(WeakCam.Get(), FVector(-900.0f, 300.0f, 380.0f), FRotator(-9.0f, 180.0f, 0.0f));
+		AimCamera(WeakCam.Get(), FVector(-2100.0f, 1300.0f, 430.0f), FRotator(-14.0f, -90.0f, 0.0f), 72.0f);
 	});
 	ScheduleAt(4.55f, [Snapshot]() { Snapshot(TEXT("05_HerbalistShed")); });
 
 	ScheduleAt(4.8f, [WeakCam, AimCamera]()
 	{
-		AimCamera(WeakCam.Get(), FVector(600.0f, -950.0f, 420.0f), FRotator(-14.0f, -90.0f, 0.0f));
+		AimCamera(WeakCam.Get(), FVector(0.0f, -1300.0f, 1000.0f), FRotator(-24.0f, -75.0f, 0.0f), 74.0f);
 	});
 	ScheduleAt(5.35f, [Snapshot]() { Snapshot(TEXT("06_RiverDock")); });
 
 	ScheduleAt(5.6f, [WeakCam, AimCamera]()
 	{
-		AimCamera(WeakCam.Get(), FVector(-900.0f, -900.0f, 520.0f), FRotator(-12.0f, 48.0f, 0.0f));
+		AimCamera(WeakCam.Get(), FVector(0.0f, -1480.0f, 720.0f), FRotator(-13.0f, 90.0f, 0.0f), 72.0f);
 	});
 	ScheduleAt(6.15f, [Snapshot]() { Snapshot(TEXT("07_MarketApproach")); });
 
 	ScheduleAt(6.4f, [WeakChar, WeakPC, WeakThis]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) { return; }
-		WeakPC->SetViewTarget(WeakChar.Get());
-		WeakPC->SetControlRotation(FRotator(-6.0f, 80.0f, 0.0f));
 		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
 		{
 			for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)

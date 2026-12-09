@@ -4,8 +4,8 @@
   "SceneName": "黑河商路：十字河湾",
   "PlayerStart": {
     "Location": [
-      -200,
-      -900,
+      40,
+      -1050,
       100
     ],
     "Yaw": 80
@@ -2282,8 +2282,8 @@
       "DisplayName": "商队护卫·加雷斯",
       "Faction": "Faction.Caravan",
       "Location": [
-        1900,
-        520,
+        1980,
+        470,
         96
       ],
       "Yaw": 225,
@@ -2406,30 +2406,30 @@
           "PackageType": "Patrol",
           "Priority": 14,
           "AnchorLocation": [
-            1900,
-            520,
+            1980,
+            470,
             96
           ],
           "AcceptanceRadius": 120,
           "PatrolWaypoints": [
             [
-              1900,
-              520,
+              1980,
+              470,
               96
             ],
             [
               2350,
-              520,
+              470,
               96
             ],
             [
               2350,
-              100,
+              390,
               96
             ],
             [
-              1900,
-              100,
+              1980,
+              390,
               96
             ]
           ]
@@ -2444,8 +2444,8 @@
         ],
         "ZoneRadius": 300,
         "GuardHomeAnchor": [
-          1900,
-          520,
+          1980,
+          470,
           96
         ],
         "LeashDistance": 700,
@@ -3088,8 +3088,8 @@
       "DisplayName": "暗桩货台",
       "InteractVerb": "翻找",
       "Location": [
-        2320,
-        140,
+        2360,
+        200,
         0
       ],
       "Yaw": 180,
@@ -3184,7 +3184,7 @@
         -220,
         0
       ],
-      "Yaw": 0,
+      "Yaw": 90,
       "InvestigationFactID": "Fact.BlackRiver.NoticeRead",
       "InspectionLead": "驿集中央立着一块新钉上的领主封锁告示。",
       "InvestigationPrompt": "阅读告示全文",
@@ -3200,7 +3200,7 @@
       "InteractVerb": "查看",
       "Location": [
         -80,
-        160,
+        20,
         0
       ],
       "Yaw": 0,
@@ -3214,12 +3214,12 @@
           "ActionTag": "SO.Work.Counter",
           "LocalOffset": [
             0,
-            0,
+            120,
             96
           ],
           "LocalRotation": [
             0,
-            180,
+            -90,
             0
           ],
           "GestureName": "Working_On_Device",
@@ -3229,13 +3229,13 @@
           "SlotID": "Slot_Market_BrowseA",
           "ActionTag": "SO.Work.Browse",
           "LocalOffset": [
-            120,
+            145,
             0,
             96
           ],
           "LocalRotation": [
             0,
-            180,
+            90,
             0
           ],
           "GestureName": "Standing_Idle",
@@ -3245,13 +3245,13 @@
           "SlotID": "Slot_Market_BrowseB",
           "ActionTag": "SO.Work.Browse",
           "LocalOffset": [
-            -120,
+            -145,
             0,
             96
           ],
           "LocalRotation": [
             0,
-            0,
+            -90,
             0
           ],
           "GestureName": "Standing_Idle",
@@ -3266,7 +3266,7 @@
       "InteractVerb": "查看",
       "Location": [
         -2100,
-        380,
+        200,
         0
       ],
       "Yaw": 0,
@@ -3279,13 +3279,13 @@
           "SlotID": "Slot_Herbalist_Brew",
           "ActionTag": "SO.Work.Brew",
           "LocalOffset": [
+            0,
             120,
-            35,
             96
           ],
           "LocalRotation": [
             0,
-            180,
+            -90,
             0
           ],
           "GestureName": "Working_On_Device",
@@ -3300,7 +3300,7 @@
       "InteractVerb": "查看",
       "Location": [
         220,
-        2140,
+        1980,
         0
       ],
       "Yaw": 180,
@@ -3314,12 +3314,12 @@
           "ActionTag": "SO.Work.Desk",
           "LocalOffset": [
             0,
-            0,
+            -120,
             96
           ],
           "LocalRotation": [
             0,
-            180,
+            90,
             0
           ],
           "GestureName": "Working_On_Device",
@@ -3383,7 +3383,7 @@
         -2620,
         0
       ],
-      "Yaw": 0,
+      "Yaw": 90,
       "bIsLocked": true,
       "RequiredKeyID": "Item_SmuggleToken",
       "bAllowLockpickItem": false,
@@ -4407,8 +4407,8 @@
     {
       "Name": "南岸入站渡口",
       "Center": [
-        -200,
-        -900,
+        40,
+        -1050,
         100
       ],
       "Radius": 650.0

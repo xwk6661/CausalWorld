@@ -1,13 +1,24 @@
 """Bake /Game/Maps/L_BlackRiverTrade from ContentPacks/BlackRiverTrade.json.
 
 The content pack stays the single source of truth for NPC / prop / player-start
-coordinates; this script only authors the surrounding whitebox environment and
+coordinates; this script authors the surrounding whitebox environment and
 spawns static instances that the runtime Find-Or-Spawn pass will re-bind.
+
+The level is deliberately built as a river-crossing settlement rather than a
+single floor plane:
+  * a raised central trade plateau (Z=0) with five functional zones;
+  * a broad north channel, east channel and south harbour carved below it;
+  * stepped / stone-quayed banks, reeds, rocks and water ripples;
+  * a bridge across the north channel and a working pier in the south harbour.
+
+All decorative geometry is baked here; runtime C++ only re-binds interactables
+and NPCs by ID, so no per-level C++ scene builder is required.
 """
 
 import json
 import math
 import os
+import random
 
 import unreal
 
@@ -18,6 +29,8 @@ PACK_PATH = os.path.join(PROJECT_ROOT, "Content", "ContentPacks", "BlackRiverTra
 
 CUBE = "/Engine/BasicShapes/Cube"
 CYLINDER = "/Engine/BasicShapes/Cylinder"
+SPHERE = "/Engine/BasicShapes/Sphere"
+CONE = "/Engine/BasicShapes/Cone"
 
 INTERACTABLE_TYPES = {
     "Generic": "GENERIC",
@@ -29,6 +42,8 @@ INTERACTABLE_TYPES = {
     "WoodDoor": "WOOD_DOOR",
     "VentHatch": "VENT_HATCH",
 }
+
+RNG = random.Random(20261209)
 
 
 def rot(pitch=0.0, yaw=0.0, roll=0.0):
@@ -45,6 +60,13 @@ def load_pack():
 
 
 def ensure_prop_material(mat_name, base_color, roughness=0.8, metallic=0.0):
+    """Create / update a flat-colour material instance.
+
+    M_FlatCol exposes its albedo as ``Base Color`` (with a space), whereas the
+    engine BasicShapeMaterial exposes ``Color``. The old script only wrote
+    ``Color``/``BaseColor``, so every level material silently stayed grey.
+    Set whichever parameter the parent actually exposes.
+    """
     mat_path = f"/Game/Materials/{mat_name}"
     parent_mat = None
     for cand in (
@@ -70,10 +92,24 @@ def ensure_prop_material(mat_name, base_color, roughness=0.8, metallic=0.0):
 
     if mic:
         mic.set_editor_property("parent", parent_mat)
-        unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(mic, "Color", base_color)
-        unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(mic, "BaseColor", base_color)
-        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mic, "Roughness", roughness)
-        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mic, "Metallic", metallic)
+        try:
+            vector_names = {str(n) for n in unreal.MaterialEditingLibrary.get_vector_parameter_names(parent_mat)}
+        except Exception:
+            vector_names = {"Base Color", "Color", "BaseColor"}
+        for param_name in ("Base Color", "BaseColor", "Color"):
+            if param_name in vector_names:
+                unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(
+                    mic, param_name, base_color)
+        try:
+            scalar_names = {str(n) for n in unreal.MaterialEditingLibrary.get_scalar_parameter_names(parent_mat)}
+        except Exception:
+            scalar_names = {"Roughness", "Metallic"}
+        if "Roughness" in scalar_names:
+            unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(
+                mic, "Roughness", roughness)
+        if "Metallic" in scalar_names:
+            unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(
+                mic, "Metallic", metallic)
         unreal.EditorAssetLibrary.save_asset(mat_path)
     return mic
 
@@ -103,30 +139,131 @@ def main():
 
     cube_mesh = unreal.EditorAssetLibrary.load_asset(CUBE)
     cyl_mesh = unreal.EditorAssetLibrary.load_asset(CYLINDER)
+    sphere_mesh = unreal.EditorAssetLibrary.load_asset(SPHERE)
+    cone_mesh = unreal.EditorAssetLibrary.load_asset(CONE)
 
     mats = {
-        "dirt": ensure_prop_material("MI_BlackRiver_Mud", unreal.LinearColor(0.13, 0.105, 0.075, 1.0), 0.95),
-        "dirt_dark": ensure_prop_material("MI_BlackRiver_MudDark", unreal.LinearColor(0.075, 0.06, 0.045, 1.0), 0.96),
-        "road": ensure_prop_material("MI_BlackRiver_Road", unreal.LinearColor(0.18, 0.15, 0.105, 1.0), 0.94),
-        "cobble": ensure_prop_material("MI_BlackRiver_Cobble", unreal.LinearColor(0.16, 0.155, 0.15, 1.0), 0.90),
-        "stone": ensure_prop_material("MI_BlackRiver_Stone", unreal.LinearColor(0.19, 0.185, 0.175, 1.0), 0.88),
-        "stone_dark": ensure_prop_material("MI_BlackRiver_StoneDark", unreal.LinearColor(0.10, 0.10, 0.11, 1.0), 0.88),
-        "timber": ensure_prop_material("MI_BlackRiver_Timber", unreal.LinearColor(0.145, 0.088, 0.048, 1.0), 0.82),
-        "timber_dark": ensure_prop_material("MI_BlackRiver_TimberDark", unreal.LinearColor(0.082, 0.048, 0.026, 1.0), 0.84),
-        "canvas": ensure_prop_material("MI_BlackRiver_Canvas", unreal.LinearColor(0.44, 0.37, 0.24, 1.0), 0.90),
-        "cloth_blue": ensure_prop_material("MI_BlackRiver_ClothBlue", unreal.LinearColor(0.065, 0.13, 0.36, 1.0), 0.88),
-        "cloth_amber": ensure_prop_material("MI_BlackRiver_ClothAmber", unreal.LinearColor(0.42, 0.24, 0.055, 1.0), 0.88),
-        "herb": ensure_prop_material("MI_BlackRiver_HerbGreen", unreal.LinearColor(0.10, 0.27, 0.10, 1.0), 0.92),
-        "water": ensure_prop_material("MI_BlackRiver_Water", unreal.LinearColor(0.018, 0.085, 0.11, 1.0), 0.92, 0.0),
-        "iron": ensure_prop_material("MI_BlackRiver_Iron", unreal.LinearColor(0.13, 0.14, 0.16, 1.0), 0.42, 0.85),
-        "ember": ensure_prop_material("MI_BlackRiver_Ember", unreal.LinearColor(0.95, 0.34, 0.05, 1.0), 0.28),
-        "thatch": ensure_prop_material("MI_BlackRiver_Thatch", unreal.LinearColor(0.27, 0.20, 0.075, 1.0), 0.94),
+        # Ground / terrain
+        "dirt": ensure_prop_material("MI_BlackRiver_Mud", unreal.LinearColor(0.17, 0.135, 0.092, 1.0), 0.96),
+        "dirt_dark": ensure_prop_material("MI_BlackRiver_MudDark", unreal.LinearColor(0.095, 0.072, 0.050, 1.0), 0.97),
+        "mud_wet": ensure_prop_material("MI_BlackRiver_MudWet", unreal.LinearColor(0.085, 0.078, 0.060, 1.0), 0.92),
+        "sand": ensure_prop_material("MI_BlackRiver_Sand", unreal.LinearColor(0.36, 0.30, 0.19, 1.0), 0.95),
+        "grass": ensure_prop_material("MI_BlackRiver_Grass", unreal.LinearColor(0.115, 0.215, 0.075, 1.0), 0.96),
+        "grass_dark": ensure_prop_material("MI_BlackRiver_GrassDark", unreal.LinearColor(0.065, 0.135, 0.052, 1.0), 0.97),
+        "road": ensure_prop_material("MI_BlackRiver_Road", unreal.LinearColor(0.205, 0.172, 0.118, 1.0), 0.95),
+        "road_dark": ensure_prop_material("MI_BlackRiver_RoadDark", unreal.LinearColor(0.135, 0.112, 0.080, 1.0), 0.95),
+        "cobble": ensure_prop_material("MI_BlackRiver_Cobble", unreal.LinearColor(0.205, 0.20, 0.19, 1.0), 0.90),
+        # Stone / timber / cloth
+        "stone": ensure_prop_material("MI_BlackRiver_Stone", unreal.LinearColor(0.235, 0.225, 0.205, 1.0), 0.88),
+        "stone_light": ensure_prop_material("MI_BlackRiver_StoneLight", unreal.LinearColor(0.335, 0.315, 0.275, 1.0), 0.86),
+        "stone_dark": ensure_prop_material("MI_BlackRiver_StoneDark", unreal.LinearColor(0.115, 0.115, 0.120, 1.0), 0.90),
+        "plaster": ensure_prop_material("MI_BlackRiver_Plaster", unreal.LinearColor(0.410, 0.352, 0.260, 1.0), 0.94),
+        "rock": ensure_prop_material("MI_BlackRiver_Rock", unreal.LinearColor(0.235, 0.225, 0.215, 1.0), 0.92),
+        "rock_dark": ensure_prop_material("MI_BlackRiver_RockDark", unreal.LinearColor(0.125, 0.125, 0.135, 1.0), 0.92),
+        "timber": ensure_prop_material("MI_BlackRiver_Timber", unreal.LinearColor(0.235, 0.145, 0.078, 1.0), 0.82),
+        "timber_dark": ensure_prop_material("MI_BlackRiver_TimberDark", unreal.LinearColor(0.115, 0.070, 0.038, 1.0), 0.85),
+        "wood_pale": ensure_prop_material("MI_BlackRiver_WoodPale", unreal.LinearColor(0.355, 0.245, 0.135, 1.0), 0.80),
+        "canvas": ensure_prop_material("MI_BlackRiver_Canvas", unreal.LinearColor(0.545, 0.46, 0.315, 1.0), 0.90),
+        "cloth_blue": ensure_prop_material("MI_BlackRiver_ClothBlue", unreal.LinearColor(0.075, 0.145, 0.385, 1.0), 0.88),
+        "cloth_amber": ensure_prop_material("MI_BlackRiver_ClothAmber", unreal.LinearColor(0.465, 0.275, 0.065, 1.0), 0.88),
+        "cloth_red": ensure_prop_material("MI_BlackRiver_ClothRed", unreal.LinearColor(0.385, 0.075, 0.060, 1.0), 0.88),
+        "cloth_green": ensure_prop_material("MI_BlackRiver_ClothGreen", unreal.LinearColor(0.060, 0.235, 0.130, 1.0), 0.88),
+        "herb": ensure_prop_material("MI_BlackRiver_HerbGreen", unreal.LinearColor(0.125, 0.325, 0.115, 1.0), 0.92),
+        "leaf": ensure_prop_material("MI_BlackRiver_Leaf", unreal.LinearColor(0.105, 0.255, 0.095, 1.0), 0.94),
+        "leaf_dark": ensure_prop_material("MI_BlackRiver_LeafDark", unreal.LinearColor(0.060, 0.165, 0.070, 1.0), 0.95),
+        "leaf_light": ensure_prop_material("MI_BlackRiver_LeafLight", unreal.LinearColor(0.155, 0.340, 0.125, 1.0), 0.94),
+        "grass_light": ensure_prop_material("MI_BlackRiver_GrassLight", unreal.LinearColor(0.165, 0.290, 0.100, 1.0), 0.95),
+        # Water / metal / light
+        "water": ensure_prop_material("MI_BlackRiver_Water", unreal.LinearColor(0.024, 0.105, 0.138, 1.0), 0.09, 0.05),
+        "water_shallow": ensure_prop_material("MI_BlackRiver_WaterShallow", unreal.LinearColor(0.050, 0.205, 0.205, 1.0), 0.14, 0.0),
+        "water_foam": ensure_prop_material("MI_BlackRiver_WaterFoam", unreal.LinearColor(0.62, 0.74, 0.72, 1.0), 0.30, 0.0),
+        "iron": ensure_prop_material("MI_BlackRiver_Iron", unreal.LinearColor(0.155, 0.165, 0.185, 1.0), 0.42, 0.85),
+        "ember": ensure_prop_material("MI_BlackRiver_Ember", unreal.LinearColor(0.98, 0.36, 0.055, 1.0), 0.28),
+        "thatch": ensure_prop_material("MI_BlackRiver_Thatch", unreal.LinearColor(0.36, 0.275, 0.105, 1.0), 0.94),
+        "rope": ensure_prop_material("MI_BlackRiver_Rope", unreal.LinearColor(0.32, 0.235, 0.115, 1.0), 0.95),
     }
 
-    stats = {"boxes": 0, "npcs": 0, "props": 0}
+    stats = {"boxes": 0, "npcs": 0, "props": 0, "trees": 0, "rocks": 0,
+             "reeds": 0, "shrubs": 0}
+    npc_points = []
+    for spec in pack.get("NPCs", []):
+        loc = spec.get("Location", [0, 0, 0])
+        npc_points.append((float(loc[0]), float(loc[1]), spec.get("NPCID", "")))
+
+    def near_npc(x, y, radius=120.0):
+        for nx, ny, _ in npc_points:
+            if (float(x) - nx) ** 2 + (float(y) - ny) ** 2 < radius ** 2:
+                return True
+        return False
+
+    spawn_loc = pack.get("PlayerStart", {}).get("Location", [0.0, -900.0, 100.0])
+
+    def near_spawn(x, y, radius=420.0):
+        return ((float(x) - float(spawn_loc[0])) ** 2 +
+                (float(y) - float(spawn_loc[1])) ** 2) < radius ** 2
+
+    # Ground surfaces and building footprints. Vegetation and bank props use
+    # these to stay off roads, plazas, floors and bridge/pier decks.
+    GROUND_RECTS = (
+        (-180.0, 180.0, -2660.0, 2560.0),      # Road_NS
+        (-2780.0, -260.0, 120.0, 480.0),       # Road_EW_West
+        (170.0, 2970.0, 120.0, 480.0),         # Road_EW_East
+        (440.0, 760.0, -1760.0, -240.0),       # Road_ToDock
+        (1590.0, 1910.0, -1060.0, -740.0),     # Road_RiverWalk
+        (-660.0, 660.0, -560.0, 560.0),        # Plaza_Market
+        (-660.0, 660.0, 1790.0, 2610.0),       # Plaza_Checkpoint
+        (1440.0, 2760.0, -310.0, 910.0),       # Plaza_CampYard
+        (-2635.0, -1565.0, -235.0, 835.0),     # Plaza_HerbalistYard
+        (90.0, 1410.0, -2615.0, -1745.0),      # Plaza_Dock
+        (-180.0, 260.0, -1200.0, -900.0),      # Spawn_Apron
+        (-620.0, -80.0, -200.0, 510.0),        # Inn footprint
+        (-2380.0, -1820.0, 130.0, 550.0),      # Herbalist shed
+        (-2570.0, -2330.0, -30.0, 150.0),      # Herb plot west
+        (-1900.0, -1660.0, -30.0, 150.0),      # Herb plot east
+        (-2640.0, -2500.0, 300.0, 530.0),      # Drying racks
+        (790.0, 1510.0, -2530.0, -1970.0),     # Warehouse
+        (-1250.0, -610.0, 2060.0, 2580.0),     # Guard house
+        (80.0, 480.0, 2005.0, 2230.0),         # Tax pavilion
+        (680.0, 960.0, 2240.0, 2520.0),        # Watchtower
+        (2010.0, 2390.0, 40.0, 430.0),         # Camp check desk
+        (1430.0, 2770.0, 985.0, 1015.0),       # Camp north fence
+        (1435.0, 1465.0, -310.0, 1010.0),      # Camp west fence
+        (2735.0, 2765.0, -310.0, 1010.0),      # Camp east fence
+        (1430.0, 2770.0, -315.0, -285.0),      # Camp south fence
+        (-1360.0, 1360.0, 2660.0, 2700.0),     # Checkpoint wall
+        (-220.0, 220.0, 2770.0, 3650.0),       # Bridge deck
+        (330.0, 870.0, -3500.0, -2760.0),      # Pier deck
+        (470.0, 730.0, -2660.0, -2580.0),      # Pier gate
+    )
+
+    FAR_BANK_RECTS = (
+        (-3660.0, 3660.0, 3690.0, 3760.0),     # North far bank
+        (3700.0, 3890.0, -2720.0, 2720.0),     # East far bank
+        (-3660.0, 3660.0, -3890.0, -3650.0),   # South far bank
+    )
+
+    def rect_hit(x, y, rect, margin=0.0):
+        x0, x1, y0, y1 = rect
+        return (x0 - margin <= x <= x1 + margin and
+                y0 - margin <= y <= y1 + margin)
+
+    def on_far_bank(x, y):
+        return any(rect_hit(x, y, rect) for rect in FAR_BANK_RECTS)
+
+    def blocked_ground(x, y, margin=40.0):
+        if not (-3880.0 <= x <= 2930.0 and -2780.0 <= y <= 2780.0):
+            return True
+        return any(rect_hit(x, y, rect, margin) for rect in GROUND_RECTS)
+
+    def clear_planting(x, y, margin=60.0):
+        if on_far_bank(x, y):
+            return True
+        if not (-3880.0 <= x <= 2930.0 and -2780.0 <= y <= 2780.0):
+            return False
+        return not any(rect_hit(x, y, rect, margin) for rect in GROUND_RECTS)
 
     def spawn_box(folder, label, loc, scale, mat_key, yaw=0.0, pitch=0.0, roll=0.0,
-                  mesh=None, collision=True, tags=None):
+                  mesh=None, collision=True, tags=None, cast_shadow=True):
         sma = unreal.EditorLevelLibrary.spawn_actor_from_class(
             unreal.StaticMeshActor, vec(loc), rot(pitch, yaw, roll))
         if not sma:
@@ -144,230 +281,1524 @@ def main():
             smc.set_static_mesh(mesh or cube_mesh)
             if mats.get(mat_key):
                 smc.set_material(0, mats[mat_key])
-            if not collision:
+            if collision:
+                try:
+                    smc.set_collision_profile_name("BlockAll")
+                except Exception:
+                    smc.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
+            else:
                 smc.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+            if not cast_shadow:
+                smc.set_cast_shadow(False)
         stats["boxes"] += 1
         return sma
 
+    def spawn_roof(folder, prefix, cx, cy, base_z, width, depth, rise, mat_key,
+                   thickness=10.0):
+        """Pitched roof, ridge along X. Two slabs meet at the ridge."""
+        half_depth = depth * 0.5
+        angle = math.degrees(math.atan2(rise, half_depth))
+        slab_len = math.hypot(half_depth, rise)
+        for sign in (-1.0, 1.0):
+            spawn_box(
+                folder, f"{prefix}_Slope{'S' if sign < 0 else 'N'}",
+                (cx, cy + sign * depth * 0.25, base_z + rise * 0.5),
+                (width / 100.0, slab_len / 100.0, thickness / 100.0),
+                mat_key, roll=sign * angle)
+            if mat_key in ("thatch", "timber", "wood_pale"):
+                for rafter_i, x_factor in enumerate((-0.36, 0.0, 0.36)):
+                    spawn_box(
+                        folder, f"{prefix}_Rafter_{'S' if sign < 0 else 'N'}_{rafter_i}",
+                        (cx + width * x_factor,
+                         cy + sign * depth * 0.25,
+                         base_z + rise * 0.5 + thickness * 0.72),
+                        (0.055, slab_len / 100.0, 0.07),
+                        "timber_dark", roll=sign * angle, collision=False,
+                        cast_shadow=False)
+            spawn_box(
+                folder, f"{prefix}_Eave_{'S' if sign < 0 else 'N'}",
+                (cx, cy + sign * (depth * 0.5 + 5.0), base_z - 3.0),
+                ((width + 26.0) / 100.0, 0.10, 0.11), "timber_dark",
+                collision=False, cast_shadow=False)
+        spawn_box(folder, f"{prefix}_Ridge", (cx, cy, base_z + rise + 4.0),
+                  (width / 100.0, 0.12, 0.10), "timber_dark", collision=False)
+
+    def spawn_wall_trim(folder, prefix, cx, cy, length, height, thickness,
+                        axis="x", mat="timber_dark", sides=(-1.0, 1.0),
+                        base_z=0.0):
+        """Expose timber posts and rails on one or both faces of a wall box."""
+        face_offset = thickness * 50.0 + 2.0
+        count = max(2, int(length / 175.0) + 1)
+        for side in sides:
+            for rail_i, height_factor in enumerate((0.10, 0.54, 0.88)):
+                rail_z = base_z + height * height_factor
+                if axis == "x":
+                    spawn_box(folder, f"{prefix}_Rail_{'A' if side > 0 else 'B'}_{rail_i}",
+                              (cx, cy + side * face_offset, rail_z),
+                              (length / 100.0, 0.10, 0.11), mat,
+                              collision=False, cast_shadow=False)
+                else:
+                    spawn_box(folder, f"{prefix}_Rail_{'A' if side > 0 else 'B'}_{rail_i}",
+                              (cx + side * face_offset, cy, rail_z),
+                              (0.10, length / 100.0, 0.11), mat,
+                              collision=False, cast_shadow=False)
+            for i in range(count):
+                t = i / (count - 1)
+                along = -length * 0.5 + length * t
+                if axis == "x":
+                    spawn_box(folder, f"{prefix}_Post_{'A' if side > 0 else 'B'}_{i}",
+                              (cx + along, cy + side * face_offset, base_z + height * 0.5),
+                              (0.15, 0.11, height / 100.0), mat,
+                              collision=False, cast_shadow=False)
+                else:
+                    spawn_box(folder, f"{prefix}_Post_{'A' if side > 0 else 'B'}_{i}",
+                              (cx + side * face_offset, cy + along, base_z + height * 0.5),
+                              (0.11, 0.15, height / 100.0), mat,
+                              collision=False, cast_shadow=False)
+        spawn_box(folder, f"{prefix}_Plinth",
+                  (cx, cy, base_z + 15.0),
+                  (length / 100.0 + 0.10, thickness + 0.16, 0.30)
+                  if axis == "x" else
+                  (thickness + 0.16, length / 100.0 + 0.10, 0.30),
+                  "stone_dark", collision=False)
+
+    def spawn_fence_line(folder, prefix, x0, y0, x1, y1, height=110.0,
+                         spacing=180.0, mat_post="timber_dark", mat_rail="timber",
+                         skip_ranges=None):
+        skip_ranges = skip_ranges or []
+        dx, dy = x1 - x0, y1 - y0
+        length = math.hypot(dx, dy)
+        if length <= 1.0:
+            return
+        count = max(2, int(length / spacing) + 1)
+        post_scale = (0.14, 0.14, height / 100.0)
+        for i in range(count):
+            t = i / (count - 1)
+            px, py = x0 + dx * t, y0 + dy * t
+            skip = False
+            for a, b in skip_ranges:
+                if a <= t <= b:
+                    skip = True
+                    break
+            if skip:
+                continue
+            spawn_box(folder, f"{prefix}_Post_{i}", (px, py, height * 0.5),
+                      post_scale, mat_post, mesh=cyl_mesh)
+        for rail_i, rail_z in enumerate((height * 0.42, height * 0.82)):
+            mx, my = x0 + dx * 0.5, y0 + dy * 0.5
+            yaw = math.degrees(math.atan2(dy, dx))
+            spawn_box(folder, f"{prefix}_Rail_{rail_i}", (mx, my, rail_z),
+                      (length / 100.0, 0.075, 0.095), mat_rail, yaw=yaw,
+                      collision=True)
+
+    def spawn_tree(folder, label, x, y, scale=1.0, kind="broadleaf"):
+        if not clear_planting(x, y, 70.0) or near_npc(x, y, 230.0) or near_spawn(x, y, 420.0):
+            return
+        s = max(0.7, min(1.6, scale))
+        trunk_h = 3.9 if kind == "conifer" else 2.9
+        spawn_box(folder, f"{label}_Trunk", (x, y, trunk_h * 50.0 * s),
+                  (0.30 * s, 0.30 * s, trunk_h * s), "timber_dark", mesh=cyl_mesh)
+
+        if kind != "conifer":
+            for root_i in range(3):
+                ang = math.radians(root_i * 120.0 + 18.0)
+                spawn_box(folder, f"{label}_Root_{root_i}",
+                          (x + math.cos(ang) * 38.0 * s, y + math.sin(ang) * 38.0 * s, 22.0 * s),
+                          (0.58 * s, 0.42 * s, 0.30 * s), "timber_dark",
+                          mesh=sphere_mesh, collision=False, cast_shadow=False)
+            for branch_i, ang in enumerate((28.0, 148.0, 268.0)):
+                rad = math.radians(ang)
+                spawn_box(folder, f"{label}_Branch_{branch_i}",
+                          (x + math.cos(rad) * 48.0 * s, y + math.sin(rad) * 48.0 * s,
+                           250.0 * s),
+                          (0.10 * s, 0.10 * s, 1.5 * s), "timber_dark",
+                          mesh=cyl_mesh, pitch=22.0, yaw=ang, collision=False,
+                          cast_shadow=False)
+        else:
+            for root_i in range(3):
+                ang = math.radians(root_i * 120.0 + 42.0)
+                spawn_box(folder, f"{label}_Root_{root_i}",
+                          (x + math.cos(ang) * 34.0 * s, y + math.sin(ang) * 34.0 * s,
+                           20.0 * s),
+                          (0.48 * s, 0.36 * s, 0.26 * s), "timber_dark",
+                          mesh=sphere_mesh, collision=False, cast_shadow=False)
+
+        if kind == "conifer":
+            for cone_i, (oz, radius, height) in enumerate((
+                (150.0, 2.25, 1.30),
+                (232.0, 1.98, 1.42),
+                (310.0, 1.65, 1.38),
+                (386.0, 1.30, 1.30),
+                (456.0, 0.92, 1.14),
+            )):
+                spawn_box(folder, f"{label}_Cone_{cone_i}",
+                          (x, y, oz * s), (radius * s, radius * s, height * s),
+                          "leaf_dark" if cone_i % 2 == 0 else "leaf",
+                          mesh=cone_mesh, collision=False, cast_shadow=(cone_i < 2))
+            spawn_box(folder, f"{label}_Crown", (x, y, 515.0 * s),
+                      (0.48 * s, 0.48 * s, 0.62 * s), "leaf_light",
+                      mesh=cone_mesh, collision=False, cast_shadow=False)
+            stats["trees"] += 1
+            return
+
+        if kind == "willow":
+            canopy = (
+                (0.0, 0.0, 345.0, 2.55, "leaf"),
+                (-82.0, 30.0, 360.0, 1.85, "leaf_dark"),
+                (78.0, -28.0, 365.0, 1.80, "leaf"),
+                (-38.0, 82.0, 395.0, 1.55, "leaf_light"),
+                (46.0, 72.0, 400.0, 1.50, "leaf_dark"),
+                (0.0, -86.0, 380.0, 1.65, "leaf"),
+                (-92.0, -46.0, 330.0, 1.35, "leaf_dark"),
+                (88.0, 52.0, 335.0, 1.30, "leaf_light"),
+                (-132.0, 18.0, 305.0, 0.92, "leaf"),
+                (126.0, -8.0, 312.0, 0.88, "leaf_dark"),
+            )
+            for i, (ox, oy, oz, sr, mat) in enumerate(canopy):
+                spawn_box(folder, f"{label}_Leaf_{i}",
+                          (x + ox * s, y + oy * s, oz * s),
+                          (sr * s, sr * s, sr * 0.62 * s), mat, mesh=sphere_mesh,
+                          collision=False, cast_shadow=(i < 2))
+            for i, ang in enumerate((0.0, 45.0, 90.0, 135.0, 180.0, 225.0,
+                                     270.0, 315.0)):
+                rad = math.radians(ang)
+                spawn_box(folder, f"{label}_Hang_{i}",
+                          (x + math.cos(rad) * 132.0 * s, y + math.sin(rad) * 118.0 * s,
+                           205.0 * s),
+                          (0.045 * s, 0.045 * s, 2.30 * s), "leaf_dark",
+                          collision=False, cast_shadow=False)
+                for drop_i, (dz, dr) in enumerate(((0.22, 0.24), (-0.16, 0.23),
+                                                   (-0.54, 0.21), (-0.92, 0.18))):
+                    spawn_box(folder, f"{label}_HangLeaf_{i}_{drop_i}",
+                              (x + math.cos(rad) * (130.0 + drop_i * 5.0) * s,
+                               y + math.sin(rad) * (116.0 + drop_i * 5.0) * s,
+                               (205.0 + dz * 100.0) * s),
+                              (dr * s, dr * 0.76 * s, 0.60 * s),
+                              "leaf" if drop_i == 0 else "leaf_dark",
+                              mesh=sphere_mesh, collision=False, cast_shadow=False)
+            stats["trees"] += 1
+            return
+
+        canopy = (
+            (0.0, 0.0, 360.0, 2.55, "leaf"),
+            (-68.0, 28.0, 405.0, 1.95, "leaf_dark"),
+            (64.0, -30.0, 415.0, 1.85, "leaf_light"),
+            (-28.0, 72.0, 448.0, 1.55, "leaf"),
+            (42.0, 58.0, 462.0, 1.45, "leaf_dark"),
+            (0.0, -72.0, 438.0, 1.50, "leaf"),
+            (-92.0, -38.0, 382.0, 1.30, "leaf_dark"),
+            (88.0, 46.0, 390.0, 1.25, "leaf_light"),
+            (8.0, 0.0, 505.0, 1.30, "leaf"),
+            (-42.0, -58.0, 492.0, 1.05, "leaf_dark"),
+            (34.0, 18.0, 520.0, 0.92, "leaf_light"),
+            (-128.0, 36.0, 352.0, 0.82, "leaf_dark"),
+            (118.0, -46.0, 360.0, 0.78, "leaf"),
+            (-18.0, 112.0, 378.0, 0.72, "leaf_light"),
+            (62.0, -96.0, 372.0, 0.68, "leaf_dark"),
+        )
+        for i, (ox, oy, oz, sr, mat) in enumerate(canopy):
+            spawn_box(folder, f"{label}_Leaf_{i}",
+                      (x + ox * s, y + oy * s, oz * s),
+                      (sr * s, sr * 0.92 * s, sr * 0.70 * s), mat, mesh=sphere_mesh,
+                      collision=False, cast_shadow=(i < 3))
+        stats["trees"] += 1
+
+    placed_rocks = []
+
+    def spawn_rock(folder, label, x, y, z, sx, sy, sz, mat_key="rock", collision=True):
+        if (330.0 <= x <= 870.0 and -3500.0 <= y <= -2760.0) or \
+           (abs(x) <= 240.0 and 2770.0 <= y <= 3650.0):
+            return
+        for rx, ry, rz, rsx, rsy, rsz in placed_rocks:
+            if ((x - rx) ** 2 + (y - ry) ** 2) < (0.95 * 50.0 * (sx + rsx)) ** 2 and \
+               abs(z - rz) < 0.60 * 50.0 * (sz + rsz):
+                return
+        yaw = RNG.uniform(0.0, 360.0)
+        spawn_box(folder, label, (x, y, z), (sx, sy, sz), mat_key,
+                  yaw=yaw, mesh=sphere_mesh, collision=collision,
+                  cast_shadow=collision)
+        placed_rocks.append((x, y, z, sx, sy, sz))
+        stats["rocks"] += 1
+
+    def spawn_reeds(folder, prefix, x, y, count=7, spread=150.0, height=110.0,
+                    base_z=0.0):
+        for i in range(count):
+            ox = RNG.uniform(-spread, spread) * 0.5
+            oy = RNG.uniform(-spread, spread) * 0.5
+            stems = 2 if i % 3 else 3
+            for stem_i in range(stems):
+                h = height * RNG.uniform(0.55, 1.20)
+                px = x + ox + RNG.uniform(-9.0, 9.0)
+                py = y + oy + RNG.uniform(-9.0, 9.0)
+                spawn_box(folder, f"{prefix}_Reed_{i}_{stem_i}",
+                          (px, py, base_z + h * 0.5),
+                          (RNG.uniform(0.035, 0.070), RNG.uniform(0.035, 0.070), h / 100.0),
+                          RNG.choice(("herb", "grass_dark", "grass_light")),
+                          yaw=RNG.uniform(-24.0, 24.0),
+                          pitch=RNG.uniform(-5.0, 5.0), roll=RNG.uniform(-5.0, 5.0),
+                          collision=False, cast_shadow=False)
+                if stem_i == 0:
+                    spawn_box(folder, f"{prefix}_ReedHead_{i}",
+                              (px, py, base_z + h * 0.92),
+                              (0.075, 0.075, 0.24), "rope",
+                              mesh=cyl_mesh, collision=False, cast_shadow=False)
+        stats["reeds"] += 1
+
+    def spawn_grass(folder, prefix, x, y, count=5, spread=100.0, height=35.0,
+                    lush=False):
+        spawn_box(folder, f"{prefix}_Rosette", (x, y, 4.8),
+                  (0.30, 0.26, 0.035), "grass_dark",
+                  yaw=RNG.uniform(0.0, 360.0), mesh=sphere_mesh,
+                  collision=False, cast_shadow=False)
+        for i in range(count):
+            ox = RNG.uniform(-spread, spread) * 0.5
+            oy = RNG.uniform(-spread, spread) * 0.5
+            px, py = x + ox, y + oy
+            if blocked_ground(px, py, 12.0):
+                continue
+            blades = (6 if lush else 5) if i % 2 == 0 else 4
+            for blade_i in range(blades):
+                ang = RNG.uniform(0.0, 360.0)
+                lean = RNG.uniform(3.0, 14.0)
+                bx = px + math.cos(math.radians(ang)) * RNG.uniform(2.0, 10.0)
+                by = py + math.sin(math.radians(ang)) * RNG.uniform(2.0, 10.0)
+                h = height * RNG.uniform(0.55, 1.42 if lush else 1.30) + blade_i * 2.5
+                spawn_box(folder, f"{prefix}_Grass_{i}_{blade_i}",
+                          (bx, by, h * 0.5),
+                          (RNG.uniform(0.022, 0.045), RNG.uniform(0.022, 0.045), h / 100.0),
+                          RNG.choice(("grass", "grass_dark", "grass_light", "herb")),
+                          yaw=ang, pitch=RNG.uniform(-lean, lean),
+                          roll=RNG.uniform(-lean, lean), collision=False,
+                          cast_shadow=False)
+            if lush and i % 2 == 0:
+                spawn_box(folder, f"{prefix}_Seed_{i}",
+                          (px, py, height * 0.92),
+                          (0.045, 0.045, 0.30), "grass_light",
+                          mesh=cyl_mesh, collision=False, cast_shadow=False)
+
+    def spawn_fern(folder, prefix, x, y, scale=1.0, spread=95.0):
+        if blocked_ground(x, y, 18.0):
+            return
+        s = max(0.65, min(1.30, scale))
+        for frond_i in range(7):
+            ang = 360.0 * frond_i / 7.0 + RNG.uniform(-8.0, 8.0)
+            rad = math.radians(ang)
+            reach = RNG.uniform(0.55, 0.95) * spread * s
+            base_x = x + math.cos(rad) * reach * 0.32
+            base_y = y + math.sin(rad) * reach * 0.32
+            tip_x = x + math.cos(rad) * reach
+            tip_y = y + math.sin(rad) * reach
+            spawn_box(folder, f"{prefix}_FrondStem_{frond_i}",
+                      ((base_x + tip_x) * 0.5, (base_y + tip_y) * 0.5,
+                       24.0 * s),
+                      (reach / 100.0, 0.040 * s, 0.048 * s), "grass_dark",
+                      yaw=ang, pitch=-18.0, collision=False, cast_shadow=False)
+            for leaf_i, t in enumerate((0.48, 0.72, 0.94)):
+                lx = base_x + (tip_x - base_x) * t
+                ly = base_y + (tip_y - base_y) * t
+                spawn_box(folder, f"{prefix}_FrondLeaf_{frond_i}_{leaf_i}",
+                          (lx, ly, (34.0 - leaf_i * 5.0) * s),
+                          (RNG.uniform(0.16, 0.24) * s, 0.055 * s,
+                           RNG.uniform(0.055, 0.090) * s),
+                          "grass" if leaf_i % 2 else "leaf_light",
+                          yaw=ang + 90.0, pitch=-22.0, roll=RNG.uniform(-10.0, 10.0),
+                          mesh=sphere_mesh, collision=False, cast_shadow=False)
+        spawn_box(folder, f"{prefix}_Heart", (x, y, 8.0 * s),
+                  (0.20 * s, 0.18 * s, 0.08 * s), "leaf_dark",
+                  mesh=sphere_mesh, collision=False, cast_shadow=False)
+
+    def spawn_shrub(folder, label, x, y, scale=1.0):
+        if not clear_planting(x, y, 45.0) or near_npc(x, y, 160.0) or near_spawn(x, y, 260.0):
+            return
+        s = max(0.55, min(1.25, scale))
+        for shrub_i, (ox, oy, oz, sr, mat) in enumerate((
+            (0.0, 0.0, 42.0, 0.95, "leaf"),
+            (-42.0, 18.0, 34.0, 0.72, "leaf_dark"),
+            (38.0, -24.0, 36.0, 0.70, "leaf_light"),
+            (10.0, 42.0, 30.0, 0.62, "herb"),
+            (-18.0, -38.0, 26.0, 0.58, "leaf"),
+            (54.0, 20.0, 24.0, 0.44, "leaf_dark"),
+        )):
+            spawn_box(folder, f"{label}_Leaf_{shrub_i}",
+                      (x + ox * s, y + oy * s, oz * s),
+                      (sr * s, sr * 0.88 * s, sr * 0.62 * s), mat,
+                      mesh=sphere_mesh, collision=False, cast_shadow=(shrub_i == 0))
+        for tip_i, ang in enumerate((25.0, 145.0, 265.0)):
+            rad = math.radians(ang)
+            spawn_box(folder, f"{label}_Tip_{tip_i}",
+                      (x + math.cos(rad) * 78.0 * s, y + math.sin(rad) * 70.0 * s,
+                       58.0 * s),
+                      (0.20 * s, 0.18 * s, 0.15 * s), "leaf_light",
+                      mesh=sphere_mesh, collision=False, cast_shadow=False)
+        stats["shrubs"] += 1
+
+    def spawn_barrel(folder, label, x, y, z=0.0, r=0.55, h=0.95):
+        spawn_box(folder, f"{label}_Body", (x, y, z + h * 50.0),
+                  (r, r, h), "timber", mesh=cyl_mesh)
+        for ring_i, ring_z in enumerate((z + h * 30.0, z + h * 72.0)):
+            spawn_box(folder, f"{label}_Ring_{ring_i}", (x, y, ring_z),
+                      (r * 1.05, r * 1.05, 0.06), "iron", mesh=cyl_mesh,
+                      collision=False)
+
+    def spawn_crate(folder, label, x, y, z=0.0, sx=1.0, sy=1.0, sz=0.9,
+                    yaw=0.0, mat_key="timber"):
+        spawn_box(folder, f"{label}_Box", (x, y, z + sz * 50.0), (sx, sy, sz),
+                  mat_key, yaw=yaw)
+        yaw_rad = math.radians(yaw)
+        for edge_i, (ox, oy, tx, ty) in enumerate((
+            (-sx * 50.0, 0.0, 0.06, sy + 0.04),
+            (sx * 50.0, 0.0, 0.06, sy + 0.04),
+            (0.0, -sy * 50.0, sx + 0.04, 0.06),
+            (0.0, sy * 50.0, sx + 0.04, 0.06),
+        )):
+            rx = ox * math.cos(yaw_rad) - oy * math.sin(yaw_rad)
+            ry = ox * math.sin(yaw_rad) + oy * math.cos(yaw_rad)
+            spawn_box(folder, f"{label}_Trim_{edge_i}",
+                      (x + rx, y + ry, z + sz * 50.0),
+                      (tx, ty, sz + 0.06), "timber_dark", yaw=yaw,
+                      collision=False)
+
+    def spawn_lantern(folder, label, x, y, z=0.0, warm_light=False):
+        spawn_box(folder, f"{label}_Post", (x, y, z + 105.0),
+                  (0.10, 0.10, 2.1), "timber_dark", mesh=cyl_mesh)
+        spawn_box(folder, f"{label}_Arm", (x + 25.0, y, z + 198.0),
+                  (0.5, 0.08, 0.08), "timber_dark", collision=False)
+        spawn_box(folder, f"{label}_Glow", (x + 48.0, y, z + 178.0),
+                  (0.16, 0.16, 0.24), "ember", collision=False, cast_shadow=False)
+        if warm_light:
+            pl = unreal.EditorLevelLibrary.spawn_actor_from_class(
+                unreal.PointLight, unreal.Vector(x + 48.0, y, z + 185.0), rot())
+            if pl:
+                pl.set_actor_label(f"Light_{label}")
+                pl.set_folder_path("0_Lighting")
+                plc = pl.point_light_component
+                if plc:
+                    plc.set_intensity(5.0)
+                    plc.set_light_color(unreal.LinearColor(1.0, 0.62, 0.28, 1.0))
+                    plc.set_attenuation_radius(520.0)
+
+    def spawn_table_visual(folder, label, x, y, z, yaw):
+        """Build a readable table/counter around an invisible interaction volume."""
+        cy = math.radians(yaw)
+
+        def local(ox, oy):
+            return (x + math.cos(cy) * ox - math.sin(cy) * oy,
+                    y + math.sin(cy) * ox + math.cos(cy) * oy)
+
+        spawn_box(folder, f"{label}_Top", (x, y, z + 92.0),
+                  (2.0, 0.82, 0.10), "wood_pale", yaw=yaw)
+        for i, (ox, oy) in enumerate((
+            (-78.0, -30.0), (78.0, -30.0), (-78.0, 30.0), (78.0, 30.0)
+        )):
+            lx, ly = local(ox, oy)
+            spawn_box(folder, f"{label}_Leg_{i}", (lx, ly, z + 45.0),
+                      (0.10, 0.10, 0.86), "timber_dark", yaw=yaw,
+                      collision=False)
+        px, py = local(0.0, 36.0)
+        spawn_box(folder, f"{label}_Panel", (px, py, z + 48.0),
+                  (1.85, 0.06, 0.82), "timber", yaw=yaw, collision=False)
+        spawn_box(folder, f"{label}_Shelf", (x, y, z + 42.0),
+                  (1.55, 0.48, 0.05), "timber", yaw=yaw, collision=False)
+        for i, (ox, oy, h, mat) in enumerate((
+            (-50.0, 15.0, 0.24, "iron"),
+            (10.0, -12.0, 0.18, "canvas"),
+            (55.0, 18.0, 0.28, "herb"),
+        )):
+            lx, ly = local(ox, oy)
+            spawn_box(folder, f"{label}_Prop_{i}", (lx, ly, z + 112.0),
+                      (0.10, 0.10, h), mat, yaw=yaw,
+                      collision=False, cast_shadow=False)
+
+    def spawn_boat(folder, label, x, y, z=-112.0, yaw=0.0):
+        spawn_box(folder, f"{label}_Hull", (x, y, z + 16.0),
+                  (2.6, 0.92, 0.28), "timber_dark", yaw=yaw)
+        for side in (-1.0, 1.0):
+            spawn_box(folder, f"{label}_Side{int(side)}", (x, y + side * 42.0, z + 32.0),
+                      (2.35, 0.10, 0.36), "timber", yaw=yaw)
+        spawn_box(folder, f"{label}_Bow", (x + 132.0, y, z + 26.0),
+                  (0.75, 0.95, 0.24), "timber", yaw=yaw + 45.0)
+        spawn_box(folder, f"{label}_SeatA", (x - 55.0, y, z + 38.0),
+                  (0.20, 0.86, 0.08), "wood_pale", yaw=yaw, collision=False)
+        spawn_box(folder, f"{label}_SeatB", (x + 45.0, y, z + 38.0),
+                  (0.20, 0.86, 0.08), "wood_pale", yaw=yaw, collision=False)
+        spawn_box(folder, f"{label}_Oar", (x, y + 85.0, z + 38.0),
+                  (2.0, 0.06, 0.06), "wood_pale", yaw=yaw + 18.0, collision=False)
+
     # =========================================================================
-    # Ground / terrain / roads (all walkable tops at or above Z=0)
+    # 1. Terrain plateaus, river channel and far banks
     # =========================================================================
-    # Main ground is split into four slabs to leave a 2cm-deep dock basin at
-    # X in [-800, 2000], Y in [-3300, -1300]. All walkable tops stay at Z=0.
-    floor_tags = ["BlackRiverFloor"]
-    spawn_box("1_Architecture", "BlackRiver_Ground_North", (0.0, 1200.0, -25.0),
-              (72.0, 50.0, 0.5), "dirt", tags=floor_tags)
-    spawn_box("1_Architecture", "BlackRiver_Ground_West", (-2200.0, -2300.0, -25.0),
-              (28.0, 20.0, 0.5), "dirt", tags=floor_tags)
-    spawn_box("1_Architecture", "BlackRiver_Ground_East", (2800.0, -2300.0, -25.0),
-              (16.0, 20.0, 0.5), "dirt", tags=floor_tags)
-    spawn_box("1_Architecture", "BlackRiver_Ground_South", (600.0, -3500.0, -25.0),
-              (28.0, 4.0, 0.5), "dirt", tags=floor_tags)
-    spawn_box("1_Architecture", "BlackRiver_Ground_Outer",
-              (0.0, 100.0, -31.0), (74.0, 74.0, 0.5), "dirt_dark",
-              tags=["BlackRiverFloor"])
+    floor_tags = ["BlackRiverFloor", "ContentFloor"]
 
-    # River visual bands beyond the two gated exits (no collision, flush surface).
-    spawn_box("1_Architecture", "River_North_Water", (0.0, 3250.0, -1.5), (74.0, 9.0, 0.06),
-              "water", collision=False)
-    spawn_box("1_Architecture", "River_South_Water", (0.0, -3050.0, -1.5), (74.0, 11.0, 0.06),
-              "water", collision=False)
+    spawn_box("1_Architecture", "Terrain_TradePlateau", (-475.0, 0.0, -150.0),
+              (68.5, 56.0, 3.0), "dirt", tags=floor_tags)
 
-    # Roads: NS trunk, EW supply road, market-to-dock branch.
-    spawn_box("1_Architecture", "Road_NS", (0.0, 600.0, 0.6), (3.4, 41.0, 0.012), "road")
-    spawn_box("1_Architecture", "Road_EW", (50.0, 300.0, 0.8), (49.0, 3.4, 0.016), "road")
-    spawn_box("1_Architecture", "Road_ToDock", (600.0, -1125.0, 1.0), (5.0, 4.5, 0.02), "road")
+    spawn_box("1_Architecture", "Riverbed_North", (0.0, 3175.0, -270.0),
+              (78.0, 7.5, 0.6), "mud_wet", tags=["BlackRiverRiverbed"])
+    spawn_box("1_Architecture", "Riverbed_East", (3325.0, 0.0, -270.0),
+              (7.5, 56.0, 0.6), "mud_wet", tags=["BlackRiverRiverbed"])
+    spawn_box("1_Architecture", "Riverbed_South", (-100.0, -3225.0, -270.0),
+              (76.0, 8.5, 0.6), "mud_wet", tags=["BlackRiverRiverbed"])
 
-    # Zone plazas (slightly raised, no coplanar overlap with the roads).
-    spawn_box("1_Architecture", "Plaza_Checkpoint", (0.0, 2200.0, 3.0), (13.0, 9.0, 0.06), "cobble")
-    spawn_box("1_Architecture", "Plaza_CampYard", (2100.0, 300.0, 2.5), (13.0, 12.0, 0.05), "dirt_dark")
-    spawn_box("1_Architecture", "Plaza_HerbalistYard", (-2100.0, 300.0, 2.5), (11.0, 11.0, 0.05), "herb")
-    spawn_box("1_Architecture", "Plaza_Market", (0.0, 0.0, 2.0), (12.0, 11.0, 0.04), "cobble")
-    spawn_box("1_Architecture", "Pier_DockDeck", (600.0, -1975.0, -7.0), (13.0, 12.5, 0.14), "timber")
-    spawn_box("1_Architecture", "Dock_BasinWater", (600.0, -2300.0, -5.0), (28.0, 20.0, 0.06),
-              "water", collision=False)
+    spawn_box("1_Architecture", "FarBank_North", (0.0, 3725.0, -150.0),
+              (78.0, 3.5, 3.0), "grass_dark", tags=floor_tags)
+    spawn_box("1_Architecture", "FarBank_East", (3800.0, -50.0, -150.0),
+              (2.0, 72.0, 3.0), "grass_dark", tags=floor_tags)
+    spawn_box("1_Architecture", "FarBank_South", (-100.0, -3775.0, -150.0),
+              (76.0, 2.5, 3.0), "grass_dark", tags=floor_tags)
+
+    spawn_box("1_Architecture", "Water_North", (0.0, 3175.0, -122.0),
+              (78.0, 7.5, 0.04), "water", collision=False, cast_shadow=False)
+    spawn_box("1_Architecture", "Water_East", (3325.0, 0.0, -122.0),
+              (7.5, 56.0, 0.04), "water", collision=False, cast_shadow=False)
+    spawn_box("1_Architecture", "Water_South", (-100.0, -3225.0, -122.0),
+              (76.0, 8.5, 0.04), "water", collision=False, cast_shadow=False)
+
+    spawn_box("1_Architecture", "WaterShallow_NorthNear", (0.0, 2910.0, -118.0),
+              (78.0, 2.2, 0.03), "water_shallow", collision=False, cast_shadow=False)
+    spawn_box("1_Architecture", "WaterShallow_EastNear", (3060.0, 0.0, -118.0),
+              (2.2, 56.0, 0.03), "water_shallow", collision=False, cast_shadow=False)
+    spawn_box("1_Architecture", "WaterShallow_SouthNear", (-100.0, -2910.0, -118.0),
+              (76.0, 2.2, 0.03), "water_shallow", collision=False, cast_shadow=False)
+    spawn_box("1_Architecture", "WaterShallow_NorthFar", (0.0, 3460.0, -118.0),
+              (78.0, 1.8, 0.03), "water_shallow", collision=False, cast_shadow=False)
+    spawn_box("1_Architecture", "WaterShallow_EastFar", (3600.0, 0.0, -118.0),
+              (1.8, 56.0, 0.03), "water_shallow", collision=False, cast_shadow=False)
+    spawn_box("1_Architecture", "WaterShallow_SouthFar", (-100.0, -3560.0, -118.0),
+              (76.0, 1.8, 0.03), "water_shallow", collision=False, cast_shadow=False)
+
+    for i in range(18):
+        wx = RNG.uniform(-3600.0, 3600.0)
+        wy = RNG.uniform(2880.0, 3420.0)
+        wl = RNG.uniform(110.0, 380.0)
+        spawn_box("11_RiverDetail", f"Ripple_North_{i}", (wx, wy, -114.0),
+                  (wl / 100.0, RNG.uniform(0.035, 0.07), 0.02),
+                  "water_foam", yaw=RNG.uniform(-8.0, 8.0),
+                  collision=False, cast_shadow=False)
+    for i in range(16):
+        wx = RNG.uniform(3050.0, 3550.0)
+        wy = RNG.uniform(-2650.0, 2650.0)
+        wl = RNG.uniform(110.0, 360.0)
+        spawn_box("11_RiverDetail", f"Ripple_East_{i}", (wx, wy, -114.0),
+                  (RNG.uniform(0.035, 0.07), wl / 100.0, 0.02),
+                  "water_foam", yaw=RNG.uniform(-8.0, 8.0),
+                  collision=False, cast_shadow=False)
+    for i in range(18):
+        wx = RNG.uniform(-3600.0, 3500.0)
+        wy = RNG.uniform(-3530.0, -2960.0)
+        wl = RNG.uniform(120.0, 420.0)
+        spawn_box("11_RiverDetail", f"Ripple_South_{i}", (wx, wy, -114.0),
+                  (wl / 100.0, RNG.uniform(0.035, 0.07), 0.02),
+                  "water_foam", yaw=RNG.uniform(-8.0, 8.0),
+                  collision=False, cast_shadow=False)
+
+    # Stepped natural banks: visible terraces from the plateau down to the water.
+    def bank_steps_x(x0, x1, prefix, south_side=False):
+        width = x1 - x0
+        cx = (x0 + x1) * 0.5
+        y_values = (-2860.0, -2980.0, -3100.0) if south_side else (2860.0, 2980.0, 3100.0)
+        for i, (y_center, top_z, thickness) in enumerate((
+            (y_values[0], -28.0, 2.72),
+            (y_values[1], -86.0, 2.14),
+            (y_values[2], -144.0, 1.56),
+        )):
+            spawn_box("1_Architecture", f"{prefix}_Step_{i}",
+                      (cx, y_center, top_z - thickness * 50.0),
+                      (width / 100.0, 1.20, thickness),
+                      "mud_wet" if i < 2 else "dirt_dark", collision=True)
+
+    def bank_steps_y(y0, y1, prefix):
+        depth = y1 - y0
+        cy = (y0 + y1) * 0.5
+        for i, (x_center, top_z, thickness) in enumerate((
+            (3010.0, -28.0, 2.72),
+            (3130.0, -86.0, 2.14),
+            (3250.0, -144.0, 1.56),
+        )):
+            spawn_box("1_Architecture", f"{prefix}_Step_{i}",
+                      (x_center, cy, top_z - thickness * 50.0),
+                      (1.20, depth / 100.0, thickness),
+                      "mud_wet" if i < 2 else "dirt_dark", collision=True)
+
+    bank_steps_x(-3900.0, -900.0, "BankNorth_West")
+    bank_steps_x(900.0, 2950.0, "BankNorth_East")
+    bank_steps_x(-3900.0, -800.0, "BankSouth_West", south_side=True)
+    bank_steps_x(1700.0, 3700.0, "BankSouth_East", south_side=True)
+    bank_steps_y(-2800.0, -600.0, "BankEast_South")
+    bank_steps_y(600.0, 2800.0, "BankEast_North")
+
+    def quay_wall_x(x0, x1, y, label, gap_ranges=None):
+        gap_ranges = gap_ranges or []
+        segments = [(x0, x1)]
+        for g0, g1 in gap_ranges:
+            next_segments = []
+            for a, b in segments:
+                if g1 <= a or g0 >= b:
+                    next_segments.append((a, b))
+                else:
+                    if g0 > a:
+                        next_segments.append((a, g0))
+                    if g1 < b:
+                        next_segments.append((g1, b))
+            segments = next_segments
+        for i, (a, b) in enumerate(segments):
+            if b - a < 10.0:
+                continue
+            cx = (a + b) * 0.5
+            spawn_box("1_Architecture", f"{label}_Wall_{i}", (cx, y, -120.0),
+                      ((b - a) / 100.0, 0.65, 2.4), "stone")
+            spawn_box("1_Architecture", f"{label}_Cap_{i}", (cx, y, 6.0),
+                      ((b - a) / 100.0, 0.85, 0.14), "stone_light", collision=False)
+            for k in range(int((b - a) / 320.0) + 1):
+                bx = a + 120.0 + k * 320.0
+                if bx < b - 40.0:
+                    spawn_box("1_Architecture", f"{label}_Bollard_{i}_{k}",
+                              (bx, y - 18.0, 42.0), (0.14, 0.14, 0.80),
+                              "timber_dark", mesh=cyl_mesh)
+
+    def quay_wall_y(y0, y1, x, label, gap_ranges=None):
+        gap_ranges = gap_ranges or []
+        segments = [(y0, y1)]
+        for g0, g1 in gap_ranges:
+            next_segments = []
+            for a, b in segments:
+                if g1 <= a or g0 >= b:
+                    next_segments.append((a, b))
+                else:
+                    if g0 > a:
+                        next_segments.append((a, g0))
+                    if g1 < b:
+                        next_segments.append((g1, b))
+            segments = next_segments
+        for i, (a, b) in enumerate(segments):
+            if b - a < 10.0:
+                continue
+            cy = (a + b) * 0.5
+            spawn_box("1_Architecture", f"{label}_Wall_{i}", (x, cy, -120.0),
+                      (0.65, (b - a) / 100.0, 2.4), "stone")
+            spawn_box("1_Architecture", f"{label}_Cap_{i}", (x, cy, 6.0),
+                      (0.85, (b - a) / 100.0, 0.14), "stone_light", collision=False)
+            for k in range(int((b - a) / 320.0) + 1):
+                by = a + 120.0 + k * 320.0
+                if by < b - 40.0:
+                    spawn_box("1_Architecture", f"{label}_Bollard_{i}_{k}",
+                              (x - 18.0, by, 42.0), (0.14, 0.14, 0.80),
+                              "timber_dark", mesh=cyl_mesh)
+
+    quay_wall_x(-900.0, 900.0, 2800.0, "QuayNorth", gap_ranges=[(-300.0, 300.0)])
+    quay_wall_x(-800.0, 1700.0, -2800.0, "QuaySouth", gap_ranges=[(300.0, 900.0)])
+    quay_wall_y(-600.0, 600.0, 2950.0, "QuayEast", gap_ranges=[(-120.0, 120.0)])
+
+    spawn_fence_line("1_Architecture", "RailNorth_West", -3800.0, 2820.0, -930.0, 2820.0,
+                     height=105.0, spacing=260.0)
+    spawn_fence_line("1_Architecture", "RailNorth_East", 930.0, 2820.0, 2920.0, 2820.0,
+                     height=105.0, spacing=260.0)
+    spawn_fence_line("1_Architecture", "RailEast_South", 2970.0, -2780.0, 2970.0, -620.0,
+                     height=105.0, spacing=260.0)
+    spawn_fence_line("1_Architecture", "RailEast_North", 2970.0, 620.0, 2970.0, 2780.0,
+                     height=105.0, spacing=260.0)
+    spawn_fence_line("1_Architecture", "RailSouth_West", -3800.0, -2820.0, -830.0, -2820.0,
+                     height=105.0, spacing=260.0)
+    spawn_fence_line("1_Architecture", "RailSouth_Mid", -770.0, -2820.0, 280.0, -2820.0,
+                     height=105.0, spacing=260.0)
+    spawn_fence_line("1_Architecture", "RailSouth_East", 920.0, -2820.0, 1680.0, -2820.0,
+                     height=105.0, spacing=260.0)
+    spawn_fence_line("1_Architecture", "RailSouth_FarEast", 1720.0, -2820.0, 3680.0, -2820.0,
+                     height=105.0, spacing=260.0)
+
+    # East water gate: a readable stair descent and low-water landing through
+    # the quay opening, so the river reads as a navigable level rather than a
+    # painted strip below a single flat plane.
+    for i, (sx, top_z) in enumerate(((2960.0, -16.0), (3025.0, -44.0),
+                                      (3090.0, -72.0), (3155.0, -100.0))):
+        spawn_box("1_Architecture", f"EastWaterGate_Stair_{i}",
+                  (sx, 0.0, top_z - 25.0), (0.65, 3.3, 0.50),
+                  "stone" if i < 2 else "stone_dark")
+    spawn_box("1_Architecture", "EastWaterGate_Landing", (3240.0, 0.0, -108.0),
+              (2.2, 4.4, 0.16), "timber")
+    for i, py in enumerate((-185.0, -80.0, 80.0, 185.0)):
+        for side, px in (("N", 3160.0), ("S", 3320.0)):
+            spawn_box("1_Architecture", f"EastWaterGate_Pile_{side}_{i}",
+                      (px, py, -142.0), (0.16, 0.16, 1.10),
+                      "timber_dark", mesh=cyl_mesh)
+    for side, py in (("N", -210.0), ("S", 210.0)):
+        spawn_box("1_Architecture", f"EastWaterGate_Rail_{side}", (3240.0, py, 0.0),
+                  (2.15, 0.08, 0.10), "timber_dark", collision=False)
+        for i, px in enumerate((3160.0, 3240.0, 3320.0)):
+            spawn_box("1_Architecture", f"EastWaterGate_RailPost_{side}_{i}",
+                      (px, py, -45.0), (0.10, 0.10, 0.90),
+                      "timber_dark", mesh=cyl_mesh)
+    for side, py in (("N", -270.0), ("S", 270.0)):
+        spawn_box("1_Architecture", f"EastWaterGate_Tower_{side}",
+                  (2935.0, py, 175.0), (0.34, 0.34, 3.50), "stone")
+        spawn_box("1_Architecture", f"EastWaterGate_TowerCap_{side}",
+                  (2935.0, py, 365.0), (0.46, 0.46, 0.22), "stone_light")
+    spawn_box("1_Architecture", "EastWaterGate_Lintel", (2935.0, 0.0, 338.0),
+              (0.42, 5.75, 0.36), "timber_dark")
+    spawn_box("1_Architecture", "EastWaterGate_Banner", (2935.0, 0.0, 292.0),
+              (0.06, 1.65, 0.55), "cloth_blue", collision=False,
+              cast_shadow=False)
+    spawn_boat("11_RiverDetail", "Boat_EastFerry", 3410.0, 0.0, -112.0, yaw=90.0)
 
     # =========================================================================
-    # North: Lord's checkpoint and river bridge
+    # 2. Roads, plazas and zone surfaces
     # =========================================================================
-    spawn_box("5_Props_Checkpoint", "Palisade_West", (-370.0, 2680.0, 160.0), (5.6, 0.3, 3.2), "timber_dark")
-    spawn_box("5_Props_Checkpoint", "Palisade_East", (370.0, 2680.0, 160.0), (5.6, 0.3, 3.2), "timber_dark")
-    spawn_box("5_Props_Checkpoint", "Bridge_GatePost_L", (-110.0, 2680.0, 180.0), (0.4, 0.4, 3.6), "stone")
-    spawn_box("5_Props_Checkpoint", "Bridge_GatePost_R", (110.0, 2680.0, 180.0), (0.4, 0.4, 3.6), "stone")
-    spawn_box("5_Props_Checkpoint", "Bridge_GateLintel", (0.0, 2680.0, 355.0), (2.8, 0.5, 0.5), "stone_dark")
-    # Bridge deck spans the northern water band up to Gate_RiverBridge.
-    spawn_box("5_Props_Checkpoint", "Bridge_Deck", (0.0, 2715.0, 6.0), (4.2, 2.2, 0.12), "timber")
-    for rail_y in (2620.0, 2810.0):
-        for rail_x in (-190.0, 190.0):
-            spawn_box("5_Props_Checkpoint", f"Bridge_RailPost_{int(rail_x)}_{int(rail_y)}",
-                      (rail_x, rail_y, 55.0), (0.16, 0.16, 1.1), "timber_dark")
-    # Watchtower.
-    for lx in (-80.0, 80.0):
-        for ly in (-80.0, 80.0):
-            spawn_box("5_Props_Checkpoint", f"Tower_Leg_{int(lx)}_{int(ly)}",
-                      (520.0 + lx, 2380.0 + ly, 200.0), (0.28, 0.28, 4.0), "timber_dark")
-    spawn_box("5_Props_Checkpoint", "Tower_Platform", (520.0, 2380.0, 405.0), (2.2, 2.2, 0.16), "timber")
-    for lx in (-90.0, 90.0):
-        for ly in (-90.0, 90.0):
-            spawn_box("5_Props_Checkpoint", f"Tower_RoofPost_{int(lx)}_{int(ly)}",
-                      (520.0 + lx, 2380.0 + ly, 475.0), (0.16, 0.16, 1.3), "timber_dark")
-    spawn_box("5_Props_Checkpoint", "Tower_Roof", (520.0, 2380.0, 548.0), (2.7, 2.7, 0.14), "thatch")
-    for i, bx in enumerate((-420.0, 420.0)):
-        spawn_box("5_Props_Checkpoint", f"BannerPole_{i}", (bx, 2460.0, 220.0), (0.10, 0.10, 4.4), "timber_dark")
-        spawn_box("5_Props_Checkpoint", f"BannerCloth_{i}", (bx + 33.0, 2460.0, 360.0),
-                  (0.70, 0.04, 1.4), "cloth_blue", collision=False)
-    spawn_box("5_Props_Checkpoint", "Checkpoint_Crate_A", (-260.0, 2330.0, 38.0), (1.1, 1.1, 0.76), "timber")
-    spawn_box("5_Props_Checkpoint", "Checkpoint_Crate_B", (-140.0, 2350.0, 30.0), (0.9, 0.9, 0.6), "timber_dark")
+    spawn_box("1_Architecture", "Road_NS", (0.0, -50.0, 1.6),
+              (3.4, 52.0, 0.03), "road", collision=False)
+    spawn_box("1_Architecture", "Road_EW_West", (-1520.0, 300.0, 1.6),
+              (25.0, 3.4, 0.03), "road", collision=False)
+    spawn_box("1_Architecture", "Road_EW_East", (1570.0, 300.0, 1.6),
+              (27.8, 3.4, 0.03), "road", collision=False)
+    spawn_box("1_Architecture", "Road_ToDock", (600.0, -1005.0, 1.8),
+              (3.1, 15.0, 0.035), "road", collision=False)
+    spawn_box("1_Architecture", "Road_RiverWalk", (1750.0, -900.0, 1.7),
+              (3.0, 3.0, 0.03), "road", collision=False)
+
+    for side in (-1.0, 1.0):
+        spawn_box("1_Architecture", f"Road_NS_Edge_{int(side)}",
+                  (side * 178.0, -50.0, 4.0), (0.08, 52.0, 0.06), "stone_light",
+                  collision=False)
+        spawn_box("1_Architecture", f"Road_EW_West_Edge_{int(side)}",
+                  (-1520.0, 300.0 + side * 178.0, 4.0), (25.0, 0.08, 0.06),
+                  "stone_light", collision=False)
+        spawn_box("1_Architecture", f"Road_EW_East_Edge_{int(side)}",
+                  (1570.0, 300.0 + side * 178.0, 4.0), (27.8, 0.08, 0.06),
+                  "stone_light", collision=False)
+
+    spawn_box("1_Architecture", "Plaza_Checkpoint", (0.0, 2200.0, 3.0),
+              (13.0, 8.0, 0.06), "cobble", collision=False)
+    spawn_box("1_Architecture", "Plaza_CampYard", (2100.0, 300.0, 2.8),
+              (13.0, 12.0, 0.055), "dirt_dark", collision=False)
+    spawn_box("1_Architecture", "Plaza_HerbalistYard", (-2100.0, 300.0, 2.8),
+              (10.5, 10.5, 0.055), "dirt", collision=False)
+    spawn_box("1_Architecture", "Plaza_Market", (0.0, 0.0, 3.4),
+              (13.0, 11.0, 0.06), "cobble", collision=False)
+    spawn_box("1_Architecture", "Plaza_Dock", (750.0, -2180.0, 2.8),
+              (13.0, 8.5, 0.055), "dirt_dark", collision=False)
+    spawn_box("1_Architecture", "Spawn_Apron", (40.0, -1050.0, 3.2),
+              (4.2, 2.8, 0.05), "cobble", collision=False)
+    for i, (px, py) in enumerate(((-190.0, -1080.0), (270.0, -1080.0))):
+        spawn_box("1_Architecture", f"Spawn_Waystone_{i}", (px, py, 55.0),
+                  (0.30, 0.30, 1.10), "stone")
+    spawn_lantern("1_Architecture", "Spawn_Lantern_W", -240.0, -1090.0, 0.0, True)
+    spawn_lantern("1_Architecture", "Spawn_Lantern_E", 320.0, -1090.0, 0.0, True)
 
     # =========================================================================
-    # East: caravan camp
+    # 3. North: lord's checkpoint, wall, gatehouse and bridge
     # =========================================================================
-    spawn_box("6_Props_Camp", "Fence_West_S", (1450.0, -190.0, 120.0), (0.24, 4.1, 2.4), "timber_dark")
-    spawn_box("6_Props_Camp", "Fence_West_N", (1450.0, 790.0, 120.0), (0.24, 2.2, 2.4), "timber_dark")
-    spawn_box("6_Props_Camp", "ArchPost_S", (1420.0, 190.0, 170.0), (0.4, 0.4, 3.4), "timber")
-    spawn_box("6_Props_Camp", "ArchPost_N", (1420.0, 410.0, 170.0), (0.4, 0.4, 3.4), "timber")
-    spawn_box("6_Props_Camp", "ArchLintel", (1420.0, 300.0, 360.0), (0.5, 3.0, 0.5), "timber_dark")
-    spawn_box("6_Props_Camp", "ArchSign", (1420.0, 300.0, 300.0), (0.1, 1.4, 0.5), "cloth_amber", collision=False)
+    for side, x0, x1 in (("W", -980.0, -330.0), ("E", 330.0, 980.0)):
+        length = x1 - x0
+        cx = (x0 + x1) * 0.5
+        spawn_box("5_Props_Checkpoint", f"Checkpoint_Wall_{side}", (cx, 2680.0, 175.0),
+                  (length / 100.0, 0.75, 3.5), "stone")
+        spawn_box("5_Props_Checkpoint", f"Checkpoint_Plinth_{side}", (cx, 2680.0, 18.0),
+                  (length / 100.0 + 0.15, 0.95, 0.36), "stone_light")
+        n = int(length / 130.0) + 1
+        for i in range(n):
+            bx = x0 + 60.0 + i * 130.0
+            if bx < x1 - 30.0:
+                spawn_box("5_Props_Checkpoint", f"Checkpoint_Crenel_{side}_{i}",
+                          (bx, 2680.0, 382.0), (0.70, 0.95, 0.64), "stone")
+        spawn_box("5_Props_Checkpoint", f"Checkpoint_Hoarding_{side}",
+                  (cx, 2510.0, 330.0), (length / 100.0, 1.0, 0.10), "timber",
+                  collision=False)
+        spawn_box("5_Props_Checkpoint", f"Checkpoint_HoardingRail_{side}",
+                  (cx, 2460.0, 380.0), (length / 100.0, 0.08, 0.10), "timber_dark",
+                  collision=False)
 
-    for i, (tx, ty, yaw) in enumerate(((2050.0, 600.0, 12.0), (2350.0, 590.0, -18.0), (2520.0, 120.0, 35.0))):
-        spawn_box("6_Props_Camp", f"Tent_Body_{i}", (tx, ty, 75.0), (3.0, 2.6, 1.5), "canvas", yaw=yaw)
-        spawn_box("6_Props_Camp", f"Tent_RoofL_{i}", (tx, ty, 180.0), (3.2, 1.7, 0.12),
-                  "canvas", yaw=yaw, pitch=28.0, collision=False)
-        spawn_box("6_Props_Camp", f"Tent_RoofR_{i}", (tx, ty, 180.0), (3.2, 1.7, 0.12),
-                  "canvas", yaw=yaw + 180.0, pitch=28.0, collision=False)
+    for side, x0, x1 in (("W", -2450.0, -980.0), ("E", 980.0, 2450.0)):
+        mid = (x0 + x1) * 0.5
+        spawn_fence_line("5_Props_Checkpoint", f"Palisade_{side}_A", x0, 2680.0, mid, 2680.0,
+                         height=240.0, spacing=125.0, mat_post="timber_dark", mat_rail="timber")
+        spawn_fence_line("5_Props_Checkpoint", f"Palisade_{side}_B", mid, 2680.0, x1, 2680.0,
+                         height=240.0, spacing=125.0, mat_post="timber_dark", mat_rail="timber")
 
-    spawn_box("6_Props_Camp", "Wagon_Bed", (1760.0, 520.0, 95.0), (2.9, 1.5, 0.9), "timber")
-    spawn_box("6_Props_Camp", "Wagon_Canopy", (1760.0, 520.0, 210.0), (2.5, 1.4, 0.10), "canvas", collision=False)
-    for wx in (1660.0, 1860.0):
-        for wy in (410.0, 630.0):
-            wheel = spawn_box("6_Props_Camp", f"Wagon_Wheel_{int(wx)}_{int(wy)}",
-                              (wx, wy, 55.0), (0.9, 0.9, 0.12), "timber_dark", mesh=cyl_mesh)
-            if wheel:
-                wheel.set_actor_rotation(rot(0.0, 0.0, 90.0), False)
+    for side, tx in (("L", -330.0), ("R", 330.0)):
+        spawn_box("5_Props_Checkpoint", f"GateTower_{side}_Base", (tx, 2740.0, 260.0),
+                  (2.1, 2.1, 5.2), "stone")
+        spawn_box("5_Props_Checkpoint", f"GateTower_{side}_Plinth", (tx, 2740.0, 24.0),
+                  (2.45, 2.45, 0.48), "stone_light")
+        spawn_box("5_Props_Checkpoint", f"GateTower_{side}_Battlement", (tx, 2740.0, 535.0),
+                  (2.35, 2.35, 0.42), "stone_dark")
+        for i, (ox, oy) in enumerate(((-86.0, -86.0), (86.0, -86.0), (-86.0, 86.0), (86.0, 86.0))):
+            spawn_box("5_Props_Checkpoint", f"GateTower_{side}_Crenel_{i}",
+                      (tx + ox, 2740.0 + oy, 570.0), (0.62, 0.62, 0.62), "stone")
+        spawn_box("5_Props_Checkpoint", f"GateTower_{side}_Slit", (tx, 2630.0, 330.0),
+                  (0.18, 0.05, 1.10), "stone_dark", collision=False)
+        for band_i, band_z in enumerate((95.0, 205.0, 315.0, 425.0)):
+            spawn_box("5_Props_Checkpoint", f"GateTower_{side}_Band_{band_i}",
+                      (tx, 2740.0, band_z), (2.18, 2.18, 0.12),
+                      "stone_light", collision=False, cast_shadow=False)
 
-    for i, (cx, cy, cz, sx, sy, sz) in enumerate((
-        (2410.0, 440.0, 45.0, 1.3, 1.1, 0.9),
-        (2450.0, 330.0, 32.0, 1.0, 1.0, 0.64),
-        (1980.0, 740.0, 55.0, 1.5, 1.2, 1.1),
-    )):
-        spawn_box("6_Props_Camp", f"CargoStack_{i}", (cx, cy, cz), (sx, sy, sz), "timber")
+    for i, bx in enumerate((-905.0, -650.0, 650.0, 905.0)):
+        spawn_box("5_Props_Checkpoint", f"Checkpoint_Buttress_{i}",
+                  (bx, 2615.0, 135.0), (0.38, 0.72, 2.70),
+                  "stone_light")
 
-    # Brazier ring around the auto-spawned Prop_CampBrazier.
-    for i in range(8):
-        ang = i * 45.0
+    spawn_box("5_Props_Checkpoint", "Gate_Gallery", (0.0, 2740.0, 420.0),
+              (6.4, 1.1, 0.22), "timber")
+    spawn_box("5_Props_Checkpoint", "Gate_GalleryRail", (0.0, 2635.0, 470.0),
+              (6.4, 0.08, 0.10), "timber_dark", collision=False)
+    spawn_roof("5_Props_Checkpoint", "Gate_Roof", 0.0, 2740.0, 440.0, 620.0, 260.0, 105.0,
+               "thatch", thickness=12.0)
+    spawn_box("5_Props_Checkpoint", "Gate_RoofCeiling", (0.0, 2740.0, 437.0),
+              (6.0, 2.4, 0.06), "wood_pale", collision=False, cast_shadow=False)
+    spawn_box("5_Props_Checkpoint", "Gate_RoofChimney", (-230.0, 2780.0, 520.0),
+              (0.46, 0.46, 1.2), "stone_dark")
+
+    spawn_box("5_Props_Checkpoint", "Bridge_Deck", (0.0, 3205.0, 4.0),
+              (4.4, 8.4, 0.16), "timber")
+    for i in range(11):
+        by = 2810.0 + i * 76.0
+        spawn_box("5_Props_Checkpoint", f"Bridge_Plank_{i}", (0.0, by, 13.0),
+                  (4.2, 0.66, 0.04), "wood_pale" if i % 2 else "timber",
+                  collision=False)
+    for side, px in (("L", -205.0), ("R", 205.0)):
+        for j, py in enumerate((2860.0, 3060.0, 3260.0, 3460.0)):
+            spawn_box("5_Props_Checkpoint", f"Bridge_RailPost_{side}_{j}", (px, py, 65.0),
+                      (0.14, 0.14, 1.20), "timber_dark", mesh=cyl_mesh)
+        spawn_box("5_Props_Checkpoint", f"Bridge_RailBeam_{side}", (px, 3160.0, 105.0),
+                  (0.10, 7.6, 0.10), "timber")
+        spawn_box("5_Props_Checkpoint", f"Bridge_RailBeamLow_{side}", (px, 3160.0, 55.0),
+                  (0.08, 7.6, 0.08), "timber", collision=False)
+    for i, py in enumerate((3010.0, 3380.0)):
+        for px in (-150.0, 150.0):
+            spawn_box("5_Props_Checkpoint", f"Bridge_Pier_{i}_{int(px)}", (px, py, -118.0),
+                      (0.52, 0.52, 2.36), "stone")
+        spawn_box("5_Props_Checkpoint", f"Bridge_PierCap_{i}", (0.0, py, 8.0),
+                  (3.6, 0.72, 0.20), "stone_light")
+    for i, py in enumerate((3010.0, 3380.0)):
+        for px in (-150.0, 150.0):
+            spawn_box("11_RiverDetail", f"Bridge_Foam_{i}_{int(px)}", (px, py, -113.0),
+                      (1.2, 1.1, 0.02), "water_foam", mesh=cyl_mesh,
+                      collision=False, cast_shadow=False)
+
+    spawn_box("5_Props_Checkpoint", "GuardHouse_Floor", (-930.0, 2320.0, 6.0),
+              (6.0, 4.8, 0.12), "stone_light", collision=False)
+    spawn_box("5_Props_Checkpoint", "GuardHouse_Wall_S", (-930.0, 2080.0, 145.0),
+              (6.0, 0.35, 2.9), "stone")
+    spawn_box("5_Props_Checkpoint", "GuardHouse_Wall_N", (-930.0, 2560.0, 145.0),
+              (6.0, 0.35, 2.9), "stone")
+    spawn_box("5_Props_Checkpoint", "GuardHouse_Wall_W", (-1230.0, 2320.0, 145.0),
+              (0.35, 4.8, 2.9), "stone")
+    spawn_box("5_Props_Checkpoint", "GuardHouse_Wall_E_A", (-630.0, 2185.0, 145.0),
+              (0.35, 2.1, 2.9), "stone")
+    spawn_box("5_Props_Checkpoint", "GuardHouse_Wall_E_B", (-630.0, 2455.0, 145.0),
+              (0.35, 2.1, 2.9), "stone")
+    spawn_box("5_Props_Checkpoint", "GuardHouse_DoorLintel", (-630.0, 2320.0, 255.0),
+              (0.40, 1.30, 0.70), "timber_dark")
+    spawn_roof("5_Props_Checkpoint", "GuardHouse_Roof", -930.0, 2320.0, 290.0, 640.0, 520.0, 115.0,
+               "thatch", thickness=12.0)
+    spawn_box("5_Props_Checkpoint", "GuardHouse_Chimney", (-1120.0, 2480.0, 360.0),
+              (0.42, 0.42, 1.40), "stone_dark")
+    spawn_lantern("5_Props_Checkpoint", "Checkpoint_GuardLantern", -600.0, 2240.0, 0.0, True)
+
+    for i, (px, py) in enumerate(((100.0, 1840.0), (460.0, 1840.0),
+                                   (100.0, 2210.0), (460.0, 2210.0))):
+        spawn_box("5_Props_Checkpoint", f"TaxPavilion_Post_{i}", (px, py, 140.0),
+                  (0.16, 0.16, 2.8), "timber")
+    spawn_roof("5_Props_Checkpoint", "TaxPavilion_Roof", 280.0, 2025.0, 285.0,
+               420.0, 420.0, 72.0, "thatch", thickness=10.0)
+    spawn_box("5_Props_Checkpoint", "TaxPavilion_Ceiling", (280.0, 2025.0, 281.0),
+              (4.08, 4.08, 0.05), "wood_pale", collision=False,
+              cast_shadow=False)
+    spawn_box("5_Props_Checkpoint", "TaxPavilion_BackScreen", (280.0, 2210.0, 140.0),
+              (3.8, 0.10, 2.6), "timber_dark", collision=False)
+    spawn_box("5_Props_Checkpoint", "TaxPavilion_SideScreen_W", (100.0, 2025.0, 140.0),
+              (0.10, 3.7, 2.6), "timber_dark", collision=False)
+    spawn_box("5_Props_Checkpoint", "TaxPavilion_SideScreen_E", (460.0, 2025.0, 140.0),
+              (0.10, 3.7, 2.6), "timber_dark", collision=False)
+    spawn_box("5_Props_Checkpoint", "TaxPavilion_Notice", (455.0, 2025.0, 180.0),
+              (0.06, 1.0, 0.9), "canvas", collision=False)
+
+    for lx in (-95.0, 95.0):
+        for ly in (-95.0, 95.0):
+            spawn_box("5_Props_Checkpoint", f"Watchtower_Leg_{int(lx)}_{int(ly)}",
+                      (820.0 + lx, 2380.0 + ly, 200.0), (0.24, 0.24, 4.0), "timber_dark")
+    spawn_box("5_Props_Checkpoint", "Watchtower_Platform", (820.0, 2380.0, 402.0),
+              (2.4, 2.4, 0.18), "timber")
+    for i, (ox, oy) in enumerate(((-110.0, -110.0), (110.0, -110.0), (-110.0, 110.0), (110.0, 110.0))):
+        spawn_box("5_Props_Checkpoint", f"Watchtower_Rail_{i}", (820.0 + ox, 2380.0 + oy, 455.0),
+                  (0.10, 0.10, 0.90), "timber_dark")
+    spawn_roof("5_Props_Checkpoint", "Watchtower_Roof", 820.0, 2380.0, 490.0, 280.0, 280.0, 85.0,
+               "thatch", thickness=10.0)
+    spawn_box("5_Props_Checkpoint", "Watchtower_RoofCeiling", (820.0, 2380.0, 486.0),
+              (2.7, 2.7, 0.05), "wood_pale", collision=False, cast_shadow=False)
+    for i in range(7):
+        spawn_box("5_Props_Checkpoint", f"Watchtower_Ladder_{i}", (700.0, 2380.0, 30.0 + i * 58.0),
+                  (0.55, 0.08, 0.08), "timber", collision=False)
+
+    spawn_crate("5_Props_Checkpoint", "Checkpoint_Crate_A", -520.0, 2450.0, 0.0, 1.2, 1.1, 0.95, 18.0)
+    spawn_crate("5_Props_Checkpoint", "Checkpoint_Crate_B", -400.0, 2380.0, 0.0, 0.85, 0.85, 0.7, -12.0)
+    spawn_barrel("5_Props_Checkpoint", "Checkpoint_Barrel_A", -1080.0, 2430.0)
+    spawn_barrel("5_Props_Checkpoint", "Checkpoint_Barrel_B", -1150.0, 2350.0, r=0.48, h=0.82)
+    spawn_lantern("5_Props_Checkpoint", "Checkpoint_GateLantern_L", -380.0, 2610.0, 0.0, False)
+    spawn_lantern("5_Props_Checkpoint", "Checkpoint_GateLantern_R", 380.0, 2610.0, 0.0, False)
+
+    for i, bx in enumerate((-760.0, 760.0)):
+        spawn_box("5_Props_Checkpoint", f"BannerPole_{i}", (bx, 2490.0, 230.0),
+                  (0.10, 0.10, 4.6), "timber_dark", mesh=cyl_mesh)
+        spawn_box("5_Props_Checkpoint", f"BannerCloth_{i}", (bx + 42.0, 2490.0, 380.0),
+                  (0.92, 0.04, 1.6), "cloth_blue", collision=False, cast_shadow=False)
+        spawn_box("5_Props_Checkpoint", f"BannerTrim_{i}", (bx + 42.0, 2487.0, 299.0),
+                  (0.98, 0.05, 0.10), "cloth_amber", collision=False, cast_shadow=False)
+
+    # =========================================================================
+    # 4. East: caravan camp
+    # =========================================================================
+    spawn_fence_line("6_Props_Camp", "CampFence_West_S", 1450.0, -300.0, 1450.0, 190.0,
+                     height=235.0, spacing=120.0)
+    spawn_fence_line("6_Props_Camp", "CampFence_West_N", 1450.0, 410.0, 1450.0, 1000.0,
+                     height=235.0, spacing=120.0)
+    spawn_fence_line("6_Props_Camp", "CampFence_North", 1450.0, 1000.0, 2750.0, 1000.0,
+                     height=235.0, spacing=120.0)
+    spawn_fence_line("6_Props_Camp", "CampFence_East", 2750.0, -300.0, 2750.0, 1000.0,
+                     height=235.0, spacing=120.0)
+    spawn_fence_line("6_Props_Camp", "CampFence_South_W", 1450.0, -300.0, 1980.0, -300.0,
+                     height=235.0, spacing=120.0)
+    spawn_fence_line("6_Props_Camp", "CampFence_South_E", 2220.0, -300.0, 2750.0, -300.0,
+                     height=235.0, spacing=120.0)
+
+    spawn_box("6_Props_Camp", "CampGate_Post_S", (1420.0, 185.0, 185.0),
+              (0.45, 0.45, 3.7), "timber")
+    spawn_box("6_Props_Camp", "CampGate_Post_N", (1420.0, 415.0, 185.0),
+              (0.45, 0.45, 3.7), "timber")
+    spawn_box("6_Props_Camp", "CampGate_Lintel", (1420.0, 300.0, 388.0),
+              (0.50, 3.1, 0.55), "timber_dark")
+    spawn_box("6_Props_Camp", "CampGate_Sign", (1420.0, 300.0, 315.0),
+              (0.08, 1.6, 0.62), "cloth_amber", collision=False)
+    spawn_lantern("6_Props_Camp", "CampGate_Lantern", 1360.0, 300.0, 0.0, True)
+
+    def spawn_tent(label, cx, cy, width, depth, yaw=0.0):
+        spawn_box("6_Props_Camp", f"{label}_Floor", (cx, cy, 5.0),
+                  (width / 100.0, depth / 100.0, 0.10), "canvas", yaw=yaw, collision=False)
+        for i, (ox, oy) in enumerate((
+            (-width * 0.46, -depth * 0.44), (width * 0.46, -depth * 0.44),
+            (-width * 0.46, depth * 0.44), (width * 0.46, depth * 0.44)
+        )):
+            spawn_box("6_Props_Camp", f"{label}_Pole_{i}", (cx + ox, cy + oy, 95.0),
+                      (0.12, 0.12, 1.9), "timber_dark", mesh=cyl_mesh)
+        spawn_box("6_Props_Camp", f"{label}_Back", (cx, cy + depth * 0.46, 88.0),
+                  (width / 100.0, 0.10, 1.62), "canvas", yaw=yaw)
+        spawn_box("6_Props_Camp", f"{label}_SideW", (cx - width * 0.47, cy, 88.0),
+                  (0.10, depth / 100.0 * 0.92, 1.62), "canvas", yaw=yaw)
+        spawn_box("6_Props_Camp", f"{label}_SideE", (cx + width * 0.47, cy, 88.0),
+                  (0.10, depth / 100.0 * 0.92, 1.62), "canvas", yaw=yaw)
+        spawn_roof("6_Props_Camp", f"{label}_Roof", cx, cy, 175.0, width * 1.06, depth * 1.04, 70.0,
+                   "canvas", thickness=8.0)
+        spawn_box("6_Props_Camp", f"{label}_Bedroll", (cx + width * 0.18, cy + depth * 0.10, 18.0),
+                  (1.7, 0.72, 0.22), "cloth_blue", yaw=yaw)
+        spawn_box("6_Props_Camp", f"{label}_Blanket", (cx + width * 0.18, cy + depth * 0.10, 31.0),
+                  (1.1, 0.64, 0.06), "canvas", yaw=yaw, collision=False)
+
+    spawn_tent("Tent_Canvas_01", 2250.0, 800.0, 300.0, 230.0, 8.0)
+    spawn_tent("Tent_Canvas_02", 2580.0, 790.0, 280.0, 220.0, -12.0)
+    spawn_tent("Tent_Canvas_03", 2600.0, 110.0, 280.0, 240.0, -8.0)
+    spawn_tent("Tent_Canvas_04", 1760.0, -110.0, 260.0, 220.0, 14.0)
+
+    spawn_box("6_Props_Camp", "Wagon_Bed", (1660.0, 820.0, 105.0),
+              (2.9, 1.5, 0.24), "timber")
+    spawn_box("6_Props_Camp", "Wagon_Side_L", (1660.0, 745.0, 160.0),
+              (2.9, 0.10, 0.70), "wood_pale")
+    spawn_box("6_Props_Camp", "Wagon_Side_R", (1660.0, 895.0, 160.0),
+              (2.9, 0.10, 0.70), "wood_pale")
+    spawn_box("6_Props_Camp", "Wagon_Canopy", (1660.0, 820.0, 225.0),
+              (2.5, 1.45, 0.10), "canvas", collision=False)
+    for wx in (1560.0, 1760.0):
+        for wy in (730.0, 910.0):
+            spawn_box("6_Props_Camp", f"Wagon_Wheel_{int(wx)}_{int(wy)}",
+                      (wx, wy, 52.0), (0.9, 0.9, 0.12), "timber_dark",
+                      mesh=cyl_mesh, roll=90.0)
+
+    for i, (px, py) in enumerate(((2070.0, 360.0), (2330.0, 360.0), (2330.0, 110.0), (2330.0, 300.0))):
+        spawn_box("6_Props_Camp", f"CheckDesk_Post_{i}", (px, py, 130.0),
+                  (0.14, 0.14, 2.6), "timber")
+    spawn_roof("6_Props_Camp", "CheckDesk_Roof", 2200.0, 235.0, 260.0,
+               360.0, 380.0, 65.0, "canvas", thickness=8.0)
+    spawn_box("6_Props_Camp", "CheckDesk_Ceiling", (2200.0, 235.0, 256.0),
+              (3.5, 3.7, 0.05), "wood_pale", collision=False, cast_shadow=False)
+    spawn_box("6_Props_Camp", "CheckDesk_BackScreen", (2330.0, 235.0, 135.0),
+              (0.08, 3.6, 2.5), "canvas", collision=False)
+    spawn_wall_trim("6_Props_Camp", "CheckDesk_Frame", 2200.0, 235.0,
+                    330.0, 230.0, 0.08, axis="x", sides=(-1.0,))
+
+    for i in range(10):
+        ang = i * 36.0
         rad = math.radians(ang)
-        spawn_box("6_Props_Camp", f"BrazierStone_{i}",
-                  (1950.0 + math.cos(rad) * 95.0, 160.0 + math.sin(rad) * 95.0, 16.0),
-                  (0.34, 0.34, 0.32), "stone_dark")
-    for i, off in enumerate(((-28.0, 0.0), (0.0, 28.0), (28.0, 0.0))):
-        spawn_box("6_Props_Camp", f"BrazierLog_{i}", (1950.0 + off[0], 160.0 + off[1], 22.0),
-                  (0.9, 0.18, 0.18), "timber_dark", yaw=45.0 * i)
+        spawn_box("6_Props_Camp", f"Campfire_Stone_{i}",
+                  (1950.0 + math.cos(rad) * 112.0, 160.0 + math.sin(rad) * 112.0, 15.0),
+                  (0.32, 0.32, 0.30), "stone_dark", yaw=ang)
+    for i, (ox, oy, yaw) in enumerate(((-150.0, 0.0, 90.0), (0.0, -170.0, 0.0), (0.0, 170.0, 0.0))):
+        spawn_box("6_Props_Camp", f"CampBench_{i}", (1950.0 + ox, 160.0 + oy, 24.0),
+                  (1.25, 0.34, 0.40), "timber", yaw=yaw)
+        spawn_box("6_Props_Camp", f"CampBenchBack_{i}", (1950.0 + ox, 160.0 + oy, 52.0),
+                  (1.25, 0.08, 0.44), "timber_dark", yaw=yaw, collision=False)
+
+    for i, (cx, cy, cz, sx, sy, sz, yaw) in enumerate((
+        (2570.0, 415.0, 0.0, 1.25, 1.05, 0.95, 16.0),
+        (2610.0, 330.0, 0.0, 1.05, 0.95, 0.75, -12.0),
+        (2510.0, 520.0, 0.0, 1.40, 1.05, 1.10, 8.0),
+        (2680.0, 520.0, 1.10, 0.95, 0.85, 0.70, 24.0),
+    )):
+        spawn_crate("6_Props_Camp", f"CargoStack_{i}", cx, cy, cz, sx, sy, sz, yaw)
+    spawn_barrel("6_Props_Camp", "Camp_Barrel_A", 1515.0, 440.0)
+    spawn_barrel("6_Props_Camp", "Camp_Barrel_B", 1585.0, 420.0, r=0.46, h=0.82)
+    spawn_barrel("6_Props_Camp", "Camp_Barrel_C", 2420.0, 500.0, r=0.52, h=0.88)
+    spawn_lantern("6_Props_Camp", "Camp_Lantern_Center", 2180.0, 500.0, 0.0, True)
+    spawn_lantern("6_Props_Camp", "Camp_Lantern_North", 2040.0, 940.0, 0.0, False)
 
     # =========================================================================
-    # West: herbalist shed
+    # 5. West: herbalist shed and garden
     # =========================================================================
-    for i, (px, py) in enumerate(((-2260.0, 140.0), (-1940.0, 140.0), (-2260.0, 460.0), (-1940.0, 460.0))):
-        spawn_box("7_Props_Herbalist", f"Shed_Post_{i}", (px, py, 150.0), (0.24, 0.24, 3.0), "timber")
-    spawn_box("7_Props_Herbalist", "Shed_Roof", (-2100.0, 300.0, 310.0), (3.6, 3.8, 0.14),
-              "thatch", pitch=6.0, collision=False)
-    spawn_box("7_Props_Herbalist", "Shed_BackWall", (-2100.0, 150.0, 130.0), (3.4, 0.18, 2.6), "timber_dark")
-    spawn_box("7_Props_Herbalist", "Shed_Shelf", (-2260.0, 300.0, 120.0), (0.5, 1.8, 0.14), "timber")
-    for i, (bx, by) in enumerate(((-2340.0, 540.0), (-2180.0, 540.0))):
-        spawn_box("7_Props_Herbalist", f"SickBed_{i}", (bx, by, 45.0), (1.7, 0.9, 0.45), "canvas")
+    spawn_box("7_Props_Herbalist", "Shed_Floor", (-2100.0, 335.0, 6.0),
+              (5.2, 4.1, 0.12), "stone_light", collision=False)
+    spawn_box("7_Props_Herbalist", "Shed_BackWall", (-2100.0, 150.0, 145.0),
+              (5.2, 0.32, 2.9), "timber")
+    spawn_box("7_Props_Herbalist", "Shed_SideWall_W", (-2350.0, 335.0, 145.0),
+              (0.30, 3.8, 2.9), "timber")
+    spawn_box("7_Props_Herbalist", "Shed_SideWall_E", (-1850.0, 335.0, 145.0),
+              (0.30, 3.8, 2.9), "timber")
+    spawn_wall_trim("7_Props_Herbalist", "Shed_BackTrim", -2100.0, 150.0,
+                    500.0, 270.0, 0.32, axis="x", sides=(-1.0, 1.0))
+    spawn_wall_trim("7_Props_Herbalist", "Shed_SideTrim_W", -2350.0, 335.0,
+                    360.0, 270.0, 0.30, axis="y", sides=(-1.0, 1.0))
+    spawn_wall_trim("7_Props_Herbalist", "Shed_SideTrim_E", -1850.0, 335.0,
+                    360.0, 270.0, 0.30, axis="y", sides=(-1.0, 1.0))
+    for i, wy in enumerate((245.0, 410.0)):
+        spawn_box("7_Props_Herbalist", f"Shed_Window_E_{i}", (-1832.0, wy, 188.0),
+                  (0.08, 0.92, 0.78), "stone_dark", collision=False)
+        spawn_box("7_Props_Herbalist", f"Shed_Window_E_{i}_Bar", (-1825.0, wy, 188.0),
+                  (0.05, 0.08, 0.86), "timber_dark", collision=False,
+                  cast_shadow=False)
+    spawn_box("7_Props_Herbalist", "Shed_FrontValance", (-2100.0, 520.0, 270.0),
+              (5.05, 0.10, 0.34), "timber_dark", collision=False)
+    for i, (px, py) in enumerate(((-2350.0, 520.0), (-1850.0, 520.0))):
+        spawn_box("7_Props_Herbalist", f"Shed_FrontPost_{i}", (px, py, 140.0),
+                  (0.22, 0.22, 2.8), "timber")
+    spawn_box("7_Props_Herbalist", "Shed_FrontBeam", (-2100.0, 520.0, 280.0),
+              (5.2, 0.18, 0.20), "timber")
+    spawn_roof("7_Props_Herbalist", "Shed_Roof", -2100.0, 335.0, 290.0, 560.0, 460.0, 100.0,
+               "thatch", thickness=10.0)
+    spawn_box("7_Props_Herbalist", "Shed_RoofCeiling", (-2100.0, 335.0, 286.0),
+              (5.0, 3.7, 0.06), "wood_pale", collision=False, cast_shadow=False)
+    spawn_box("7_Props_Herbalist", "Shed_RoofBeam_A", (-2100.0, 150.0, 295.0),
+              (5.0, 0.10, 0.12), "timber_dark", collision=False)
+    spawn_box("7_Props_Herbalist", "Shed_RoofBeam_B", (-2100.0, 520.0, 295.0),
+              (5.0, 0.10, 0.12), "timber_dark", collision=False)
+
+    spawn_box("7_Props_Herbalist", "Shed_ShelfUpper", (-2100.0, 175.0, 215.0),
+              (4.2, 0.45, 0.10), "timber")
+    for i in range(8):
+        bx = -2320.0 + i * 62.0
+        spawn_box("7_Props_Herbalist", f"Shed_Bottle_{i}", (bx, 176.0, 237.0),
+                  (0.11, 0.11, 0.28), "herb" if i % 3 else "water", mesh=cyl_mesh,
+                  collision=False, cast_shadow=False)
+    for i, hx in enumerate((-2290.0, -2190.0, -1990.0, -1890.0)):
+        spawn_box("7_Props_Herbalist", f"Shed_HangingHerb_{i}", (hx, 420.0, 250.0),
+                  (0.10, 0.10, 0.72), "herb", collision=False, cast_shadow=False)
+    for i, (bx, by) in enumerate(((-2240.0, 430.0), (-1960.0, 430.0))):
+        spawn_box("7_Props_Herbalist", f"SickBed_{i}", (bx, by, 42.0),
+                  (1.65, 0.86, 0.42), "canvas")
+        spawn_box("7_Props_Herbalist", f"SickBed_Pillow_{i}", (bx + 50.0, by, 67.0),
+                  (0.35, 0.62, 0.10), "cloth_green", collision=False)
+
     for i, (gx, gy) in enumerate(((-2450.0, 60.0), (-1780.0, 60.0))):
-        spawn_box("7_Props_Herbalist", f"HerbPlot_{i}", (gx, gy, 2.0), (2.0, 1.6, 0.04), "herb")
-    spawn_box("7_Props_Herbalist", "DryingRack_A", (-2100.0, 360.0, 110.0), (2.4, 0.12, 0.12), "timber")
-    spawn_box("7_Props_Herbalist", "DryingRack_B", (-2100.0, 460.0, 110.0), (2.4, 0.12, 0.12), "timber")
-    for i, hx in enumerate((-2200.0, -2100.0, -2000.0)):
-        spawn_box("7_Props_Herbalist", f"HerbBundle_{i}", (hx, 410.0, 82.0), (0.22, 0.22, 0.55), "herb", collision=False)
-    spawn_box("7_Props_Herbalist", "BottleShelf", (-1930.0, 300.0, 150.0), (0.4, 1.6, 0.12), "timber")
-    for i in range(4):
-        spawn_box("7_Props_Herbalist", f"Bottle_{i}", (-1930.0, 230.0 + i * 45.0, 175.0),
-                  (0.16, 0.16, 0.34), "herb")
+        spawn_box("7_Props_Herbalist", f"HerbPlot_{i}_Soil", (gx, gy, 5.0),
+                  (2.0, 1.6, 0.08), "dirt_dark", collision=False)
+        for edge_i, (ox, oy, lx, ly) in enumerate((
+            (0.0, -0.74, 2.18, 0.10), (0.0, 0.74, 2.18, 0.10),
+            (-1.02, 0.0, 0.10, 1.56), (1.02, 0.0, 0.10, 1.56),
+        )):
+            spawn_box("7_Props_Herbalist", f"HerbPlot_{i}_Border_{edge_i}",
+                      (gx + ox * 100.0, gy + oy * 100.0, 11.0),
+                      (lx, ly, 0.22), "stone_dark", collision=False)
+        for row in range(4):
+            for col in range(5):
+                spawn_box("7_Props_Herbalist", f"HerbPlot_{i}_{row}_{col}",
+                          (gx - 70.0 + col * 35.0, gy - 50.0 + row * 33.0, 18.0),
+                          (0.07, 0.07, 0.28), "herb",
+                          collision=False, cast_shadow=False)
+        spawn_fence_line("7_Props_Herbalist", f"HerbPlot_{i}_FenceS", gx - 100.0, gy - 82.0,
+                         gx + 100.0, gy - 82.0, height=55.0, spacing=100.0,
+                         mat_post="timber", mat_rail="timber")
+        spawn_fence_line("7_Props_Herbalist", f"HerbPlot_{i}_FenceN", gx - 100.0, gy + 82.0,
+                         gx + 100.0, gy + 82.0, height=55.0, spacing=100.0,
+                         mat_post="timber", mat_rail="timber")
+
+    for i, rx in enumerate((-2600.0, -2540.0)):
+        spawn_box("7_Props_Herbalist", f"DryingRack_{i}_PostA", (rx, 330.0, 100.0),
+                  (0.10, 0.10, 2.0), "timber", mesh=cyl_mesh)
+        spawn_box("7_Props_Herbalist", f"DryingRack_{i}_PostB", (rx, 500.0, 100.0),
+                  (0.10, 0.10, 2.0), "timber", mesh=cyl_mesh)
+        spawn_box("7_Props_Herbalist", f"DryingRack_{i}_Beam", (rx, 415.0, 195.0),
+                  (0.10, 1.8, 0.10), "timber")
+        for k in range(5):
+            spawn_box("7_Props_Herbalist", f"DryingRack_{i}_Herb_{k}", (rx, 345.0 + k * 35.0, 155.0),
+                      (0.09, 0.09, 0.62), "herb", collision=False, cast_shadow=False)
+    spawn_barrel("7_Props_Herbalist", "Herbalist_WaterBarrel", -1750.0, 700.0, r=0.52, h=0.92)
+    spawn_lantern("7_Props_Herbalist", "Herbalist_Lantern", -1860.0, 560.0, 0.0, True)
 
     # =========================================================================
-    # Center: crossroad market / inn
+    # 6. Center: crossroad market / inn / stalls / well
     # =========================================================================
-    spawn_box("8_Props_Market", "Inn_Wall_N", (-350.0, 470.0, 150.0), (5.0, 0.3, 3.0), "timber")
-    spawn_box("8_Props_Market", "Inn_Wall_S_A", (-470.0, -160.0, 150.0), (2.6, 0.3, 3.0), "timber")
-    spawn_box("8_Props_Market", "Inn_Wall_S_B", (-230.0, -160.0, 150.0), (2.0, 0.3, 3.0), "timber")
-    spawn_box("8_Props_Market", "Inn_Wall_W", (-590.0, 155.0, 150.0), (0.3, 6.2, 3.0), "timber")
-    spawn_box("8_Props_Market", "Inn_DoorLintel", (-350.0, -160.0, 290.0), (0.9, 0.3, 1.0), "timber_dark")
-    spawn_box("8_Props_Market", "Inn_Roof", (-350.0, 155.0, 330.0), (5.8, 7.0, 0.16), "thatch", collision=False)
-    spawn_box("8_Props_Market", "Inn_CounterLedge", (-120.0, 170.0, 60.0), (1.8, 0.8, 0.12), "timber")
+    spawn_box("8_Props_Market", "Inn_Floor", (-340.0, 155.0, 5.0),
+              (5.2, 6.3, 0.10), "stone_light", collision=False)
+    spawn_box("8_Props_Market", "Inn_Wall_N_A", (-475.0, 470.0, 155.0),
+              (2.5, 0.35, 3.1), "plaster")
+    spawn_box("8_Props_Market", "Inn_Wall_N_B", (-205.0, 470.0, 155.0),
+              (1.5, 0.35, 3.1), "plaster")
+    spawn_box("8_Props_Market", "Inn_Wall_S_A", (-535.0, -160.0, 155.0),
+              (1.3, 0.35, 3.1), "plaster")
+    spawn_box("8_Props_Market", "Inn_Wall_S_B", (-175.0, -160.0, 155.0),
+              (2.1, 0.35, 3.1), "plaster")
+    spawn_box("8_Props_Market", "Inn_Wall_W", (-600.0, 155.0, 155.0),
+              (0.35, 6.3, 3.1), "plaster")
+    spawn_wall_trim("8_Props_Market", "Inn_NW_Frame", -475.0, 470.0,
+                    250.0, 290.0, 0.35, axis="x")
+    spawn_wall_trim("8_Props_Market", "Inn_NE_Frame", -205.0, 470.0,
+                    150.0, 290.0, 0.35, axis="x")
+    spawn_wall_trim("8_Props_Market", "Inn_SW_Frame", -535.0, -160.0,
+                    130.0, 290.0, 0.35, axis="x")
+    spawn_wall_trim("8_Props_Market", "Inn_SE_Frame", -175.0, -160.0,
+                    210.0, 290.0, 0.35, axis="x")
+    spawn_wall_trim("8_Props_Market", "Inn_W_Frame", -600.0, 155.0,
+                    610.0, 290.0, 0.35, axis="y")
+    spawn_box("8_Props_Market", "Inn_N_Window", (-340.0, 470.0, 205.0),
+              (0.95, 0.44, 0.95), "stone_dark", collision=False)
+    spawn_box("8_Props_Market", "Inn_S_Door", (-350.0, -160.0, 120.0),
+              (1.15, 0.44, 2.35), "stone_dark", collision=False)
+    for i, px in enumerate((-415.0, -285.0)):
+        spawn_box("8_Props_Market", f"Inn_DoorFrame_{i}", (px, -182.0, 140.0),
+                  (0.14, 0.14, 2.80), "timber_dark", collision=False)
+    spawn_box("8_Props_Market", "Inn_DoorFrame_Top", (-350.0, -182.0, 275.0),
+              (1.55, 0.14, 0.16), "timber_dark", collision=False)
+    for i, (wx, wy) in enumerate(((-525.0, -185.0), (-215.0, -185.0),
+                                   (-455.0, 495.0), (-205.0, 495.0))):
+        spawn_box("8_Props_Market", f"Inn_Window_{i}", (wx, wy, 205.0),
+                  (0.78, 0.08, 0.86), "stone_dark", collision=False)
+        spawn_box("8_Props_Market", f"Inn_Window_{i}_Bar", (wx, wy - 3.0, 205.0),
+                  (0.07, 0.05, 0.92), "timber_dark", collision=False,
+                  cast_shadow=False)
+    for i, px in enumerate((-470.0, -230.0)):
+        spawn_box("8_Props_Market", f"Inn_PorchPost_{i}", (px, -300.0, 130.0),
+                  (0.16, 0.16, 2.6), "timber")
+    spawn_roof("8_Props_Market", "Inn_PorchAwning", -350.0, -235.0, 250.0,
+               300.0, 170.0, 42.0, "canvas", thickness=7.0)
+    spawn_box("8_Props_Market", "Inn_PorchAwning_Ceiling", (-350.0, -235.0, 247.0),
+              (2.92, 1.62, 0.05), "wood_pale", collision=False,
+              cast_shadow=False)
+    for i, (px, py) in enumerate(((-120.0, -120.0), (-120.0, 45.0),
+                                   (-120.0, 240.0), (-120.0, 290.0),
+                                   (-120.0, 430.0))):
+        spawn_box("8_Props_Market", f"Inn_VerandaPost_{i}", (px, py, 150.0),
+                  (0.18, 0.18, 3.0), "timber")
+    spawn_box("8_Props_Market", "Inn_VerandaBeam", (-120.0, 155.0, 295.0),
+              (0.18, 6.2, 0.22), "timber")
+    spawn_roof("8_Props_Market", "Inn_Roof", -340.0, 155.0, 315.0, 580.0, 660.0, 150.0,
+               "thatch", thickness=12.0)
+    spawn_box("8_Props_Market", "Inn_Chimney", (-545.0, 390.0, 410.0),
+              (0.52, 0.52, 2.4), "stone_dark")
+    spawn_box("8_Props_Market", "Inn_HangingSign_Arm", (-110.0, 500.0, 260.0),
+              (0.8, 0.10, 0.10), "timber_dark")
+    spawn_box("8_Props_Market", "Inn_HangingSign", (-60.0, 500.0, 205.0),
+              (0.08, 0.8, 0.6), "cloth_amber", collision=False)
+    for i, (tx, ty) in enumerate(((-430.0, 250.0), (-240.0, 250.0), (-430.0, 40.0))):
+        spawn_box("8_Props_Market", f"Inn_Table_{i}", (tx, ty, 42.0),
+                  (1.3, 0.75, 0.10), "wood_pale")
+        for leg_i, (ox, oy) in enumerate(((-55.0, -28.0), (55.0, -28.0), (-55.0, 28.0), (55.0, 28.0))):
+            spawn_box("8_Props_Market", f"Inn_Table_{i}_Leg_{leg_i}", (tx + ox, ty + oy, 20.0),
+                      (0.08, 0.08, 0.40), "timber_dark", collision=False)
+        spawn_box("8_Props_Market", f"Inn_Bench_{i}", (tx, ty - 75.0, 22.0),
+                  (1.2, 0.30, 0.38), "timber")
+    spawn_box("8_Props_Market", "Inn_Barrel", (-535.0, 60.0, 42.0),
+              (0.48, 0.48, 0.84), "timber_dark", mesh=cyl_mesh)
 
     for i, (sx, sy) in enumerate(((360.0, 170.0), (360.0, -180.0))):
-        for j, (ox, oy) in enumerate(((-90.0, -90.0), (90.0, -90.0), (-90.0, 90.0), (90.0, 90.0))):
-            spawn_box("8_Props_Market", f"Stall{i}_Post{j}", (sx + ox, sy + oy, 120.0),
-                      (0.16, 0.16, 2.4), "timber")
-        spawn_box("8_Props_Market", f"Stall{i}_Canopy", (sx, sy, 250.0), (2.4, 2.4, 0.10),
-                  "cloth_amber" if i == 0 else "cloth_blue", collision=False)
-        spawn_box("8_Props_Market", f"Stall{i}_Table", (sx, sy, 42.0), (1.7, 1.0, 0.16), "timber")
+        for j, (ox, oy) in enumerate(((-90.0, -80.0), (90.0, -80.0), (-90.0, 80.0), (90.0, 80.0))):
+            spawn_box("8_Props_Market", f"Stall{i}_Post_{j}", (sx + ox, sy + oy, 120.0),
+                      (0.14, 0.14, 2.4), "timber")
+        spawn_box("8_Props_Market", f"Stall{i}_Table", (sx, sy, 42.0),
+                  (1.8, 1.05, 0.12), "wood_pale")
+        spawn_roof("8_Props_Market", f"Stall{i}_Canopy", sx, sy, 235.0, 230.0, 210.0, 40.0,
+                   "cloth_amber" if i == 0 else "cloth_blue", thickness=5.0)
+        spawn_box("8_Props_Market", f"Stall{i}_Ceiling", (sx, sy, 232.0),
+                  (2.2, 2.0, 0.05), "wood_pale", collision=False, cast_shadow=False)
+        spawn_box("8_Props_Market", f"Stall{i}_Crate", (sx + 70.0, sy + 55.0, 0.0),
+                  (0.55, 0.55, 0.45), "timber")
+        for k in range(4):
+            spawn_box("8_Props_Market", f"Stall{i}_Goods_{k}",
+                      (sx - 55.0 + k * 35.0, sy + 5.0, 57.0),
+                      (0.16, 0.16, 0.20), "herb" if i == 0 else "cloth_red",
+                      collision=False, cast_shadow=False)
 
-    spawn_box("8_Props_Market", "Well_Base", (250.0, -260.0, 42.0), (1.5, 1.5, 0.85), "stone", mesh=cyl_mesh)
-    spawn_box("8_Props_Market", "Well_PostL", (185.0, -260.0, 120.0), (0.16, 0.16, 2.0), "timber_dark")
-    spawn_box("8_Props_Market", "Well_PostR", (315.0, -260.0, 120.0), (0.16, 0.16, 2.0), "timber_dark")
-    spawn_box("8_Props_Market", "Well_Roof", (250.0, -260.0, 235.0), (1.8, 1.4, 0.12), "thatch", collision=False)
+    spawn_box("8_Props_Market", "Well_Base", (250.0, -260.0, 42.0),
+              (1.5, 1.5, 0.84), "stone", mesh=cyl_mesh)
+    spawn_box("8_Props_Market", "Well_Ring", (250.0, -260.0, 78.0),
+              (1.62, 1.62, 0.12), "stone_light", mesh=cyl_mesh, collision=False)
+    spawn_box("8_Props_Market", "Well_Water", (250.0, -260.0, 86.0),
+              (1.06, 1.06, 0.02), "water", mesh=cyl_mesh, collision=False, cast_shadow=False)
+    for i, px in enumerate((170.0, 330.0)):
+        spawn_box("8_Props_Market", f"Well_Post_{i}", (px, -260.0, 120.0),
+                  (0.14, 0.14, 2.0), "timber_dark")
+    spawn_roof("8_Props_Market", "Well_Roof", 250.0, -260.0, 225.0, 200.0, 160.0, 55.0,
+               "thatch", thickness=8.0)
+    spawn_box("8_Props_Market", "Well_Ceiling", (250.0, -260.0, 221.0),
+              (1.9, 1.5, 0.04), "wood_pale", collision=False, cast_shadow=False)
 
-    spawn_box("8_Props_Market", "Signpost_Mast", (0.0, 0.0, 150.0), (0.16, 0.16, 3.0), "timber_dark")
+    for i, (px, py) in enumerate(((-225.0, -90.0), (65.0, -90.0),
+                                   (-225.0, 145.0), (65.0, 145.0))):
+        spawn_box("8_Props_Market", f"MarketCounter_Post_{i}", (px, py, 142.0),
+                  (0.16, 0.16, 2.84), "timber")
+    spawn_roof("8_Props_Market", "MarketCounter_Canopy", -80.0, 28.0, 292.0,
+               320.0, 260.0, 58.0, "thatch", thickness=9.0)
+    spawn_box("8_Props_Market", "MarketCounter_Ceiling", (-80.0, 28.0, 288.0),
+              (3.12, 2.52, 0.05), "wood_pale", collision=False,
+              cast_shadow=False)
+    spawn_box("8_Props_Market", "MarketCounter_Sign", (-80.0, -100.0, 248.0),
+              (2.2, 0.08, 0.52), "cloth_amber", collision=False,
+              cast_shadow=False)
+    spawn_box("8_Props_Market", "MarketCounter_Lantern", (40.0, -92.0, 222.0),
+              (0.16, 0.16, 0.24), "ember", collision=False, cast_shadow=False)
+
+    spawn_box("8_Props_Market", "Signpost_Mast", (0.0, 0.0, 150.0),
+              (0.16, 0.16, 3.0), "timber_dark")
     for i, yaw in enumerate((0.0, 90.0, 180.0, 270.0)):
-        spawn_box("8_Props_Market", f"Signpost_Arm_{i}", (0.0, 0.0, 250.0), (1.4, 0.10, 0.22),
-                  "timber", yaw=yaw, collision=False)
-    spawn_box("8_Props_Market", "NoticePlatform", (-120.0, -220.0, 3.0), (1.4, 0.8, 0.06), "stone")
+        spawn_box("8_Props_Market", f"Signpost_Arm_{i}", (0.0, 0.0, 255.0),
+                  (1.5, 0.11, 0.24), "wood_pale", yaw=yaw, collision=False)
+        spawn_box("8_Props_Market", f"Signpost_Text_{i}", (0.0, 0.0, 255.0),
+                  (1.3, 0.04, 0.16), "canvas", yaw=yaw, collision=False, cast_shadow=False)
+    spawn_box("8_Props_Market", "NoticePlatform", (-120.0, -220.0, 5.0),
+              (1.6, 1.0, 0.10), "stone_light")
+    for i, px in enumerate((-225.0, -15.0)):
+        spawn_box("8_Props_Market", f"NoticeBoard_Post_{i}", (px, -220.0, 110.0),
+                  (0.13, 0.13, 2.20), "timber_dark")
+    spawn_roof("8_Props_Market", "NoticeBoard_Cap", -120.0, -220.0, 224.0,
+               250.0, 80.0, 24.0, "thatch", thickness=6.0)
+    spawn_lantern("8_Props_Market", "Market_Lantern_West", -720.0, -40.0, 0.0, True)
+    spawn_lantern("8_Props_Market", "Market_Lantern_East", 700.0, 80.0, 0.0, True)
+    spawn_barrel("8_Props_Market", "Market_Barrel_A", 620.0, -420.0)
+    spawn_barrel("8_Props_Market", "Market_Barrel_B", 680.0, -360.0, r=0.45, h=0.82)
+    spawn_crate("8_Props_Market", "Market_Crate_A", -760.0, 520.0, 0.0, 0.9, 0.9, 0.8, 20.0)
+    spawn_crate("8_Props_Market", "Market_Crate_B", -680.0, 580.0, 0.0, 0.65, 0.65, 0.6, -15.0)
 
     # =========================================================================
-    # South: smuggler dock
+    # 7. South: smuggler dock, quay, warehouse and pier
     # =========================================================================
-    for i, py in enumerate((-1650.0, -1950.0, -2250.0, -2550.0)):
-        for px in (150.0, 1050.0):
-            spawn_box("9_Props_Dock", f"PierPost_{i}_{int(px)}", (px, py, 90.0), (0.28, 0.28, 1.8), "timber_dark")
-    for px in (150.0, 1050.0):
-        spawn_box("9_Props_Dock", f"Pier_EdgeBeam_{int(px)}", (px, -1975.0, 9.0), (0.18, 12.5, 0.18), "timber_dark")
-    spawn_box("9_Props_Dock", "Pier_Walkway", (600.0, -1975.0, 2.0), (0.6, 12.5, 0.04), "timber")
-    for i, by in enumerate((-1720.0, -1960.0, -2380.0)):
-        for j, bx in enumerate((900.0, 980.0)):
-            spawn_box("9_Props_Dock", f"Barrel_{i}_{j}", (bx, by, 42.0), (0.55, 0.55, 0.9),
-                      "timber", mesh=cyl_mesh)
-    spawn_box("9_Props_Dock", "SmuggleWarehouse", (980.0, -2230.0, 110.0), (3.0, 2.4, 2.2), "timber_dark")
-    spawn_box("9_Props_Dock", "SmuggleWarehouse_Roof", (980.0, -2230.0, 235.0), (3.4, 2.8, 0.14),
-              "thatch", collision=False)
-    spawn_box("9_Props_Dock", "Crane_Mast", (230.0, -2300.0, 210.0), (0.24, 0.24, 4.2), "timber_dark")
-    spawn_box("9_Props_Dock", "Crane_Boom", (360.0, -2300.0, 395.0), (3.0, 0.20, 0.20), "timber")
-    spawn_box("9_Props_Dock", "Crane_Rope", (500.0, -2300.0, 300.0), (0.06, 0.06, 1.8), "cloth_amber", collision=False)
-    spawn_box("9_Props_Dock", "Pier_GatePost_L", (500.0, -2620.0, 170.0), (0.4, 0.4, 3.4), "timber_dark")
-    spawn_box("9_Props_Dock", "Pier_GatePost_R", (700.0, -2620.0, 170.0), (0.4, 0.4, 3.4), "timber_dark")
-    spawn_box("9_Props_Dock", "Pier_GateLintel", (600.0, -2620.0, 355.0), (2.4, 0.5, 0.5), "timber_dark")
-    spawn_box("9_Props_Dock", "Dock_LanternPost", (300.0, -2100.0, 120.0), (0.14, 0.14, 2.4), "timber_dark")
+    for i in range(8):
+        spawn_box("9_Props_Dock", f"QuayBlock_South_{i}",
+                  (-760.0 + i * 310.0, -2805.0, -45.0),
+                  (2.9, 0.22, 0.55), "stone_dark", collision=False)
+
+    spawn_box("9_Props_Dock", "Warehouse_Floor", (1150.0, -2250.0, 5.0),
+              (6.6, 5.2, 0.10), "stone_light", collision=False)
+    spawn_box("9_Props_Dock", "Warehouse_Wall_W_A", (820.0, -2410.0, 160.0),
+              (0.40, 1.6, 3.2), "timber")
+    spawn_box("9_Props_Dock", "Warehouse_Wall_W_B", (820.0, -2090.0, 160.0),
+              (0.40, 1.6, 3.2), "timber")
+    spawn_box("9_Props_Dock", "Warehouse_Wall_W_Header", (820.0, -2250.0, 280.0),
+              (0.40, 1.4, 0.8), "timber")
+    spawn_box("9_Props_Dock", "Warehouse_Wall_E", (1480.0, -2250.0, 160.0),
+              (0.40, 5.2, 3.2), "timber")
+    spawn_box("9_Props_Dock", "Warehouse_Wall_N", (1150.0, -1990.0, 160.0),
+              (6.6, 0.40, 3.2), "timber")
+    spawn_box("9_Props_Dock", "Warehouse_Wall_S", (1150.0, -2510.0, 160.0),
+              (6.6, 0.40, 3.2), "timber")
+    spawn_wall_trim("9_Props_Dock", "Warehouse_Trim_E", 1480.0, -2250.0,
+                    500.0, 300.0, 0.40, axis="y")
+    spawn_wall_trim("9_Props_Dock", "Warehouse_Trim_N", 1150.0, -1990.0,
+                    640.0, 300.0, 0.40, axis="x")
+    spawn_wall_trim("9_Props_Dock", "Warehouse_Trim_S", 1150.0, -2510.0,
+                    640.0, 300.0, 0.40, axis="x")
+    spawn_wall_trim("9_Props_Dock", "Warehouse_Trim_WA", 820.0, -2410.0,
+                    150.0, 300.0, 0.40, axis="y")
+    spawn_wall_trim("9_Props_Dock", "Warehouse_Trim_WB", 820.0, -2090.0,
+                    150.0, 300.0, 0.40, axis="y")
+    for i, py in enumerate((-2415.0, -2085.0)):
+        spawn_box("9_Props_Dock", f"Warehouse_DoorPost_{i}", (800.0, py, 154.0),
+                  (0.18, 0.18, 3.04), "timber_dark")
+    spawn_box("9_Props_Dock", "Warehouse_DoorLintel", (800.0, -2250.0, 296.0),
+              (0.18, 1.65, 0.20), "timber_dark")
+    for i, (wx, wy) in enumerate(((827.0, -2410.0), (827.0, -2090.0),
+                                   (1487.0, -2250.0))):
+        spawn_box("9_Props_Dock", f"Warehouse_Window_{i}", (wx, wy, 220.0),
+                  (0.07, 0.92, 0.82), "stone_dark", collision=False)
+    spawn_roof("9_Props_Dock", "Warehouse_Roof", 1150.0, -2250.0, 320.0, 700.0, 560.0, 120.0,
+               "thatch", thickness=12.0)
+    spawn_box("9_Props_Dock", "Warehouse_Awning", (800.0, -2250.0, 275.0),
+              (1.4, 4.0, 0.12), "canvas", collision=False)
+    for i, py in enumerate((-2390.0, -2110.0)):
+        spawn_box("9_Props_Dock", f"Warehouse_AwningPost_{i}", (735.0, py, 130.0),
+                  (0.14, 0.14, 2.6), "timber")
+    spawn_lantern("9_Props_Dock", "Warehouse_Lantern", 760.0, -2250.0, 0.0, True)
+
+    spawn_box("9_Props_Dock", "Pier_Deck", (600.0, -3130.0, 2.0),
+              (4.8, 7.0, 0.14), "timber")
+    for i in range(9):
+        py = -2790.0 - i * 88.0
+        spawn_box("9_Props_Dock", f"Pier_Plank_{i}", (600.0, py, 10.0),
+                  (4.5, 0.72, 0.04), "wood_pale" if i % 2 else "timber",
+                  collision=False)
+    for i, py in enumerate((-2830.0, -3030.0, -3230.0, -3450.0)):
+        for side, px in (("L", 380.0), ("R", 820.0)):
+            spawn_box("9_Props_Dock", f"Pier_Pile_{i}_{side}", (px, py, -112.0),
+                      (0.24, 0.24, 2.28), "timber_dark", mesh=cyl_mesh)
+        spawn_box("9_Props_Dock", f"Pier_CrossBeam_{i}", (600.0, py, -12.0),
+                  (4.4, 0.20, 0.18), "timber_dark", collision=False)
+    for side, px in (("L", 365.0), ("R", 835.0)):
+        for j, py in enumerate((-2830.0, -3030.0, -3230.0, -3430.0)):
+            spawn_box("9_Props_Dock", f"Pier_RailPost_{side}_{j}", (px, py, 60.0),
+                      (0.12, 0.12, 1.10), "timber_dark", mesh=cyl_mesh)
+        spawn_box("9_Props_Dock", f"Pier_RailBeam_{side}", (px, -3130.0, 102.0),
+                  (0.08, 6.5, 0.08), "timber")
+    for i, (px, py) in enumerate(((300.0, -2890.0), (900.0, -2890.0), (250.0, -3280.0))):
+        spawn_box("9_Props_Dock", f"MooringPost_{i}", (px, py, 88.0),
+                  (0.22, 0.22, 1.7), "timber_dark", mesh=cyl_mesh)
+        spawn_box("9_Props_Dock", f"MooringRope_{i}", (px, py + 90.0, 35.0),
+                  (0.06, 1.8, 0.06), "rope", yaw=8.0, collision=False)
+
+    spawn_crate("9_Props_Dock", "Dock_Crate_A", 730.0, -2950.0, 12.0, 0.9, 0.85, 0.8, 16.0)
+    spawn_crate("9_Props_Dock", "Dock_Crate_B", 760.0, -3060.0, 12.0, 0.7, 0.7, 0.6, -10.0)
+    spawn_barrel("9_Props_Dock", "Dock_Barrel_A", 455.0, -3020.0, 8.0)
+    spawn_barrel("9_Props_Dock", "Dock_Barrel_B", 470.0, -3120.0, 8.0, r=0.46, h=0.82)
+
+    spawn_box("9_Props_Dock", "Crane_Mast", (260.0, -2360.0, 210.0),
+              (0.24, 0.24, 4.2), "timber_dark")
+    spawn_box("9_Props_Dock", "Crane_Boom", (410.0, -2360.0, 395.0),
+              (3.2, 0.18, 0.18), "timber")
+    spawn_box("9_Props_Dock", "Crane_Rope", (560.0, -2360.0, 285.0),
+              (0.06, 0.06, 2.3), "rope", collision=False)
+    spawn_box("9_Props_Dock", "Crane_Hook", (560.0, -2360.0, 160.0),
+              (0.20, 0.20, 0.20), "iron", collision=False, cast_shadow=False)
+    spawn_box("9_Props_Dock", "Crane_Base", (260.0, -2360.0, 20.0),
+              (0.9, 0.9, 0.36), "stone")
+
+    for side, px in (("L", 515.0), ("R", 685.0)):
+        spawn_box("9_Props_Dock", f"PierGate_Post_{side}", (px, -2620.0, 185.0),
+                  (0.28, 0.28, 3.7), "timber_dark")
+    spawn_box("9_Props_Dock", "PierGate_Lintel", (600.0, -2620.0, 385.0),
+              (1.85, 0.35, 0.45), "timber_dark")
+    spawn_box("9_Props_Dock", "PierGate_Sign", (600.0, -2620.0, 320.0),
+              (1.25, 0.08, 0.42), "cloth_red", collision=False)
+    spawn_lantern("9_Props_Dock", "PierGate_Lantern", 450.0, -2620.0, 0.0, True)
+
+    spawn_boat("11_RiverDetail", "Boat_Smuggler", 930.0, -3220.0, -112.0, yaw=8.0)
+    spawn_boat("11_RiverDetail", "Boat_Ferry", -1250.0, -3210.0, -112.0, yaw=-12.0)
+    spawn_box("11_RiverDetail", "DriftLog_A", (2050.0, -3260.0, -108.0),
+              (2.2, 0.22, 0.22), "timber_dark", yaw=22.0, collision=False, cast_shadow=False)
+    spawn_box("11_RiverDetail", "DriftLog_B", (-2400.0, 3260.0, -108.0),
+              (1.7, 0.18, 0.18), "timber_dark", yaw=-18.0, collision=False, cast_shadow=False)
+
+    for i, (ix, iy) in enumerate(((1750.0, 3260.0), (-2550.0, -3300.0))):
+        spawn_box("11_RiverDetail", f"Islet_{i}", (ix, iy, -150.0),
+                  (3.1, 2.0, 1.8), "mud_wet", mesh=sphere_mesh, collision=True)
+        spawn_rock("11_RiverDetail", f"Islet_{i}_RockA", ix - 80.0, iy + 20.0, -104.0,
+                   0.55, 0.45, 0.35, "rock_dark", True)
+        spawn_reeds("11_RiverDetail", f"Islet_{i}", ix, iy + 40.0, count=10,
+                    spread=220.0, height=130.0, base_z=-58.0)
+
+    for i, (bx, by, byaw, bsx, bsy, bsz) in enumerate((
+        (2920.0, 3210.0, 12.0, 2.40, 1.45, 0.20),
+        (-3020.0, -3370.0, -9.0, 2.65, 1.60, 0.22),
+        (3290.0, 2380.0, 18.0, 1.80, 1.15, 0.16),
+    )):
+        spawn_box("11_RiverDetail", f"SandBar_{i}", (bx, by, -134.0),
+                  (bsx, bsy, bsz), "sand", yaw=byaw, mesh=sphere_mesh,
+                  collision=False, cast_shadow=False)
+        spawn_box("11_RiverDetail", f"SandBar_{i}_Crest", (bx + 35.0, by - 22.0, -124.0),
+                  (bsx * 0.52, bsy * 0.50, bsz * 0.42), "sand",
+                  yaw=byaw + 25.0, mesh=sphere_mesh, collision=False,
+                  cast_shadow=False)
+        spawn_rock("11_RiverDetail", f"SandBar_{i}_RockA", bx - 70.0, by + 35.0,
+                   -120.0, 0.38, 0.30, 0.28, "rock" if i % 2 else "rock_dark", False)
+        spawn_rock("11_RiverDetail", f"SandBar_{i}_RockB", bx + 55.0, by - 48.0,
+                   -122.0, 0.26, 0.24, 0.20, "rock_dark", False)
+        spawn_reeds("11_RiverDetail", f"SandBar_{i}", bx, by + 28.0, count=5,
+                    spread=105.0, height=95.0, base_z=-116.0)
 
     # =========================================================================
-    # Atmosphere: sun, sky, fog, warm functional point lights
+    # 8. Environment: trees, rocks, reeds, grass, low mounds
+    # =========================================================================
+    for i, (gx, gy, gw, gd, mat) in enumerate((
+        (-2920.0, 1940.0, 1720.0, 1280.0, "grass"),
+        (2290.0, 2000.0, 900.0, 1160.0, "grass_dark"),
+        (-3010.0, -2050.0, 1460.0, 1180.0, "grass_dark"),
+        (-3210.0, 300.0, 760.0, 1780.0, "grass"),
+        (2210.0, -1710.0, 940.0, 920.0, "grass_dark"),
+    )):
+        spawn_box("1_Architecture", f"Terrain_GrassTerrace_{i}",
+                  (gx, gy, 1.9), (gw / 100.0, gd / 100.0, 0.024),
+                  mat, collision=False, cast_shadow=False)
+
+    tree_positions = (
+        (-2750.0, 700.0, 1.15, "broadleaf"),
+        (-2530.0, -360.0, 0.95, "broadleaf"),
+        (-1500.0, 760.0, 1.05, "broadleaf"),
+        (-1280.0, -520.0, 0.90, "willow"),
+        (-3050.0, 1550.0, 1.25, "conifer"),
+        (-3300.0, 600.0, 1.00, "broadleaf"),
+        (1480.0, 1080.0, 1.10, "broadleaf"),
+        (2650.0, 1080.0, 1.20, "conifer"),
+        (2850.0, -760.0, 0.95, "willow"),
+        (1300.0, -720.0, 0.90, "broadleaf"),
+        (2700.0, -1550.0, 1.05, "conifer"),
+        (3760.0, -2300.0, 0.90, "conifer"),
+        (-1180.0, -1180.0, 1.02, "willow"),
+        (1180.0, -1160.0, 0.96, "broadleaf"),
+        (-1120.0, 700.0, 1.00, "broadleaf"),
+        (1120.0, 1180.0, 0.92, "broadleaf"),
+        (-2200.0, -1100.0, 1.10, "conifer"),
+        (2100.0, 1500.0, 1.15, "broadleaf"),
+        (-3000.0, 2250.0, 1.20, "conifer"),
+        (-3400.0, -1000.0, 1.10, "broadleaf"),
+        (3760.0, 2600.0, 0.90, "willow"),
+        (-1900.0, 3720.0, 0.90, "conifer"),
+        (1900.0, 3720.0, 0.95, "willow"),
+        (-2900.0, -3740.0, 0.95, "conifer"),
+        (2450.0, -3740.0, 0.90, "willow"),
+        (-3700.0, 1600.0, 1.00, "willow"),
+        (-3650.0, -2100.0, 1.05, "conifer"),
+        (2750.0, 2150.0, 1.05, "conifer"),
+        (2600.0, -2450.0, 1.00, "broadleaf"),
+        (-1600.0, 2550.0, 1.00, "broadleaf"),
+        (1080.0, 2480.0, 0.95, "willow"),
+        (3760.0, -900.0, 0.90, "willow"),
+        (3760.0, 900.0, 0.90, "conifer"),
+        (-2600.0, -3740.0, 0.85, "broadleaf"),
+        (600.0, -3740.0, 0.85, "willow"),
+        (3150.0, 3720.0, 0.85, "willow"),
+        (-600.0, 3720.0, 0.85, "conifer"),
+        (-3800.0, -500.0, 0.95, "broadleaf"),
+        (3800.0, 2000.0, 0.80, "conifer"),
+        (-2800.0, 2750.0, 0.90, "willow"),
+    )
+    for i, (tx, ty, ts, kind) in enumerate(tree_positions):
+        spawn_tree("10_Environment", f"Tree_{i:02d}", tx, ty, ts, kind)
+
+    for i, (mx, my, sx, sy, sz, mat) in enumerate((
+        (-3300.0, 2150.0, 5.0, 3.8, 1.9, "grass"),
+        (-3150.0, -700.0, 4.0, 3.0, 1.5, "grass_dark"),
+        (2680.0, 1980.0, 4.6, 3.4, 2.1, "grass"),
+        (2380.0, -2180.0, 3.4, 2.8, 1.4, "grass_dark"),
+        (3760.0, 1500.0, 2.6, 2.2, 1.1, "grass_dark"),
+        (-2500.0, 3720.0, 3.4, 2.4, 1.2, "grass_dark"),
+    )):
+        spawn_box("10_Environment", f"Mound_{i}", (mx, my, sz * 50.0 - 65.0),
+                  (sx, sy, sz), mat, mesh=sphere_mesh, collision=True)
+        for j, (ox, oy, shrink, drop) in enumerate((
+            (-sx * 0.38, sy * 0.28, 0.58, 0.20),
+            (sx * 0.34, -sy * 0.30, 0.46, 0.32),
+            (sx * 0.06, sy * 0.42, 0.38, 0.42),
+        )):
+            spawn_box("10_Environment", f"Mound_{i}_Lobe_{j}",
+                      (mx + ox * 50.0, my + oy * 50.0,
+                       (sz * shrink * 50.0) - 65.0 + drop * 50.0),
+                      (sx * shrink, sy * shrink, sz * shrink), mat,
+                      yaw=RNG.uniform(-28.0, 28.0), mesh=sphere_mesh,
+                      collision=False, cast_shadow=False)
+
+    for i in range(34):
+        if i < 12:
+            rx = RNG.uniform(-3600.0, -1000.0)
+            ry = RNG.uniform(2840.0, 3050.0)
+        elif i < 22:
+            rx = RNG.uniform(1000.0, 2900.0)
+            ry = RNG.uniform(2840.0, 3050.0)
+        elif i < 30:
+            rx = RNG.uniform(-3600.0, 1600.0)
+            ry = RNG.uniform(-3020.0, -2840.0)
+        else:
+            rx = RNG.uniform(3020.0, 3220.0)
+            ry = RNG.uniform(-2600.0, 2600.0)
+        spawn_rock("10_Environment", f"BankRock_{i}", rx, ry, RNG.uniform(-80.0, -20.0),
+                   RNG.uniform(0.35, 0.95), RNG.uniform(0.30, 0.80), RNG.uniform(0.25, 0.65),
+                   "rock" if i % 3 else "rock_dark", True)
+
+    for i in range(26):
+        if i < 9:
+            rx = RNG.uniform(-3700.0, -1000.0)
+            ry = RNG.uniform(2840.0, 2970.0)
+        elif i < 17:
+            rx = RNG.uniform(1000.0, 2900.0)
+            ry = RNG.uniform(2840.0, 2970.0)
+        elif i < 23:
+            rx = RNG.uniform(-3700.0, 1600.0)
+            ry = RNG.uniform(-2970.0, -2840.0)
+        else:
+            rx = RNG.uniform(3000.0, 3130.0)
+            ry = RNG.uniform(-2600.0, 2600.0)
+        spawn_reeds("10_Environment", f"Reeds_{i}", rx, ry,
+                    count=RNG.randint(5, 10), spread=RNG.uniform(150.0, 280.0),
+                    height=RNG.uniform(85.0, 145.0), base_z=-58.0)
+
+    grass_zones = (
+        (-3500.0, -2080.0, 760.0, 1200.0),
+        (-3720.0, -560.0, 320.0, 1600.0),
+        (1860.0, 1650.0, 820.0, 700.0),
+        (1900.0, -2160.0, 900.0, 860.0),
+        (-2120.0, 2020.0, 1560.0, 1000.0),
+    )
+    for i in range(72):
+        zx, zy, zw, zd = RNG.choice(grass_zones)
+        gx = zx + RNG.uniform(-zw * 0.5, zw * 0.5)
+        gy = zy + RNG.uniform(-zd * 0.5, zd * 0.5)
+        if near_npc(gx, gy, 160.0):
+            continue
+        if near_spawn(gx, gy, 240.0):
+            continue
+        if blocked_ground(gx, gy, 80.0):
+            continue
+        if i % 5 == 3:
+            spawn_fern("10_Environment", f"Fern_{i}", gx, gy,
+                       scale=RNG.uniform(0.80, 1.25),
+                       spread=RNG.uniform(75.0, 120.0))
+        else:
+            spawn_grass("10_Environment", f"RoadGrass_{i}", gx, gy,
+                        count=RNG.randint(5, 8), spread=RNG.uniform(70.0, 150.0),
+                        height=RNG.uniform(26.0, 64.0), lush=(i % 4 == 0))
+
+    for i, (bx, by, bs) in enumerate((
+        (-2700.0, 780.0, 0.95), (-2470.0, -300.0, 0.85), (-1420.0, 800.0, 0.85),
+        (-1200.0, -450.0, 0.80), (-2950.0, 1650.0, 0.95), (-3220.0, 700.0, 0.90),
+        (1550.0, 1120.0, 0.85), (2720.0, 1180.0, 0.95), (2780.0, -680.0, 0.90),
+        (1380.0, -650.0, 0.85), (2600.0, -1650.0, 0.90), (-1100.0, -1100.0, 0.90),
+        (1250.0, -1100.0, 0.85), (-1050.0, 800.0, 0.85), (1200.0, 1250.0, 0.80),
+        (-2100.0, -1000.0, 0.95), (2200.0, 1580.0, 0.85), (-2900.0, 2350.0, 0.90),
+        (-3300.0, -950.0, 0.90), (1050.0, 2400.0, 0.80), (-1650.0, 2450.0, 0.85),
+        (2650.0, -2350.0, 0.90), (-3650.0, 1700.0, 0.85), (-3550.0, -2000.0, 0.90),
+        (-2800.0, 2650.0, 0.85),
+    )):
+        spawn_shrub("10_Environment", f"Bush_{i}", bx, by, bs)
+
+    # =========================================================================
+    # 9. Atmosphere and functional lighting
     # =========================================================================
     dir_light = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.DirectionalLight, unreal.Vector(0.0, 0.0, 1200.0), rot(-50.0, 28.0, 0.0))
+        unreal.DirectionalLight, unreal.Vector(0.0, 0.0, 1400.0), rot(-48.0, 34.0, 0.0))
     if dir_light:
         dir_light.set_actor_label("Sun_BlackRiver")
         lc = dir_light.light_component
         if lc:
-            lc.set_intensity(2.0)
-            lc.set_light_color(unreal.LinearColor(0.92, 0.90, 0.84, 1.0))
+            lc.set_intensity(2.5)
+            lc.set_light_color(unreal.LinearColor(0.98, 0.92, 0.82, 1.0))
 
     sky_light = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.SkyLight, unreal.Vector(0.0, 0.0, 600.0), rot())
+        unreal.SkyLight, unreal.Vector(0.0, 0.0, 700.0), rot())
     if sky_light and sky_light.light_component:
-        sky_light.light_component.set_intensity(0.85)
+        sky_light.light_component.set_intensity(0.95)
     unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0), rot())
     fog = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 100.0), rot())
+        unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 120.0), rot())
     if fog and fog.component:
-        fog.component.set_fog_density(0.012)
+        fog.component.set_fog_density(0.0085)
 
-    for label, lx, ly, lz, color, intensity in (
-        ("Light_Checkpoint", 0.0, 2200.0, 360.0, unreal.LinearColor(1.0, 0.72, 0.38, 1.0), 8.0),
-        ("Light_Bridge", 0.0, 2750.0, 320.0, unreal.LinearColor(0.95, 0.68, 0.32, 1.0), 7.0),
-        ("Light_Camp", 2050.0, 300.0, 280.0, unreal.LinearColor(1.0, 0.56, 0.20, 1.0), 8.0),
-        ("Light_Herbalist", -2100.0, 300.0, 270.0, unreal.LinearColor(0.56, 0.92, 0.62, 1.0), 5.0),
-        ("Light_Market", 0.0, 0.0, 320.0, unreal.LinearColor(1.0, 0.80, 0.48, 1.0), 7.0),
-        ("Light_Dock", 600.0, -2100.0, 250.0, unreal.LinearColor(0.95, 0.62, 0.24, 1.0), 6.0),
+    for label, lx, ly, lz, color, intensity, radius in (
+        ("Light_Checkpoint", 0.0, 2200.0, 360.0, unreal.LinearColor(1.0, 0.72, 0.38, 1.0), 8.0, 950.0),
+        ("Light_Bridge", 0.0, 3080.0, 300.0, unreal.LinearColor(0.95, 0.68, 0.32, 1.0), 6.5, 760.0),
+        ("Light_Camp", 2050.0, 300.0, 280.0, unreal.LinearColor(1.0, 0.56, 0.20, 1.0), 8.0, 950.0),
+        ("Light_Herbalist", -2100.0, 300.0, 270.0, unreal.LinearColor(0.56, 0.92, 0.62, 1.0), 5.5, 760.0),
+        ("Light_Market", 0.0, 0.0, 320.0, unreal.LinearColor(1.0, 0.80, 0.48, 1.0), 7.0, 950.0),
+        ("Light_MarketWest", -500.0, 200.0, 220.0, unreal.LinearColor(1.0, 0.58, 0.24, 1.0), 5.0, 620.0),
+        ("Light_Dock", 600.0, -2100.0, 260.0, unreal.LinearColor(0.95, 0.62, 0.24, 1.0), 6.0, 900.0),
+        ("Light_Warehouse", 950.0, -2250.0, 230.0, unreal.LinearColor(0.95, 0.64, 0.26, 1.0), 5.0, 620.0),
     ):
         pl = unreal.EditorLevelLibrary.spawn_actor_from_class(
             unreal.PointLight, unreal.Vector(lx, ly, lz), rot())
@@ -378,10 +1809,10 @@ def main():
             if plc:
                 plc.set_intensity(intensity)
                 plc.set_light_color(color)
-                plc.set_attenuation_radius(950.0)
+                plc.set_attenuation_radius(radius)
 
     # =========================================================================
-    # PlayerStart / static NPCs / static props from the content pack
+    # 10. PlayerStart / static NPCs / static interactables from the content pack
     # =========================================================================
     ps_spec = pack["PlayerStart"]
     ps = unreal.EditorLevelLibrary.spawn_actor_from_class(
@@ -416,16 +1847,33 @@ def main():
         prop.set_editor_property("InteractVerb", unreal.Text(spec.get("InteractVerb", "查看")))
         type_name = INTERACTABLE_TYPES.get(spec.get("Type", "Generic"), "GENERIC")
         prop.set_interactable_type(getattr(unreal.CWInteractableType, type_name, unreal.CWInteractableType.GENERIC))
+
+        if spec.get("Type", "Generic") == "Generic":
+            # Generic props have no built-in visual styling; the default cube used
+            # to sit half-buried and cut through NPCs. Keep a correctly sized
+            # invisible interaction volume and bake a readable counter around it.
+            mesh_comp = prop.get_editor_property("MeshComponent")
+            if mesh_comp:
+                mesh_comp.set_visibility(False, True)
+                mesh_comp.set_relative_location(
+                    unreal.Vector(0.0, 0.0, 45.0), False, False)
+                mesh_comp.set_relative_scale3d(unreal.Vector(1.8, 0.72, 0.90))
+            spawn_table_visual("3_Interactables", f"{spec['PropID']}_Furniture",
+                               float(spec["Location"][0]), float(spec["Location"][1]),
+                               0.0, float(spec.get("Yaw", 0.0)))
         stats["props"] += 1
 
     nav = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.NavMeshBoundsVolume, unreal.Vector(0.0, 100.0, 200.0), rot())
+        unreal.NavMeshBoundsVolume, unreal.Vector(0.0, 0.0, 200.0), rot())
     if nav:
         nav.set_actor_label("NavMeshBounds_BlackRiver")
-        nav.set_actor_scale3d(unreal.Vector(38.0, 38.0, 6.0))
+        nav.set_actor_scale3d(unreal.Vector(46.0, 46.0, 8.0))
 
     unreal.EditorLevelLibrary.save_current_level()
-    print(f"[BakeBlackRiver] Boxes={stats['boxes']} NPCs={stats['npcs']} Props={stats['props']} -> {MAP_PATH}")
+    print(
+        f"[BakeBlackRiver] Boxes={stats['boxes']} NPCs={stats['npcs']} Props={stats['props']} "
+        f"Trees={stats['trees']} Rocks={stats['rocks']} Reeds={stats['reeds']} "
+        f"Shrubs={stats['shrubs']} -> {MAP_PATH}")
 
 
 if __name__ == "__main__":
