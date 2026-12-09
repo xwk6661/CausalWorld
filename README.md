@@ -14,7 +14,7 @@
 | :--- | :--- | :--- |
 | **世界权威核** | `UCWWorldState` 编译期单写者（`private` + `friend UCWWorldSimulation`）、派系/区域/任务/三层记忆账本、`MaxEventLogCapacity=2048` 环形窗 + `bOutWindowEvicted`、`UCWWorldStateSerializer` | ✅ 已实装 |
 | **内容包与场景零硬编码** | `UCWContentRegistrySubsystem`、`UCWSceneDefinitionDataAsset`、双主内容包 `MirehavenAbbey.json` + `BlackRiverTrade.json`（核心源码硬编码词表 0 命中） | ✅ 已实装 |
-| **五区域静态关卡 & 视觉探针** | `L_BlackRiverTrade`（哨卡/营地/药棚/码头/驿集，12 NPC / 10 交互物）+ `Scripts/bake_blackriver_trade.py` 幂等重建 + `Run_BlackRiver_Probe.bat` 8 机位自动截图 | ✅ 已实装 |
+| **五区域静态关卡 & 视觉探针** | `L_BlackRiverTrade`（哨卡/营地/药棚/码头/驿集，12 NPC / 10 交互物，5531 静态构件）；中央交易台地三面环河、石砌堤岸、码头/吊桥/门楼/棚屋围栏，人字坡屋顶统一、三类乔木 + 草丛/蕨类/灌木分层植被；`Scripts/bake_blackriver_trade.py` 幂等重建 + `Run_BlackRiver_Probe.bat` 8 机位自动截图 + 屋顶/布局/地表三项审计脚本 | ✅ 已实装 |
 | **多跳知识传播 & 动态条款** | `UCWKnowledgePropagationSubsystem`（450cm 同派系/中立转述，12s 冷却，Withhold/Distort 计数）+ `UCWDialogueSession` 条款接受（区域乘数、原子扣费/发物/写事实） | ✅ 已实装 |
 | **动态任务网络中枢** | `UCWQuestWebSubsystem`（O(1) 反向索引、AND-within-OR 封闭谓词求值、动态 `FCWDynamicInteractionHook`、SPECIAL 检定、`CWHUDQuestLogOverlay`） | ✅ 已实装 |
 | **四维门禁 & 值级锚定** | `UCWActionValidator`：D1 时序漂移 → D2 物理真值 → D3 硬约束与值级锚定（`REJECT_EPISTEMIC_UNANCHORED`）→ D4 谓词与钩子可达性编译（至多 1 次纠偏重试） | ✅ 已实装 |
@@ -71,6 +71,8 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 ### 《黑河商路》（`L_BlackRiverTrade`）
 
 **目标**：穿越领主哨卡、商队营地、药棚、河码头与驿集 5 个区域，在 Vance / Orin / Sera / Rolf 之间完成条款、情报与走私交易。`Run_BlackRiver_Probe.bat` 会依次采集 8 张机位截图至 `Saved/Screenshots/WindowsEditor/BlackRiver_*.png`。
+
+**场景构成**：中央交易台地（约 6850×5600cm）在北、东、南三面切出环形河道（水面 `Z ≈ -122`），以石砌堤岸、阶梯土坡、北岸吊桥、南岸码头栈桥与东岸水门形成清晰河港断面；建筑人字坡屋顶统一由烘焙脚本 `spawn_roof()` 生成，阔叶/针叶/柳树与草丛/蕨类/灌木分层布点，共约 5531 个静态构件；`Scripts/audit_blackriver_roofs.py`（屋顶坡向）、`Scripts/audit_blackriver_layout.py`（NPC 与静态实体穿模）、`Scripts/inspect_blackriver_surfaces.py`（地表共面）复核均为 0 违规。
 
 ### 《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）
 
@@ -149,6 +151,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 | :--- | :--- |
 | 无头回归结果 | `Saved/CausalWorld/Regression_Summary*.json`、`SEAL_BENCHMARK_CERT.txt` |
 | 实机截图（29 张） | `Saved/Screenshots/WindowsEditor/`（Sandbox_01~09 / Mirehaven_01~08（含 06b）/ Minimal_01~03 / BlackRiver_01~08） |
+| 黑河关卡审计（屋顶/布局/地表） | `Saved/blackriver_roof_report.txt`、`Saved/blackriver_layout_report.txt`、`Saved/blackriver_surface_report.txt`、`Saved/bake_blackriver_vegetation_final.log` |
 | AI 全链路请求/响应日志 | `Saved/Logs/AI_Interactions.log` |
 | 历史归档（只读溯源） | `docs/Z_历史归档/` |
 

@@ -4,7 +4,7 @@
 > **来源**：`E:\黑河商路扩容实施文档_修订版.zip`（2026-12-08 导入；SHA256 `3B7CF2989E4E3A8158724AFD03C166173B5B8C68071AFADE65C1760DCF97C9C0`；原临时解压目录 `.workbuddy/imports/blackriver_expansion/专项_黑河商路扩容实施/`）。
 > **口径边界**：本目录保留实施文档原文与落地回填；进度与能力三态以 [01 研发状态与交接看板](../01_研发状态与交接看板.md) 为唯一权威，本 README 仅作验收对照索引。
 > **信源顺序**：`Source/ + Config/ + Content/ + git log`（最终代码事实）> [01 研发状态与交接看板](../01_研发状态与交接看板.md) > 本目录实施文档 > `Z_历史归档/`。
-> **落地状态**：四阶段已实施（2026-12-08）；9 套非 `wp08` 无头回归 PASS；两套静态门禁 PASS。
+> **落地状态**：四阶段已实施（2026-12-08）；9 套非 `wp08` 无头回归 PASS；两套静态门禁 PASS。2026-12-09 完成场景细节、屋顶、地表与植被终版优化：三面环河、石砌堤岸、码头/吊桥/城墙门楼/棚屋围栏成形；人字坡屋顶统一由 `spawn_roof()` 生成；地表共面重叠清零；阔叶/针叶/柳树与草丛/蕨类/灌木分层；NPC 与静态实体审计 0 穿模，8 机位终版复校。
 
 ---
 
@@ -28,7 +28,7 @@
 | **阶段 1** | 00 §5 / 04 §2.1 | 三处旧版断言同步 | `CWBenchmarkMirehavenSuite.cpp` 任务数 `<2`；`CWBenchmarkI18nSuite.cpp` 地标 `6`、哨卡坐标 `(0,2200,100)` | 代码已改；`wp10_i18n` PASS | ✅ |
 | **阶段 2** | 04 §1 改造 1 | `ActiveRumorStrategy` 多跳传播：Withhold / Distort / Truthful | `CWKnowledgePropagationSubsystem`：450cm 同派系/中立转述、12s 冷却、Withhold 抑制上报、Distort 写衰减信念并计数 | `step2_mirehaven` PASS | ✅ |
 | **阶段 2** | 04 §1 改造 2 | `ActiveDealTerms` 对话展示、区域乘数、接受后落账 | `CWDialogueSession`：`EffectiveCoinCost` + `Dyn_DealTerms_Accept`；`CWWorldActionService` / `CWInteractionFlowDispatcher` 扣费/发物/状态旗标/赏金 | `step2_mirehaven` PASS | ✅ |
-| **阶段 3** | 01 | 关卡、烘焙脚本、启动脚本、6~8 机位探针 | `Content/Maps/L_BlackRiverTrade.umap`、`Scripts/bake_blackriver_trade.py`、`Run_BlackRiver_Trade.bat`、`Run_BlackRiver_Probe.bat` | 8 张 `BlackRiver_01~08*.png`；加载日志 `NPC=12`、交互物 10 | ✅ |
+| **阶段 3** | 01 | 关卡、烘焙脚本、启动脚本、6~8 机位探针 | `Content/Maps/L_BlackRiverTrade.umap`、`Scripts/bake_blackriver_trade.py`、`Run_BlackRiver_Trade.bat`、`Run_BlackRiver_Probe.bat` | 8 张 `BlackRiver_01~08*.png`（2026-12-09 终版复校）；加载日志 `NPC=12`、交互物 10、静态网格 5531；`audit_blackriver_layout.py` 0 穿模、`inspect_blackriver_surfaces.py` 0 共面 | ✅ |
 | **阶段 4** | 04 §3 门禁 A | 离线静态门 | 两套检查均 0 命中 | `validate_v4_schemas.py` PASS；`audit_scene_assets.py --strict` PASS | ✅ |
 | **阶段 4** | 04 §3 门禁 B | 全量无头回归 | 9 套非 `wp08` 套件全部 PASS | `Saved/CausalWorld/Regression_Summary*.json`；[看板 §1.3e](../01_研发状态与交接看板.md) | ✅ |
 | **阶段 4** | 04 §3 门禁 C | 实机与人眼视觉验收 | 8 机位已出图并抽检；NavMesh 全覆盖与 F8 三档 Tick 逐点复核建议实机补录 | `Saved/Screenshots/WindowsEditor/BlackRiver_*.png` | ✅（有补录项） |
@@ -53,6 +53,24 @@ Run_BlackRiver_Probe.bat
 ```
 
 > 视觉探针必须使用标准 RHI + 非隐藏窗口；若用 `Start-Process` 启动，使用 `-WindowStyle Minimized`，不要用 `-WindowStyle Hidden` 或 `-RenderOffscreen`，否则日志可能显示截图已采集但文件不落盘。
+
+---
+
+## 3.1 2026-12-09 二次验收证据（屋顶 / 地表 / 植被终版）
+
+| 项 | 命令 / 产物 | 结果 |
+| :--- | :--- | :--- |
+| 编辑器构建 | `Build.bat CausalWorldEditor Win64 Development` | Succeeded（仅既有 `InputKey` C4996 弃用警告） |
+| 关卡烘焙 | `UnrealEditor-Cmd ... -ExecutePythonScript=Scripts/bake_blackriver_trade.py` | `Saved/bake_blackriver_vegetation_final.log`：`Boxes=5531 NPCs=12 Props=10 Trees=37 Rocks=37 Reeds=31 Shrubs=25` |
+| 布局审计 | `Scripts/audit_blackriver_layout.py` | `Saved/blackriver_layout_report.txt`：`actors=5578 static_meshes=5531`；`npc_clearance_violations=0`、`npc_npc_close_pairs=0` |
+| 屋顶坡向审计 | `Scripts/audit_blackriver_roofs.py` | `Saved/blackriver_roof_report.txt`：`roof_groups=18 roof_slope_actors=36 roof_slope_sign_violations=0` |
+| 地表审计 | `Scripts/inspect_blackriver_surfaces.py` | `Saved/blackriver_surface_report.txt`：`coplanar_pairs=0`（道路/广场/地台/徽章/箱体包边无近似共面） |
+| 视觉探针 | `Run_BlackRiver_Probe.bat` | `Saved/Screenshots/WindowsEditor/BlackRiver_01~08*.png`；屋顶坡向一致，03 哨卡桥梁/河面、05 棚内配药台、06 栈桥/水面、07 驿集多坡屋顶均清晰入画 |
+| 数据与资产门 | `validate_v4_schemas.py`、`audit_scene_assets.py --strict`、`wp10_i18n`、`step2_mirehaven` | 全部 PASS / RC=0 |
+
+> 本轮专项：修正 `spawn_roof()` 坡面 Roll 反向问题，统一门楼/驿栈/药棚/货棚/水井等屋顶朝向；修复箱体包边偏移量单位错误与装饰盘共面；树冠改为阔叶 15 团、针叶 5 层锥体+尖顶、柳树 10 团冠+8 条连续垂叶帘；草丛增加 5~6 片叶、基部叶座、种穗，并新增 7 叶蕨类；灌木增至 6 团+3 个顶梢。所有草叶/芦苇/灌木与远景冠层关闭阴影，仅近景主冠层投影，材质复用 3 种叶色与 4 种草色以控制 Draw Call 与阴影开销。
+>
+> 最终地图备份：`Saved/MapBackups/L_BlackRiverTrade_roof_terrain_vegetation_final_20261209.umap`（9,818,975 字节，约 9.4 MB）。
 
 ---
 

@@ -58,7 +58,7 @@
 | **`NPC_GuardBram`** 哨卡巡兵·布拉姆 *(新增)* | `Faction.Lordship`<br>`[-140, 1400, 96]` | `Role.Authority`, `Trait.Diligent`<br>`EnforceLaw` | 白昼 `Patrol(06:00-20:00)`：`[0, 1900]` ↔ `[0, 350]`（哨卡↔驿集）；夜间 `Sentry` 守桥头 | **官方耳目**：把驿集听来的异常/流言上报万斯，形成北线多跳传播 |
 | **`NPC_ClerkHale`** 税关书吏·黑尔 *(新增)* | `Faction.Lordship`<br>`[220, 2080, 96]` | `Role.Official`, `Trait.Craven`<br>`AnalyzeSubstance`, `BlackmailTarget` | 白昼 `WorkStation(SO.Work.Desk, 07:00-18:00)` 驻哨卡；傍晚 `Wander(18:00-23:00)` 赴驿集酒桌 | **制度漏洞**：口袋持 `Item_TaxSealCopy`；既可被揭发受贿（`Q3`），也可被玩家贿赂绕开万斯签发特许状（`Q1` 替代路线） |
 | **`NPC_CaravanPorter`** 商队脚夫·托比 *(新增)* | `Faction.Caravan`<br>`[1780, 280, 96]` | `Role.Merchant`, `Trait.Craven`<br>`TradeTools` | 白昼 `Patrol(07:00-19:00)`：`[1980, 300]` ↔ `[350, 120]`（营地↔驿集）；夜间 `Sentry` 回营地 | **东线传声筒**：目击营地偷窃/焚毁后往返驿集扩散风声，受 `ActiveRumorStrategy` 调控 |
-| **`NPC_CaravanGuard`** 商队护卫·加雷斯 *(新增)* | `Faction.Caravan`<br>`[1900, 520, 96]` | `Role.Outlaw`, `Trait.Brave`<br>`HostileRival` | `Patrol` 巡逻营地货箱周边；配置 `TerritoryRule` 保护货箱区（半径 300cm） | **营地武装阻力**：为潜行偷取 `Item_SmuggledHerbs` / `Item_CaravanLedger` 提供视野压迫；守备队查封时参与阵营对抗 |
+| **`NPC_CaravanGuard`** 商队护卫·加雷斯 *(新增)* | `Faction.Caravan`<br>`[1980, 470, 96]` | `Role.Outlaw`, `Trait.Brave`<br>`HostileRival` | `Patrol` 巡逻营地货箱周边（`[1980,470]` ↔ `[2350,470]` ↔ `[2350,390]` ↔ `[1980,390]`）；配置 `TerritoryRule` 保护货箱区（半径 300cm） | **营地武装阻力**：为潜行偷取 `Item_SmuggledHerbs` / `Item_CaravanLedger` 提供视野压迫；守备队查封时参与阵营对抗 |
 | **`NPC_ApprenticeLina`** 药棚学徒·莉娜 *(新增)* | `Faction.Herbalist`<br>`[-1720, 240, 96]` | `Role.Healer`, `Trait.Diligent`<br>`TradeTools` | 白昼 `Patrol(07:00-18:00)`：`[-1950, 260]` ↔ `[-320, 80]`（药棚↔驿集）；夜间回药棚照料病患 | **西线信使**：向驿集打听草药消息并带回塞拉，将外界物价与货源变动传入药师会 |
 | **`NPC_DockLookout`** 码头望风·克鲁 *(新增)* | `Faction.RiverGuild`<br>`[380, -1350, 96]` | `Role.Outlaw`, `Trait.Craven`<br>`BlackmailTarget` | 白昼 `Sentry` 蹲守驿集南口暗处；夜间 `Patrol(20:00-05:00)` 往返南口与暗渡码头 | **南线暗哨**：监视官兵动向并向玛伦通风报信；可被威吓/贿赂套出 `Belief.Lookout.HaleBribed` |
 | **`NPC_InnkeeperToma`** 驿栈掌柜·托马 *(新增)* | `Faction.Caravan`（或中立商籍）<br>`[-80, 120, 96]` | `Role.Merchant`, `Trait.Greedy`<br>`TradeTools` | 全天 `WorkStation(SO.Work.Counter)` 驻守 `Zone_CrossroadMarket` 中心驿栈 | **全域流言中转站**：汇聚四方外围 NPC 的二手情报，按管线 B 策略对外 `Truthful / Withhold / Distort` 转发，并向玩家提供情报交易 |
@@ -89,19 +89,19 @@
 ### 4.1 关键 `Props[]` 与 `SmartObjectSlots` 清单
 - **保留并更新坐标**：
   - `Chest_SmugglerCrate`（东岸营地 `[2240, 460, 0]`，含 `Item_SmuggledHerbs`，附 `SO.Work.Inspect` 槽位）
-  - `Desk_CheckLedger`（东岸营地 `[2320, 140, 0]`，含 `Item_CaravanLedger`，`OwnerID = NPC_SmugglerRolf`）
+  - `Desk_CheckLedger`（东岸营地 `[2360, 200, 0]`，含 `Item_CaravanLedger`，`OwnerID = NPC_SmugglerRolf`）
   - `Prop_CampBrazier`（东岸营地 `[1950, 160, 0]`，`Prop.Burnable`，支持焚毁 `Item_CaravanLedger`、`Item_SmuggledHerbs`、`Item_DockBribeNote`）
   - `Gate_RiverBridge`（北岸 `[0, 2750, 0]`，`Prop.ExitGate`，`bAllowLockpickItem = false`，`RequiredItemID = Item_TradeCharter`）
 - **新增交互物与工位**：
   - `Board_BlackRiverDecree`（中心驿集 `[-120, -220, 0]`，`NoticeBoard`）：开局世界态势告示，写入 `Fact.BlackRiver.NoticeRead`。
-  - `Station_MarketCounter`（中心驿集 `[-80, 160, 0]`）：挂载 `SO.Work.Counter` 供掌柜托马驻守，并附带 2 个 `SO.Work.Browse` 槽位供东西南北外围 NPC 驻留交换情报。
-  - `Station_HerbalistTable`（西岸药棚 `[-2100, 380, 0]`）：挂载 `SO.Work.Brew` 供塞拉制药；同时支持交互查看病棚库存状态。
-  - `Desk_TaxOffice`（北岸哨卡 `[220, 2140, 0]`）：挂载 `SO.Work.Desk` 供书吏黑尔白昼办公。
+  - `Station_MarketCounter`（中心驿集 `[-80, 20, 0]`）：挂载 `SO.Work.Counter`（工作槽位在桌后 `[0,120]`，Browse 槽位分列左右）供掌柜托马驻守，并供东西南北外围 NPC 驻留交换情报。
+  - `Station_HerbalistTable`（西岸药棚 `[-2100, 200, 0]`）：挂载 `SO.Work.Brew`（工作槽位在桌后 `[0,120]`）供塞拉制药；同时支持交互查看病棚库存状态。
+  - `Desk_TaxOffice`（北岸哨卡 `[220, 1980, 0]`）：挂载 `SO.Work.Desk`（工作槽位在桌后 `[0,-120]`）供书吏黑尔白昼办公。
   - `Chest_DockBribeBox`（南岸码头 `[760, -2240, 0]`，`Chest`，上锁，可撬锁）：内置 `Item_DockBribeNote`（`OwnerID = NPC_DockBossMaren`），附 `SO.Work.Smuggle` 槽位。
   - `Gate_SmugglerPier`（南岸码头 `[600, -2620, 0]`，`WoodDoor`，`Prop.ExitGate`，`bAllowLockpickItem = false`，`RequiredItemID = Item_SmuggleToken`）：第二条撤离出口，开启同样写入 `Fact.Milestone.BlackRiverCleared`。
 
 ### 4.2 `SaveLandmarks` 与 `MetadataStrings` 校验要求
-- **`SaveLandmarks`（由 4 处扩为 6 处）**：北岸领主哨卡 `[0, 2200]`、黑河商队营地 `[2100, 300]`、河湾药师棚 `[-2100, 300]`、黑水暗渡码头 `[600, -2100]`、河湾中转驿集 `[0, 0]`、南岸入站渡口 `[-200, -900]`。
+- **`SaveLandmarks`（由 4 处扩为 6 处）**：北岸领主哨卡 `[0, 2200]`、黑河商队营地 `[2100, 300]`、河湾药师棚 `[-2100, 300]`、黑水暗渡码头 `[600, -2100]`、河湾中转驿集 `[0, 0]`、南岸入站渡口 `[40, -1050]`。
   - **同步提醒**：扩为 6 处后，`MUST` 按 [04 §2.1](04_引擎消费闭环与测试验收规约.md) 同步更新 `CWBenchmarkI18nSuite.cpp:140` 的地标数量断言（`!= 4` → `!= 6`），并同步修改 `:146-151` 的哨卡地名断言坐标期望（`[0,800,100]` → `[0,2200,100]`，与本表哨卡地标新坐标一致）——漏改任一处，`wp10_i18n` 必失败。
 - **`MetadataStrings`**：保留现有全部 38 个文案键（`wp10_i18n` 的必备键清单为 19 键，见 `Source/CausalWorld/Private/Core/Benchmark/CWBenchmarkI18nSuite.cpp:18-39` 的 `RequiredMetadataKeys`；现包 38 键全量见 `BlackRiverTrade.json:490-529`），全数保留并随扩容增量，确保 `wp10_i18n` 套件全键齐备断言 100% 通过。
 - **`CompassPOIs`**：为 5 大区域 + 北岸吊桥补充彩色罗盘地标，便于中尺度 60m+ 地图中的方向感与跑图引导。
