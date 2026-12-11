@@ -1,28 +1,68 @@
-# Unreal Engine gitignore
+# ==============================================================================
+# CausalWorld · .gitignore
+# 原则：只忽略「可再生成 / 本机专属 / 体积大」的内容，任何源资产与文档都必须入库。
+# ==============================================================================
+
+# ---------- Unreal Engine 构建产物 ----------
 Binaries/
 DerivedDataCache/
 Intermediate/
 Saved/
-.vscode/
-.vs/
-.idea/
-*.VC.db
-*.opendb
+Build/
 *.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.opendb
 *.DotSettings.user
+*.xcodeproj/
+*.xcworkspace/
 
-# Local config & credentials
+# 构建脚本生成的模块 DLL 备份（rename_dll_and_build.bat）
+*_bak_*.dll
+*.bak
+
+# ---------- IDE / 智能体本地配置 ----------
+.vs/
+.vscode/
+.idea/
+.agents/
+.trae/
+.workbuddy/
+
+# ---------- 本地凭据与机器相关配置 ----------
 Config/aiworld_llm.json
 
-# 本地智能体 MCP 配置（含机器绝对路径）
-.agents/
+# ---------- 本地归档与备份（不入库，需要时自行恢复） ----------
+_archive_local/
+docs_backup_*/
+ArtSource/**/_backup*/
+ArtSource/**/_before_*/
+*_clean_bundle_*/
+*.bundle
 
-# Python cache
+# ---------- 交接包与临时解压目录 ----------
+*_Fix_Pack*.zip
+*_UI_Final_Package*.zip
+*_UI_Final_Package*/
+_ui_fix_pack_*/
+_ui_fix_pack_extracted_*/
+_ui_fix_pack*/
+
+# ---------- Python ----------
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.venv/
 
-# Local Backup
-docs_backup_pre_pivot/
-
-
+# ---------- 临时文件 / 日志 / 操作系统杂项 ----------
+*.tmp
+*.log
+*.orig
+*.rej
+Thumbs.db
+Desktop.ini
+.DS_Store
