@@ -25,4 +25,11 @@ public:
 	 * @return 成功装配返回 true；定义为空或世界无效返回 false
 	 */
 	bool SetupFromDefinition(ACWGameModeBase* GM, const UCWSceneDefinitionDataAsset* Definition);
+
+private:
+	/** @brief 切换内容包时清理上一包由本子系统生成的运行时 Actor，避免跨包场景污染。 */
+	void ClearSpawnedContentPackActors();
+
+	FName ActiveContentPackID = NAME_None;
+	TArray<TWeakObjectPtr<AActor>> SpawnedContentPackActors;
 };

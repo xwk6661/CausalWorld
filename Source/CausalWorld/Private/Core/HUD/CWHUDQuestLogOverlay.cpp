@@ -7,6 +7,7 @@
 #include "Simulation/CWWorldState.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
+#include "UI/CWUIKitMap.h"
 
 FString UCWHUDQuestLogOverlay::FormatObjectiveStateBadge(ECWQuestObjectiveState State)
 {
@@ -62,7 +63,9 @@ void UCWHUDQuestLogOverlay::DrawQuestSummaryStrip(
 		const FString Title = QuestWeb->GetQuestTitle(Q.QuestID);
 		const FString Header = FString::Printf(TEXT("◆ %s [%s]"), *Title, *FormatLifecycleBadge(Q.Lifecycle));
 		const FLinearColor HeaderCol = (Q.Lifecycle == ECWQuestLifecycle::Resolved) ? DoneCol : GoldTitle;
-		HUD->DrawText(Header, HeaderCol, CardX + 14.0f, InOutY, nullptr, 0.84f);
+		// 2D-08 任务徽记（按 QuestID 映射）替换 ◆ 前缀的视觉锚点
+		const bool bQuestIcon = HUD->DrawUIKitIconSize(CWUIKitMap::QuestIcon(Q.QuestID), CardX + 12.0f, InOutY - 3.0f, 18.0f);
+		HUD->DrawText(Header, HeaderCol, CardX + (bQuestIcon ? 34.0f : 14.0f), InOutY, nullptr, 0.84f);
 		InOutY += 20.0f;
 
 		FString BestObjLine = Q.Lifecycle == ECWQuestLifecycle::Resolved
@@ -89,7 +92,18 @@ void UCWHUDQuestLogOverlay::DrawQuestSummaryStrip(
 			}
 		}
 
-		HUD->DrawText(BestObjLine, ObjCol, CardX + 14.0f, InOutY, nullptr, 0.80f);
+		// 目标行左侧状态微标（进行中/已完成/前提破坏）
+		FName ObjBadge = FName(TEXT("UI_QuestObj_Active"));
+		if (Q.Lifecycle == ECWQuestLifecycle::Resolved)
+		{
+			ObjBadge = FName(TEXT("UI_QuestObj_Completed"));
+		}
+		else if (ObjCol.Equals(WarnCol, 0.01f))
+		{
+			ObjBadge = FName(TEXT("UI_QuestObj_Invalidated"));
+		}
+		const bool bObjIcon = HUD->DrawUIKitIconSize(ObjBadge, CardX + 12.0f, InOutY - 1.0f, 15.0f);
+		HUD->DrawText(BestObjLine, ObjCol, CardX + (bObjIcon ? 32.0f : 14.0f), InOutY, nullptr, 0.80f);
 		InOutY += 20.0f;
 		if (++ShownCount >= 2)
 		{
@@ -122,11 +136,14 @@ void UCWHUDQuestLogOverlay::DrawQuestLogPanel(ACWHUD* HUD, float ScreenWidth, fl
 	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
 	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
 
-	HUD->DrawRect(FLinearColor(0.020f, 0.028f, 0.044f, 0.96f), ModalX, ModalY, ModalW, ModalH);
-	HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
+	{
+		HUD->DrawRect(FLinearColor(0.020f, 0.028f, 0.044f, 0.96f), ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	}
 
 	HUD->DrawText(TEXT("因果任务图谱 · Dynamic Quest Web"), GoldTitle, ModalX + 20.0f, ModalY + 14.0f, nullptr, 1.15f);
 	float Y = ModalY + 52.0f;
@@ -139,7 +156,8 @@ void UCWHUDQuestLogOverlay::DrawQuestLogPanel(ACWHUD* HUD, float ScreenWidth, fl
 		}
 		const FString QLine = FString::Printf(TEXT("◆ %s  [%s]  (Epoch %d)"),
 			*QuestWeb->GetQuestTitle(Q.QuestID), *FormatLifecycleBadge(Q.Lifecycle), Q.QuestEpoch);
-		HUD->DrawText(QLine, GoldTitle, ModalX + 20.0f, Y, nullptr, 0.98f);
+		const bool bQIcon = HUD->DrawUIKitIconSize(CWUIKitMap::QuestIcon(Q.QuestID), ModalX + 20.0f, Y - 3.0f, 20.0f);
+		HUD->DrawText(QLine, GoldTitle, ModalX + (bQIcon ? 46.0f : 20.0f), Y, nullptr, 0.98f);
 		Y += 22.0f;
 
 		for (const FCWQuestObjectiveRecord& Obj : Q.Objectives)
@@ -157,7 +175,12 @@ void UCWHUDQuestLogOverlay::DrawQuestLogPanel(ACWHUD* HUD, float ScreenWidth, fl
 				*FormatObjectiveStateBadge(Obj.State),
 				Obj.bIsDynamic ? TEXT("[★动态] ") : TEXT(""),
 				*Obj.LogSummary.ToString());
-			HUD->DrawText(ObjLine, StateCol, ModalX + 24.0f, Y, nullptr, 0.88f);
+			// 2D-14 目标状态标：进行中/已完成/前提破坏三态
+			FName ObjBadge = FName(TEXT("UI_QuestObj_Active"));
+			if (Obj.State == ECWQuestObjectiveState::Completed) { ObjBadge = FName(TEXT("UI_QuestObj_Completed")); }
+			else if (Obj.State == ECWQuestObjectiveState::Invalidated) { ObjBadge = FName(TEXT("UI_QuestObj_Invalidated")); }
+			const bool bOIcon = HUD->DrawUIKitIconSize(ObjBadge, ModalX + 26.0f, Y, 15.0f);
+			HUD->DrawText(ObjLine, StateCol, ModalX + (bOIcon ? 46.0f : 24.0f), Y, nullptr, 0.88f);
 			Y += 19.0f;
 		}
 		Y += 8.0f;

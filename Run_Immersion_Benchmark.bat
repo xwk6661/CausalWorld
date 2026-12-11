@@ -14,15 +14,8 @@ echo   8. WP-09 空间分区/距离降频/40-NPC 72h 压测 (-aiwscenario=wp09_s
 echo   9. WP-10 场景文案数据驱动/权威判定单入口 (-aiwscenario=wp10_i18n)
 echo ================================================================
 
-if not defined UE_ENGINE_ROOT (
-    if exist "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    ) else if exist "F:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
-    ) else (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    )
-)
+call "%~dp0Scripts\ResolveEngineRoot.bat"
+if errorlevel 1 exit /b 1
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
@@ -170,4 +163,5 @@ if %WP06_EXIT% NEQ 0 exit /b %WP06_EXIT%
 if %WP07_EXIT% NEQ 0 exit /b %WP07_EXIT%
 if %WP08_EXIT% NEQ 0 exit /b %WP08_EXIT%
 if %WP09_EXIT% NEQ 0 exit /b %WP09_EXIT%
+if %WP10_EXIT% NEQ 0 exit /b %WP10_EXIT%
 exit /b 0

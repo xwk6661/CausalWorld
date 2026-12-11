@@ -217,6 +217,15 @@ bool UCWSceneSetupSubsystem::SetupFromDefinition(ACWGameModeBase* GM, const UCWS
 		return false;
 	}
 
+	// 同一进程内切换内容包（如 step2 基准从黑河切到修道院）时，
+	// 必须先清理上一包生成的 NPC / 交互物，否则旧 Actor 会残留在新场景中参与感知与任务结算。
+	const FName NewPackID = Definition->PackID.IsNone() ? FName(*Definition->SceneName) : Definition->PackID;
+	if (NewPackID != ActiveContentPackID)
+	{
+		ClearSpawnedContentPackActors();
+		ActiveContentPackID = NewPackID;
+	}
+
 	// ---------------- 0. 登记内容包至运行期数据注册表 ----------------
 	if (UCWContentRegistrySubsystem* Registry = World->GetSubsystem<UCWContentRegistrySubsystem>())
 	{
@@ -325,6 +334,10 @@ bool UCWSceneSetupSubsystem::SetupFromDefinition(ACWGameModeBase* GM, const UCWS
 					}
 				}
 			}
+			if (Floor)
+			{
+				SpawnedContentPackActors.Add(Floor);
+			}
 		}
 	}
 
@@ -376,6 +389,10 @@ bool UCWSceneSetupSubsystem::SetupFromDefinition(ACWGameModeBase* GM, const UCWS
 			FActorSpawnParameters Params;
 			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 			NPC = World->SpawnActor<ACWNPCCharacter>(ACWNPCCharacter::StaticClass(), Spec.Location, FRotator(0.0f, Spec.Yaw, 0.0f), Params);
+			if (NPC)
+			{
+				SpawnedContentPackActors.Add(NPC);
+			}
 		}
 		if (!NPC)
 		{
@@ -464,6 +481,10 @@ bool UCWSceneSetupSubsystem::SetupFromDefinition(ACWGameModeBase* GM, const UCWS
 			FActorSpawnParameters Params;
 			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 			Prop = World->SpawnActor<ACWInteractableActor>(ACWInteractableActor::StaticClass(), Spec.Location, FRotator(0.0f, Spec.Yaw, 0.0f), Params);
+			if (Prop)
+			{
+				SpawnedContentPackActors.Add(Prop);
+			}
 		}
 		if (!Prop)
 		{
@@ -568,4 +589,17 @@ bool UCWSceneSetupSubsystem::SetupFromDefinition(ACWGameModeBase* GM, const UCWS
 	UE_LOG(LogCW, Display, TEXT("[SceneDef] 《%s》内容包装配完毕：NPC=%d，交互物=%d，起始银币=%d。"),
 		*Definition->SceneName, Definition->NPCs.Num(), Definition->Props.Num(), Definition->StartingCoins);
 	return true;
+}
+
+void UCWSceneSetupSubsystem::ClearSpawnedContentPackActors()
+{
+	for (const TWeakObjectPtr<AActor>& WeakActor : SpawnedContentPackActors)
+	{
+		AActor* Actor = WeakActor.Get();
+		if (IsValid(Actor))
+		{
+			Actor->Destroy();
+		}
+	}
+	SpawnedContentPackActors.Reset();
 }

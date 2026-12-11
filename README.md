@@ -68,6 +68,8 @@ Run_Combat_Arena.bat         :: L_CombatArena 徒手战斗（基线冻结）
 Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 ```
 
+> 编辑器默认入口已切换到 `L_BlackRiverTrade`；打开 `CausalWorld.uproject` 后可直接 PIE，无需先手动打开关卡。
+
 ### 《黑河商路》（`L_BlackRiverTrade`）
 
 **目标**：穿越领主哨卡、商队营地、药棚、河码头与驿集 5 个区域，在 Vance / Orin / Sera / Rolf 之间完成条款、情报与走私交易。`Run_BlackRiver_Probe.bat` 会依次采集 8 张机位截图至 `Saved/Screenshots/WindowsEditor/BlackRiver_*.png`。
@@ -92,9 +94,12 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 | | `Ctrl + E` | 背身扒窃，面板内切换 **[扒窃 / 栽赃塞入]** |
 | | `1~4` | 对话分支选择 |
 | | `K` / `I` / `Tab` | 角色档案与加点 / 随身行囊 / 关闭行囊 |
-| | `Esc` / `F9` | 取消在途异步请求 / 暂停菜单 · 快捷读档 |
+| | `J` | 打开完整因果任务图谱（生命周期 / Epoch / 动态目标） |
+| | `F5` / `F9` | 快速存档 / 快速读档 |
+| | `Esc` | 取消在途异步请求 / 关闭当前模态 / 打开暂停菜单 |
 | 调试 | `F8` 或 `cw.Telemetry.Toggle` | 实时因果遥测看板 |
 | | `cw.Cognitive.Mode 0/1/2` | LiveLLM / DeterministicUtility / RecordedReplay |
+| | `cw.SetHour 20 1` · `cw.AdvanceHours 6` | 跳转到指定昼夜时刻 / 推进游戏小时（跨昼夜 HTN 验证） |
 | | `N` / `B` / `G` | NPC 视锥与听觉圈 / 战斗扫掠盒 / 全局慢放 |
 | 战斗 | `鼠标左键` · `X` · `V` · `鼠标右键` · `空格` · `Q` | 三连招 · 蓄力重拳 · 升龙踢 · 防御/弹反 · 滑步闪避 · 锁定 |
 
@@ -107,7 +112,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 | 脚本 / 场景 | 内容 | 产物口径 |
 | :--- | :--- | :--- |
 | `Scripts/audit_scene_assets.py` | 场景资产唯一来源三合一审查门（蓝图词表 / 玩家文案抽样 / 每帧热路径迭代器），`--strict` 时命中即返回码 1 | 三门 0 命中（退出码 0） |
-| `Run_Immersion_Benchmark.bat` | `-nullrhi` 全量无头回归：`tes_features`（14 套基座）+ `step2_mirehaven` + `step3_cognitive` + `wp05_questweb` + `wp06_memory` + `wp07_htn` + `wp08_strategy_ab` + `wp09_stress` + `wp10_i18n` | `Saved/CausalWorld/Regression_Summary*.json` 全 `PASS`；⚠️ `wp08_strategy_ab` 的 Group B 走真实 LiveLLM（`Mode=0`），需先设置环境变量 `CW_LLM_API_KEY`，未配置时会明确 `FAIL`（不再静默使用合成数据） |
+| `Run_Immersion_Benchmark.bat` | `-nullrhi` 全量无头回归：`tes_features`（14 套基座）+ `step2_mirehaven` + `step3_cognitive` + `wp05_questweb` + `wp06_memory` + `wp07_htn` + `wp08_strategy_ab` + `wp09_stress` + `wp10_i18n` | `Saved/CausalWorld/Regression_Summary*.json` 全 `PASS`；⚠️ `wp08_strategy_ab` 的 Group B 走真实 LiveLLM（`Mode=0`），需先提供 `Config/aiworld_llm.json` 或设置环境变量 `CW_LLM_API_KEY`，未配置时会明确 `FAIL`（不再静默使用合成数据） |
 | `Run_Minimal_Test.bat` | `-aiwscenario=minimal_sandbox`（数据驱动 + Schema 自检） | PASS |
 | `Run_BlackRiver_Probe.bat` | 标准 RHI 窗口化加载 `L_BlackRiverTrade`，自动 8 机位截图并退出 | `BlackRiver_01~08*.png`（8 张） |
 | `python docs/C_工具脚本/validate_v4_schemas.py` | 内容包与动态提案/谓词组 Schema 离线校验 | `[PASS]` |
@@ -155,7 +160,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 | AI 全链路请求/响应日志 | `Saved/Logs/AI_Interactions.log` |
 | 历史归档（只读溯源） | `docs/Z_历史归档/` |
 
-**复现前置**：LiveLLM 需要 `Config/aiworld_llm.json`（已在 `.gitignore`，不入库）或环境变量 `CW_LLM_API_KEY`。无 Key 时自动走 `DeterministicUtility`，全部玩法仍可通关，但看不到 AI 自主行为差异。
+**复现前置**：LiveLLM 需要 `Config/aiworld_llm.json`（已在 `.gitignore`，不入库；模板见 `Config/aiworld_llm.json.example`）或环境变量 `CW_LLM_API_KEY`。无 Key 时自动走 `DeterministicUtility`，全部玩法仍可通关，但看不到 AI 自主行为差异。
 
 ---
 
@@ -166,6 +171,8 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 * **无网络同步层**：0 行 `Replication` / RPC。单写者核在设计上不依赖渲染，但**未做**任何 DS 下沉验证。
 * **无后台工作线程**：0 处 `AsyncTask` / `FRunnable` / `ParallelFor`。异步性来自 `IHttpRequest` 自身的后台 I/O 线程，回调与 JSON 解析均在 GameThread。**不宣称"推理跑在 TaskGraph"**。
 * **无因果推断**：项目名中的"因果"指事件因果链（事件流 + 事实库 + 信念切片），**不含**因果图、do-calculus、反事实查询。
-* **无美术与音频**：场景为白盒，角色为官方 Manny 素体，0 个音频文件。
+* **美术仅限 2D 层**：《黑河商路》2D 素材（16 张 2D 合图 → 184 件切图：149 件 UI + 35 张无缝材质）已切图、导入并接入画布 HUD 与 35 个白盒材质实例
+  （见 [06_2D素材切图与HUD接入](docs/B_工程规约/专项_黑河商路扩容实施/06_2D素材切图与HUD接入.md)）；**3D 仍为白盒 + 官方 Manny 素体**，
+  0 个音频文件。
 * **无打包与 CI**：验收靠 `.bat` 脚本与无头套件在本机执行。
 * **已清理历史双轨**：原 7-Slot / OfferTray / `.dialogue` / TopicCard / `CWCognitiveScheduler` 已全部下线清零。

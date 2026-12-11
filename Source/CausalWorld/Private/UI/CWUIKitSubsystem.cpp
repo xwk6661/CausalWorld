@@ -1,0 +1,142 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#include "UI/CWUIKitSubsystem.h"
+
+#include "Engine/Texture2D.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/Paths.h"
+#include "UObject/Package.h"
+
+namespace CWUIKitCVars
+{
+	/** @brief 2D 素材总开关：0 = 强制走程序绘制占位（用于回归对照 / 缺图兜底验证） */
+	static TAutoConsoleVariable<int32> CVarUIKitEnabled(
+		TEXT("cw.UI.Textures"),
+		1,
+		TEXT("CausalWorld 2D 素材接入总开关。1=启用切图素材绘制，0=回退纯 Canvas 程序绘制。"),
+		ECVF_Default);
+}
+
+// --------------------------------------------------------------------------------------
+// 素材常量表（生成文件）
+// --------------------------------------------------------------------------------------
+#include "UI/CWUIKitTable.inl"
+
+bool UCWUIKitSubsystem::IsUIKitEnabled()
+{
+	return CWUIKitCVars::CVarUIKitEnabled.GetValueOnAnyThread() != 0;
+}
+
+bool UCWUIKitSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+	// 仅游戏世界需要；编辑器预览世界不创建，避免和资产编辑器抢生命周期
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld();
+}
+
+void UCWUIKitSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	BuildIndex();
+}
+
+UCWUIKitSubsystem* UCWUIKitSubsystem::Get(const UObject* WorldContext)
+{
+	if (!WorldContext)
+	{
+		return nullptr;
+	}
+	const UWorld* World = WorldContext->GetWorld();
+	return World ? World->GetSubsystem<UCWUIKitSubsystem>() : nullptr;
+}
+
+void UCWUIKitSubsystem::BuildIndex() const
+{
+	if (bIndexBuilt)
+	{
+		return;
+	}
+	RowIndex.Reserve(GCWUIAssetCount);
+	for (int32 i = 0; i < GCWUIAssetCount; ++i)
+	{
+		RowIndex.Add(FName(GCWUIAssetTable[i].Id), &GCWUIAssetTable[i]);
+	}
+	bIndexBuilt = true;
+}
+
+bool UCWUIKitSubsystem::Knows(FName AssetId) const
+{
+	return RowIndex.Contains(AssetId);
+}
+
+FString UCWUIKitSubsystem::MakePackagePath(FName AssetId, FName Folder)
+{
+	return FString::Printf(TEXT("/Game/UI/BlackRiver/%s/%s"), *Folder.ToString(), *AssetId.ToString());
+}
+
+UTexture2D* UCWUIKitSubsystem::Resolve(FName AssetId)
+{
+	if (!IsUIKitEnabled() || AssetId.IsNone())
+	{
+		return nullptr;
+	}
+
+	if (const TObjectPtr<UTexture2D>* Found = TextureCache.Find(AssetId))
+	{
+		return Found->Get();
+	}
+
+	BuildIndex();
+	const FCWUIAssetRow* const* RowPtr = RowIndex.Find(AssetId);
+	if (!RowPtr)
+	{
+		// 未登记的 ID 属于接入写错，记一次即可
+		if (!WarnedMissing.Contains(AssetId))
+		{
+			WarnedMissing.Add(AssetId);
+			UE_LOG(LogTemp, Verbose, TEXT("[CWUIKit] 未登记素材 ID: %s"), *AssetId.ToString());
+		}
+		TextureCache.Add(AssetId, nullptr);
+		return nullptr;
+	}
+
+	const FString PackagePath = MakePackagePath(AssetId, FName((*RowPtr)->Folder));
+	UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, *PackagePath);
+	if (!Texture)
+	{
+		if (!WarnedMissing.Contains(AssetId))
+		{
+			WarnedMissing.Add(AssetId);
+			UE_LOG(LogTemp, Warning,
+				TEXT("[CWUIKit] 素材纹理缺失：%s（请运行 Scripts/import_blackriver_ui.py 导入）"), *PackagePath);
+		}
+	}
+
+	TextureCache.Add(AssetId, Texture);
+	if (Texture)
+	{
+		++LoadedCount;
+	}
+	return Texture;
+}
+
+bool UCWUIKitSubsystem::GetNineSlice(FName AssetId, FVector4& OutMargins) const
+{
+	BuildIndex();
+	const FCWUIAssetRow* const* RowPtr = RowIndex.Find(AssetId);
+	if (!RowPtr)
+	{
+		return false;
+	}
+	const FCWUIAssetRow* Row = *RowPtr;
+	if (Row->MarginL <= 0 && Row->MarginT <= 0 && Row->MarginR <= 0 && Row->MarginB <= 0)
+	{
+		return false;
+	}
+	OutMargins = FVector4(
+		static_cast<float>(Row->MarginL),
+		static_cast<float>(Row->MarginT),
+		static_cast<float>(Row->MarginR),
+		static_cast<float>(Row->MarginB));
+	return true;
+}

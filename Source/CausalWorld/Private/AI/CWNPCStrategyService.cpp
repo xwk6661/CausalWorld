@@ -37,7 +37,7 @@ static TAutoConsoleVariable<int32> CVarCognitiveMode(
 
 static TAutoConsoleVariable<float> CVarStrategyTimeoutSeconds(
 	TEXT("cw.Strategy.TimeoutSeconds"),
-	4.0f,
+	6.0f,
 	TEXT("Pipeline B (CWNPCStrategyService) 异步策略超时秒数 (3.5~5.0s)"),
 	ECVF_Default);
 
@@ -927,7 +927,7 @@ bool UCWNPCStrategyService::LaunchAsyncStrategyRequest(
 	Cog->InFlightStartWorldTime = NowTime;
 	Cog->InFlightSnapshotSeqID = CapturedSeqID;
 
-	const float TimeoutSec = FMath::Clamp(CVarStrategyTimeoutSeconds.GetValueOnGameThread(), 3.5f, 5.0f);
+	const float TimeoutSec = FMath::Clamp(CVarStrategyTimeoutSeconds.GetValueOnGameThread(), 3.5f, 10.0f);
 
 	TWeakObjectPtr<UCWNPCStrategyService> WeakThis(this);
 	TWeakObjectPtr<ACWNPCCharacter> WeakNPC(NPC);

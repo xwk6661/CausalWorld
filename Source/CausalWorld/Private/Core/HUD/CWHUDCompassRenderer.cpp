@@ -30,6 +30,8 @@
 
 #include "Core/HUD/CWHUDCompassRenderer.h"
 
+#include "UI/CWUIKitMap.h"
+
 void UCWHUDCompassRenderer::DrawCompassBar(ACWHUD* HUD, float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc)
 {
 	if (!HUD) { return; }
@@ -37,15 +39,22 @@ void UCWHUDCompassRenderer::DrawCompassBar(ACWHUD* HUD, float CenterX, float Top
 	const float BarLeft = CenterX - (HUD->CompassWidth * 0.5f);
 	const float BarRight = CenterX + (HUD->CompassWidth * 0.5f);
 
-	// 1. Semi-transparent backdrop with soft glow
-	HUD->DrawRect(FLinearColor(0.015f, 0.025f, 0.045f, 0.88f), BarLeft, TopY, HUD->CompassWidth, HUD->CompassHeight);
+	// 1-3. 罗盘底槽与中心指针：2D-14 接入，缺图时回退纯程序绘制
+	const bool bTrackTex = HUD->DrawUIKitBrush(TEXT("UI_Compass_Track"), BarLeft, TopY, HUD->CompassWidth, HUD->CompassHeight);
+	if (!bTrackTex)
+	{
+		HUD->DrawRect(FLinearColor(0.015f, 0.025f, 0.045f, 0.88f), BarLeft, TopY, HUD->CompassWidth, HUD->CompassHeight);
+		HUD->DrawLine(BarLeft, TopY, BarRight, TopY, FLinearColor(0.2f, 0.65f, 0.95f, 0.85f), 1.5f);
+		HUD->DrawLine(BarLeft, TopY + HUD->CompassHeight, BarRight, TopY + HUD->CompassHeight, FLinearColor(0.2f, 0.65f, 0.95f, 0.85f), 1.5f);
+	}
 
-	// 2. Compass frames
-	HUD->DrawLine(BarLeft, TopY, BarRight, TopY, FLinearColor(0.2f, 0.65f, 0.95f, 0.85f), 1.5f);
-	HUD->DrawLine(BarLeft, TopY + HUD->CompassHeight, BarRight, TopY + HUD->CompassHeight, FLinearColor(0.2f, 0.65f, 0.95f, 0.85f), 1.5f);
-
-	// 3. Central indicator pip
-	HUD->DrawLine(CenterX, TopY + HUD->CompassHeight, CenterX, TopY + HUD->CompassHeight + 7.0f, FLinearColor(1.0f, 0.85f, 0.25f, 1.0f), 2.0f);
+	const float PointerW = 22.0f;
+	const float PointerH = 14.0f;
+	if (!HUD->DrawUIKitIcon(TEXT("UI_Compass_Pointer"), CenterX - PointerW * 0.5f,
+			TopY + HUD->CompassHeight - 4.0f, PointerW, PointerH))
+	{
+		HUD->DrawLine(CenterX, TopY + HUD->CompassHeight, CenterX, TopY + HUD->CompassHeight + 7.0f, FLinearColor(1.0f, 0.85f, 0.25f, 1.0f), 2.0f);
+	}
 
 	// 4. Eight cardinal & intercardinal ticks
 	// [R4] 方位词改为内容包 MetadataStrings 驱动（HUD.Compass.Dir.*），
@@ -145,8 +154,13 @@ void UCWHUDCompassRenderer::DrawCompassBar(ACWHUD* HUD, float CenterX, float Top
 
 	for (const FPOIProjection& Item : VisiblePOIs)
 	{
-		// Draw indicator diamond on compass track
-		HUD->DrawText(TEXT("◆"), Item.Color, Item.ScreenX - 4.0f, TopY + (HUD->CompassHeight * 0.5f) - 6.0f, nullptr, 0.9f);
+		// POI 标记：优先绘制 2D-01 地标图标（按 POIID 1:1 映射），缺图回退 ◆ 字符
+		const float POIMarkSize = 17.0f;
+		if (!HUD->DrawUIKitIcon(CWUIKitMap::POIIcon(Item.Name), Item.ScreenX - POIMarkSize * 0.5f,
+				TopY + (HUD->CompassHeight - POIMarkSize) * 0.5f, POIMarkSize, POIMarkSize, Item.Color))
+		{
+			HUD->DrawText(TEXT("◆"), Item.Color, Item.ScreenX - 4.0f, TopY + (HUD->CompassHeight * 0.5f) - 6.0f, nullptr, 0.9f);
+		}
 
 		// Measure text width
 		float TextW = 0.f, TextH = 0.f;
@@ -186,6 +200,12 @@ void UCWHUDCompassRenderer::DrawCrosshair(ACWHUD* HUD, float CenterX, float Cent
 	const float Gap = 4.0f;
 	const FLinearColor ReticleCol(0.9f, 0.95f, 1.0f, 0.85f);
 
+	// 2D-14 极简准星贴图（24×24）；缺图回退四短棒线绘
+	if (HUD->DrawUIKitIconSize(TEXT("UI_Crosshair_Reticle"), CenterX - 12.0f, CenterY - 12.0f, 24.0f, ReticleCol))
+	{
+		return;
+	}
+
 	HUD->DrawLine(CenterX - Gap - Size, CenterY, CenterX - Gap, CenterY, ReticleCol, 1.5f);
 	HUD->DrawLine(CenterX + Gap, CenterY, CenterX + Gap + Size, CenterY, ReticleCol, 1.5f);
 	HUD->DrawLine(CenterX, CenterY - Gap - Size, CenterX, CenterY - Gap, ReticleCol, 1.5f);
@@ -223,17 +243,33 @@ void UCWHUDCompassRenderer::DrawInteractionPrompt(ACWHUD* HUD, float CenterX, fl
 
 		if (bProjected)
 		{
-			HUD->DrawLine(AnchorX, AnchorY - DiaSize, AnchorX + DiaSize, AnchorY, BorderCol, 1.8f);
-			HUD->DrawLine(AnchorX + DiaSize, AnchorY, AnchorX, AnchorY + DiaSize, BorderCol, 1.8f);
-			HUD->DrawLine(AnchorX, AnchorY + DiaSize, AnchorX - DiaSize, AnchorY, BorderCol, 1.8f);
-			HUD->DrawLine(AnchorX - DiaSize, AnchorY, AnchorX, AnchorY - DiaSize, BorderCol, 1.8f);
+			// 2D-14 菱形锚点：整体按 DiaSize 缩放；缺图回退四段线绘
+			if (!HUD->DrawUIKitIcon(TEXT("UI_Prompt_DiamondAnchor"), AnchorX - DiaSize * 1.5f,
+					AnchorY - DiaSize * 1.5f, DiaSize * 3.0f, DiaSize * 3.0f, BorderCol))
+			{
+				HUD->DrawLine(AnchorX, AnchorY - DiaSize, AnchorX + DiaSize, AnchorY, BorderCol, 1.8f);
+				HUD->DrawLine(AnchorX + DiaSize, AnchorY, AnchorX, AnchorY + DiaSize, BorderCol, 1.8f);
+				HUD->DrawLine(AnchorX, AnchorY + DiaSize, AnchorX - DiaSize, AnchorY, BorderCol, 1.8f);
+				HUD->DrawLine(AnchorX - DiaSize, AnchorY, AnchorX, AnchorY - DiaSize, BorderCol, 1.8f);
+			}
 		}
 
 		const float BoxX = AnchorX - (BadgeW * 0.5f);
 		const float BoxY = AnchorY - BadgeH - DiaSize - 8.0f;
-		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BoxX, BoxY, BadgeW, BadgeH);
-		HUD->DrawLine(BoxX, BoxY + BadgeH, BoxX + BadgeW, BoxY + BadgeH, BorderCol, 1.4f);
-		HUD->DrawText(Prompt, TextCol, BoxX + 14.0f, BoxY + 5.0f, nullptr, 0.98f);
+		// 2D-14 交互浮窗底板（9-slice）；缺图回退纯色矩形 + 底线
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Prompt_FloatingBar"), BoxX, BoxY, BadgeW, BadgeH))
+		{
+			HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BoxX, BoxY, BadgeW, BadgeH);
+			HUD->DrawLine(BoxX, BoxY + BadgeH, BoxX + BadgeW, BoxY + BadgeH, BorderCol, 1.4f);
+		}
+		// 交互键帽：把提示里的 "[E]" 前缀换成键帽贴图（保留文本，避免语义丢失）
+		float PromptTextX = BoxX + 14.0f;
+		const float KeycapSize = BadgeH - 8.0f;
+		if (HUD->DrawUIKitIconSize(TEXT("UI_Key_E"), BoxX + 8.0f, BoxY + 4.0f, KeycapSize))
+		{
+			PromptTextX = BoxX + 12.0f + KeycapSize;
+		}
+		HUD->DrawText(Prompt, TextCol, PromptTextX, BoxY + 5.0f, nullptr, 0.98f);
 	};
 
 	// 1. Focus on NPC
@@ -719,19 +755,29 @@ void UCWHUDCompassRenderer::DrawCombatHUD(ACWHUD* HUD, float ScreenWidth, float 
 	const float HPBarHeight = 18.0f;
 	const float StatBarHeight = 15.0f;
 
-	// HP Bar Frame & Fill
-	HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, BarTop, BarWidth, HPBarHeight);
+	// HP / AP 条：2D-14 底槽 + 填充条 + 2D-06 生存图标；任一缺图回退纯色矩形
 	float HPPercent = FMath::Clamp(HP / FMath::Max(1.0f, MaxHP), 0.0f, 1.0f);
-	HUD->DrawRect(FLinearColor(0.82f, 0.16f, 0.16f, 0.92f), BarLeft, BarTop, BarWidth * HPPercent, HPBarHeight);
-	HUD->DrawLine(BarLeft, BarTop, BarLeft + BarWidth, BarTop, FLinearColor(0.85f, 0.68f, 0.28f, 0.65f), 1.0f);
-	HUD->DrawLine(BarLeft, BarTop + HPBarHeight, BarLeft + BarWidth, BarTop + HPBarHeight, FLinearColor(0.85f, 0.68f, 0.28f, 0.65f), 1.0f);
+	if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), BarLeft, BarTop, BarWidth, HPBarHeight,
+			HPPercent, FLinearColor(0.82f, 0.16f, 0.16f, 0.92f)))
+	{
+		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, BarTop, BarWidth, HPBarHeight);
+		HUD->DrawRect(FLinearColor(0.82f, 0.16f, 0.16f, 0.92f), BarLeft, BarTop, BarWidth * HPPercent, HPBarHeight);
+		HUD->DrawLine(BarLeft, BarTop, BarLeft + BarWidth, BarTop, FLinearColor(0.85f, 0.68f, 0.28f, 0.65f), 1.0f);
+		HUD->DrawLine(BarLeft, BarTop + HPBarHeight, BarLeft + BarWidth, BarTop + HPBarHeight, FLinearColor(0.85f, 0.68f, 0.28f, 0.65f), 1.0f);
+	}
+	HUD->DrawUIKitIconSize(CWUIKitMap::VitalIcon(TEXT("HP")), BarLeft - 24.0f, BarTop + 1.0f, HPBarHeight);
 	HUD->DrawText(FString::Printf(TEXT("生命值: %d / %d"), FMath::RoundToInt(HP), FMath::RoundToInt(MaxHP)), FLinearColor::White, BarLeft + 8.0f, BarTop + 1.0f, nullptr, 0.88f);
 
 	// AP Bar Frame & Fill
 	const float APTop = BarTop + HPBarHeight + 4.0f;
-	HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, APTop, BarWidth, StatBarHeight);
 	float APPercent = FMath::Clamp(AP / FMath::Max(1.0f, MaxAP), 0.0f, 1.0f);
-	HUD->DrawRect(FLinearColor(0.18f, 0.72f, 0.36f, 0.92f), BarLeft, APTop, BarWidth * APPercent, StatBarHeight);
+	if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), BarLeft, APTop, BarWidth, StatBarHeight,
+			APPercent, FLinearColor(0.18f, 0.72f, 0.36f, 0.92f)))
+	{
+		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, APTop, BarWidth, StatBarHeight);
+		HUD->DrawRect(FLinearColor(0.18f, 0.72f, 0.36f, 0.92f), BarLeft, APTop, BarWidth * APPercent, StatBarHeight);
+	}
+	HUD->DrawUIKitIconSize(CWUIKitMap::VitalIcon(TEXT("AP")), BarLeft - 24.0f, APTop, StatBarHeight);
 	HUD->DrawText(FString::Printf(TEXT("行动点: %d / %d"), FMath::RoundToInt(AP), FMath::RoundToInt(MaxAP)), FLinearColor::White, BarLeft + 8.0f, APTop + 0.0f, nullptr, 0.84f);
 
 	// Souls Stamina Bar (精力槽)
@@ -748,17 +794,27 @@ void UCWHUDCompassRenderer::DrawCombatHUD(ACWHUD* HUD, float ScreenWidth, float 
 	}
 
 	const float StamTop = APTop + StatBarHeight + 4.0f;
-	HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, StamTop, BarWidth, StatBarHeight);
 	float StamPct = FMath::Clamp(CurrentStamina / FMath::Max(1.0f, MaxStam), 0.0f, 1.0f);
-	HUD->DrawRect(FLinearColor(0.16f, 0.68f, 0.28f, 0.94f), BarLeft, StamTop, BarWidth * StamPct, StatBarHeight);
+	if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), BarLeft, StamTop, BarWidth, StatBarHeight,
+			StamPct, FLinearColor(0.16f, 0.68f, 0.28f, 0.94f)))
+	{
+		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, StamTop, BarWidth, StatBarHeight);
+		HUD->DrawRect(FLinearColor(0.16f, 0.68f, 0.28f, 0.94f), BarLeft, StamTop, BarWidth * StamPct, StatBarHeight);
+	}
+	HUD->DrawUIKitIconSize(CWUIKitMap::VitalIcon(TEXT("Stamina")), BarLeft - 24.0f, StamTop, StatBarHeight);
 	HUD->DrawText(FString::Printf(TEXT("精力值: %d / %d"), FMath::RoundToInt(CurrentStamina), FMath::RoundToInt(MaxStam)), FLinearColor::White, BarLeft + 8.0f, StamTop + 0.0f, nullptr, 0.84f);
 
 	// Souls Poise Bar (架势条/韧性)
 	const float PoiseTop = StamTop + StatBarHeight + 4.0f;
-	HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, PoiseTop, BarWidth, StatBarHeight);
 	float PoisePct = FMath::Clamp(CurrentPoise / FMath::Max(1.0f, MaxPoiseVal), 0.0f, 1.0f);
 	FLinearColor PoiseFill = (CurrentPoise <= 25.0f) ? FLinearColor(0.95f, 0.25f, 0.2f, 0.95f) : FLinearColor(0.88f, 0.68f, 0.22f, 0.92f);
-	HUD->DrawRect(PoiseFill, BarLeft, PoiseTop, BarWidth * PoisePct, StatBarHeight);
+	if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), BarLeft, PoiseTop, BarWidth, StatBarHeight,
+			PoisePct, PoiseFill))
+	{
+		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f), BarLeft, PoiseTop, BarWidth, StatBarHeight);
+		HUD->DrawRect(PoiseFill, BarLeft, PoiseTop, BarWidth * PoisePct, StatBarHeight);
+	}
+	HUD->DrawUIKitIconSize(CWUIKitMap::VitalIcon(TEXT("Poise")), BarLeft - 24.0f, PoiseTop, StatBarHeight);
 	HUD->DrawText(FString::Printf(TEXT("架势韧性: %d / %d"), FMath::RoundToInt(CurrentPoise), FMath::RoundToInt(MaxPoiseVal)), FLinearColor::White, BarLeft + 8.0f, PoiseTop + 0.0f, nullptr, 0.84f);
 
 	// Combat State Badge
@@ -823,11 +879,15 @@ void UCWHUDCompassRenderer::DrawCombatHUD(ACWHUD* HUD, float ScreenWidth, float 
 		const float EnemyBarLeft = CenterX - (EnemyBarWidth * 0.5f);
 		const float EnemyBarTop = HUD->CompassTopOffset + HUD->CompassHeight + 14.0f;
 
-		HUD->DrawRect(FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), EnemyBarLeft, EnemyBarTop, EnemyBarWidth, EnemyBarHeight);
 		float NPCPct = FMath::Clamp(NPCHP / FMath::Max(1.0f, NPCMaxHP), 0.0f, 1.0f);
 		FLinearColor NPCHitCol = TargetNPC->IsDead() ? FLinearColor(0.35f, 0.35f, 0.35f, 0.9f) : FLinearColor(0.9f, 0.25f, 0.2f, 0.9f);
-		HUD->DrawRect(NPCHitCol, EnemyBarLeft, EnemyBarTop, EnemyBarWidth * NPCPct, EnemyBarHeight);
-		HUD->DrawLine(EnemyBarLeft, EnemyBarTop, EnemyBarLeft + EnemyBarWidth, EnemyBarTop, FLinearColor(0.8f, 0.4f, 0.4f, 0.6f), 1.0f);
+		if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), EnemyBarLeft, EnemyBarTop,
+				EnemyBarWidth, EnemyBarHeight, NPCPct, NPCHitCol))
+		{
+			HUD->DrawRect(FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), EnemyBarLeft, EnemyBarTop, EnemyBarWidth, EnemyBarHeight);
+			HUD->DrawRect(NPCHitCol, EnemyBarLeft, EnemyBarTop, EnemyBarWidth * NPCPct, EnemyBarHeight);
+			HUD->DrawLine(EnemyBarLeft, EnemyBarTop, EnemyBarLeft + EnemyBarWidth, EnemyBarTop, FLinearColor(0.8f, 0.4f, 0.4f, 0.6f), 1.0f);
+		}
 
 		FString NameStr = TargetNPC->DisplayName.IsEmpty() ? TargetNPC->NPCID.ToString() : TargetNPC->DisplayName.ToString();
 		FString NPCText = FString::Printf(TEXT("%s [%d/%d]"), *NameStr, FMath::RoundToInt(NPCHP), FMath::RoundToInt(NPCMaxHP));
@@ -837,12 +897,16 @@ void UCWHUDCompassRenderer::DrawCombatHUD(ACWHUD* HUD, float ScreenWidth, float 
 		if (TargetNPC->CombatComponent)
 		{
 			const float EnemyPoiseTop = EnemyBarTop + EnemyBarHeight + 2.0f;
-			const float EnemyPoiseH = 5.0f;
-			HUD->DrawRect(FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), EnemyBarLeft, EnemyPoiseTop, EnemyBarWidth, EnemyPoiseH);
+			const float EnemyPoiseH = 7.0f;
 			float NPCEnPoise = TargetNPC->CombatComponent->CurrentPoise;
 			float NPCMaxPoise = TargetNPC->CombatComponent->MaxPoise;
 			float EnPoisePct = FMath::Clamp(NPCEnPoise / FMath::Max(1.0f, NPCMaxPoise), 0.0f, 1.0f);
-			HUD->DrawRect(FLinearColor(1.0f, 0.75f, 0.2f, 0.9f), EnemyBarLeft, EnemyPoiseTop, EnemyBarWidth * EnPoisePct, EnemyPoiseH);
+			if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), EnemyBarLeft, EnemyPoiseTop,
+					EnemyBarWidth, EnemyPoiseH, EnPoisePct, FLinearColor(1.0f, 0.75f, 0.2f, 0.9f)))
+			{
+				HUD->DrawRect(FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), EnemyBarLeft, EnemyPoiseTop, EnemyBarWidth, EnemyPoiseH);
+				HUD->DrawRect(FLinearColor(1.0f, 0.75f, 0.2f, 0.9f), EnemyBarLeft, EnemyPoiseTop, EnemyBarWidth * EnPoisePct, EnemyPoiseH);
+			}
 		}
 	}
 
@@ -857,10 +921,15 @@ void UCWHUDCompassRenderer::DrawCombatHUD(ACWHUD* HUD, float ScreenWidth, float 
 			{
 				const float LockSize = 12.0f;
 				const FLinearColor LockGold(1.0f, 0.85f, 0.2f, 0.95f);
-				HUD->DrawLine(ScreenPos.X - LockSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - LockSize, LockGold, 2.0f);
-				HUD->DrawLine(ScreenPos.X, ScreenPos.Y - LockSize, ScreenPos.X + LockSize, ScreenPos.Y, LockGold, 2.0f);
-				HUD->DrawLine(ScreenPos.X + LockSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + LockSize, LockGold, 2.0f);
-				HUD->DrawLine(ScreenPos.X, ScreenPos.Y + LockSize, ScreenPos.X - LockSize, ScreenPos.Y, LockGold, 2.0f);
+				// 2D-06 锁定件；缺图回退四段线绘菱形
+				if (!HUD->DrawUIKitIcon(TEXT("UI_LockOn"), ScreenPos.X - LockSize * 1.5f, ScreenPos.Y - LockSize * 1.5f,
+						LockSize * 3.0f, LockSize * 3.0f, LockGold))
+				{
+					HUD->DrawLine(ScreenPos.X - LockSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - LockSize, LockGold, 2.0f);
+					HUD->DrawLine(ScreenPos.X, ScreenPos.Y - LockSize, ScreenPos.X + LockSize, ScreenPos.Y, LockGold, 2.0f);
+					HUD->DrawLine(ScreenPos.X + LockSize, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + LockSize, LockGold, 2.0f);
+					HUD->DrawLine(ScreenPos.X, ScreenPos.Y + LockSize, ScreenPos.X - LockSize, ScreenPos.Y, LockGold, 2.0f);
+				}
 				HUD->DrawText(TEXT("◆ 锁定"), LockGold, ScreenPos.X - 18.0f, ScreenPos.Y - LockSize - 15.0f, nullptr, 0.72f);
 			}
 		}
@@ -937,17 +1006,31 @@ void UCWHUDCompassRenderer::DrawNotifications(ACWHUD* HUD, float CenterX, float 
 		float Height = 32.0f;
 		float BoxX = CenterX - (Width * 0.5f);
 
-		// Background box (Unified Obsidian)
-		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f * Alpha), BoxX, CurrentY, Width, Height);
-
-		// Accent left bar
+		// 2D-14 通知条底板（9-slice，按 Color 着色）；缺图回退纯色矩形 + 左竖条
 		FLinearColor BarColor = Notif.Color;
 		BarColor.A = Alpha;
-		HUD->DrawRect(BarColor, BoxX, CurrentY, 5.0f, Height);
+		FLinearColor ToastTint = FLinearColor(1.0f, 1.0f, 1.0f, Alpha);
+		const bool bToastTex = HUD->DrawUIKitBrush(TEXT("UI_Toast_Notification"), BoxX, CurrentY, Width, Height, ToastTint);
+		float ToastIconX = BoxX + 8.0f;
+		float TextOffsetX = 14.0f;
+		if (bToastTex)
+		{
+			if (HUD->DrawUIKitIconSize(TEXT("UI_Notify"), BoxX + 8.0f, CurrentY + 6.0f, Height - 12.0f, BarColor))
+			{
+				TextOffsetX = 34.0f;
+				ToastIconX = BoxX + 8.0f;
+			}
+		}
+		else
+		{
+			HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.90f * Alpha), BoxX, CurrentY, Width, Height);
+			HUD->DrawRect(BarColor, BoxX, CurrentY, 5.0f, Height);
+		}
+		(void)ToastIconX;
 
 		// Notification Text
 		FLinearColor TextColor = FLinearColor(0.95f, 0.96f, 0.98f, Alpha);
-		HUD->DrawText(Notif.Message, TextColor, BoxX + 14.0f, CurrentY + 6.0f, nullptr, 0.94f);
+		HUD->DrawText(Notif.Message, TextColor, BoxX + TextOffsetX, CurrentY + 6.0f, nullptr, 0.94f);
 
 		CurrentY += Height + 6.0f;
 	}
@@ -983,14 +1066,26 @@ void UCWHUDCompassRenderer::DrawStealthReticle(ACWHUD* HUD, float CenterX, float
 		break;
 	}
 
-	const float BadgeW = 180.0f;
-	const float BadgeH = 22.0f;
+	const float BadgeW = 200.0f;
+	const float BadgeH = 24.0f;
 	const float BadgeX = CenterX - (BadgeW * 0.5f);
 	const float BadgeY = CenterY - 48.0f;
 
-	// Dark semi-transparent pill badge
-	HUD->DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.82f), BadgeX, BadgeY, BadgeW, BadgeH);
-	HUD->DrawLine(BadgeX, BadgeY + BadgeH, BadgeX + BadgeW, BadgeY + BadgeH, ReticleCol, 1.2f);
+	// 2D-06 潜行三态徽章（绿/琥珀/红）+ 2D-14 浮窗底板；缺图回退纯色胶囊
+	FName StealthIcon = FName(TEXT("UI_Stealth_Hidden"));
+	if (StealthState == ECWStealthState::Caution) { StealthIcon = FName(TEXT("UI_Stealth_Caution")); }
+	else if (StealthState == ECWStealthState::Detected) { StealthIcon = FName(TEXT("UI_Stealth_Detected")); }
 
-	HUD->DrawText(ReticleLabel, ReticleCol, BadgeX + 16.0f, BadgeY + 4.0f, nullptr, 0.78f);
+	float TextX = BadgeX + 16.0f;
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Prompt_FloatingBar"), BadgeX, BadgeY, BadgeW, BadgeH))
+	{
+		HUD->DrawRect(FLinearColor(0.02f, 0.035f, 0.06f, 0.82f), BadgeX, BadgeY, BadgeW, BadgeH);
+		HUD->DrawLine(BadgeX, BadgeY + BadgeH, BadgeX + BadgeW, BadgeY + BadgeH, ReticleCol, 1.2f);
+	}
+	if (HUD->DrawUIKitIconSize(StealthIcon, BadgeX + 7.0f, BadgeY + 3.0f, BadgeH - 6.0f, ReticleCol))
+	{
+		TextX = BadgeX + 12.0f + (BadgeH - 6.0f);
+	}
+
+	HUD->DrawText(ReticleLabel, ReticleCol, TextX, BadgeY + 4.0f, nullptr, 0.78f);
 }

@@ -3,6 +3,94 @@
 #include "Simulation/CWWorldClockSubsystem.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
+#include "Engine/World.h"
+
+static UCWWorldClockSubsystem* GetCWClock(UWorld* World)
+{
+	return World ? World->GetSubsystem<UCWWorldClockSubsystem>() : nullptr;
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GCmdSetHour(
+	TEXT("cw.SetHour"),
+	TEXT("设置世界时钟小时(0~24)，可选第二天数。示例: cw.SetHour 20 2"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UCWWorldClockSubsystem* Clock = GetCWClock(World);
+		if (!Clock)
+		{
+			UE_LOG(LogConsoleResponse, Warning, TEXT("[cw.SetHour] 世界时钟子系统不可用"));
+			return;
+		}
+		if (Args.Num() < 1)
+		{
+			UE_LOG(LogConsoleResponse, Warning, TEXT("[cw.SetHour] 用法: cw.SetHour <hour> [day]"));
+			return;
+		}
+		const float Hour = FCString::Atof(*Args[0]);
+		const int32 Day = (Args.Num() > 1) ? FCString::Atoi(*Args[1]) : -1;
+		Clock->SetTimeOfDay(Hour, Day);
+		UE_LOG(LogConsoleResponse, Display, TEXT("[cw.SetHour] Day=%d Hour=%.2f Phase=%s"),
+			Clock->GetCurrentDay(), Clock->GetCurrentHour(), *Clock->GetTimePhaseTag().ToString());
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GCmdAdvanceHours(
+	TEXT("cw.AdvanceHours"),
+	TEXT("向前推进指定游戏小时数，用于快速验证跨昼夜 HTN 作息。示例: cw.AdvanceHours 6"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UCWWorldClockSubsystem* Clock = GetCWClock(World);
+		if (!Clock)
+		{
+			UE_LOG(LogConsoleResponse, Warning, TEXT("[cw.AdvanceHours] 世界时钟子系统不可用"));
+			return;
+		}
+		if (Args.Num() < 1)
+		{
+			UE_LOG(LogConsoleResponse, Warning, TEXT("[cw.AdvanceHours] 用法: cw.AdvanceHours <hours>"));
+			return;
+		}
+		Clock->AdvanceHours(FMath::Max(0.0f, FCString::Atof(*Args[0])));
+		UE_LOG(LogConsoleResponse, Display, TEXT("[cw.AdvanceHours] Day=%d Hour=%.2f Phase=%s"),
+			Clock->GetCurrentDay(), Clock->GetCurrentHour(), *Clock->GetTimePhaseTag().ToString());
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GCmdSetTimeScale(
+	TEXT("cw.SetTimeScale"),
+	TEXT("设置世界时钟流速(每秒推进的游戏小时数)。0 为冻结。示例: cw.SetTimeScale 0.5"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UCWWorldClockSubsystem* Clock = GetCWClock(World);
+		if (!Clock)
+		{
+			UE_LOG(LogConsoleResponse, Warning, TEXT("[cw.SetTimeScale] 世界时钟子系统不可用"));
+			return;
+		}
+		if (Args.Num() < 1)
+		{
+			UE_LOG(LogConsoleResponse, Warning, TEXT("[cw.SetTimeScale] 用法: cw.SetTimeScale <hoursPerSecond>"));
+			return;
+		}
+		const float Scale = FMath::Max(0.0f, FCString::Atof(*Args[0]));
+		Clock->SetTimeScaleHoursPerSecond(Scale);
+		UE_LOG(LogConsoleResponse, Display, TEXT("[cw.SetTimeScale] HoursPerSecond=%.4f"), Scale);
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GCmdPauseClock(
+	TEXT("cw.PauseClock"),
+	TEXT("暂停/恢复世界时钟自然流逝。无参数切换；cw.PauseClock 1 暂停，cw.PauseClock 0 恢复"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UCWWorldClockSubsystem* Clock = GetCWClock(World);
+		if (!Clock)
+		{
+			UE_LOG(LogConsoleResponse, Warning, TEXT("[cw.PauseClock] 世界时钟子系统不可用"));
+			return;
+		}
+		const bool bPause = (Args.Num() > 0) ? (FCString::Atoi(*Args[0]) != 0) : !Clock->IsClockPaused();
+		Clock->SetClockPaused(bPause);
+		UE_LOG(LogConsoleResponse, Display, TEXT("[cw.PauseClock] Paused=%s"), bPause ? TEXT("true") : TEXT("false"));
+	}));
 
 void UCWWorldClockSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {

@@ -8,13 +8,6 @@ set ts=%dt:~8,6%
 if exist "Binaries\Win64\UnrealEditor-CausalWorld.dll" (
     ren "Binaries\Win64\UnrealEditor-CausalWorld.dll" "UnrealEditor-CausalWorld_bak_%ts%.dll" 2>nul
 )
-if not defined UE_ENGINE_ROOT (
-    if exist "D:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    ) else if exist "F:\UnrealEngine\UE_5.6\Engine\Build\BatchFiles\Build.bat" (
-        set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
-    ) else (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    )
-)
+call "%~dp0ResolveEngineRoot.bat"
+if errorlevel 1 exit /b 1
 "%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat" CausalWorldEditor Win64 Development "%ROOT_DIR%\CausalWorld.uproject" -WaitMutex -NoHotReload

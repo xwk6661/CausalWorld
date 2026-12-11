@@ -14,19 +14,9 @@
 			]
 		}
 	],
-	"AdditionalPluginDirectories": [
-		"E:/llmUsage/Unreal_mcp/plugins"
-	],
 	"Plugins": [
 		{
 			"Name": "ModelingToolsEditorMode",
-			"Enabled": true,
-			"TargetAllowList": [
-				"Editor"
-			]
-		},
-		{
-			"Name": "EngineWire",
 			"Enabled": true,
 			"TargetAllowList": [
 				"Editor"

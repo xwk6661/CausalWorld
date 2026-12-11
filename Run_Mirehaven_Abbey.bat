@@ -15,18 +15,13 @@ echo   [W/A/S/D] 移动   [CapsLock] 步行/慢跑   [C / Ctrl] 潜行蹲伏 (�
 echo   [E]       交互/勘验/阅读/对话 (面向NPC进入 通用筹码组合盘：意图 + 0~2筹码 + 目标)
 echo   [Ctrl+E]  潜行绕背接近 NPC 扒窃或切换 [潜行塞入/栽赃 (Plant)] 标签页
 echo   [Tab/I]   查看背包筹码与属性   [Esc] 取消异步沉吟或打开暂停菜单
-echo   [~ 控制台] cw.Semantic.UseMock 0/1 切换远端大模型 API (Config/aiworld_llm.json) 或本地 Mock
+echo   [J]       完整任务图谱   [F5] 快速存档   [F9] 快速读档   [F8] 因果遥测
+echo   [~ 控制台] cw.Cognitive.Mode 0=LiveLLM / 1=DeterministicUtility / 2=RecordedReplay
+echo   [~ 控制台] cw.SetHour 20 1  快进到黄昏   cw.AdvanceHours 6  跨昼夜验证
 echo ================================================================
 
-if not defined UE_ENGINE_ROOT (
-    if exist "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    ) else if exist "F:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
-    ) else (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    )
-)
+call "%~dp0Scripts\ResolveEngineRoot.bat"
+if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
@@ -50,6 +45,10 @@ if "%ERRORLEVEL%"=="0" (
 ) else (
     echo [自动构建] 正在核对并增量编译最新 C++ 源码...
     call "%BUILD_CMD%" CausalWorldEditor Win64 Development -project="%PROJECT_PATH%" -WaitMutex -NoHotReload
+    if errorlevel 1 (
+        echo [修复] 命中 UBT 导入库工艺缺陷，执行 RepairLink ...
+        call "%~dp0Scripts\RepairLink.bat"
+    )
 )
 
 echo.

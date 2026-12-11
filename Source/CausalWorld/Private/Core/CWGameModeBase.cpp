@@ -251,6 +251,8 @@ void ACWGameModeBase::StartPlay()
 			}, 3.0f, false);
 			}
 		}
+		else
+		{
 		FString CleanMapName = MapName;
 		CleanMapName.RemoveFromStart(TEXT("L_"));
 		const FString ContentPackPath = FPaths::ProjectContentDir() / TEXT("ContentPacks") / (CleanMapName + TEXT(".json"));
@@ -285,6 +287,7 @@ void ACWGameModeBase::StartPlay()
 			{
 				RunSandboxVisualProbe();
 			}
+		}
 		}
 	}
 }

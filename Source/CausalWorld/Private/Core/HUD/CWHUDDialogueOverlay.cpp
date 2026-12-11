@@ -1,6 +1,8 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/HUD/CWHUDDialogueOverlay.h"
+
+#include "UI/CWUIKitMap.h"
 #include "Core/CWHUD.h"
 #include "Dialogue/CWDialogueSession.h"
 #include "Character/CWCharacter.h"
@@ -672,19 +674,24 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
 	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
 
-	// 1. Layered Obsidian Backdrop & Warm Gold Border
-	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.95f), ModalX, ModalY, ModalW, ModalH);
+	// 1. 主模态窗框体：2D-11 九宫格底板（黑曜石 + 哑金斜切角），缺图回退纯色矩形 + 四边线
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
+	{
+		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.95f), ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	}
 
-	HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
-
-	// 2. Clean Header Banner (Height: 42px)
+	// 2. 顶部标题横幅：2D-11 HeaderBanner；缺图回退深钢蓝条 + 底线
 	const float HeaderH = 42.0f;
-	HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-	HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 12.0f, ModalY + 2.0f, ModalW - 24.0f, HeaderH - 2.0f))
+	{
+		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
+	}
 
 	FString BadgeChar = TEXT("民");
 	FString DisplayTitle;
@@ -785,10 +792,62 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		SubtitleStr = FString::Printf(TEXT("%s  ·  %s"), *FactionName, *EmotionStr);
 	}
 
-	HUD->DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), ModalX + 16.0f, ModalY + 8.0f, 26.0f, 26.0f);
-	HUD->DrawText(BadgeChar, FLinearColor::White, ModalX + 22.0f, ModalY + 11.0f, nullptr, 1.00f);
-	HUD->DrawText(DisplayTitle, GoldTitle, ModalX + 52.0f, ModalY + 9.0f, nullptr, 1.22f);
-	HUD->DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), ModalX + 290.0f, ModalY + 12.0f, nullptr, 0.92f);
+	// 3. 头像 + 阵营纹章：2D-04 按 NPCID 映射（场景实体走中立徽章），缺图回退单字方章
+	FName CrestFactionId = NAME_None;
+	if (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->SpecialStats)
+	{
+		CrestFactionId = HUD->CurrentDialogueNPC->SpecialStats->RoleName;
+	}
+	FName CrestId = bIsSceneInteractableMode
+		? CWUIKitMap::CrestForInteractable()
+		: CWUIKitMap::CrestForFaction(CrestFactionId);
+	if (!bIsSceneInteractableMode && CrestId == FName(TEXT("UI_Fac_Neutral")))
+	{
+		CrestId = CWUIKitMap::CrestForBadgeChar(BadgeChar);
+	}
+
+	const float PortraitSize = 34.0f;
+	// 让开左上斜切角饰（9-slice 角块 1:1 绘制，39px），避免头像压在角饰上
+	const float PortraitX = ModalX + 46.0f;
+	const float PortraitY = ModalY + 6.0f;
+	bool bPortraitDrawn = false;
+	if (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC)
+	{
+		bPortraitDrawn = HUD->DrawUIKitIcon(CWUIKitMap::PortraitForNPC(HUD->CurrentDialogueNPC->NPCID),
+			PortraitX, PortraitY, PortraitSize, PortraitSize);
+	}
+
+	float HeaderTextX = ModalX + 52.0f;
+	if (bPortraitDrawn)
+	{
+		// 纹章压在头像右下角，作为阵营色锚点
+		HUD->DrawUIKitIconSize(CrestId, PortraitX + PortraitSize - 12.0f, PortraitY + PortraitSize - 12.0f, 16.0f);
+		HeaderTextX = PortraitX + PortraitSize + 14.0f;
+	}
+	else
+	{
+		const bool bCrestTex = HUD->DrawUIKitIconSize(CrestId, ModalX + 46.0f, ModalY + 8.0f, 26.0f);
+		if (!bCrestTex)
+		{
+			HUD->DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), ModalX + 46.0f, ModalY + 8.0f, 26.0f, 26.0f);
+			HUD->DrawText(BadgeChar, FLinearColor::White, ModalX + 52.0f, ModalY + 11.0f, nullptr, 1.00f);
+		}
+		HeaderTextX = ModalX + 82.0f;
+	}
+
+	HUD->DrawText(DisplayTitle, GoldTitle, HeaderTextX, ModalY + 9.0f, nullptr, 1.22f);
+
+	// 情绪副标题：2D-08 情绪图标 + 文案（图标缺失则纯文字）
+	float SubtitleX = ModalX + 290.0f;
+	if (HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession && !bIsSceneInteractableMode)
+	{
+		const FName EmotionId = CWUIKitMap::EmotionIcon(HUD->CurrentDialogueNPC->DialogueSession->ActiveTopicEmotion);
+		if (HUD->DrawUIKitIconSize(EmotionId, SubtitleX - 2.0f, ModalY + 12.0f, 18.0f))
+		{
+			SubtitleX += 22.0f;
+		}
+	}
+	HUD->DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), SubtitleX, ModalY + 12.0f, nullptr, 0.92f);
 
 	const TArray<FCWDialogueHistoryEntry>& ActiveHistory = (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession)
 		? HUD->CurrentDialogueNPC->DialogueSession->ConversationHistory
@@ -1046,23 +1105,31 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		const FLinearColor CardBg = bHovered ? FLinearColor(0.11f, 0.14f, 0.21f, 0.96f) : FLinearColor(0.045f, 0.060f, 0.090f, 0.88f);
 		const FLinearColor CardBorder = bHovered ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
 
-		HUD->DrawRect(CardBg, CardX, CardY, CardW, CardH);
-		HUD->DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 1.8f : 1.0f);
-		HUD->DrawLine(CardX, CardY + CardH, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
-		HUD->DrawLine(CardX, CardY, CardX, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
-		HUD->DrawLine(CardX + CardW, CardY, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
-
-		if (bHovered)
+		// 选项卡本体：2D-12 常态 / 悬停两态（悬停态自带左侧亮金竖条）；缺图回退纯色 + 四边线
+		const FName CardAsset = bHovered ? FName(TEXT("UI_Card_DialogueHover")) : FName(TEXT("UI_Card_DialogueNormal"));
+		if (!HUD->DrawUIKitBrush(CardAsset, CardX, CardY, CardW, CardH, CardBg))
 		{
-			HUD->DrawRect(GoldTitle, CardX, CardY, 5.0f, CardH);
+			HUD->DrawRect(CardBg, CardX, CardY, CardW, CardH);
+			HUD->DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 1.8f : 1.0f);
+			HUD->DrawLine(CardX, CardY + CardH, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
+			HUD->DrawLine(CardX, CardY, CardX, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
+			HUD->DrawLine(CardX + CardW, CardY, CardX + CardW, CardY + CardH, CardBorder, bHovered ? 1.8f : 1.0f);
+			if (bHovered)
+			{
+				HUD->DrawRect(GoldTitle, CardX, CardY, 5.0f, CardH);
+			}
 		}
 
-		// Hotkey badge [1/2/3/4]
+		// Hotkey badge [1/2/3/4]：2D-13 数字热键方章；缺图回退纯色方章
 		const float BadgeW = 32.0f;
 		const float BadgeH = 26.0f;
 		const float BadgeX = CardX + 10.0f;
 		const float BadgeY = CardY + (CardH - BadgeH) * 0.5f;
-		HUD->DrawRect(bHovered ? FLinearColor(0.75f, 0.58f, 0.20f) : FLinearColor(0.10f, 0.13f, 0.19f), BadgeX, BadgeY, BadgeW, BadgeH);
+		FLinearColor BadgeTint = bHovered ? FLinearColor(1.0f, 0.93f, 0.72f) : FLinearColor::White;
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Badge_HotkeySquare"), BadgeX, BadgeY, BadgeW, BadgeH, BadgeTint))
+		{
+			HUD->DrawRect(bHovered ? FLinearColor(0.75f, 0.58f, 0.20f) : FLinearColor(0.10f, 0.13f, 0.19f), BadgeX, BadgeY, BadgeW, BadgeH);
+		}
 		HUD->DrawText(FString::Printf(TEXT("%d"), SlotIdx + 1), bHovered ? FLinearColor::Black : GoldTitle, BadgeX + 10.0f, BadgeY + 2.0f, nullptr, 1.15f);
 
 		// Choice Text (极乐迪斯科语义分层着色：新发现亮青金 / 曾谈待续银蓝 / 退出灰蓝)

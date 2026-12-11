@@ -1,0 +1,3510 @@
+{
+  "generated_by": "Scripts/slice_blackriver_ui.py",
+  "source": "../DevAsset/_source/art/CausalWorld/2D",
+  "count": 184,
+  "assets": [
+    {
+      "id": "UI_Attr_Agility",
+      "file": "Attributes/UI_Attr_Agility.png",
+      "folder": "Attributes",
+      "note": "敏捷",
+      "mount": "同上",
+      "sheet": "2D-07",
+      "cell": 5,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Agility"
+    },
+    {
+      "id": "UI_Attr_Charisma",
+      "file": "Attributes/UI_Attr_Charisma.png",
+      "folder": "Attributes",
+      "note": "魅力",
+      "mount": "同上",
+      "sheet": "2D-07",
+      "cell": 3,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Charisma"
+    },
+    {
+      "id": "UI_Attr_Endurance",
+      "file": "Attributes/UI_Attr_Endurance.png",
+      "folder": "Attributes",
+      "note": "耐力",
+      "mount": "同上",
+      "sheet": "2D-07",
+      "cell": 2,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Endurance"
+    },
+    {
+      "id": "UI_Attr_Intelligence",
+      "file": "Attributes/UI_Attr_Intelligence.png",
+      "folder": "Attributes",
+      "note": "智力",
+      "mount": "同上",
+      "sheet": "2D-07",
+      "cell": 4,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Intelligence"
+    },
+    {
+      "id": "UI_Attr_Luck",
+      "file": "Attributes/UI_Attr_Luck.png",
+      "folder": "Attributes",
+      "note": "幸运",
+      "mount": "同上",
+      "sheet": "2D-07",
+      "cell": 6,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Luck"
+    },
+    {
+      "id": "UI_Attr_Perception",
+      "file": "Attributes/UI_Attr_Perception.png",
+      "folder": "Attributes",
+      "note": "感知",
+      "mount": "同上",
+      "sheet": "2D-07",
+      "cell": 1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Perception"
+    },
+    {
+      "id": "UI_Attr_Strength",
+      "file": "Attributes/UI_Attr_Strength.png",
+      "folder": "Attributes",
+      "note": "力量",
+      "mount": "SPECIAL 方章 34×34",
+      "sheet": "2D-07",
+      "cell": 0,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Strength"
+    },
+    {
+      "id": "UI_Skill_Barter",
+      "file": "Attributes/UI_Skill_Barter.png",
+      "folder": "Attributes",
+      "note": "议价",
+      "mount": "技能卡图标位",
+      "sheet": "2D-07",
+      "cell": 9,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Barter"
+    },
+    {
+      "id": "UI_Skill_Lockpick",
+      "file": "Attributes/UI_Skill_Lockpick.png",
+      "folder": "Attributes",
+      "note": "开锁",
+      "mount": "技能卡图标位",
+      "sheet": "2D-07",
+      "cell": 11,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Lockpick"
+    },
+    {
+      "id": "UI_Skill_Melee",
+      "file": "Attributes/UI_Skill_Melee.png",
+      "folder": "Attributes",
+      "note": "近战",
+      "mount": "技能卡图标位",
+      "sheet": "2D-07",
+      "cell": 13,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Melee"
+    },
+    {
+      "id": "UI_Skill_Observation",
+      "file": "Attributes/UI_Skill_Observation.png",
+      "folder": "Attributes",
+      "note": "侦测",
+      "mount": "技能卡图标位",
+      "sheet": "2D-07",
+      "cell": 14,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Observation"
+    },
+    {
+      "id": "UI_Skill_Sleight",
+      "file": "Attributes/UI_Skill_Sleight.png",
+      "folder": "Attributes",
+      "note": "妙手",
+      "mount": "技能卡图标位",
+      "sheet": "2D-07",
+      "cell": 12,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Sleight"
+    },
+    {
+      "id": "UI_Skill_Sneak",
+      "file": "Attributes/UI_Skill_Sneak.png",
+      "folder": "Attributes",
+      "note": "潜行",
+      "mount": "技能卡图标位",
+      "sheet": "2D-07",
+      "cell": 10,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Sneak"
+    },
+    {
+      "id": "UI_Skill_Speech",
+      "file": "Attributes/UI_Skill_Speech.png",
+      "folder": "Attributes",
+      "note": "口才",
+      "mount": "技能卡图标位",
+      "sheet": "2D-07",
+      "cell": 8,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Speech"
+    },
+    {
+      "id": "UI_Box_AlertRed",
+      "file": "Chrome/UI_Box_AlertRed.png",
+      "folder": "Chrome",
+      "note": "警示 / 通缉红框",
+      "mount": "通缉框 / 扒窃风险条",
+      "sheet": "2D-12",
+      "cell": 6,
+      "size": [
+        256,
+        104
+      ],
+      "nine_slice": {
+        "px": [
+          11,
+          11,
+          11,
+          11
+        ],
+        "uv": [
+          0.043,
+          0.1058,
+          0.043,
+          0.1058
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Box_AlertRed"
+    },
+    {
+      "id": "UI_Box_InfoCyan",
+      "file": "Chrome/UI_Box_InfoCyan.png",
+      "folder": "Chrome",
+      "note": "声誉 / 参数青框",
+      "mount": "声誉框 / 参数格",
+      "sheet": "2D-12",
+      "cell": 7,
+      "size": [
+        256,
+        105
+      ],
+      "nine_slice": {
+        "px": [
+          11,
+          11,
+          11,
+          11
+        ],
+        "uv": [
+          0.043,
+          0.1048,
+          0.043,
+          0.1048
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Box_InfoCyan"
+    },
+    {
+      "id": "UI_Card_DialogueHover",
+      "file": "Chrome/UI_Card_DialogueHover.png",
+      "folder": "Chrome",
+      "note": "对话选项卡片·悬停",
+      "mount": "对话选项悬停态",
+      "sheet": "2D-12",
+      "cell": 4,
+      "size": [
+        256,
+        104
+      ],
+      "nine_slice": {
+        "px": [
+          11,
+          11,
+          11,
+          11
+        ],
+        "uv": [
+          0.043,
+          0.1058,
+          0.043,
+          0.1058
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Card_DialogueHover"
+    },
+    {
+      "id": "UI_Card_DialogueNormal",
+      "file": "Chrome/UI_Card_DialogueNormal.png",
+      "folder": "Chrome",
+      "note": "对话选项卡片·常态",
+      "mount": "对话选项 H=44",
+      "sheet": "2D-12",
+      "cell": 3,
+      "size": [
+        256,
+        104
+      ],
+      "nine_slice": {
+        "px": [
+          11,
+          11,
+          11,
+          11
+        ],
+        "uv": [
+          0.043,
+          0.1058,
+          0.043,
+          0.1058
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Card_DialogueNormal"
+    },
+    {
+      "id": "UI_Divider_Gold",
+      "file": "Chrome/UI_Divider_Gold.png",
+      "folder": "Chrome",
+      "note": "横向金色分隔饰条",
+      "mount": "各面板横分隔线（按比例缩放，不拉伸）",
+      "sheet": "2D-11",
+      "cell": 7,
+      "size": [
+        512,
+        55
+      ],
+      "nine_slice": {
+        "px": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "uv": [
+          0.0156,
+          0.1455,
+          0.0156,
+          0.1455
+        ]
+      },
+      "scale_hint": "固定比例",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Divider_Gold"
+    },
+    {
+      "id": "UI_Frame_Portrait",
+      "file": "Chrome/UI_Frame_Portrait.png",
+      "folder": "Chrome",
+      "note": "角色肖像金边托框",
+      "mount": "档案 68×68 / 对话头像",
+      "sheet": "2D-11",
+      "cell": 6,
+      "size": [
+        256,
+        255
+      ],
+      "nine_slice": {
+        "px": [
+          27,
+          27,
+          27,
+          27
+        ],
+        "uv": [
+          0.1055,
+          0.1059,
+          0.1055,
+          0.1059
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Frame_Portrait"
+    },
+    {
+      "id": "UI_Panel_DocFrame",
+      "file": "Chrome/UI_Panel_DocFrame.png",
+      "folder": "Chrome",
+      "note": "文书阅读器木铜外框",
+      "mount": "套于羊皮纸外围",
+      "sheet": "2D-11",
+      "cell": 5,
+      "size": [
+        512,
+        382
+      ],
+      "nine_slice": {
+        "px": [
+          40,
+          40,
+          40,
+          40
+        ],
+        "uv": [
+          0.0781,
+          0.1047,
+          0.0781,
+          0.1047
+        ]
+      },
+      "scale_hint": "9-slice 中空",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Panel_DocFrame"
+    },
+    {
+      "id": "UI_Panel_HeaderBanner",
+      "file": "Chrome/UI_Panel_HeaderBanner.png",
+      "folder": "Chrome",
+      "note": "顶部标题横幅",
+      "mount": "模态窗标题栏 H=42",
+      "sheet": "2D-11",
+      "cell": 4,
+      "size": [
+        512,
+        117
+      ],
+      "nine_slice": {
+        "px": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "uv": [
+          0.0234,
+          0.1026,
+          0.0234,
+          0.1026
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Panel_HeaderBanner"
+    },
+    {
+      "id": "UI_Panel_ModalBlue",
+      "file": "Chrome/UI_Panel_ModalBlue.png",
+      "folder": "Chrome",
+      "note": "读档模态窗框体",
+      "mount": "读档进度窗",
+      "sheet": "2D-11",
+      "cell": 1,
+      "size": [
+        512,
+        380
+      ],
+      "nine_slice": {
+        "px": [
+          40,
+          40,
+          40,
+          40
+        ],
+        "uv": [
+          0.0781,
+          0.1053,
+          0.0781,
+          0.1053
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Panel_ModalBlue"
+    },
+    {
+      "id": "UI_Panel_ModalGold",
+      "file": "Chrome/UI_Panel_ModalGold.png",
+      "folder": "Chrome",
+      "note": "主模态窗九宫格框体",
+      "mount": "6 大模态窗底板",
+      "sheet": "2D-11",
+      "cell": 0,
+      "size": [
+        512,
+        368
+      ],
+      "nine_slice": {
+        "px": [
+          39,
+          39,
+          39,
+          39
+        ],
+        "uv": [
+          0.0762,
+          0.106,
+          0.0762,
+          0.106
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Panel_ModalGold"
+    },
+    {
+      "id": "UI_Panel_SideCard",
+      "file": "Chrome/UI_Panel_SideCard.png",
+      "folder": "Chrome",
+      "note": "侧边信息卡底板",
+      "mount": "局势卡/图例/指南",
+      "sheet": "2D-11",
+      "cell": 3,
+      "size": [
+        493,
+        298
+      ],
+      "nine_slice": {
+        "px": [
+          31,
+          31,
+          31,
+          31
+        ],
+        "uv": [
+          0.0629,
+          0.104,
+          0.0629,
+          0.104
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Panel_SideCard"
+    },
+    {
+      "id": "UI_Panel_SubContainer",
+      "file": "Chrome/UI_Panel_SubContainer.png",
+      "folder": "Chrome",
+      "note": "内嵌子面板底板",
+      "mount": "左右栏/气泡/特质框",
+      "sheet": "2D-11",
+      "cell": 2,
+      "size": [
+        484,
+        356
+      ],
+      "nine_slice": {
+        "px": [
+          37,
+          37,
+          37,
+          37
+        ],
+        "uv": [
+          0.0764,
+          0.1039,
+          0.0764,
+          0.1039
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Panel_SubContainer"
+    },
+    {
+      "id": "UI_Row_ListCard",
+      "file": "Chrome/UI_Row_ListCard.png",
+      "folder": "Chrome",
+      "note": "通用列表行 / 存档卡",
+      "mount": "搜刮行/扒窃行/存档卡/属性卡",
+      "sheet": "2D-12",
+      "cell": 5,
+      "size": [
+        256,
+        104
+      ],
+      "nine_slice": {
+        "px": [
+          11,
+          11,
+          11,
+          11
+        ],
+        "uv": [
+          0.043,
+          0.1058,
+          0.043,
+          0.1058
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Row_ListCard"
+    },
+    {
+      "id": "UI_Slot_Empty",
+      "file": "Chrome/UI_Slot_Empty.png",
+      "folder": "Chrome",
+      "note": "行囊空格位暗格",
+      "mount": "行囊 5×4 空格",
+      "sheet": "2D-12",
+      "cell": 0,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1016,
+          0.1016,
+          0.1016
+        ]
+      },
+      "scale_hint": "1:1",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Slot_Empty"
+    },
+    {
+      "id": "UI_Slot_Filled",
+      "file": "Chrome/UI_Slot_Filled.png",
+      "folder": "Chrome",
+      "note": "行囊有物槽位底板",
+      "mount": "行囊有物槽（可按稀有度着色）",
+      "sheet": "2D-12",
+      "cell": 1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1016,
+          0.1016,
+          0.1016
+        ]
+      },
+      "scale_hint": "1:1",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Slot_Filled"
+    },
+    {
+      "id": "UI_Slot_Selected",
+      "file": "Chrome/UI_Slot_Selected.png",
+      "folder": "Chrome",
+      "note": "行囊选中金框槽位",
+      "mount": "选中态 + 检视大图标框",
+      "sheet": "2D-12",
+      "cell": 2,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1016,
+          0.1016,
+          0.1016
+        ]
+      },
+      "scale_hint": "1:1",
+      "engine_path": "/Game/UI/BlackRiver/Chrome/UI_Slot_Selected"
+    },
+    {
+      "id": "CMP_PortraitFrame_256",
+      "file": "Composites/CMP_PortraitFrame_256.png",
+      "folder": "Composites",
+      "note": "肖像托框 + 黑曜石内腔（直接垫在头像下）",
+      "mount": "档案肖像 / 对话头像",
+      "sheet": "composite",
+      "cell": -1,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "68–96",
+      "engine_path": "/Game/UI/BlackRiver/Composites/CMP_PortraitFrame_256"
+    },
+    {
+      "id": "CMP_Slot_Common",
+      "file": "Composites/CMP_Slot_Common.png",
+      "folder": "Composites",
+      "note": "行囊槽位·Common 色框",
+      "mount": "行囊槽位",
+      "sheet": "composite",
+      "cell": -1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "52–104",
+      "engine_path": "/Game/UI/BlackRiver/Composites/CMP_Slot_Common"
+    },
+    {
+      "id": "CMP_Slot_KeyItem",
+      "file": "Composites/CMP_Slot_KeyItem.png",
+      "folder": "Composites",
+      "note": "行囊槽位·KeyItem 色框",
+      "mount": "行囊槽位",
+      "sheet": "composite",
+      "cell": -1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "52–104",
+      "engine_path": "/Game/UI/BlackRiver/Composites/CMP_Slot_KeyItem"
+    },
+    {
+      "id": "CMP_Slot_Rare",
+      "file": "Composites/CMP_Slot_Rare.png",
+      "folder": "Composites",
+      "note": "行囊槽位·Rare 色框",
+      "mount": "行囊槽位",
+      "sheet": "composite",
+      "cell": -1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "52–104",
+      "engine_path": "/Game/UI/BlackRiver/Composites/CMP_Slot_Rare"
+    },
+    {
+      "id": "CMP_Slot_Uncommon",
+      "file": "Composites/CMP_Slot_Uncommon.png",
+      "folder": "Composites",
+      "note": "行囊槽位·Uncommon 色框",
+      "mount": "行囊槽位",
+      "sheet": "composite",
+      "cell": -1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "52–104",
+      "engine_path": "/Game/UI/BlackRiver/Composites/CMP_Slot_Uncommon"
+    },
+    {
+      "id": "UI_Badge_HotkeySquare",
+      "file": "Controls/UI_Badge_HotkeySquare.png",
+      "folder": "Controls",
+      "note": "数字热键方章",
+      "mount": "对话选项 [1–4] 序号框",
+      "sheet": "2D-13",
+      "cell": 9,
+      "size": [
+        128,
+        127
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1024,
+          0.1016,
+          0.1024
+        ]
+      },
+      "scale_hint": "1:1",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Badge_HotkeySquare"
+    },
+    {
+      "id": "UI_Btn_ActionPositive",
+      "file": "Controls/UI_Btn_ActionPositive.png",
+      "folder": "Controls",
+      "note": "正向执行按钮",
+      "mount": "使用 / 塞入 / 加点",
+      "sheet": "2D-13",
+      "cell": 2,
+      "size": [
+        256,
+        96
+      ],
+      "nine_slice": {
+        "px": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "uv": [
+          0.0391,
+          0.1042,
+          0.0391,
+          0.1042
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Btn_ActionPositive"
+    },
+    {
+      "id": "UI_Btn_DangerHover",
+      "file": "Controls/UI_Btn_DangerHover.png",
+      "folder": "Controls",
+      "note": "危险按钮·悬停",
+      "mount": "同上悬停态",
+      "sheet": "2D-13",
+      "cell": 4,
+      "size": [
+        256,
+        100
+      ],
+      "nine_slice": {
+        "px": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "uv": [
+          0.0391,
+          0.1,
+          0.0391,
+          0.1
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Btn_DangerHover"
+    },
+    {
+      "id": "UI_Btn_DangerNormal",
+      "file": "Controls/UI_Btn_DangerNormal.png",
+      "folder": "Controls",
+      "note": "危险按钮·常态",
+      "mount": "关闭 / 丢弃 / 删除",
+      "sheet": "2D-13",
+      "cell": 3,
+      "size": [
+        256,
+        96
+      ],
+      "nine_slice": {
+        "px": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "uv": [
+          0.0391,
+          0.1042,
+          0.0391,
+          0.1042
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Btn_DangerNormal"
+    },
+    {
+      "id": "UI_Btn_PrimaryHover",
+      "file": "Controls/UI_Btn_PrimaryHover.png",
+      "folder": "Controls",
+      "note": "主功能按钮·悬停",
+      "mount": "同上悬停态",
+      "sheet": "2D-13",
+      "cell": 1,
+      "size": [
+        256,
+        100
+      ],
+      "nine_slice": {
+        "px": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "uv": [
+          0.0391,
+          0.1,
+          0.0391,
+          0.1
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Btn_PrimaryHover"
+    },
+    {
+      "id": "UI_Btn_PrimaryNormal",
+      "file": "Controls/UI_Btn_PrimaryNormal.png",
+      "folder": "Controls",
+      "note": "主功能按钮·常态",
+      "mount": "暂停菜单 / 通用按钮",
+      "sheet": "2D-13",
+      "cell": 0,
+      "size": [
+        256,
+        99
+      ],
+      "nine_slice": {
+        "px": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "uv": [
+          0.0391,
+          0.101,
+          0.0391,
+          0.101
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Btn_PrimaryNormal"
+    },
+    {
+      "id": "UI_Pill_Tag",
+      "file": "Controls/UI_Pill_Tag.png",
+      "folder": "Controls",
+      "note": "语义胶囊标签",
+      "mount": "对话右侧标签 / 堆叠角标",
+      "sheet": "2D-13",
+      "cell": 8,
+      "size": [
+        256,
+        92
+      ],
+      "nine_slice": {
+        "px": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "uv": [
+          0.0391,
+          0.1087,
+          0.0391,
+          0.1087
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Pill_Tag"
+    },
+    {
+      "id": "UI_Scroll_ArrowDown",
+      "file": "Controls/UI_Scroll_ArrowDown.png",
+      "folder": "Controls",
+      "note": "滚动上下箭头·2",
+      "mount": "对话记录上下钮",
+      "sheet": "2D-13",
+      "cell": 11,
+      "size": [
+        151,
+        151
+      ],
+      "nine_slice": {
+        "px": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "uv": [
+          0.106,
+          0.106,
+          0.106,
+          0.106
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Scroll_ArrowDown"
+    },
+    {
+      "id": "UI_Scroll_ArrowUp",
+      "file": "Controls/UI_Scroll_ArrowUp.png",
+      "folder": "Controls",
+      "note": "滚动上下箭头·1",
+      "mount": "对话记录上下钮",
+      "sheet": "2D-13",
+      "cell": 11,
+      "size": [
+        151,
+        151
+      ],
+      "nine_slice": {
+        "px": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "uv": [
+          0.106,
+          0.106,
+          0.106,
+          0.106
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Scroll_ArrowUp"
+    },
+    {
+      "id": "UI_Scroll_Thumb",
+      "file": "Controls/UI_Scroll_Thumb.png",
+      "folder": "Controls",
+      "note": "滚动条滑块",
+      "mount": "对话记录滚动条滑块",
+      "sheet": "2D-13",
+      "cell": 10,
+      "size": [
+        43,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "uv": [
+          0.186,
+          0.0625,
+          0.186,
+          0.0625
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Scroll_Thumb"
+    },
+    {
+      "id": "UI_Scroll_Track",
+      "file": "Controls/UI_Scroll_Track.png",
+      "folder": "Controls",
+      "note": "滚动条轨道",
+      "mount": "对话记录滚动条槽",
+      "sheet": "2D-13",
+      "cell": 10,
+      "size": [
+        27,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "uv": [
+          0.2963,
+          0.0625,
+          0.2963,
+          0.0625
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Scroll_Track"
+    },
+    {
+      "id": "UI_Tab_FilterSelected",
+      "file": "Controls/UI_Tab_FilterSelected.png",
+      "folder": "Controls",
+      "note": "分类筛选·选中",
+      "mount": "行囊 5 分类筛选",
+      "sheet": "2D-13",
+      "cell": 7,
+      "size": [
+        256,
+        124
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.0508,
+          0.1048,
+          0.0508,
+          0.1048
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Tab_FilterSelected"
+    },
+    {
+      "id": "UI_Tab_NavActive",
+      "file": "Controls/UI_Tab_NavActive.png",
+      "folder": "Controls",
+      "note": "导航页签·激活",
+      "mount": "行囊 / 档案主页签",
+      "sheet": "2D-13",
+      "cell": 5,
+      "size": [
+        256,
+        86
+      ],
+      "nine_slice": {
+        "px": [
+          9,
+          9,
+          9,
+          9
+        ],
+        "uv": [
+          0.0352,
+          0.1047,
+          0.0352,
+          0.1047
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Tab_NavActive"
+    },
+    {
+      "id": "UI_Tab_NavInactive",
+      "file": "Controls/UI_Tab_NavInactive.png",
+      "folder": "Controls",
+      "note": "导航页签·未激活",
+      "mount": "同上未激活",
+      "sheet": "2D-13",
+      "cell": 6,
+      "size": [
+        256,
+        86
+      ],
+      "nine_slice": {
+        "px": [
+          9,
+          9,
+          9,
+          9
+        ],
+        "uv": [
+          0.0352,
+          0.1047,
+          0.0352,
+          0.1047
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/Controls/UI_Tab_NavInactive"
+    },
+    {
+      "id": "Doc_BoardDecree",
+      "file": "Documents/Doc_BoardDecree.png",
+      "folder": "Documents",
+      "note": "黑河封锁告示",
+      "mount": "告示牌贴花 + 阅读器底图",
+      "sheet": "2D-03",
+      "cell": 0,
+      "size": [
+        1024,
+        1024
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Documents/Doc_BoardDecree"
+    },
+    {
+      "id": "Doc_CaravanLedger",
+      "file": "Documents/Doc_CaravanLedger.png",
+      "folder": "Documents",
+      "note": "黑河税关暗账",
+      "mount": "文书阅读器底图 740×500",
+      "sheet": "2D-03",
+      "cell": 1,
+      "size": [
+        1024,
+        1024
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Documents/Doc_CaravanLedger"
+    },
+    {
+      "id": "Doc_CaravanManifest",
+      "file": "Documents/Doc_CaravanManifest.png",
+      "folder": "Documents",
+      "note": "商队货单",
+      "mount": "文书阅读器底图",
+      "sheet": "2D-03",
+      "cell": 3,
+      "size": [
+        1024,
+        1024
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Documents/Doc_CaravanManifest"
+    },
+    {
+      "id": "Doc_DockBribeNote",
+      "file": "Documents/Doc_DockBribeNote.png",
+      "folder": "Documents",
+      "note": "渡帮行贿密信",
+      "mount": "文书阅读器底图",
+      "sheet": "2D-03",
+      "cell": 2,
+      "size": [
+        1024,
+        1024
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Documents/Doc_DockBribeNote"
+    },
+    {
+      "id": "UI_Emo_Alert",
+      "file": "Emotions/UI_Emo_Alert.png",
+      "folder": "Emotions",
+      "note": "严加戒备",
+      "mount": "同上",
+      "sheet": "2D-08",
+      "cell": 2,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Alert"
+    },
+    {
+      "id": "UI_Emo_Calm",
+      "file": "Emotions/UI_Emo_Calm.png",
+      "folder": "Emotions",
+      "note": "神色平静",
+      "mount": "对话头部情绪位",
+      "sheet": "2D-08",
+      "cell": 0,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Calm"
+    },
+    {
+      "id": "UI_Emo_Cooperative",
+      "file": "Emotions/UI_Emo_Cooperative.png",
+      "folder": "Emotions",
+      "note": "愿意配合",
+      "mount": "同上",
+      "sheet": "2D-08",
+      "cell": 7,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Cooperative"
+    },
+    {
+      "id": "UI_Emo_Fearful",
+      "file": "Emotions/UI_Emo_Fearful.png",
+      "folder": "Emotions",
+      "note": "神情惶恐",
+      "mount": "同上",
+      "sheet": "2D-08",
+      "cell": 6,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Fearful"
+    },
+    {
+      "id": "UI_Emo_Greed",
+      "file": "Emotions/UI_Emo_Greed.png",
+      "folder": "Emotions",
+      "note": "贪婪试探",
+      "mount": "同上",
+      "sheet": "2D-08",
+      "cell": 5,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Greed"
+    },
+    {
+      "id": "UI_Emo_Panic",
+      "file": "Emotions/UI_Emo_Panic.png",
+      "folder": "Emotions",
+      "note": "惊慌动摇",
+      "mount": "同上",
+      "sheet": "2D-08",
+      "cell": 4,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Panic"
+    },
+    {
+      "id": "UI_Emo_Rage",
+      "file": "Emotions/UI_Emo_Rage.png",
+      "folder": "Emotions",
+      "note": "怒火中烧",
+      "mount": "同上",
+      "sheet": "2D-08",
+      "cell": 1,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Rage"
+    },
+    {
+      "id": "UI_Emo_Suspicious",
+      "file": "Emotions/UI_Emo_Suspicious.png",
+      "folder": "Emotions",
+      "note": "心存疑虑",
+      "mount": "同上",
+      "sheet": "2D-08",
+      "cell": 3,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Suspicious"
+    },
+    {
+      "id": "UI_Compass_Rose",
+      "file": "Factions/UI_Compass_Rose.png",
+      "folder": "Factions",
+      "note": "通用罗盘花",
+      "mount": "罗盘中心装饰件（预留）",
+      "sheet": "2D-01",
+      "cell": 5,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "64–128",
+      "engine_path": "/Game/UI/BlackRiver/Factions/UI_Compass_Rose"
+    },
+    {
+      "id": "UI_Fac_Caravan",
+      "file": "Factions/UI_Fac_Caravan.png",
+      "folder": "Factions",
+      "note": "黑河行商盟纹章",
+      "mount": "对话阵营徽章 26×26",
+      "sheet": "2D-01",
+      "cell": 1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "26–68",
+      "engine_path": "/Game/UI/BlackRiver/Factions/UI_Fac_Caravan"
+    },
+    {
+      "id": "UI_Fac_Herbalist",
+      "file": "Factions/UI_Fac_Herbalist.png",
+      "folder": "Factions",
+      "note": "河湾药师会纹章",
+      "mount": "对话阵营徽章 26×26",
+      "sheet": "2D-01",
+      "cell": 2,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "26–68",
+      "engine_path": "/Game/UI/BlackRiver/Factions/UI_Fac_Herbalist"
+    },
+    {
+      "id": "UI_Fac_Lordship",
+      "file": "Factions/UI_Fac_Lordship.png",
+      "folder": "Factions",
+      "note": "领主商站守备队纹章",
+      "mount": "对话阵营徽章 26×26 / 档案纹章",
+      "sheet": "2D-01",
+      "cell": 0,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "26–68",
+      "engine_path": "/Game/UI/BlackRiver/Factions/UI_Fac_Lordship"
+    },
+    {
+      "id": "UI_Fac_Neutral",
+      "file": "Factions/UI_Fac_Neutral.png",
+      "folder": "Factions",
+      "note": "中立行旅徽章",
+      "mount": "主角标识 / 场景实体徽章",
+      "sheet": "2D-01",
+      "cell": 4,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "26–68",
+      "engine_path": "/Game/UI/BlackRiver/Factions/UI_Fac_Neutral"
+    },
+    {
+      "id": "UI_Fac_RiverGuild",
+      "file": "Factions/UI_Fac_RiverGuild.png",
+      "folder": "Factions",
+      "note": "黑水渡帮纹章",
+      "mount": "对话阵营徽章 26×26",
+      "sheet": "2D-01",
+      "cell": 3,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "26–68",
+      "engine_path": "/Game/UI/BlackRiver/Factions/UI_Fac_RiverGuild"
+    },
+    {
+      "id": "UI_Bar_FillSegment",
+      "file": "HUD/UI_Bar_FillSegment.png",
+      "folder": "HUD",
+      "note": "进度条填充条",
+      "mount": "填充层（运行时着色）",
+      "sheet": "2D-14",
+      "cell": 3,
+      "size": [
+        512,
+        63
+      ],
+      "nine_slice": {
+        "px": [
+          31,
+          0,
+          31,
+          0
+        ],
+        "uv": [
+          0.0605,
+          0.0,
+          0.0605,
+          0.0
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Bar_FillSegment"
+    },
+    {
+      "id": "UI_Bar_TrackFrame",
+      "file": "HUD/UI_Bar_TrackFrame.png",
+      "folder": "HUD",
+      "note": "状态条底槽",
+      "mount": "全部进度条底槽",
+      "sheet": "2D-14",
+      "cell": 2,
+      "size": [
+        512,
+        97
+      ],
+      "nine_slice": {
+        "px": [
+          26,
+          10,
+          26,
+          10
+        ],
+        "uv": [
+          0.0508,
+          0.1031,
+          0.0508,
+          0.1031
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Bar_TrackFrame"
+    },
+    {
+      "id": "UI_Compass_Pointer",
+      "file": "HUD/UI_Compass_Pointer.png",
+      "folder": "HUD",
+      "note": "罗盘中心指针",
+      "mount": "罗盘中心",
+      "sheet": "2D-14",
+      "cell": 1,
+      "size": [
+        128,
+        106
+      ],
+      "nine_slice": {
+        "px": [
+          11,
+          11,
+          11,
+          11
+        ],
+        "uv": [
+          0.0859,
+          0.1038,
+          0.0859,
+          0.1038
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Compass_Pointer"
+    },
+    {
+      "id": "UI_Compass_Track",
+      "file": "HUD/UI_Compass_Track.png",
+      "folder": "HUD",
+      "note": "罗盘横条底槽",
+      "mount": "顶部罗盘 420×32",
+      "sheet": "2D-14",
+      "cell": 0,
+      "size": [
+        512,
+        102
+      ],
+      "nine_slice": {
+        "px": [
+          31,
+          16,
+          31,
+          16
+        ],
+        "uv": [
+          0.0605,
+          0.1569,
+          0.0605,
+          0.1569
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Compass_Track"
+    },
+    {
+      "id": "UI_Crosshair_Reticle",
+      "file": "HUD/UI_Crosshair_Reticle.png",
+      "folder": "HUD",
+      "note": "屏幕准星",
+      "mount": "屏幕中心",
+      "sheet": "2D-14",
+      "cell": 8,
+      "size": [
+        128,
+        127
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1024,
+          0.1016,
+          0.1024
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Crosshair_Reticle"
+    },
+    {
+      "id": "UI_Pip_SpecialEmpty",
+      "file": "HUD/UI_Pip_SpecialEmpty.png",
+      "folder": "HUD",
+      "note": "SPECIAL 分段格（满/空）·2",
+      "mount": "档案 10 格分段计量",
+      "sheet": "2D-14",
+      "cell": 4,
+      "size": [
+        132,
+        132
+      ],
+      "nine_slice": {
+        "px": [
+          14,
+          14,
+          14,
+          14
+        ],
+        "uv": [
+          0.1061,
+          0.1061,
+          0.1061,
+          0.1061
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Pip_SpecialEmpty"
+    },
+    {
+      "id": "UI_Pip_SpecialFull",
+      "file": "HUD/UI_Pip_SpecialFull.png",
+      "folder": "HUD",
+      "note": "SPECIAL 分段格（满/空）·1",
+      "mount": "档案 10 格分段计量",
+      "sheet": "2D-14",
+      "cell": 4,
+      "size": [
+        134,
+        134
+      ],
+      "nine_slice": {
+        "px": [
+          14,
+          14,
+          14,
+          14
+        ],
+        "uv": [
+          0.1045,
+          0.1045,
+          0.1045,
+          0.1045
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Pip_SpecialFull"
+    },
+    {
+      "id": "UI_Prompt_DiamondAnchor",
+      "file": "HUD/UI_Prompt_DiamondAnchor.png",
+      "folder": "HUD",
+      "note": "交互目标菱形锚点",
+      "mount": "提示菱形锚点",
+      "sheet": "2D-14",
+      "cell": 6,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1016,
+          0.1016,
+          0.1016
+        ]
+      },
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Prompt_DiamondAnchor"
+    },
+    {
+      "id": "UI_Prompt_FloatingBar",
+      "file": "HUD/UI_Prompt_FloatingBar.png",
+      "folder": "HUD",
+      "note": "交互浮窗底板",
+      "mount": "世界空间提示条",
+      "sheet": "2D-14",
+      "cell": 5,
+      "size": [
+        256,
+        70
+      ],
+      "nine_slice": {
+        "px": [
+          31,
+          11,
+          31,
+          11
+        ],
+        "uv": [
+          0.1211,
+          0.1571,
+          0.1211,
+          0.1571
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Prompt_FloatingBar"
+    },
+    {
+      "id": "UI_QuestObj_Active",
+      "file": "HUD/UI_QuestObj_Active.png",
+      "folder": "HUD",
+      "note": "目标·进行中",
+      "mount": "任务图谱/摘要条",
+      "sheet": "2D-14",
+      "cell": 9,
+      "size": [
+        128,
+        127
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1024,
+          0.1016,
+          0.1024
+        ]
+      },
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_QuestObj_Active"
+    },
+    {
+      "id": "UI_QuestObj_Completed",
+      "file": "HUD/UI_QuestObj_Completed.png",
+      "folder": "HUD",
+      "note": "目标·已完成",
+      "mount": "同上",
+      "sheet": "2D-14",
+      "cell": 10,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1016,
+          0.1016,
+          0.1016,
+          0.1016
+        ]
+      },
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_QuestObj_Completed"
+    },
+    {
+      "id": "UI_QuestObj_Invalidated",
+      "file": "HUD/UI_QuestObj_Invalidated.png",
+      "folder": "HUD",
+      "note": "目标·前提破坏",
+      "mount": "同上",
+      "sheet": "2D-14",
+      "cell": 11,
+      "size": [
+        127,
+        128
+      ],
+      "nine_slice": {
+        "px": [
+          13,
+          13,
+          13,
+          13
+        ],
+        "uv": [
+          0.1024,
+          0.1016,
+          0.1024,
+          0.1016
+        ]
+      },
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_QuestObj_Invalidated"
+    },
+    {
+      "id": "UI_Toast_Notification",
+      "file": "HUD/UI_Toast_Notification.png",
+      "folder": "HUD",
+      "note": "系统通知条底板",
+      "mount": "顶部通知横幅",
+      "sheet": "2D-14",
+      "cell": 7,
+      "size": [
+        512,
+        150
+      ],
+      "nine_slice": {
+        "px": [
+          20,
+          15,
+          20,
+          15
+        ],
+        "uv": [
+          0.0391,
+          0.1,
+          0.0391,
+          0.1
+        ]
+      },
+      "scale_hint": "9-slice",
+      "engine_path": "/Game/UI/BlackRiver/HUD/UI_Toast_Notification"
+    },
+    {
+      "id": "Item_BlackMarketHerbs",
+      "file": "Items/Item_BlackMarketHerbs.png",
+      "folder": "Items",
+      "note": "灰市替代草药包",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 5,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_BlackMarketHerbs"
+    },
+    {
+      "id": "Item_CaravanLedger",
+      "file": "Items/Item_CaravanLedger.png",
+      "folder": "Items",
+      "note": "黑河税关暗账",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 3,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_CaravanLedger"
+    },
+    {
+      "id": "Item_CaravanManifest",
+      "file": "Items/Item_CaravanManifest.png",
+      "folder": "Items",
+      "note": "商队货单",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 10,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_CaravanManifest"
+    },
+    {
+      "id": "Item_DockBribeNote",
+      "file": "Items/Item_DockBribeNote.png",
+      "folder": "Items",
+      "note": "渡帮行贿密信",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 8,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_DockBribeNote"
+    },
+    {
+      "id": "Item_FeverRemedy",
+      "file": "Items/Item_FeverRemedy.png",
+      "folder": "Items",
+      "note": "急症退热合剂",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 4,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_FeverRemedy"
+    },
+    {
+      "id": "Item_LockpickSet",
+      "file": "Items/Item_LockpickSet.png",
+      "folder": "Items",
+      "note": "精钢开锁工具",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 9,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_LockpickSet"
+    },
+    {
+      "id": "Item_PlayerCoins",
+      "file": "Items/Item_PlayerCoins.png",
+      "folder": "Items",
+      "note": "行省银币",
+      "mount": "库存槽 52×52 / 检视 78×78",
+      "sheet": "2D-02",
+      "cell": 0,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_PlayerCoins"
+    },
+    {
+      "id": "Item_SmuggleToken",
+      "file": "Items/Item_SmuggleToken.png",
+      "folder": "Items",
+      "note": "黑水暗渡铜牌",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 7,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_SmuggleToken"
+    },
+    {
+      "id": "Item_SmuggledHerbs",
+      "file": "Items/Item_SmuggledHerbs.png",
+      "folder": "Items",
+      "note": "走私清热草药箱",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 2,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_SmuggledHerbs"
+    },
+    {
+      "id": "Item_TaxSealCopy",
+      "file": "Items/Item_TaxSealCopy.png",
+      "folder": "Items",
+      "note": "税关副印鉴",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 6,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_TaxSealCopy"
+    },
+    {
+      "id": "Item_TradeCharter",
+      "file": "Items/Item_TradeCharter.png",
+      "folder": "Items",
+      "note": "领主商路特许状",
+      "mount": "同上",
+      "sheet": "2D-02",
+      "cell": 1,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/Item_TradeCharter"
+    },
+    {
+      "id": "UI_Icon_EmptyPouch",
+      "file": "Items/UI_Icon_EmptyPouch.png",
+      "folder": "Items",
+      "note": "通用空钱袋",
+      "mount": "行囊空状态 / 容器占位",
+      "sheet": "2D-02",
+      "cell": 11,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Items/UI_Icon_EmptyPouch"
+    },
+    {
+      "id": "UI_Save_CaravanCamp",
+      "file": "Landmarks/UI_Save_CaravanCamp.png",
+      "folder": "Landmarks",
+      "note": "黑河商队营地",
+      "mount": "同上",
+      "sheet": "2D-10",
+      "cell": 1,
+      "size": [
+        192,
+        192
+      ],
+      "nine_slice": null,
+      "scale_hint": "48",
+      "engine_path": "/Game/UI/BlackRiver/Landmarks/UI_Save_CaravanCamp"
+    },
+    {
+      "id": "UI_Save_CrossroadMarket",
+      "file": "Landmarks/UI_Save_CrossroadMarket.png",
+      "folder": "Landmarks",
+      "note": "河湾中转驿集",
+      "mount": "同上",
+      "sheet": "2D-10",
+      "cell": 4,
+      "size": [
+        192,
+        192
+      ],
+      "nine_slice": null,
+      "scale_hint": "48",
+      "engine_path": "/Game/UI/BlackRiver/Landmarks/UI_Save_CrossroadMarket"
+    },
+    {
+      "id": "UI_Save_HerbalistShed",
+      "file": "Landmarks/UI_Save_HerbalistShed.png",
+      "folder": "Landmarks",
+      "note": "河湾药师棚",
+      "mount": "同上",
+      "sheet": "2D-10",
+      "cell": 2,
+      "size": [
+        192,
+        192
+      ],
+      "nine_slice": null,
+      "scale_hint": "48",
+      "engine_path": "/Game/UI/BlackRiver/Landmarks/UI_Save_HerbalistShed"
+    },
+    {
+      "id": "UI_Save_LordCheckpoint",
+      "file": "Landmarks/UI_Save_LordCheckpoint.png",
+      "folder": "Landmarks",
+      "note": "北岸领主哨卡",
+      "mount": "存档槽卡区域徽章",
+      "sheet": "2D-10",
+      "cell": 0,
+      "size": [
+        192,
+        192
+      ],
+      "nine_slice": null,
+      "scale_hint": "48",
+      "engine_path": "/Game/UI/BlackRiver/Landmarks/UI_Save_LordCheckpoint"
+    },
+    {
+      "id": "UI_Save_RiverDock",
+      "file": "Landmarks/UI_Save_RiverDock.png",
+      "folder": "Landmarks",
+      "note": "黑水暗渡码头",
+      "mount": "同上",
+      "sheet": "2D-10",
+      "cell": 3,
+      "size": [
+        192,
+        192
+      ],
+      "nine_slice": null,
+      "scale_hint": "48",
+      "engine_path": "/Game/UI/BlackRiver/Landmarks/UI_Save_RiverDock"
+    },
+    {
+      "id": "UI_Save_SouthFerry",
+      "file": "Landmarks/UI_Save_SouthFerry.png",
+      "folder": "Landmarks",
+      "note": "南岸入站渡口",
+      "mount": "出生点地标徽章",
+      "sheet": "2D-10",
+      "cell": 5,
+      "size": [
+        192,
+        192
+      ],
+      "nine_slice": null,
+      "scale_hint": "48",
+      "engine_path": "/Game/UI/BlackRiver/Landmarks/UI_Save_SouthFerry"
+    },
+    {
+      "id": "UI_Logo_BlackRiver_Crest",
+      "file": "Logo/UI_Logo_BlackRiver_Crest.png",
+      "folder": "Logo",
+      "note": "纹章本体（抠底 1:1）",
+      "mount": "小尺寸复用 / 水印",
+      "sheet": "2D-09",
+      "cell": 0,
+      "size": [
+        1024,
+        1024
+      ],
+      "nine_slice": null,
+      "scale_hint": "64–512",
+      "engine_path": "/Game/UI/BlackRiver/Logo/UI_Logo_BlackRiver_Crest"
+    },
+    {
+      "id": "UI_Logo_BlackRiver_Full",
+      "file": "Logo/UI_Logo_BlackRiver_Full.png",
+      "folder": "Logo",
+      "note": "《黑河商路》主视觉 Logo（深底整图）",
+      "mount": "主菜单 / 启动画面 / 封面",
+      "sheet": "2D-09",
+      "cell": 0,
+      "size": [
+        2048,
+        2048
+      ],
+      "nine_slice": null,
+      "scale_hint": "1920×1080",
+      "engine_path": "/Game/UI/BlackRiver/Logo/UI_Logo_BlackRiver_Full"
+    },
+    {
+      "id": "UI_Map_FrameSlot",
+      "file": "Map/UI_Map_FrameSlot.png",
+      "folder": "Map",
+      "note": "地图飘窗框",
+      "mount": "地图界面（未立项，预留）",
+      "sheet": "2D-13b",
+      "cell": 0,
+      "size": [
+        229,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_FrameSlot"
+    },
+    {
+      "id": "UI_Map_GridIcon",
+      "file": "Map/UI_Map_GridIcon.png",
+      "folder": "Map",
+      "note": "地图网格图标",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 1,
+      "size": [
+        223,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_GridIcon"
+    },
+    {
+      "id": "UI_Map_LegendCard",
+      "file": "Map/UI_Map_LegendCard.png",
+      "folder": "Map",
+      "note": "地图图例卡",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 4,
+      "size": [
+        161,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_LegendCard"
+    },
+    {
+      "id": "UI_Map_NorthArrow",
+      "file": "Map/UI_Map_NorthArrow.png",
+      "folder": "Map",
+      "note": "指北箭头",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 9,
+      "size": [
+        222,
+        232
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_NorthArrow"
+    },
+    {
+      "id": "UI_Map_PlayerRing",
+      "file": "Map/UI_Map_PlayerRing.png",
+      "folder": "Map",
+      "note": "玩家定位环",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 6,
+      "size": [
+        218,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_PlayerRing"
+    },
+    {
+      "id": "UI_Map_RouteArrow",
+      "file": "Map/UI_Map_RouteArrow.png",
+      "folder": "Map",
+      "note": "路线指引箭头",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 5,
+      "size": [
+        256,
+        121
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_RouteArrow"
+    },
+    {
+      "id": "UI_Map_TitleTab",
+      "file": "Map/UI_Map_TitleTab.png",
+      "folder": "Map",
+      "note": "地图标题签",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 2,
+      "size": [
+        256,
+        189
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_TitleTab"
+    },
+    {
+      "id": "UI_Map_TitleUnderline",
+      "file": "Map/UI_Map_TitleUnderline.png",
+      "folder": "Map",
+      "note": "地图标题底线",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 3,
+      "size": [
+        256,
+        98
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_TitleUnderline"
+    },
+    {
+      "id": "UI_Map_ZoomIn",
+      "file": "Map/UI_Map_ZoomIn.png",
+      "folder": "Map",
+      "note": "放大按钮",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 7,
+      "size": [
+        241,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_ZoomIn"
+    },
+    {
+      "id": "UI_Map_ZoomOut",
+      "file": "Map/UI_Map_ZoomOut.png",
+      "folder": "Map",
+      "note": "缩小按钮",
+      "mount": "同上",
+      "sheet": "2D-13b",
+      "cell": 8,
+      "size": [
+        256,
+        255
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Map/UI_Map_ZoomOut"
+    },
+    {
+      "id": "POI_CaravanCamp",
+      "file": "POI/POI_CaravanCamp.png",
+      "folder": "POI",
+      "note": "黑河商队营地",
+      "mount": "罗盘 POI 标记",
+      "sheet": "2D-01",
+      "cell": 7,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "24–32",
+      "engine_path": "/Game/UI/BlackRiver/POI/POI_CaravanCamp"
+    },
+    {
+      "id": "POI_CrossroadMarket",
+      "file": "POI/POI_CrossroadMarket.png",
+      "folder": "POI",
+      "note": "河湾中转驿集",
+      "mount": "罗盘 POI 标记",
+      "sheet": "2D-01",
+      "cell": 10,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "24–32",
+      "engine_path": "/Game/UI/BlackRiver/POI/POI_CrossroadMarket"
+    },
+    {
+      "id": "POI_HerbalistShed",
+      "file": "POI/POI_HerbalistShed.png",
+      "folder": "POI",
+      "note": "河湾药师棚",
+      "mount": "罗盘 POI 标记",
+      "sheet": "2D-01",
+      "cell": 8,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "24–32",
+      "engine_path": "/Game/UI/BlackRiver/POI/POI_HerbalistShed"
+    },
+    {
+      "id": "POI_LordCheckpoint",
+      "file": "POI/POI_LordCheckpoint.png",
+      "folder": "POI",
+      "note": "北岸领主哨卡",
+      "mount": "罗盘 POI 标记",
+      "sheet": "2D-01",
+      "cell": 6,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "24–32",
+      "engine_path": "/Game/UI/BlackRiver/POI/POI_LordCheckpoint"
+    },
+    {
+      "id": "POI_RiverBridge",
+      "file": "POI/POI_RiverBridge.png",
+      "folder": "POI",
+      "note": "黑河吊桥",
+      "mount": "罗盘 POI 标记",
+      "sheet": "2D-01",
+      "cell": 11,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "24–32",
+      "engine_path": "/Game/UI/BlackRiver/POI/POI_RiverBridge"
+    },
+    {
+      "id": "POI_RiverDock",
+      "file": "POI/POI_RiverDock.png",
+      "folder": "POI",
+      "note": "黑水暗渡码头",
+      "mount": "罗盘 POI 标记",
+      "sheet": "2D-01",
+      "cell": 9,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "24–32",
+      "engine_path": "/Game/UI/BlackRiver/POI/POI_RiverDock"
+    },
+    {
+      "id": "Portrait_NPC_ApprenticeLina",
+      "file": "Portraits/Portrait_NPC_ApprenticeLina.png",
+      "folder": "Portraits",
+      "note": "药棚学徒·莉娜",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 9,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_ApprenticeLina"
+    },
+    {
+      "id": "Portrait_NPC_CaptainVance",
+      "file": "Portraits/Portrait_NPC_CaptainVance.png",
+      "folder": "Portraits",
+      "note": "守备队长·万斯",
+      "mount": "对话头像 + 档案",
+      "sheet": "2D-04",
+      "cell": 0,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_CaptainVance"
+    },
+    {
+      "id": "Portrait_NPC_CaravanGuard",
+      "file": "Portraits/Portrait_NPC_CaravanGuard.png",
+      "folder": "Portraits",
+      "note": "商队护卫·加雷斯",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 6,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_CaravanGuard"
+    },
+    {
+      "id": "Portrait_NPC_CaravanPorter",
+      "file": "Portraits/Portrait_NPC_CaravanPorter.png",
+      "folder": "Portraits",
+      "note": "商队脚夫·托比",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 5,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_CaravanPorter"
+    },
+    {
+      "id": "Portrait_NPC_ClerkHale",
+      "file": "Portraits/Portrait_NPC_ClerkHale.png",
+      "folder": "Portraits",
+      "note": "税关书吏·黑尔",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 2,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_ClerkHale"
+    },
+    {
+      "id": "Portrait_NPC_DockBossMaren",
+      "file": "Portraits/Portrait_NPC_DockBossMaren.png",
+      "folder": "Portraits",
+      "note": "渡帮头目·玛伦",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 10,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_DockBossMaren"
+    },
+    {
+      "id": "Portrait_NPC_DockLookout",
+      "file": "Portraits/Portrait_NPC_DockLookout.png",
+      "folder": "Portraits",
+      "note": "码头望风·克鲁",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 11,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_DockLookout"
+    },
+    {
+      "id": "Portrait_NPC_GuardBram",
+      "file": "Portraits/Portrait_NPC_GuardBram.png",
+      "folder": "Portraits",
+      "note": "哨卡巡兵·布拉姆",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 1,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_GuardBram"
+    },
+    {
+      "id": "Portrait_NPC_HerbalistSera",
+      "file": "Portraits/Portrait_NPC_HerbalistSera.png",
+      "folder": "Portraits",
+      "note": "草药师·塞拉",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 8,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_HerbalistSera"
+    },
+    {
+      "id": "Portrait_NPC_InnkeeperToma",
+      "file": "Portraits/Portrait_NPC_InnkeeperToma.png",
+      "folder": "Portraits",
+      "note": "驿栈掌柜·托马",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 7,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_InnkeeperToma"
+    },
+    {
+      "id": "Portrait_NPC_MerchantOrin",
+      "file": "Portraits/Portrait_NPC_MerchantOrin.png",
+      "folder": "Portraits",
+      "note": "行商执事·奥林",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 3,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_MerchantOrin"
+    },
+    {
+      "id": "Portrait_NPC_SmugglerRolf",
+      "file": "Portraits/Portrait_NPC_SmugglerRolf.png",
+      "folder": "Portraits",
+      "note": "渡口暗桩·罗尔夫",
+      "mount": "对话头像",
+      "sheet": "2D-04",
+      "cell": 4,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_SmugglerRolf"
+    },
+    {
+      "id": "Portrait_Player",
+      "file": "Portraits/Portrait_Player.png",
+      "folder": "Portraits",
+      "note": "主角·黑河行旅",
+      "mount": "档案 68×68 肖像框",
+      "sheet": "2D-04",
+      "cell": 12,
+      "size": [
+        256,
+        256
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Portraits/Portrait_Player"
+    },
+    {
+      "id": "UI_Quest_Q1_TradeDispute",
+      "file": "Quests/UI_Quest_Q1_TradeDispute.png",
+      "folder": "Quests",
+      "note": "商路风波",
+      "mount": "任务摘要条",
+      "sheet": "2D-08",
+      "cell": 8,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q1_TradeDispute"
+    },
+    {
+      "id": "UI_Quest_Q2_HerbShortage",
+      "file": "Quests/UI_Quest_Q2_HerbShortage.png",
+      "folder": "Quests",
+      "note": "药材短缺",
+      "mount": "任务摘要条",
+      "sheet": "2D-08",
+      "cell": 9,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q2_HerbShortage"
+    },
+    {
+      "id": "UI_Quest_Q3_SmugglerUndercurrent",
+      "file": "Quests/UI_Quest_Q3_SmugglerUndercurrent.png",
+      "folder": "Quests",
+      "note": "黑水暗流",
+      "mount": "任务摘要条",
+      "sheet": "2D-08",
+      "cell": 10,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q3_SmugglerUndercurrent"
+    },
+    {
+      "id": "UI_Quest_Q4_BlackRiverUpheaval",
+      "file": "Quests/UI_Quest_Q4_BlackRiverUpheaval.png",
+      "folder": "Quests",
+      "note": "黑河变局",
+      "mount": "任务摘要条",
+      "sheet": "2D-08",
+      "cell": 11,
+      "size": [
+        96,
+        96
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q4_BlackRiverUpheaval"
+    },
+    {
+      "id": "UI_Key_E",
+      "file": "Status/UI_Key_E.png",
+      "folder": "Status",
+      "note": "交互键帽 E",
+      "mount": "交互提示 [E] 前缀",
+      "sheet": "2D-06",
+      "cell": 14,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Key_E"
+    },
+    {
+      "id": "UI_LockOn",
+      "file": "Status/UI_LockOn.png",
+      "folder": "Status",
+      "note": "锁定标记",
+      "mount": "锁定菱形",
+      "sheet": "2D-06",
+      "cell": 13,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_LockOn"
+    },
+    {
+      "id": "UI_Notify",
+      "file": "Status/UI_Notify.png",
+      "folder": "Status",
+      "note": "通知铃",
+      "mount": "通知条图标位",
+      "sheet": "2D-06",
+      "cell": 15,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Notify"
+    },
+    {
+      "id": "UI_Reputation",
+      "file": "Status/UI_Reputation.png",
+      "folder": "Status",
+      "note": "地区声誉",
+      "mount": "声誉框",
+      "sheet": "2D-06",
+      "cell": 6,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Reputation"
+    },
+    {
+      "id": "UI_Sight_Safe",
+      "file": "Status/UI_Sight_Safe.png",
+      "folder": "Status",
+      "note": "视线盲区",
+      "mount": "视线徽章",
+      "sheet": "2D-06",
+      "cell": 11,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Sight_Safe"
+    },
+    {
+      "id": "UI_Sight_Warn",
+      "file": "Status/UI_Sight_Warn.png",
+      "folder": "Status",
+      "note": "视线警示",
+      "mount": "视线徽章",
+      "sheet": "2D-06",
+      "cell": 12,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Sight_Warn"
+    },
+    {
+      "id": "UI_Stealth_Caution",
+      "file": "Status/UI_Stealth_Caution.png",
+      "folder": "Status",
+      "note": "警觉察知",
+      "mount": "潜行徽章",
+      "sheet": "2D-06",
+      "cell": 9,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Stealth_Caution"
+    },
+    {
+      "id": "UI_Stealth_Detected",
+      "file": "Status/UI_Stealth_Detected.png",
+      "folder": "Status",
+      "note": "暴露曝光",
+      "mount": "潜行徽章",
+      "sheet": "2D-06",
+      "cell": 10,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Stealth_Detected"
+    },
+    {
+      "id": "UI_Stealth_Hidden",
+      "file": "Status/UI_Stealth_Hidden.png",
+      "folder": "Status",
+      "note": "完全隐蔽",
+      "mount": "潜行徽章",
+      "sheet": "2D-06",
+      "cell": 8,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Stealth_Hidden"
+    },
+    {
+      "id": "UI_Stolen",
+      "file": "Status/UI_Stolen.png",
+      "folder": "Status",
+      "note": "赃物标记",
+      "mount": "行囊赃物角标 20×18",
+      "sheet": "2D-06",
+      "cell": 7,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Stolen"
+    },
+    {
+      "id": "UI_Vital_AP",
+      "file": "Status/UI_Vital_AP.png",
+      "folder": "Status",
+      "note": "行动力",
+      "mount": "同上",
+      "sheet": "2D-06",
+      "cell": 1,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Vital_AP"
+    },
+    {
+      "id": "UI_Vital_Carry",
+      "file": "Status/UI_Vital_Carry.png",
+      "folder": "Status",
+      "note": "行囊负重",
+      "mount": "档案生存条",
+      "sheet": "2D-06",
+      "cell": 4,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Vital_Carry"
+    },
+    {
+      "id": "UI_Vital_HP",
+      "file": "Status/UI_Vital_HP.png",
+      "folder": "Status",
+      "note": "生命值",
+      "mount": "战斗条标签 / 档案生存条",
+      "sheet": "2D-06",
+      "cell": 0,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Vital_HP"
+    },
+    {
+      "id": "UI_Vital_Poise",
+      "file": "Status/UI_Vital_Poise.png",
+      "folder": "Status",
+      "note": "架势韧性",
+      "mount": "同上",
+      "sheet": "2D-06",
+      "cell": 3,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Vital_Poise"
+    },
+    {
+      "id": "UI_Vital_Stamina",
+      "file": "Status/UI_Vital_Stamina.png",
+      "folder": "Status",
+      "note": "精力值",
+      "mount": "同上",
+      "sheet": "2D-06",
+      "cell": 2,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Vital_Stamina"
+    },
+    {
+      "id": "UI_Wanted_Bounty",
+      "file": "Status/UI_Wanted_Bounty.png",
+      "folder": "Status",
+      "note": "通缉悬赏",
+      "mount": "通缉框",
+      "sheet": "2D-06",
+      "cell": 5,
+      "size": [
+        128,
+        128
+      ],
+      "nine_slice": null,
+      "scale_hint": "20–32",
+      "engine_path": "/Game/UI/BlackRiver/Status/UI_Wanted_Bounty"
+    },
+    {
+      "id": "T_BlackRiver_Canvas",
+      "file": "Textures/T_BlackRiver_Canvas.png",
+      "folder": "Textures",
+      "note": "粗帆布",
+      "mount": "MI_BlackRiver_Canvas",
+      "sheet": "2D-05",
+      "cell": 19,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Canvas"
+    },
+    {
+      "id": "T_BlackRiver_ClothAmber",
+      "file": "Textures/T_BlackRiver_ClothAmber.png",
+      "folder": "Textures",
+      "note": "商盟琥珀织布",
+      "mount": "MI_BlackRiver_ClothAmber",
+      "sheet": "2D-05",
+      "cell": 21,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_ClothAmber"
+    },
+    {
+      "id": "T_BlackRiver_ClothBlue",
+      "file": "Textures/T_BlackRiver_ClothBlue.png",
+      "folder": "Textures",
+      "note": "领主钴蓝毛布",
+      "mount": "MI_BlackRiver_ClothBlue",
+      "sheet": "2D-05",
+      "cell": 20,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_ClothBlue"
+    },
+    {
+      "id": "T_BlackRiver_ClothGreen",
+      "file": "Textures/T_BlackRiver_ClothGreen.png",
+      "folder": "Textures",
+      "note": "药师绿布",
+      "mount": "MI_BlackRiver_ClothGreen",
+      "sheet": "2D-05",
+      "cell": 23,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_ClothGreen"
+    },
+    {
+      "id": "T_BlackRiver_ClothRed",
+      "file": "Textures/T_BlackRiver_ClothRed.png",
+      "folder": "Textures",
+      "note": "砖红布",
+      "mount": "MI_BlackRiver_ClothRed",
+      "sheet": "2D-05",
+      "cell": 22,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_ClothRed"
+    },
+    {
+      "id": "T_BlackRiver_Cobble",
+      "file": "Textures/T_BlackRiver_Cobble.png",
+      "folder": "Textures",
+      "note": "鹅卵石板",
+      "mount": "MI_BlackRiver_Cobble",
+      "sheet": "2D-05",
+      "cell": 9,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Cobble"
+    },
+    {
+      "id": "T_BlackRiver_Ember",
+      "file": "Textures/T_BlackRiver_Ember.png",
+      "folder": "Textures",
+      "note": "炽热炭火余烬",
+      "mount": "MI_BlackRiver_Ember",
+      "sheet": "2D-05",
+      "cell": 32,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Ember"
+    },
+    {
+      "id": "T_BlackRiver_Grass",
+      "file": "Textures/T_BlackRiver_Grass.png",
+      "folder": "Textures",
+      "note": "河湾草甸",
+      "mount": "MI_BlackRiver_Grass",
+      "sheet": "2D-05",
+      "cell": 4,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Grass"
+    },
+    {
+      "id": "T_BlackRiver_GrassDark",
+      "file": "Textures/T_BlackRiver_GrassDark.png",
+      "folder": "Textures",
+      "note": "荫处深草",
+      "mount": "MI_BlackRiver_GrassDark",
+      "sheet": "2D-05",
+      "cell": 5,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_GrassDark"
+    },
+    {
+      "id": "T_BlackRiver_GrassLight",
+      "file": "Textures/T_BlackRiver_GrassLight.png",
+      "folder": "Textures",
+      "note": "浅草甸",
+      "mount": "MI_BlackRiver_GrassLight",
+      "sheet": "2D-05",
+      "cell": 6,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_GrassLight"
+    },
+    {
+      "id": "T_BlackRiver_HerbGreen",
+      "file": "Textures/T_BlackRiver_HerbGreen.png",
+      "folder": "Textures",
+      "note": "药圃绿叶湿土",
+      "mount": "MI_BlackRiver_HerbGreen",
+      "sheet": "2D-05",
+      "cell": 24,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_HerbGreen"
+    },
+    {
+      "id": "T_BlackRiver_Iron",
+      "file": "Textures/T_BlackRiver_Iron.png",
+      "folder": "Textures",
+      "note": "氧化铆钉黑铁",
+      "mount": "MI_BlackRiver_Iron",
+      "sheet": "2D-05",
+      "cell": 31,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Iron"
+    },
+    {
+      "id": "T_BlackRiver_Leaf",
+      "file": "Textures/T_BlackRiver_Leaf.png",
+      "folder": "Textures",
+      "note": "阔叶绿",
+      "mount": "MI_BlackRiver_Leaf",
+      "sheet": "2D-05",
+      "cell": 25,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Leaf"
+    },
+    {
+      "id": "T_BlackRiver_LeafDark",
+      "file": "Textures/T_BlackRiver_LeafDark.png",
+      "folder": "Textures",
+      "note": "深叶",
+      "mount": "MI_BlackRiver_LeafDark",
+      "sheet": "2D-05",
+      "cell": 26,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_LeafDark"
+    },
+    {
+      "id": "T_BlackRiver_LeafLight",
+      "file": "Textures/T_BlackRiver_LeafLight.png",
+      "folder": "Textures",
+      "note": "浅叶",
+      "mount": "MI_BlackRiver_LeafLight",
+      "sheet": "2D-05",
+      "cell": 27,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_LeafLight"
+    },
+    {
+      "id": "T_BlackRiver_Mud",
+      "file": "Textures/T_BlackRiver_Mud.png",
+      "folder": "Textures",
+      "note": "河岸泥土",
+      "mount": "MI_BlackRiver_Mud",
+      "sheet": "2D-05",
+      "cell": 0,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Mud"
+    },
+    {
+      "id": "T_BlackRiver_MudDark",
+      "file": "Textures/T_BlackRiver_MudDark.png",
+      "folder": "Textures",
+      "note": "踩踏湿泥",
+      "mount": "MI_BlackRiver_MudDark",
+      "sheet": "2D-05",
+      "cell": 1,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_MudDark"
+    },
+    {
+      "id": "T_BlackRiver_MudWet",
+      "file": "Textures/T_BlackRiver_MudWet.png",
+      "folder": "Textures",
+      "note": "浸水滩泥",
+      "mount": "MI_BlackRiver_MudWet",
+      "sheet": "2D-05",
+      "cell": 2,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_MudWet"
+    },
+    {
+      "id": "T_BlackRiver_Plaster",
+      "file": "Textures/T_BlackRiver_Plaster.png",
+      "folder": "Textures",
+      "note": "驿栈灰泥墙",
+      "mount": "MI_BlackRiver_Plaster",
+      "sheet": "2D-05",
+      "cell": 13,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Plaster"
+    },
+    {
+      "id": "T_BlackRiver_Road",
+      "file": "Textures/T_BlackRiver_Road.png",
+      "folder": "Textures",
+      "note": "夯土商道",
+      "mount": "MI_BlackRiver_Road",
+      "sheet": "2D-05",
+      "cell": 7,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Road"
+    },
+    {
+      "id": "T_BlackRiver_RoadDark",
+      "file": "Textures/T_BlackRiver_RoadDark.png",
+      "folder": "Textures",
+      "note": "车辙深道",
+      "mount": "MI_BlackRiver_RoadDark",
+      "sheet": "2D-05",
+      "cell": 8,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_RoadDark"
+    },
+    {
+      "id": "T_BlackRiver_Rock",
+      "file": "Textures/T_BlackRiver_Rock.png",
+      "folder": "Textures",
+      "note": "河岸灰岩",
+      "mount": "MI_BlackRiver_Rock",
+      "sheet": "2D-05",
+      "cell": 14,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Rock"
+    },
+    {
+      "id": "T_BlackRiver_RockDark",
+      "file": "Textures/T_BlackRiver_RockDark.png",
+      "folder": "Textures",
+      "note": "暗礁岩",
+      "mount": "MI_BlackRiver_RockDark",
+      "sheet": "2D-05",
+      "cell": 15,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_RockDark"
+    },
+    {
+      "id": "T_BlackRiver_Rope",
+      "file": "Textures/T_BlackRiver_Rope.png",
+      "folder": "Textures",
+      "note": "麻绳",
+      "mount": "MI_BlackRiver_Rope",
+      "sheet": "2D-05",
+      "cell": 34,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Rope"
+    },
+    {
+      "id": "T_BlackRiver_Sand",
+      "file": "Textures/T_BlackRiver_Sand.png",
+      "folder": "Textures",
+      "note": "河沙",
+      "mount": "MI_BlackRiver_Sand",
+      "sheet": "2D-05",
+      "cell": 3,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Sand"
+    },
+    {
+      "id": "T_BlackRiver_Stone",
+      "file": "Textures/T_BlackRiver_Stone.png",
+      "folder": "Textures",
+      "note": "领主灰石",
+      "mount": "MI_BlackRiver_Stone",
+      "sheet": "2D-05",
+      "cell": 10,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Stone"
+    },
+    {
+      "id": "T_BlackRiver_StoneDark",
+      "file": "Textures/T_BlackRiver_StoneDark.png",
+      "folder": "Textures",
+      "note": "烟熏玄武岩",
+      "mount": "MI_BlackRiver_StoneDark",
+      "sheet": "2D-05",
+      "cell": 12,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_StoneDark"
+    },
+    {
+      "id": "T_BlackRiver_StoneLight",
+      "file": "Textures/T_BlackRiver_StoneLight.png",
+      "folder": "Textures",
+      "note": "浅灰石面",
+      "mount": "MI_BlackRiver_StoneLight",
+      "sheet": "2D-05",
+      "cell": 11,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_StoneLight"
+    },
+    {
+      "id": "T_BlackRiver_Thatch",
+      "file": "Textures/T_BlackRiver_Thatch.png",
+      "folder": "Textures",
+      "note": "风化茅草",
+      "mount": "MI_BlackRiver_Thatch",
+      "sheet": "2D-05",
+      "cell": 33,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Thatch"
+    },
+    {
+      "id": "T_BlackRiver_Timber",
+      "file": "Textures/T_BlackRiver_Timber.png",
+      "folder": "Textures",
+      "note": "暖色橡木板",
+      "mount": "MI_BlackRiver_Timber",
+      "sheet": "2D-05",
+      "cell": 16,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Timber"
+    },
+    {
+      "id": "T_BlackRiver_TimberDark",
+      "file": "Textures/T_BlackRiver_TimberDark.png",
+      "folder": "Textures",
+      "note": "浸水深木",
+      "mount": "MI_BlackRiver_TimberDark",
+      "sheet": "2D-05",
+      "cell": 17,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_TimberDark"
+    },
+    {
+      "id": "T_BlackRiver_Water",
+      "file": "Textures/T_BlackRiver_Water.png",
+      "folder": "Textures",
+      "note": "黑河深水",
+      "mount": "MI_BlackRiver_Water",
+      "sheet": "2D-05",
+      "cell": 28,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_Water"
+    },
+    {
+      "id": "T_BlackRiver_WaterFoam",
+      "file": "Textures/T_BlackRiver_WaterFoam.png",
+      "folder": "Textures",
+      "note": "浪花",
+      "mount": "MI_BlackRiver_WaterFoam",
+      "sheet": "2D-05",
+      "cell": 30,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_WaterFoam"
+    },
+    {
+      "id": "T_BlackRiver_WaterShallow",
+      "file": "Textures/T_BlackRiver_WaterShallow.png",
+      "folder": "Textures",
+      "note": "浅滩水",
+      "mount": "MI_BlackRiver_WaterShallow",
+      "sheet": "2D-05",
+      "cell": 29,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_WaterShallow"
+    },
+    {
+      "id": "T_BlackRiver_WoodPale",
+      "file": "Textures/T_BlackRiver_WoodPale.png",
+      "folder": "Textures",
+      "note": "浅色木板",
+      "mount": "MI_BlackRiver_WoodPale",
+      "sheet": "2D-05",
+      "cell": 18,
+      "size": [
+        512,
+        512
+      ],
+      "nine_slice": null,
+      "scale_hint": "",
+      "engine_path": "/Game/UI/BlackRiver/Textures/T_BlackRiver_WoodPale"
+    }
+  ]
+}

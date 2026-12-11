@@ -11,6 +11,8 @@
 #include "UI/CWInventoryWidget.h"
 #include "UI/CWCharacterSheetWidget.h"
 #include "UI/CWCausalTelemetryWidget.h"
+#include "UI/CWUIKitSubsystem.h"
+#include "Engine/Texture2D.h"
 #include "HAL/IConsoleManager.h"
 #include "Character/CWCharacter.h"
 #include "Combat/CWCombatComponent.h"
@@ -60,6 +62,7 @@ void ACWHUD::CloseAllModalStates()
 	bIsDialogueActive = false;
 	bIsInventoryActive = false;
 	bIsCharacterSheetActive = false;
+	bIsQuestLogActive = false;
 	bIsLootingActive = false;
 	bIsPickpocketActive = false;
 	bIsPauseMenuActive = false;
@@ -123,6 +126,182 @@ bool ACWHUD::CalculateCompassPosition(
 	// 映射到 [-1.0, 1.0] 空间并转换为屏幕像素坐标
 	const float NormalizedOffset = DeltaYaw / HalfFOV;
 	OutScreenX = CenterX + (NormalizedOffset * (BarWidth * 0.5f));
+	return true;
+}
+
+// ======================================================================================
+// 2D 素材接入（CWUIKit）
+// --------------------------------------------------------------------------------------
+// 素材由 Scripts/slice_blackriver_ui.py 切图、Scripts/import_blackriver_ui.py 导入，
+// 落点 /Game/UI/BlackRiver/<Folder>/<ID>。此处统一走 UCWUIKitSubsystem 解析，
+// 并保持"取不到就返回 false"的契约，让各 Overlay 无损回退到原有程序绘制。
+// ======================================================================================
+
+UTexture2D* ACWHUD::UIKitTexture(FName AssetId)
+{
+	UCWUIKitSubsystem* Kit = UCWUIKitSubsystem::Get(this);
+	return Kit ? Kit->Resolve(AssetId) : nullptr;
+}
+
+bool ACWHUD::HasUIKitTexture(FName AssetId)
+{
+	return UIKitTexture(AssetId) != nullptr;
+}
+
+int32 ACWHUD::GetUIKitLoadedCount() const
+{
+	UCWUIKitSubsystem* Kit = UCWUIKitSubsystem::Get(this);
+	return Kit ? Kit->GetLoadedCount() : 0;
+}
+
+bool ACWHUD::DrawUIKitTexture(FName AssetId, float X, float Y, float W, float H,
+	const FLinearColor& Tint, float Rotation)
+{
+	UTexture2D* Texture = UIKitTexture(AssetId);
+	if (!Texture || W <= 0.0f || H <= 0.0f)
+	{
+		return false;
+	}
+	DrawTexture(Texture, X, Y, W, H, 0.0f, 0.0f, 1.0f, 1.0f, Tint, BLEND_Translucent,
+		1.0f, false, Rotation);
+	return true;
+}
+
+bool ACWHUD::DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
+	const FLinearColor& Tint)
+{
+	UTexture2D* Texture = UIKitTexture(AssetId);
+	if (!Texture || W <= 0.0f || H <= 0.0f)
+	{
+		return false;
+	}
+
+	const float TexW = static_cast<float>(FMath::Max(1, Texture->GetSizeX()));
+	const float TexH = static_cast<float>(FMath::Max(1, Texture->GetSizeY()));
+
+	FVector4 Margins;
+	UCWUIKitSubsystem* Kit = UCWUIKitSubsystem::Get(this);
+	if (!Kit || !Kit->GetNineSlice(AssetId, Margins))
+	{
+		// 无九宫格配置：整图拉伸
+		DrawTexture(Texture, X, Y, W, H, 0.0f, 0.0f, 1.0f, 1.0f, Tint, BLEND_Translucent);
+		return true;
+	}
+
+	// 九宫格几何：**角块统一缩放**（受限于较短边方向），边条只沿自身长度拉伸。
+	// 关键点：若按横向/纵向各自的缩放率去算边距（UMG Box 的默认做法），
+	// 45° 斜切角会变成 74×32 这类不等比形状 —— 这就是"窗框/按钮边角被拉歪"的根因。
+	// 这里让四角始终以同一缩放率 S 绘制，宽高比与源图一致，斜切角、端帽、角饰都不变形。
+	const float ScaleX = W / TexW;
+	const float ScaleY = H / TexH;
+	float CornerScale = FMath::Min(ScaleX, ScaleY);
+	// 上限 1.0：角饰/斜切角**永不放大**，保证"形状与原始像素一致"，
+	// 同时避免大窗（如 1060×620 档案面板）把 39px 角块撑到 65px 盖住首行内容。
+	CornerScale = FMath::Clamp(CornerScale, 0.02f, 1.0f);
+	// 保护：四边边距合计不得超过 90%，否则小控件会退化成"只有四个角"
+	if (Margins.X + Margins.Z > 0.0f)
+	{
+		CornerScale = FMath::Min(CornerScale, (0.9f * W) / (Margins.X + Margins.Z));
+	}
+	if (Margins.Y + Margins.W > 0.0f)
+	{
+		CornerScale = FMath::Min(CornerScale, (0.9f * H) / (Margins.Y + Margins.W));
+	}
+
+	const float UvL = Margins.X / TexW;
+	const float UvT = Margins.Y / TexH;
+	const float UvR = Margins.Z / TexW;
+	const float UvB = Margins.W / TexH;
+
+	const float L = Margins.X * CornerScale;
+	const float R = Margins.Z * CornerScale;
+	const float T = Margins.Y * CornerScale;
+	const float B = Margins.W * CornerScale;
+
+	const float DY[4] = { Y, Y + T, Y + H - B, Y + H };
+	const float DH[3] = { T, H - T - B, B };
+	const float DX[4] = { X, X + L, X + W - R, X + W };
+	const float DW[3] = { L, W - L - R, R };
+	const float U0[4] = { 0.0f, UvL, 1.0f - UvR, 1.0f };
+	const float V0[4] = { 0.0f, UvT, 1.0f - UvB, 1.0f };
+
+	for (int32 Row = 0; Row < 3; ++Row)
+	{
+		for (int32 Col = 0; Col < 3; ++Col)
+		{
+			const float TileW = DW[Col];
+			const float TileH = DH[Row];
+			if (TileW <= 0.0f || TileH <= 0.0f)
+			{
+				continue;
+			}
+			const float UU = U0[Col];
+			const float VV = V0[Row];
+			const float UL = U0[Col + 1] - U0[Col];
+			const float VL = V0[Row + 1] - V0[Row];
+			DrawTexture(Texture, DX[Col], DY[Row], TileW, TileH, UU, VV, UL, VL, Tint, BLEND_Translucent);
+		}
+	}
+	return true;
+}
+
+bool ACWHUD::DrawUIKitIcon(FName AssetId, float X, float Y, float W, float H,
+	const FLinearColor& Tint)
+{
+	UTexture2D* Texture = UIKitTexture(AssetId);
+	if (!Texture || W <= 0.0f || H <= 0.0f)
+	{
+		return false;
+	}
+	const float TexW = static_cast<float>(FMath::Max(1, Texture->GetSizeX()));
+	const float TexH = static_cast<float>(FMath::Max(1, Texture->GetSizeY()));
+	const float SrcAspect = TexW / TexH;
+	const float DstAspect = W / H;
+
+	// 等比内接居中，避免纹章/头像被拉伸
+	float DrawW = W;
+	float DrawH = H;
+	if (SrcAspect > DstAspect)
+	{
+		DrawH = W / SrcAspect;
+	}
+	else
+	{
+		DrawW = H * SrcAspect;
+	}
+	const float OffsetX = X + (W - DrawW) * 0.5f;
+	const float OffsetY = Y + (H - DrawH) * 0.5f;
+
+	DrawTexture(Texture, OffsetX, OffsetY, DrawW, DrawH, 0.0f, 0.0f, 1.0f, 1.0f, Tint, BLEND_Translucent);
+	return true;
+}
+
+bool ACWHUD::DrawUIKitIconSize(FName AssetId, float X, float Y, float Size,
+	const FLinearColor& Tint)
+{
+	return DrawUIKitIcon(AssetId, X, Y, Size, Size, Tint);
+}
+
+bool ACWHUD::DrawUIKitBar(FName TrackId, FName FillId, float X, float Y, float W, float H,
+	float Percent, const FLinearColor& FillTint)
+{
+	if (!DrawUIKitBrush(TrackId, X, Y, W, H))
+	{
+		return false;
+	}
+
+	const float ClampedPct = FMath::Clamp(Percent, 0.0f, 1.0f);
+	if (ClampedPct > 0.001f)
+	{
+		// 填充条内缩 2px 并留出端头，避免盖住底槽的金色端帽
+		const float Inset = 2.0f;
+		const float FillW = FMath::Max(4.0f, (W - Inset * 2.0f) * ClampedPct);
+		// 填充条也走九宫格：进度很短时端头的 45° 斜切不会被压成一条竖线
+		if (!DrawUIKitBrush(FillId, X + Inset, Y + Inset, FillW, FMath::Max(2.0f, H - Inset * 2.0f), FillTint))
+		{
+			DrawRect(FillTint, X, Y, W * ClampedPct, H);
+		}
+	}
 	return true;
 }
 
@@ -442,6 +621,11 @@ void ACWHUD::DrawHUD()
 
 		// Draw Commercial RPG Inventory Grid + Inspector
 		DrawCharacterInventoryModal(ScreenWidth, ScreenHeight);
+	}
+	else if (bIsQuestLogActive)
+	{
+		// Draw the full causal quest graph (J): lifecycle, epoch and every objective state
+		UCWHUDQuestLogOverlay::DrawQuestLogPanel(this, ScreenWidth, ScreenHeight);
 	}
 	else
 	{
@@ -1053,6 +1237,30 @@ void ACWHUD::DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight)
 void ACWHUD::ToggleCharacterSheet()
 {
 	UCWHUDCharacterSheetOverlay::ToggleCharacterSheet(this);
+}
+
+void ACWHUD::ToggleQuestLog()
+{
+	if (bIsQuestLogActive)
+	{
+		CloseQuestLog();
+	}
+	else
+	{
+		OpenQuestLog();
+	}
+}
+
+void ACWHUD::OpenQuestLog()
+{
+	// 任务图谱为只读模态：打开前先收起其它模态，避免输入与暂停状态互相污染
+	CloseAllModalStates();
+	bIsQuestLogActive = true;
+}
+
+void ACWHUD::CloseQuestLog()
+{
+	bIsQuestLogActive = false;
 }
 
 void ACWHUD::OpenCharacterSheet()

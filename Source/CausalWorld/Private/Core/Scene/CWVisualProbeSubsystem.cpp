@@ -659,10 +659,45 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 	});
 	ScheduleAt(7.0f, [Snapshot]() { Snapshot(TEXT("08_Dialogue_UI")); });
 
-	ScheduleAt(7.6f, [WeakCam]()
+	// 09~11：2D 素材接入后的三块高频窗口（行囊 / 角色档案 / 暂停菜单），
+	// 用于逐屏核对九宫格边框、槽位与按钮皮肤是否变形或缺边。
+	ScheduleAt(7.3f, [WeakPC]()
+	{
+		if (!WeakPC.IsValid()) { return; }
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseDialogue();
+			HUD->OpenInventory();
+		}
+	});
+	ScheduleAt(7.9f, [Snapshot]() { Snapshot(TEXT("09_Inventory_UI")); });
+
+	ScheduleAt(8.2f, [WeakPC]()
+	{
+		if (!WeakPC.IsValid()) { return; }
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseInventory();
+			HUD->OpenCharacterSheet();
+		}
+	});
+	ScheduleAt(8.8f, [Snapshot]() { Snapshot(TEXT("10_CharacterSheet_UI")); });
+
+	ScheduleAt(9.1f, [WeakPC]()
+	{
+		if (!WeakPC.IsValid()) { return; }
+		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
+		{
+			HUD->CloseCharacterSheet();
+			HUD->OpenPauseMenu();
+		}
+	});
+	ScheduleAt(9.7f, [Snapshot]() { Snapshot(TEXT("11_PauseMenu_UI")); });
+
+	ScheduleAt(10.3f, [WeakCam]()
 	{
 		if (WeakCam.IsValid()) { WeakCam->Destroy(); }
-		UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] 8 机位校准截图抓取完毕 (Saved/Screenshots/WindowsEditor/BlackRiver_*.png)。"));
+		UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] 11 机位校准截图抓取完毕 (Saved/Screenshots/WindowsEditor/BlackRiver_*.png)。"));
 		if (FParse::Param(FCommandLine::Get(), TEXT("cwsceneprobeexit")))
 		{
 			FGenericPlatformMisc::RequestExit(false);

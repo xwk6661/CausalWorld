@@ -27,6 +27,8 @@
 
 #include "Core/HUD/CWHUDInventoryOverlay.h"
 
+#include "UI/CWUIKitMap.h"
+
 void UCWHUDInventoryOverlay::ToggleInventory(ACWHUD* HUD)
 {
 	if (!HUD) { return; }
@@ -266,7 +268,7 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 	const float TabY = ModalY + 9.0f;
 	const float TabW = 166.0f;
 	const float TabH = 30.0f;
-	const float CharTabX = ModalX + 18.0f;
+	const float CharTabX = ModalX + 46.0f;
 	HUD->InventorySwitchToCharSheetRect = FBox2D(FVector2D(CharTabX, TabY), FVector2D(CharTabX + TabW, TabY + TabH));
 	HUD->DrawRect(FLinearColor(0.08f, 0.11f, 0.17f, 0.94f), CharTabX, TabY, TabW, TabH);
 	HUD->DrawLine(CharTabX, TabY, CharTabX + TabW, TabY, FLinearColor(0.35f, 0.42f, 0.55f), 1.0f);
@@ -279,7 +281,7 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 
 	const float CloseW = 108.0f;
 	const float CloseH = 30.0f;
-	const float CloseX = ModalX + ModalW - CloseW - 16.0f;
+	const float CloseX = ModalX + ModalW - CloseW - 46.0f;
 	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, TabY), FVector2D(CloseX + CloseW, TabY + CloseH));
 	HUD->DrawRect(HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.92f), CloseX, TabY, CloseW, CloseH);
 	HUD->DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 12.0f, TabY + 6.0f, nullptr, 0.92f);
@@ -427,10 +429,13 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 
 		if (BackingIdx == INDEX_NONE || !Inv || !Inv->Stacks.IsValidIndex(BackingIdx))
 		{
-			// 空格位商业暗格
-			HUD->DrawRect(FLinearColor(0.025f, 0.033f, 0.052f, 0.72f), SX, SY, SlotW, SlotH);
-			HUD->DrawLine(SX, SY, SX + SlotW, SY, FLinearColor(0.16f, 0.20f, 0.28f, 0.65f), 1.0f);
-			HUD->DrawLine(SX, SY + SlotH, SX + SlotW, SY + SlotH, FLinearColor(0.16f, 0.20f, 0.28f, 0.65f), 1.0f);
+			// 空格位：2D-12 暗格槽位；缺图回退纯色暗块 + 上下细边
+			if (!HUD->DrawUIKitBrush(TEXT("UI_Slot_Empty"), SX, SY, SlotW, SlotH))
+			{
+				HUD->DrawRect(FLinearColor(0.025f, 0.033f, 0.052f, 0.72f), SX, SY, SlotW, SlotH);
+				HUD->DrawLine(SX, SY, SX + SlotW, SY, FLinearColor(0.16f, 0.20f, 0.28f, 0.65f), 1.0f);
+				HUD->DrawLine(SX, SY + SlotH, SX + SlotW, SY + SlotH, FLinearColor(0.16f, 0.20f, 0.28f, 0.65f), 1.0f);
+			}
 			continue;
 		}
 
@@ -446,28 +451,44 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 		const FLinearColor RimCol = bIsSelected ? GoldTitle : (bIsHovered ? FLinearColor::White : RarityCol);
 		const float RimThick = bIsSelected ? 2.2f : 1.3f;
 
-		HUD->DrawRect(SlotBg, SX, SY, SlotW, SlotH);
-		HUD->DrawLine(SX, SY, SX + SlotW, SY, RimCol, RimThick);
-		HUD->DrawLine(SX, SY + SlotH, SX + SlotW, SY + SlotH, RimCol, RimThick);
-		HUD->DrawLine(SX, SY, SX, SY + SlotH, RimCol, RimThick);
-		HUD->DrawLine(SX + SlotW, SY, SX + SlotW, SY + SlotH, RimCol, RimThick);
+		// 槽位：选中态用 2D-12 金框槽，其余按稀有度预合成的 CMP_Slot_* 着色底板
+		const FName SlotAsset = bIsSelected
+			? FName(TEXT("UI_Slot_Selected"))
+			: (Meta.Rarity == ECWItemRarity::KeyItem ? FName(TEXT("CMP_Slot_KeyItem"))
+				: Meta.Rarity == ECWItemRarity::Uncommon ? FName(TEXT("CMP_Slot_Uncommon"))
+				: Meta.Rarity == ECWItemRarity::Rare ? FName(TEXT("CMP_Slot_Rare"))
+				: FName(TEXT("CMP_Slot_Common")));
+		if (!HUD->DrawUIKitBrush(SlotAsset, SX, SY, SlotW, SlotH, SlotBg))
+		{
+			HUD->DrawRect(SlotBg, SX, SY, SlotW, SlotH);
+			HUD->DrawLine(SX, SY, SX + SlotW, SY, RimCol, RimThick);
+			HUD->DrawLine(SX, SY + SlotH, SX + SlotW, SY + SlotH, RimCol, RimThick);
+			HUD->DrawLine(SX, SY, SX, SY + SlotH, RimCol, RimThick);
+			HUD->DrawLine(SX + SlotW, SY, SX + SlotW, SY + SlotH, RimCol, RimThick);
+		}
 
-		// 分层矢量占位图标徽章 (52x52)
+		// 物品图标：2D-02 按 ItemID 映射（52×52）；缺图回退分层矢量占位徽章
 		const float IconBoxSize = 52.0f;
 		const float IX = SX + (SlotW - IconBoxSize) * 0.5f;
 		const float IY = SY + 12.0f;
-		HUD->DrawRect(FLinearColor(Meta.IconColor.R * 0.28f, Meta.IconColor.G * 0.28f, Meta.IconColor.B * 0.28f, 0.96f), IX, IY, IconBoxSize, IconBoxSize);
-		HUD->DrawLine(IX, IY, IX + IconBoxSize, IY, Meta.IconColor, 1.4f);
-		HUD->DrawLine(IX, IY + IconBoxSize, IX + IconBoxSize, IY + IconBoxSize, Meta.IconColor, 1.4f);
-		HUD->DrawLine(IX, IY, IX, IY + IconBoxSize, Meta.IconColor, 1.4f);
-		HUD->DrawLine(IX + IconBoxSize, IY, IX + IconBoxSize, IY + IconBoxSize, Meta.IconColor, 1.4f);
-		HUD->DrawText(Meta.IconGlyph, Meta.IconColor, IX + 13.0f, IY + 9.0f, nullptr, 1.55f);
+		if (!HUD->DrawUIKitIcon(CWUIKitMap::ItemIcon(Stack.ItemID), IX, IY, IconBoxSize, IconBoxSize))
+		{
+			HUD->DrawRect(FLinearColor(Meta.IconColor.R * 0.28f, Meta.IconColor.G * 0.28f, Meta.IconColor.B * 0.28f, 0.96f), IX, IY, IconBoxSize, IconBoxSize);
+			HUD->DrawLine(IX, IY, IX + IconBoxSize, IY, Meta.IconColor, 1.4f);
+			HUD->DrawLine(IX, IY + IconBoxSize, IX + IconBoxSize, IY + IconBoxSize, Meta.IconColor, 1.4f);
+			HUD->DrawLine(IX, IY, IX, IY + IconBoxSize, Meta.IconColor, 1.4f);
+			HUD->DrawLine(IX + IconBoxSize, IY, IX + IconBoxSize, IY + IconBoxSize, Meta.IconColor, 1.4f);
+			HUD->DrawText(Meta.IconGlyph, Meta.IconColor, IX + 13.0f, IY + 9.0f, nullptr, 1.55f);
+		}
 
-		// 左上角脏物标记
+		// 左上角赃物标记：2D-06 赃物徽章；缺图回退红块 + "赃"
 		if (Stack.bIsStolen)
 		{
-			HUD->DrawRect(FLinearColor(0.76f, 0.14f, 0.16f, 0.95f), SX + 4.0f, SY + 4.0f, 20.0f, 18.0f);
-			HUD->DrawText(TEXT("赃"), FLinearColor::White, SX + 7.0f, SY + 4.0f, nullptr, 0.72f);
+			if (!HUD->DrawUIKitIconSize(TEXT("UI_Stolen"), SX + 4.0f, SY + 4.0f, 22.0f))
+			{
+				HUD->DrawRect(FLinearColor(0.76f, 0.14f, 0.16f, 0.95f), SX + 4.0f, SY + 4.0f, 20.0f, 18.0f);
+				HUD->DrawText(TEXT("赃"), FLinearColor::White, SX + 7.0f, SY + 4.0f, nullptr, 0.72f);
+			}
 		}
 
 		// 右下角堆叠计数徽章
@@ -504,12 +525,20 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 		const float BigIconSize = 78.0f;
 		const float BIX = InspX + 18.0f;
 		const float BIY = BodyY + 18.0f;
-		HUD->DrawRect(FLinearColor(SelMeta.IconColor.R * 0.25f, SelMeta.IconColor.G * 0.25f, SelMeta.IconColor.B * 0.25f, 0.98f), BIX, BIY, BigIconSize, BigIconSize);
-		HUD->DrawLine(BIX, BIY, BIX + BigIconSize, BIY, SelRarityCol, 2.0f);
-		HUD->DrawLine(BIX, BIY + BigIconSize, BIX + BigIconSize, BIY + BigIconSize, SelRarityCol, 2.0f);
-		HUD->DrawLine(BIX, BIY, BIX, BIY + BigIconSize, SelRarityCol, 2.0f);
-		HUD->DrawLine(BIX + BigIconSize, BIY, BIX + BigIconSize, BIY + BigIconSize, SelRarityCol, 2.0f);
-		HUD->DrawText(SelMeta.IconGlyph, SelMeta.IconColor, BIX + 20.0f, BIY + 15.0f, nullptr, 2.15f);
+		// 检视大图标：2D-12 选中金框槽 + 2D-02 图标 78×78；缺图回退纯色框 + 单字
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Slot_Selected"), BIX, BIY, BigIconSize, BigIconSize))
+		{
+			HUD->DrawRect(FLinearColor(SelMeta.IconColor.R * 0.25f, SelMeta.IconColor.G * 0.25f, SelMeta.IconColor.B * 0.25f, 0.98f), BIX, BIY, BigIconSize, BigIconSize);
+			HUD->DrawLine(BIX, BIY, BIX + BigIconSize, BIY, SelRarityCol, 2.0f);
+			HUD->DrawLine(BIX, BIY + BigIconSize, BIX + BigIconSize, BIY + BigIconSize, SelRarityCol, 2.0f);
+			HUD->DrawLine(BIX, BIY, BIX, BIY + BigIconSize, SelRarityCol, 2.0f);
+			HUD->DrawLine(BIX + BigIconSize, BIY, BIX + BigIconSize, BIY + BigIconSize, SelRarityCol, 2.0f);
+		}
+		if (!HUD->DrawUIKitIcon(CWUIKitMap::ItemIcon(SelStack.ItemID), BIX + 5.0f, BIY + 5.0f,
+				BigIconSize - 10.0f, BigIconSize - 10.0f))
+		{
+			HUD->DrawText(SelMeta.IconGlyph, SelMeta.IconColor, BIX + 20.0f, BIY + 15.0f, nullptr, 2.15f);
+		}
 
 		const float TitleX = BIX + BigIconSize + 16.0f;
 		HUD->DrawText(SelMeta.DisplayName.ToString(), SelRarityCol, TitleX, BIY + 4.0f, nullptr, 1.15f);
@@ -650,15 +679,29 @@ void UCWHUDInventoryOverlay::DrawDocumentReaderModal(ACWHUD* HUD, float ScreenWi
 
 	// Backdrop shadow
 	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 8.0f, ModalY + 8.0f, ModalW, ModalH);
-	HUD->DrawRect(FLinearColor(0.10f, 0.08f, 0.06f, 0.98f), ModalX, ModalY, ModalW, ModalH);
-	// Antique parchment texture background
-	HUD->DrawRect(FLinearColor(0.92f, 0.87f, 0.74f, 0.95f), ModalX + 6.0f, ModalY + 6.0f, ModalW - 12.0f, ModalH - 12.0f);
 
-	// Antique border
-	HUD->DrawLine(ModalX + 6.0f, ModalY + 6.0f, ModalX + ModalW - 6.0f, ModalY + 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
-	HUD->DrawLine(ModalX + 6.0f, ModalY + ModalH - 6.0f, ModalX + ModalW - 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
-	HUD->DrawLine(ModalX + 6.0f, ModalY + 6.0f, ModalX + 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
-	HUD->DrawLine(ModalX + ModalW - 6.0f, ModalY + 6.0f, ModalX + ModalW - 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+	// 木铜外框（2D-11 UI_Panel_DocFrame，中空 9-slice）；缺图回退深褐底 + 四边线
+	const bool bDocFrameTex = HUD->DrawUIKitBrush(TEXT("UI_Panel_DocFrame"), ModalX, ModalY, ModalW, ModalH);
+	if (!bDocFrameTex)
+	{
+		HUD->DrawRect(FLinearColor(0.10f, 0.08f, 0.06f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawLine(ModalX + 6.0f, ModalY + 6.0f, ModalX + ModalW - 6.0f, ModalY + 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+		HUD->DrawLine(ModalX + 6.0f, ModalY + ModalH - 6.0f, ModalX + ModalW - 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+		HUD->DrawLine(ModalX + 6.0f, ModalY + 6.0f, ModalX + 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+		HUD->DrawLine(ModalX + ModalW - 6.0f, ModalY + 6.0f, ModalX + ModalW - 6.0f, ModalY + ModalH - 6.0f, FLinearColor(0.55f, 0.38f, 0.18f, 0.95f), 3.0f);
+	}
+
+	// 羊皮纸底图：2D-03 按文书标题挑一张（中央大面积留白，供深棕正文叠加）
+	const float PaperInset = bDocFrameTex ? 26.0f : 6.0f;
+	const FName ParchmentId = CWUIKitMap::ParchmentForTitle(HUD->ActiveDocumentTitle.ToString());
+	if (!HUD->DrawUIKitTexture(ParchmentId,
+			ModalX + PaperInset, ModalY + PaperInset,
+			ModalW - PaperInset * 2.0f, ModalH - PaperInset * 2.0f,
+			FLinearColor(1.0f, 1.0f, 1.0f, 0.96f)))
+	{
+		HUD->DrawRect(FLinearColor(0.92f, 0.87f, 0.74f, 0.95f), ModalX + PaperInset, ModalY + PaperInset,
+			ModalW - PaperInset * 2.0f, ModalH - PaperInset * 2.0f);
+	}
 
 	// Header Seal Banner
 	HUD->DrawText(HUD->ActiveDocumentTitle.ToString(), FLinearColor(0.28f, 0.12f, 0.05f), ModalX + 28.0f, ModalY + 22.0f, nullptr, 1.15f);
@@ -713,12 +756,17 @@ void UCWHUDInventoryOverlay::DrawDocumentReaderModal(ACWHUD* HUD, float ScreenWi
 	const float CloseY = ModalY + ModalH - CloseH - 20.0f;
 	HUD->DocumentCloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
 
-	const FLinearColor CloseBgCol = HUD->bDocumentCloseHovered ? FLinearColor(0.85f, 0.25f, 0.18f, 0.95f) : FLinearColor(0.38f, 0.24f, 0.12f, 0.9f);
-	HUD->DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
-	HUD->DrawLine(CloseX, CloseY, CloseX + CloseW, CloseY, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
-	HUD->DrawLine(CloseX, CloseY + CloseH, CloseX + CloseW, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
-	HUD->DrawLine(CloseX, CloseY, CloseX, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
-	HUD->DrawLine(CloseX + CloseW, CloseY, CloseX + CloseW, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+	// 关闭钮：2D-13 危险按钮皮肤（悬停/常态两态）；缺图回退纯色框
+	const FName CloseBtnAsset = HUD->bDocumentCloseHovered ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal"));
+	if (!HUD->DrawUIKitBrush(CloseBtnAsset, CloseX, CloseY, CloseW, CloseH))
+	{
+		const FLinearColor CloseBgCol = HUD->bDocumentCloseHovered ? FLinearColor(0.85f, 0.25f, 0.18f, 0.95f) : FLinearColor(0.38f, 0.24f, 0.12f, 0.9f);
+		HUD->DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
+		HUD->DrawLine(CloseX, CloseY, CloseX + CloseW, CloseY, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+		HUD->DrawLine(CloseX, CloseY + CloseH, CloseX + CloseW, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+		HUD->DrawLine(CloseX, CloseY, CloseX, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+		HUD->DrawLine(CloseX + CloseW, CloseY, CloseX + CloseW, CloseY + CloseH, FLinearColor(0.55f, 0.38f, 0.18f, 0.8f), 1.5f);
+	}
 
 	const FString CloseLabel = HUD->bIsInventoryActive ? TEXT("✕ 放回行囊 [Esc]") : TEXT("✕ 关闭阅读 [Esc]");
 	HUD->DrawText(CloseLabel, FLinearColor(0.96f, 0.94f, 0.88f), CloseX + 22.0f, CloseY + 10.0f, nullptr, 0.85f);

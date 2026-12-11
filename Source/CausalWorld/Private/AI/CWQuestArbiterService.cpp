@@ -20,7 +20,7 @@
 
 static TAutoConsoleVariable<float> CVarQuestArbiterTimeoutSeconds(
 	TEXT("cw.QuestArbiter.TimeoutSeconds"),
-	10.0f,
+	15.0f,
 	TEXT("Pipeline A 任务仲裁官异步 LLM 超时时间 (推荐 8~12 秒)"),
 	ECVF_Default);
 
@@ -349,7 +349,7 @@ void UCWQuestArbiterService::LaunchAsyncArbiterRequest(
 	}
 
 	++TotalLLMCallsThisSession;
-	const float TimeoutSec = FMath::Clamp(CVarQuestArbiterTimeoutSeconds.GetValueOnGameThread(), 8.0f, 12.0f);
+	const float TimeoutSec = FMath::Clamp(CVarQuestArbiterTimeoutSeconds.GetValueOnGameThread(), 8.0f, 30.0f);
 	const FString SysPrompt = BuildQuestArbiterSystemPrompt();
 	const FString UserPrompt = BuildQuestArbiterUserPrompt(Escalation, WS, QuestWeb, CorrectionHint);
 

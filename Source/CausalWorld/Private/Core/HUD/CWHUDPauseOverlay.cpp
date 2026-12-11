@@ -22,6 +22,7 @@
 #include "GameplayTagContainer.h"
 
 #include "Core/HUD/CWHUDPauseOverlay.h"
+#include "UI/CWUIKitMap.h"
 
 void UCWHUDPauseOverlay::OpenPauseMenu(ACWHUD* HUD)
 {
@@ -143,24 +144,30 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	const float MenuX = (ScreenWidth - MenuW) * 0.5f;
 	const float MenuY = (ScreenHeight - MenuH) * 0.5f;
 
-	// Shadow & Body
-	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), MenuX + 6.0f, MenuY + 6.0f, MenuW, MenuH);
-	HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), MenuX, MenuY, MenuW, MenuH);
-
-	// Borders (Unified Obsidian + Warm Gold)
+	// Shadow & Body：2D-11 主模态框 + 标题横幅；缺图回退纯色 + 四边线
 	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
 	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
-	HUD->DrawLine(MenuX, MenuY, MenuX + MenuW, MenuY, GoldBorder, 2.0f);
-	HUD->DrawLine(MenuX, MenuY + MenuH, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
-	HUD->DrawLine(MenuX, MenuY, MenuX, MenuY + MenuH, GoldBorder, 2.0f);
-	HUD->DrawLine(MenuX + MenuW, MenuY, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), MenuX, MenuY, MenuW, MenuH))
+	{
+		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), MenuX + 6.0f, MenuY + 6.0f, MenuW, MenuH);
+		HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), MenuX, MenuY, MenuW, MenuH);
+		HUD->DrawLine(MenuX, MenuY, MenuX + MenuW, MenuY, GoldBorder, 2.0f);
+		HUD->DrawLine(MenuX, MenuY + MenuH, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
+		HUD->DrawLine(MenuX, MenuY, MenuX, MenuY + MenuH, GoldBorder, 2.0f);
+		HUD->DrawLine(MenuX + MenuW, MenuY, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
+	}
 
 	// Header Banner
 	const float HeaderH = 50.0f;
-	HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), MenuX, MenuY, MenuW, HeaderH);
-	HUD->DrawLine(MenuX, MenuY + HeaderH, MenuX + MenuW, MenuY + HeaderH, GoldBorder, 1.5f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), MenuX + 12.0f, MenuY + 2.0f, MenuW - 24.0f, HeaderH - 2.0f))
+	{
+		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), MenuX, MenuY, MenuW, HeaderH);
+		HUD->DrawLine(MenuX, MenuY + HeaderH, MenuX + MenuW, MenuY + HeaderH, GoldBorder, 1.5f);
+	}
 
-	HUD->DrawText(TEXT("系统菜单"), GoldTitle, MenuX + 184.0f, MenuY + 12.0f, nullptr, 1.24f);
+	// 标题纹章：2D-09 纹章本体（小尺寸复用）
+	const bool bLogoIcon = HUD->DrawUIKitIconSize(TEXT("UI_Logo_BlackRiver_Crest"), MenuX + 118.0f, MenuY + 6.0f, 38.0f);
+	HUD->DrawText(TEXT("系统菜单"), GoldTitle, MenuX + (bLogoIcon ? 166.0f : 184.0f), MenuY + 14.0f, nullptr, 1.24f);
 
 	// Player Status Briefing
 	APlayerController* PC = HUD->GetOwningPlayerController();
@@ -208,13 +215,20 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 		const FLinearColor BorderCol = bHover ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
 		const FLinearColor TextCol = bHover ? GoldTitle : FLinearColor(0.95f, 0.96f, 0.98f);
 
-		HUD->DrawRect(BgCol, BtnX, BtnY, BtnW, BtnH);
-		HUD->DrawLine(BtnX, BtnY, BtnX + BtnW, BtnY, BorderCol, bHover ? 1.8f : 1.0f);
-		HUD->DrawLine(BtnX, BtnY + BtnH, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
-		HUD->DrawLine(BtnX, BtnY, BtnX, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
-		HUD->DrawLine(BtnX + BtnW, BtnY, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
+		// 2D-13 主按钮皮肤（常态/悬停）；第 7 项"退出游戏"用危险皮肤
+		const FName BtnSkin = (i == 7)
+			? (bHover ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal")))
+			: (bHover ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")));
+		if (!HUD->DrawUIKitBrush(BtnSkin, BtnX, BtnY, BtnW, BtnH, BgCol))
+		{
+			HUD->DrawRect(BgCol, BtnX, BtnY, BtnW, BtnH);
+			HUD->DrawLine(BtnX, BtnY, BtnX + BtnW, BtnY, BorderCol, bHover ? 1.8f : 1.0f);
+			HUD->DrawLine(BtnX, BtnY + BtnH, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
+			HUD->DrawLine(BtnX, BtnY, BtnX, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
+			HUD->DrawLine(BtnX + BtnW, BtnY, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
+		}
 
-		HUD->DrawText(BtnLabels[i], TextCol, BtnX + 125.0f, BtnY + 10.0f, nullptr, 1.04f);
+		HUD->DrawText(BtnLabels[i], TextCol, BtnX + 125.0f, BtnY + 11.0f, nullptr, 1.04f);
 		BtnY += BtnH + BtnSpacing;
 	}
 
@@ -235,21 +249,26 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Background and Border
-	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), ModalX, ModalY, ModalW, ModalH);
-
+	// Background and Border：2D-11 主模态框 + 标题横幅
 	const FLinearColor GoldBorder(0.85f, 0.68f, 0.22f, 0.95f);
-	HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
+	{
+		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+		HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	}
 
 	// Header
 	const float HeaderH = 48.0f;
-	HUD->DrawRect(FLinearColor(0.08f, 0.07f, 0.04f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-	HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
-	HUD->DrawText(TEXT("储存游戏 · SAVE GAME (上古卷轴式存档槽位)"), FLinearColor(1.0f, 0.90f, 0.40f), ModalX + 24.0f, ModalY + 13.0f, nullptr, 1.15f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 12.0f, ModalY + 2.0f, ModalW - 24.0f, HeaderH - 2.0f))
+	{
+		HUD->DrawRect(FLinearColor(0.08f, 0.07f, 0.04f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
+	}
+	HUD->DrawText(TEXT("储存游戏 · SAVE GAME (上古卷轴式存档槽位)"), FLinearColor(1.0f, 0.90f, 0.40f), ModalX + 46.0f, ModalY + 13.0f, nullptr, 1.15f);
 
 	// Create New Save Button
 	const float NewBtnW = ModalW - 48.0f;
@@ -258,12 +277,16 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 	const float NewBtnY = ModalY + 58.0f;
 	HUD->SaveCreateNewButtonRect = FBox2D(FVector2D(NewBtnX, NewBtnY), FVector2D(NewBtnX + NewBtnW, NewBtnY + NewBtnH));
 
-	const FLinearColor NewBtnBgCol = HUD->bSaveCreateNewHovered ? FLinearColor(0.85f, 0.70f, 0.22f, 0.98f) : FLinearColor(0.10f, 0.25f, 0.45f, 0.90f);
-	HUD->DrawRect(NewBtnBgCol, NewBtnX, NewBtnY, NewBtnW, NewBtnH);
-	HUD->DrawLine(NewBtnX, NewBtnY, NewBtnX + NewBtnW, NewBtnY, GoldBorder, 1.2f);
-	HUD->DrawLine(NewBtnX, NewBtnY + NewBtnH, NewBtnX + NewBtnW, NewBtnY + NewBtnH, GoldBorder, 1.2f);
-	HUD->DrawLine(NewBtnX, NewBtnY, NewBtnX, NewBtnY + NewBtnH, GoldBorder, 1.2f);
-	HUD->DrawLine(NewBtnX + NewBtnW, NewBtnY, NewBtnX + NewBtnW, NewBtnY + NewBtnH, GoldBorder, 1.2f);
+	const FLinearColor NewBtnBgCol = HUD->bSaveCreateNewHovered ? FLinearColor(1.0f, 1.0f, 1.0f, 1.0f) : FLinearColor(0.75f, 0.78f, 0.85f, 1.0f);
+	if (!HUD->DrawUIKitBrush(HUD->bSaveCreateNewHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")),
+			NewBtnX, NewBtnY, NewBtnW, NewBtnH, NewBtnBgCol))
+	{
+		HUD->DrawRect(NewBtnBgCol, NewBtnX, NewBtnY, NewBtnW, NewBtnH);
+		HUD->DrawLine(NewBtnX, NewBtnY, NewBtnX + NewBtnW, NewBtnY, GoldBorder, 1.2f);
+		HUD->DrawLine(NewBtnX, NewBtnY + NewBtnH, NewBtnX + NewBtnW, NewBtnY + NewBtnH, GoldBorder, 1.2f);
+		HUD->DrawLine(NewBtnX, NewBtnY, NewBtnX, NewBtnY + NewBtnH, GoldBorder, 1.2f);
+		HUD->DrawLine(NewBtnX + NewBtnW, NewBtnY, NewBtnX + NewBtnW, NewBtnY + NewBtnH, GoldBorder, 1.2f);
+	}
 
 	HUD->DrawText(TEXT("+ 建立新存档槽位 (Create New Save)"),
 		HUD->bSaveCreateNewHovered ? FLinearColor(0.05f, 0.05f, 0.05f) : FLinearColor(1.0f, 0.92f, 0.50f),
@@ -287,11 +310,18 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 		const FLinearColor CardBg = bHover ? FLinearColor(0.12f, 0.22f, 0.38f, 0.96f) : FLinearColor(0.04f, 0.06f, 0.10f, 0.92f);
 		const FLinearColor CardBorder = bHover ? FLinearColor(1.0f, 0.85f, 0.35f, 1.0f) : FLinearColor(0.25f, 0.40f, 0.60f, 0.70f);
 
-		HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
-		HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
-		HUD->DrawLine(CardX, SlotY + CardH, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
-		HUD->DrawLine(CardX, SlotY, CardX, SlotY + CardH, CardBorder, 1.2f);
-		HUD->DrawLine(CardX + CardW, SlotY, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
+		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, CardBg))
+		{
+			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
+			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
+			HUD->DrawLine(CardX, SlotY + CardH, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
+			HUD->DrawLine(CardX, SlotY, CardX, SlotY + CardH, CardBorder, 1.2f);
+			HUD->DrawLine(CardX + CardW, SlotY, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
+		}
+
+		// 2D-10 存档地标徽章（按区域名映射）置于槽卡右端，既不遮挡文字也强化区域辨识
+		HUD->DrawUIKitIconSize(CWUIKitMap::LandmarkBadge(Slot.LocationName), CardX + CardW - 62.0f, SlotY + 8.0f, 52.0f);
 
 		// Badge
 		FString BadgeStr = TEXT("[手动]");
@@ -400,11 +430,18 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 		const FLinearColor CardBg = bHover ? FLinearColor(0.10f, 0.22f, 0.38f, 0.96f) : FLinearColor(0.04f, 0.06f, 0.10f, 0.92f);
 		const FLinearColor CardBorder = bHover ? FLinearColor(0.40f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.20f, 0.35f, 0.55f, 0.70f);
 
-		HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
-		HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
-		HUD->DrawLine(CardX, SlotY + CardH, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
-		HUD->DrawLine(CardX, SlotY, CardX, SlotY + CardH, CardBorder, 1.2f);
-		HUD->DrawLine(CardX + CardW, SlotY, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
+		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, CardBg))
+		{
+			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
+			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
+			HUD->DrawLine(CardX, SlotY + CardH, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
+			HUD->DrawLine(CardX, SlotY, CardX, SlotY + CardH, CardBorder, 1.2f);
+			HUD->DrawLine(CardX + CardW, SlotY, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
+		}
+
+		// 2D-10 存档地标徽章（按区域名映射）置于槽卡右端，既不遮挡文字也强化区域辨识
+		HUD->DrawUIKitIconSize(CWUIKitMap::LandmarkBadge(Slot.LocationName), CardX + CardW - 62.0f, SlotY + 8.0f, 52.0f);
 
 		// Badge
 		FString BadgeStr = TEXT("[手动]");

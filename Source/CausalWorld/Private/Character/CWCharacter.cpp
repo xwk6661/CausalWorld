@@ -471,6 +471,7 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ACWCharacter::OnDropItem).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::I, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &ACWCharacter::OnToggleCharacterSheet).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::J, IE_Pressed, this, &ACWCharacter::OnToggleJournal).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ACWCharacter::OnToggleInventory).bExecuteWhenPaused = true;
 
 	// 对话通道数字键快速选择
@@ -493,6 +494,7 @@ void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::G, IE_Pressed, this, &ACWCharacter::OnToggleSlomo).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &ACWCharacter::OnToggleCombatDebug).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::N, IE_Pressed, this, &ACWCharacter::OnTogglePerceptionDebug).bExecuteWhenPaused = true;
+	PlayerInputComponent->BindKey(EKeys::F5, IE_Pressed, this, &ACWCharacter::QuickSaveGame).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::F8, IE_Pressed, this, &ACWCharacter::OnToggleCausalTelemetry).bExecuteWhenPaused = true;
 	PlayerInputComponent->BindKey(EKeys::F9, IE_Pressed, this, &ACWCharacter::QuickLoadGame).bExecuteWhenPaused = true;
 
@@ -632,7 +634,13 @@ void ACWCharacter::OnInteract()
 	// 若当前有模态 UI 开启，按 [E] 优先关闭对应模态窗口
 	if (AIHUD)
 	{
-		if (AIHUD->IsReadingDocumentOpen())
+		if (AIHUD->IsQuestLogOpen())
+		{
+			AIHUD->CloseQuestLog();
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed quest log."));
+			return;
+		}
+		else if (AIHUD->IsReadingDocumentOpen())
 		{
 			AIHUD->CloseDocumentReader();
 			UE_LOG(LogCW, Log, TEXT("[Player] Key [E] closed document reader modal."));
@@ -728,7 +736,13 @@ void ACWCharacter::OnKeyEscape()
 	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
 	if (AIHUD)
 	{
-		if (AIHUD->IsReadingDocumentOpen())
+		if (AIHUD->IsQuestLogOpen())
+		{
+			AIHUD->CloseQuestLog();
+			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed quest log."));
+			return;
+		}
+		else if (AIHUD->IsReadingDocumentOpen())
 		{
 			AIHUD->CloseDocumentReader();
 			UE_LOG(LogCW, Log, TEXT("[Player] Key [Escape] closed document reader modal."));
@@ -809,6 +823,16 @@ void ACWCharacter::OnToggleCharacterSheet()
 	if (AIHUD)
 	{
 		AIHUD->ToggleCharacterSheet();
+	}
+}
+
+void ACWCharacter::OnToggleJournal()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ACWHUD* AIHUD = PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+	if (AIHUD)
+	{
+		AIHUD->ToggleQuestLog();
 	}
 }
 

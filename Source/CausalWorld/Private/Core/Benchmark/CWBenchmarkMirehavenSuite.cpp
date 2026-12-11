@@ -159,6 +159,48 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 
 	const FName PlayerInv(TEXT("Player_Inventory"));
 
+	// TC-04/毒药栽赃要求“目标未目击且无旁人目击”。不同关卡几何会改变 850cm 视距判定，
+	// 因此这里在栽赃瞬间把所有非目标 NPC 临时移到远处，栽赃结束后原位恢复，保证测试确定可复现。
+	auto ExecuteIsolatedStealthPlant = [World, PlayerChar](ACWNPCCharacter* TargetNPC, int32 InvIndex) -> FCWPickpocketAttemptResult
+	{
+		TArray<TPair<ACWNPCCharacter*, FTransform>> ParkedNPCs;
+		if (World && TargetNPC)
+		{
+			const FVector ParkLocation = TargetNPC->GetActorLocation() + FVector(0.f, 50000.f, 0.f);
+			for (TActorIterator<ACWNPCCharacter> It(World); It; ++It)
+			{
+				ACWNPCCharacter* Other = *It;
+				if (Other && Other != TargetNPC && !Other->IsDead())
+				{
+					ParkedNPCs.Emplace(Other, Other->GetActorTransform());
+					Other->SetActorLocation(ParkLocation, false, nullptr, ETeleportType::TeleportPhysics);
+				}
+			}
+			TargetNPC->SetActorRotation(FRotator(0.f, 0.f, 0.f));
+			if (PlayerChar)
+			{
+				PlayerChar->SetActorLocation(TargetNPC->GetActorLocation() - FVector(160.f, 0.f, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+				PlayerChar->bIsStealthMode = true;
+			}
+		}
+
+		const FCWPickpocketAttemptResult Result =
+			UCWInteractionFlowDispatcher::ExecutePlantItemAttempt(World, TargetNPC, InvIndex);
+
+		if (PlayerChar)
+		{
+			PlayerChar->bIsStealthMode = false;
+		}
+		for (const TPair<ACWNPCCharacter*, FTransform>& Parked : ParkedNPCs)
+		{
+			if (ACWNPCCharacter* Other = Parked.Key)
+			{
+				Other->SetActorTransform(Parked.Value, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+		}
+		return Result;
+	};
+
 	// 给玩家测试前置物品（安神药水、草药手记、私酒账本、空铁匣、加密铁匣）
 	auto GivePlayerItem = [Sim, PlayerInv](FName ItemID, int32 Count, bool bPlantable = true)
 	{
@@ -251,9 +293,6 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 	{
 		Vael->SetActorLocation(FVector(380.f, -40.f, 92.f));
 		Vael->SetActorRotation(FRotator(0.f, -90.f, 0.f));
-		Corvus->SetActorRotation(FRotator(0.f, 0.f, 0.f));
-		PlayerChar->SetActorLocation(Corvus->GetActorLocation() - FVector(160.f, 0.f, 0.f));
-		PlayerChar->bIsStealthMode = true;
 		const FCWItemStackContainer* PInvCont = WS->FindContainer(PlayerInv);
 		int32 CipherIdx = INDEX_NONE;
 		if (PInvCont)
@@ -267,8 +306,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 				}
 			}
 		}
-		const FCWPickpocketAttemptResult PlantRes = UCWInteractionFlowDispatcher::ExecutePlantItemAttempt(World, Corvus, CipherIdx);
-		PlayerChar->bIsStealthMode = false;
+		const FCWPickpocketAttemptResult PlantRes = ExecuteIsolatedStealthPlant(Corvus, CipherIdx);
 		if (!PlantRes.bSuccess || !WS->HasItem(Corvus->GetPocketContainerID(), FName(TEXT("Item_CipherBox")), 1))
 		{
 			UE_LOG(LogCW, Error, TEXT("[TC-04] 潜行栽赃 PlantItem 失败!"));
@@ -491,11 +529,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 		}
 		Vael->SetActorLocation(FVector(380.f, -40.f, 92.f));
 		Vael->SetActorRotation(FRotator(0.f, -90.f, 0.f));
-		Corvus->SetActorRotation(FRotator(0.f, 0.f, 0.f));
-		PlayerChar->SetActorLocation(Corvus->GetActorLocation() - FVector(160.f, 0.f, 0.f));
-		PlayerChar->bIsStealthMode = true;
-		const FCWPickpocketAttemptResult PoisonPlantRes = UCWInteractionFlowDispatcher::ExecutePlantItemAttempt(World, Corvus, VialIdx);
-		PlayerChar->bIsStealthMode = false;
+		const FCWPickpocketAttemptResult PoisonPlantRes = ExecuteIsolatedStealthPlant(Corvus, VialIdx);
 		FString PoisonLine;
 		RunDialogueChoice(Vael, FName(TEXT("Dyn_Action_InspectTarget_NPC_AbbotCorvus")), PoisonLine);
 		if (ACWAIController* VaelAI = Vael->GetCWAIController())

@@ -1,6 +1,8 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/HUD/CWHUDCharacterSheetOverlay.h"
+
+#include "UI/CWUIKitMap.h"
 #include "Core/CWHUD.h"
 #include "UI/CWCharacterSheetWidget.h"
 #include "Character/CWCharacter.h"
@@ -120,41 +122,58 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 
 	// 1. 全屏暗角与主体框体
 	HUD->DrawRect(FLinearColor(0.005f, 0.008f, 0.015f, 0.65f), 0.f, 0.f, ScreenWidth, ScreenHeight);
-	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.82f), ModalX + 7.0f, ModalY + 7.0f, ModalW, ModalH);
-	HUD->DrawRect(FLinearColor(0.024f, 0.031f, 0.048f, 0.98f), ModalX, ModalY, ModalW, ModalH);
-	HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
-	HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	// 1. 主窗框：2D-11 九宫格；缺图回退纯色 + 四边线
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
+	{
+		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.82f), ModalX + 7.0f, ModalY + 7.0f, ModalW, ModalH);
+		HUD->DrawRect(FLinearColor(0.024f, 0.031f, 0.048f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+	}
 
-	// 2. 顶部商业级页签导航栏 ([K] 角色档案 vs [I] 随身行囊)
+	// 2. 顶部导航栏：2D-11 HeaderBanner + 2D-13 页签两态
 	const float HeaderH = 48.0f;
-	HUD->DrawRect(FLinearColor(0.042f, 0.058f, 0.092f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-	HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 12.0f, ModalY + 2.0f, ModalW - 24.0f, HeaderH - 2.0f))
+	{
+		HUD->DrawRect(FLinearColor(0.042f, 0.058f, 0.092f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
+	}
 
 	// 角色档案 Active Tab Pill
-	const float CharTabX = ModalX + 18.0f;
+	const float CharTabX = ModalX + 46.0f;
 	const float TabY = ModalY + 9.0f;
 	const float TabW = 166.0f;
 	const float TabH = 30.0f;
-	HUD->DrawRect(FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), CharTabX, TabY, TabW, TabH);
-	HUD->DrawLine(CharTabX, TabY, CharTabX + TabW, TabY, GoldTitle, 1.6f);
-	HUD->DrawText(TEXT("角色档案与属性 [K]"), FLinearColor::White, CharTabX + 14.0f, TabY + 6.0f, nullptr, 0.96f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Tab_NavActive"), CharTabX, TabY, TabW, TabH))
+	{
+		HUD->DrawRect(FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), CharTabX, TabY, TabW, TabH);
+		HUD->DrawLine(CharTabX, TabY, CharTabX + TabW, TabY, GoldTitle, 1.6f);
+	}
+	HUD->DrawText(TEXT("角色档案与属性 [K]"), FLinearColor::White, CharTabX + 14.0f, TabY + 7.0f, nullptr, 0.96f);
 
 	// 快速切入行囊按钮
 	const float InvTabX = CharTabX + TabW + 10.0f;
 	HUD->CharSheetSwitchToInventoryRect = FBox2D(FVector2D(InvTabX, TabY), FVector2D(InvTabX + TabW, TabY + TabH));
-	HUD->DrawRect(FLinearColor(0.08f, 0.11f, 0.17f, 0.94f), InvTabX, TabY, TabW, TabH);
-	HUD->DrawLine(InvTabX, TabY, InvTabX + TabW, TabY, FLinearColor(0.35f, 0.42f, 0.55f), 1.0f);
-	HUD->DrawText(TEXT("切换：随身行囊 [I]"), FLinearColor(0.80f, 0.86f, 0.94f), InvTabX + 16.0f, TabY + 6.0f, nullptr, 0.94f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Tab_NavInactive"), InvTabX, TabY, TabW, TabH))
+	{
+		HUD->DrawRect(FLinearColor(0.08f, 0.11f, 0.17f, 0.94f), InvTabX, TabY, TabW, TabH);
+		HUD->DrawLine(InvTabX, TabY, InvTabX + TabW, TabY, FLinearColor(0.35f, 0.42f, 0.55f), 1.0f);
+	}
+	HUD->DrawText(TEXT("切换：随身行囊 [I]"), FLinearColor(0.80f, 0.86f, 0.94f), InvTabX + 16.0f, TabY + 7.0f, nullptr, 0.94f);
 
 	// 关闭按钮
 	const float CloseW = 108.0f;
 	const float CloseH = 30.0f;
-	const float CloseX = ModalX + ModalW - CloseW - 16.0f;
+	const float CloseX = ModalX + ModalW - CloseW - 46.0f;
 	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, TabY), FVector2D(CloseX + CloseW, TabY + CloseH));
-	HUD->DrawRect(HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.92f), CloseX, TabY, CloseW, CloseH);
-	HUD->DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 12.0f, TabY + 6.0f, nullptr, 0.92f);
+	const FName CloseSkin = HUD->bCloseButtonHovered ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal"));
+	if (!HUD->DrawUIKitBrush(CloseSkin, CloseX, TabY, CloseW, CloseH))
+	{
+		HUD->DrawRect(HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.92f), CloseX, TabY, CloseW, CloseH);
+	}
+	HUD->DrawText(TEXT("✕ 关闭 [Esc]"), FLinearColor::White, CloseX + 12.0f, TabY + 7.0f, nullptr, 0.92f);
 
 	APlayerController* PC = HUD->GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
@@ -190,8 +209,11 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 	// ==============================================================
 	const float LeftX = ModalX + 18.0f;
 	const float LeftW = 274.0f;
-	HUD->DrawRect(SubPanelBg, LeftX, BodyY, LeftW, ColH);
-	HUD->DrawLine(LeftX, BodyY, LeftX + LeftW, BodyY, GoldBorder, 1.2f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_SubContainer"), LeftX, BodyY, LeftW, ColH, SubPanelBg))
+	{
+		HUD->DrawRect(SubPanelBg, LeftX, BodyY, LeftW, ColH);
+		HUD->DrawLine(LeftX, BodyY, LeftX + LeftW, BodyY, GoldBorder, 1.2f);
+	}
 
 	// 角色徽章与肖像占位框
 	const float CrestX = LeftX + 16.0f;
@@ -206,12 +228,29 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 	const float AvatarSize = 68.0f;
 	const float AvatarX = CrestX + 14.0f;
 	const float AvatarY = CrestY + 26.0f;
-	HUD->DrawRect(FLinearColor(0.18f, 0.24f, 0.34f, 0.95f), AvatarX, AvatarY, AvatarSize, AvatarSize);
-	HUD->DrawLine(AvatarX, AvatarY, AvatarX + AvatarSize, AvatarY, GoldTitle, 1.6f);
-	HUD->DrawLine(AvatarX, AvatarY + AvatarSize, AvatarX + AvatarSize, AvatarY + AvatarSize, GoldTitle, 1.6f);
-	HUD->DrawLine(AvatarX, AvatarY, AvatarX, AvatarY + AvatarSize, GoldTitle, 1.6f);
-	HUD->DrawLine(AvatarX + AvatarSize, AvatarY, AvatarX + AvatarSize, AvatarY + AvatarSize, GoldTitle, 1.6f);
-	HUD->DrawText(TEXT("侠"), GoldTitle, AvatarX + 20.0f, AvatarY + 16.0f, nullptr, 1.85f);
+	// 肖像托框（2D-11）+ 主角头像（2D-04 Player 格）；缺图回退 "侠" 字方框
+	const bool bPortraitFrame = HUD->DrawUIKitIcon(TEXT("CMP_PortraitFrame_256"), AvatarX - 4.0f, AvatarY - 4.0f,
+		AvatarSize + 8.0f, AvatarSize + 8.0f);
+	const bool bPortrait = HUD->DrawUIKitIcon(CWUIKitMap::PortraitForPlayer(), AvatarX + 3.0f, AvatarY + 3.0f,
+		AvatarSize - 6.0f, AvatarSize - 6.0f);
+	if (!bPortrait)
+	{
+		HUD->DrawRect(FLinearColor(0.18f, 0.24f, 0.34f, 0.95f), AvatarX, AvatarY, AvatarSize, AvatarSize);
+		HUD->DrawLine(AvatarX, AvatarY, AvatarX + AvatarSize, AvatarY, GoldTitle, 1.6f);
+		HUD->DrawLine(AvatarX, AvatarY + AvatarSize, AvatarX + AvatarSize, AvatarY + AvatarSize, GoldTitle, 1.6f);
+		HUD->DrawLine(AvatarX, AvatarY, AvatarX, AvatarY + AvatarSize, GoldTitle, 1.6f);
+		HUD->DrawLine(AvatarX + AvatarSize, AvatarY, AvatarX + AvatarSize, AvatarY + AvatarSize, GoldTitle, 1.6f);
+		HUD->DrawText(TEXT("侠"), GoldTitle, AvatarX + 20.0f, AvatarY + 16.0f, nullptr, 1.85f);
+	}
+	else if (!bPortraitFrame)
+	{
+		HUD->DrawLine(AvatarX, AvatarY, AvatarX + AvatarSize, AvatarY, GoldTitle, 1.6f);
+		HUD->DrawLine(AvatarX, AvatarY + AvatarSize, AvatarX + AvatarSize, AvatarY + AvatarSize, GoldTitle, 1.6f);
+		HUD->DrawLine(AvatarX, AvatarY, AvatarX, AvatarY + AvatarSize, GoldTitle, 1.6f);
+		HUD->DrawLine(AvatarX + AvatarSize, AvatarY, AvatarX + AvatarSize, AvatarY + AvatarSize, GoldTitle, 1.6f);
+	}
+	// 主角为中立行旅，用中立徽章锚定阵营色
+	HUD->DrawUIKitIconSize(TEXT("UI_Fac_Neutral"), AvatarX + AvatarSize - 20.0f, AvatarY + AvatarSize - 20.0f, 20.0f);
 
 	HUD->DrawText(TEXT("无名旅人"), GoldTitle, AvatarX + AvatarSize + 14.0f, AvatarY + 4.0f, nullptr, 1.12f);
 	HUD->DrawText(FString::Printf(TEXT("等阶: Lv.%d 调查者"), Stats->CharacterLevel), FLinearColor(0.82f, 0.88f, 0.96f), AvatarX + AvatarSize + 14.0f, AvatarY + 30.0f, nullptr, 0.84f);
@@ -220,22 +259,30 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 
 	// 生存计量条：生命 / 体力 / 负重
 	float LeftY = CrestY + CrestH + 16.0f;
-	auto DrawVitalBar = [&](const FString& Label, float CurVal, float MaxVal, const TCHAR* Unit, const FLinearColor& FillCol)
+	auto DrawVitalBar = [&](const FString& Label, const TCHAR* VitalKey, float CurVal, float MaxVal,
+		const TCHAR* Unit, const FLinearColor& FillCol)
 	{
-		HUD->DrawText(Label, FLinearColor(0.86f, 0.90f, 0.96f), CrestX, LeftY, nullptr, 0.86f);
+		// 2D-06 生存图标（生命/行动力/负重）；缺图则纯文字，布局不变
+		const float IconSize = 15.0f;
+		const bool bIcon = HUD->DrawUIKitIconSize(CWUIKitMap::VitalIcon(VitalKey), CrestX, LeftY - 2.0f, IconSize);
+		const float LabelX = CrestX + (bIcon ? IconSize + 5.0f : 0.0f);
+		HUD->DrawText(Label, FLinearColor(0.86f, 0.90f, 0.96f), LabelX, LeftY, nullptr, 0.86f);
 		const FString ValTxt = FString::Printf(TEXT("%.0f / %.0f %s"), CurVal, MaxVal, Unit);
 		HUD->DrawText(ValTxt, FLinearColor::White, CrestX + CrestW - 108.0f, LeftY, nullptr, 0.82f);
 		LeftY += 18.0f;
 		const float Ratio = FMath::Clamp(CurVal / FMath::Max(1.0f, MaxVal), 0.0f, 1.0f);
-		HUD->DrawRect(FLinearColor(0.06f, 0.08f, 0.12f), CrestX, LeftY, CrestW, 12.0f);
-		HUD->DrawRect(FillCol, CrestX, LeftY, CrestW * Ratio, 12.0f);
-		HUD->DrawLine(CrestX, LeftY, CrestX + CrestW, LeftY, FLinearColor(0.35f, 0.40f, 0.50f), 1.0f);
+		if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), CrestX, LeftY, CrestW, 12.0f, Ratio, FillCol))
+		{
+			HUD->DrawRect(FLinearColor(0.06f, 0.08f, 0.12f), CrestX, LeftY, CrestW, 12.0f);
+			HUD->DrawRect(FillCol, CrestX, LeftY, CrestW * Ratio, 12.0f);
+			HUD->DrawLine(CrestX, LeftY, CrestX + CrestW, LeftY, FLinearColor(0.35f, 0.40f, 0.50f), 1.0f);
+		}
 		LeftY += 20.0f;
 	};
 
-	DrawVitalBar(TEXT("生命值 (HP)"), Stats->CurrentHealth, Stats->GetMaxHealth(), TEXT(""), FLinearColor(0.84f, 0.22f, 0.24f));
-	DrawVitalBar(TEXT("行动力 / 耐力 (AP)"), Stats->CurrentActionPoints, Stats->GetMaxActionPoints(), TEXT(""), FLinearColor(0.22f, 0.78f, 0.45f));
-	DrawVitalBar(TEXT("行囊负重"), Stats->CurrentCarryWeight, Stats->GetMaxCarryWeight(), TEXT("kg"),
+	DrawVitalBar(TEXT("生命值 (HP)"), TEXT("HP"), Stats->CurrentHealth, Stats->GetMaxHealth(), TEXT(""), FLinearColor(0.84f, 0.22f, 0.24f));
+	DrawVitalBar(TEXT("行动力 / 耐力 (AP)"), TEXT("AP"), Stats->CurrentActionPoints, Stats->GetMaxActionPoints(), TEXT(""), FLinearColor(0.22f, 0.78f, 0.45f));
+	DrawVitalBar(TEXT("行囊负重"), TEXT("Carry"), Stats->CurrentCarryWeight, Stats->GetMaxCarryWeight(), TEXT("kg"),
 		Stats->IsOverencumbered() ? FLinearColor(0.95f, 0.25f, 0.25f) : FLinearColor(0.86f, 0.68f, 0.24f));
 
 	LeftY += 6.0f;
@@ -315,9 +362,12 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 		HUD->DrawRect(FLinearColor(0.032f, 0.044f, 0.068f, 0.92f), CX, SpecY, CW, CardH);
 		HUD->DrawLine(CX, SpecY, CX + CW, SpecY, FLinearColor(0.24f, 0.30f, 0.42f, 0.8f), 1.0f);
 
-		// 左侧字母方章
-		HUD->DrawRect(FLinearColor(0.14f, 0.22f, 0.34f, 0.95f), CX + 8.0f, SpecY + 10.0f, 34.0f, 34.0f);
-		HUD->DrawText(AttrCodes[i], GoldTitle, CX + 19.0f, SpecY + 15.0f, nullptr, 1.15f);
+		// 左侧 SPECIAL 属性图标（2D-07）；缺图回退字母方章
+		if (!HUD->DrawUIKitIconSize(CWUIKitMap::AttributeIcon(AttrCodes[i][0]), CX + 8.0f, SpecY + 10.0f, 34.0f))
+		{
+			HUD->DrawRect(FLinearColor(0.14f, 0.22f, 0.34f, 0.95f), CX + 8.0f, SpecY + 10.0f, 34.0f, 34.0f);
+			HUD->DrawText(AttrCodes[i], GoldTitle, CX + 19.0f, SpecY + 15.0f, nullptr, 1.15f);
+		}
 
 		// 名称与 1~10 分值
 		HUD->DrawText(AttrNames[i], FLinearColor(0.95f, 0.96f, 0.98f), CX + 52.0f, SpecY + 8.0f, nullptr, 0.92f);
@@ -332,7 +382,12 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 		{
 			const float PX = PipXStart + Pip * (PipW + 3.0f);
 			const bool bFilled = (Pip < AttrVals[i]);
-			HUD->DrawRect(bFilled ? FLinearColor(0.86f, 0.68f, 0.24f, 0.96f) : FLinearColor(0.08f, 0.10f, 0.15f, 0.95f), PX, PipY, PipW, PipH);
+			// 2D-14 分段格满/空两件；缺图回退纯色
+			const FName PipSkin = bFilled ? FName(TEXT("UI_Pip_SpecialFull")) : FName(TEXT("UI_Pip_SpecialEmpty"));
+			if (!HUD->DrawUIKitBrush(PipSkin, PX, PipY, PipW, PipH))
+			{
+				HUD->DrawRect(bFilled ? FLinearColor(0.86f, 0.68f, 0.24f, 0.96f) : FLinearColor(0.08f, 0.10f, 0.15f, 0.95f), PX, PipY, PipW, PipH);
+			}
 		}
 
 		// 效果说明
@@ -389,11 +444,20 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
 		const int32 SkVal = Stats->GetDerivedSkill(SkillKeys[s]);
 		const float SX = RightX + 14.0f;
 		const float SW = RightW - 28.0f;
-		HUD->DrawRect(FLinearColor(0.028f, 0.038f, 0.058f, 0.90f), SX, SkY, SW, SkH);
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), SX, SkY, SW, SkH))
+		{
+			HUD->DrawRect(FLinearColor(0.028f, 0.038f, 0.058f, 0.90f), SX, SkY, SW, SkH);
+		}
 
-		HUD->DrawText(SkillTitles[s], FLinearColor(0.92f, 0.95f, 0.98f), SX + 10.0f, SkY + 6.0f, nullptr, 0.88f);
+		// 技能图标（2D-07 冷色家族）+ 名称右移
+		const float SkillIconSize = 26.0f;
+		const bool bSkillIcon = HUD->DrawUIKitIconSize(CWUIKitMap::SkillIcon(SkillKeys[s].ToString()),
+			SX + 8.0f, SkY + 6.0f, SkillIconSize);
+		const float SkTextX = SX + (bSkillIcon ? SkillIconSize + 14.0f : 10.0f);
+
+		HUD->DrawText(SkillTitles[s], FLinearColor(0.92f, 0.95f, 0.98f), SkTextX, SkY + 6.0f, nullptr, 0.88f);
 		HUD->DrawText(FString::Printf(TEXT("%d / 100"), SkVal), CyanAccent, SX + SW - 108.0f, SkY + 6.0f, nullptr, 0.86f);
-		HUD->DrawText(SkillFormulas[s], FLinearColor(0.56f, 0.64f, 0.74f), SX + 10.0f, SkY + 25.0f, nullptr, 0.74f);
+		HUD->DrawText(SkillFormulas[s], FLinearColor(0.56f, 0.64f, 0.74f), SkTextX, SkY + 25.0f, nullptr, 0.74f);
 
 		const float BarW = SW - 74.0f;
 		const float Ratio = FMath::Clamp(static_cast<float>(SkVal) / 100.0f, 0.0f, 1.0f);
