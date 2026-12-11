@@ -23,6 +23,7 @@
 
 #include "Core/HUD/CWHUDPauseOverlay.h"
 #include "UI/CWUIKitMap.h"
+#include "UI/CWUITheme.h"
 
 void UCWHUDPauseOverlay::OpenPauseMenu(ACWHUD* HUD)
 {
@@ -139,35 +140,36 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	// Fullscreen backdrop darkening mask
 	HUD->DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.78f), 0.f, 0.f, ScreenWidth, ScreenHeight);
 
-	const float MenuW = 460.0f;
-	const float MenuH = 568.0f;
+	const float MenuW = 468.0f;
+	const float MenuH = 584.0f;
 	const float MenuX = (ScreenWidth - MenuW) * 0.5f;
 	const float MenuY = (ScreenHeight - MenuH) * 0.5f;
 
-	// Shadow & Body：2D-11 主模态框 + 标题横幅；缺图回退纯色 + 四边线
-	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
-	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), MenuX, MenuY, MenuW, MenuH))
+	const FLinearColor GoldBorder = CWUITheme::GoldBorder;
+	const FLinearColor GoldTitle = CWUITheme::GoldTitle;
+	const float HeaderH = 48.0f;
+	const FCWModalChromeLayout Layout = FCWModalChromeLayout::Build(MenuX, MenuY, MenuW, MenuH, HeaderH, 24.0f, 28.0f, 40.0f);
+
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), MenuX, MenuY, MenuW, MenuH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
 	{
 		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), MenuX + 6.0f, MenuY + 6.0f, MenuW, MenuH);
-		HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), MenuX, MenuY, MenuW, MenuH);
+		HUD->DrawRect(CWUITheme::FallbackPanelBg, MenuX, MenuY, MenuW, MenuH);
 		HUD->DrawLine(MenuX, MenuY, MenuX + MenuW, MenuY, GoldBorder, 2.0f);
 		HUD->DrawLine(MenuX, MenuY + MenuH, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
 		HUD->DrawLine(MenuX, MenuY, MenuX, MenuY + MenuH, GoldBorder, 2.0f);
 		HUD->DrawLine(MenuX + MenuW, MenuY, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
 	}
 
-	// Header Banner
-	const float HeaderH = 50.0f;
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), MenuX + 12.0f, MenuY + 2.0f, MenuW - 24.0f, HeaderH - 2.0f))
+	// Header Banner（位于安全区内）
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH, CWUITheme::SpriteNormal, 14.0f))
 	{
-		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), MenuX, MenuY, MenuW, HeaderH);
-		HUD->DrawLine(MenuX, MenuY + HeaderH, MenuX + MenuW, MenuY + HeaderH, GoldBorder, 1.5f);
+		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH);
+		HUD->DrawLine(Layout.BannerX, Layout.BannerY + Layout.BannerH, Layout.BannerX + Layout.BannerW, Layout.BannerY + Layout.BannerH, GoldBorder, 1.5f);
 	}
 
-	// 标题纹章：2D-09 纹章本体（小尺寸复用）
-	const bool bLogoIcon = HUD->DrawUIKitIconSize(TEXT("UI_Logo_BlackRiver_Crest"), MenuX + 118.0f, MenuY + 6.0f, 38.0f);
-	HUD->DrawText(TEXT("系统菜单"), GoldTitle, MenuX + (bLogoIcon ? 166.0f : 184.0f), MenuY + 14.0f, nullptr, 1.24f);
+	// 标题纹章与文字居中对齐
+	const bool bLogoIcon = HUD->DrawUIKitIconSize(TEXT("UI_Logo_BlackRiver_Crest"), MenuX + 130.0f, Layout.BannerY + 7.0f, 34.0f);
+	HUD->DrawText(TEXT("系统菜单"), GoldTitle, MenuX + (bLogoIcon ? 174.0f : 186.0f), Layout.BannerY + 12.0f, nullptr, 1.22f);
 
 	// Player Status Briefing
 	APlayerController* PC = HUD->GetOwningPlayerController();
@@ -185,7 +187,7 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	}
 
 	const FString Summary = FString::Printf(TEXT("生命 %.0f/%.0f  ·  耐力 %.0f/%.0f  ·  负重 %.1f/%.1f kg"), HP, MaxHP, AP, MaxAP, CurW, MaxW);
-	HUD->DrawText(Summary, FLinearColor(0.75f, 0.80f, 0.88f), MenuX + 42.0f, MenuY + 62.0f, nullptr, 0.94f);
+	HUD->DrawText(Summary, CWUITheme::TextSecondary, Layout.ContentX + 12.0f, Layout.ContentY + 2.0f, nullptr, 0.92f);
 
 	// Menu Buttons (8 independent RPG entries)
 	const TCHAR* BtnLabels[] = {
@@ -200,10 +202,10 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	};
 
 	HUD->PauseMenuButtonRects.Empty();
-	const float BtnW = 380.0f;
-	const float BtnH = 39.0f;
-	const float BtnSpacing = 7.0f;
-	float BtnY = MenuY + 90.0f;
+	const float BtnW = 384.0f;
+	const float BtnH = 40.0f;
+	const float BtnSpacing = 8.0f;
+	float BtnY = Layout.ContentY + 32.0f;
 
 	for (int32 i = 0; i < 8; ++i)
 	{
@@ -215,11 +217,11 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 		const FLinearColor BorderCol = bHover ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
 		const FLinearColor TextCol = bHover ? GoldTitle : FLinearColor(0.95f, 0.96f, 0.98f);
 
-		// 2D-13 主按钮皮肤（常态/悬停）；第 7 项"退出游戏"用危险皮肤
+		// 2D-13 主按钮皮肤：传 SpriteNormal / SpriteHover，严禁传深色 BgCol 压黑贴图
 		const FName BtnSkin = (i == 7)
 			? (bHover ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal")))
 			: (bHover ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")));
-		if (!HUD->DrawUIKitBrush(BtnSkin, BtnX, BtnY, BtnW, BtnH, BgCol))
+		if (!HUD->DrawUIKitBrush(BtnSkin, BtnX, BtnY, BtnW, BtnH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
 		{
 			HUD->DrawRect(BgCol, BtnX, BtnY, BtnW, BtnH);
 			HUD->DrawLine(BtnX, BtnY, BtnX + BtnW, BtnY, BorderCol, bHover ? 1.8f : 1.0f);
@@ -232,9 +234,9 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 		BtnY += BtnH + BtnSpacing;
 	}
 
-	// Footer Hint
+	// Footer Hint（位于 Footer 安全区，与底部金边保持清晰净空）
 	HUD->DrawText(TEXT("按 [Esc] 返回游戏"),
-		FLinearColor(0.68f, 0.74f, 0.82f, 0.92f), MenuX + 165.0f, MenuY + MenuH - 26.0f, nullptr, 0.90f);
+		CWUITheme::TextSecondary, MenuX + 168.0f, Layout.FooterY, nullptr, 0.88f);
 }
 
 
@@ -311,7 +313,7 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 		const FLinearColor CardBorder = bHover ? FLinearColor(1.0f, 0.85f, 0.35f, 1.0f) : FLinearColor(0.25f, 0.40f, 0.60f, 0.70f);
 
 		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
-		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, CardBg))
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f))
 		{
 			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
 			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
@@ -367,15 +369,17 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 	const float BackBtnW = 200.0f;
 	const float BackBtnH = 34.0f;
 	const float BackBtnX = ModalX + (ModalW - BackBtnW) * 0.5f;
-	const float BackBtnY = ModalY + ModalH - BackBtnH - 12.0f;
+	const float BackBtnY = ModalY + ModalH - BackBtnH - 24.0f;
 	HUD->SaveBackToMenuButtonRect = FBox2D(FVector2D(BackBtnX, BackBtnY), FVector2D(BackBtnX + BackBtnW, BackBtnY + BackBtnH));
 
-	const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
-	HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX + BackBtnW, BackBtnY, GoldBorder, 1.2f);
-	HUD->DrawLine(BackBtnX, BackBtnY + BackBtnH, BackBtnX + BackBtnW, BackBtnY + BackBtnH, GoldBorder, 1.2f);
-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX, BackBtnY + BackBtnH, GoldBorder, 1.2f);
-	HUD->DrawLine(BackBtnX + BackBtnW, BackBtnY, BackBtnX + BackBtnW, BackBtnY + BackBtnH, GoldBorder, 1.2f);
+	const FName SaveBackSkin = HUD->bSaveBackToMenuHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
+	if (!HUD->DrawUIKitBrush(SaveBackSkin, BackBtnX, BackBtnY, BackBtnW, BackBtnH, HUD->bSaveBackToMenuHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
+	{
+		const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
+		HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
+		HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX + BackBtnW, BackBtnY, GoldBorder, 1.2f);
+		HUD->DrawLine(BackBtnX, BackBtnY + BackBtnH, BackBtnX + BackBtnW, BackBtnY + BackBtnH, GoldBorder, 1.2f);
+	}
 
 	HUD->DrawText(TEXT("返 回 主 菜 单 (Back)"), HUD->bSaveBackToMenuHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White,
 		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);
@@ -393,21 +397,26 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Background and Border
-	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-	HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), ModalX, ModalY, ModalW, ModalH);
-
+	// Background and Border：统一接入 UI_Panel_ModalBlue + UI_Panel_HeaderBanner
 	const FLinearColor BlueBorder(0.2f, 0.65f, 0.95f, 0.92f);
-	HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, BlueBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
-	HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, BlueBorder, 2.0f);
-	HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalBlue"), ModalX, ModalY, ModalW, ModalH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
+	{
+		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+		HUD->DrawRect(CWUITheme::FallbackPanelBg, ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, BlueBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
+		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, BlueBorder, 2.0f);
+		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
+	}
 
 	// Header
 	const float HeaderH = 48.0f;
-	HUD->DrawRect(FLinearColor(0.05f, 0.09f, 0.16f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-	HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, BlueBorder, 1.5f);
-	HUD->DrawText(TEXT("读取进度 · LOAD GAME (上古卷轴式多存档管理)"), FLinearColor(0.35f, 0.85f, 1.0f), ModalX + 24.0f, ModalY + 13.0f, nullptr, 1.15f);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 14.0f, ModalY + 8.0f, ModalW - 28.0f, HeaderH, CWUITheme::SpriteNormal, 14.0f))
+	{
+		HUD->DrawRect(FLinearColor(0.05f, 0.09f, 0.16f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, BlueBorder, 1.5f);
+	}
+	HUD->DrawText(TEXT("读取进度 · LOAD GAME (上古卷轴式多存档管理)"), CWUITheme::CyanAccent, ModalX + 44.0f, ModalY + 19.0f, nullptr, 1.12f);
 
 	// Slot List
 	HUD->SaveSlotRowRects.Empty();
@@ -431,7 +440,7 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 		const FLinearColor CardBorder = bHover ? FLinearColor(0.40f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.20f, 0.35f, 0.55f, 0.70f);
 
 		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
-		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, CardBg))
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f))
 		{
 			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
 			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
@@ -485,23 +494,23 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 
 		// Draw Load Button
 		const bool bLoadHover = (HUD->HoveredSaveSlotIndex == i && HUD->HoveredSaveAction == 0);
-		const FLinearColor LoadBgCol = bLoadHover ? FLinearColor(0.95f, 0.80f, 0.25f, 0.98f) : FLinearColor(0.18f, 0.38f, 0.65f, 0.90f);
-		HUD->DrawRect(LoadBgCol, LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH);
-		HUD->DrawLine(LoadBtnX, LoadBtnY, LoadBtnX + LoadBtnW, LoadBtnY, BlueBorder, 1.0f);
-		HUD->DrawLine(LoadBtnX, LoadBtnY + ActionBtnH, LoadBtnX + LoadBtnW, LoadBtnY + ActionBtnH, BlueBorder, 1.0f);
-		HUD->DrawLine(LoadBtnX, LoadBtnY, LoadBtnX, LoadBtnY + ActionBtnH, BlueBorder, 1.0f);
-		HUD->DrawLine(LoadBtnX + LoadBtnW, LoadBtnY, LoadBtnX + LoadBtnW, LoadBtnY + ActionBtnH, BlueBorder, 1.0f);
-		HUD->DrawText(TEXT("读取"), bLoadHover ? FLinearColor(0.05f, 0.05f, 0.05f) : FLinearColor::White, LoadBtnX + 18.0f, LoadBtnY + 7.0f, nullptr, 0.85f);
+		if (!HUD->DrawUIKitBrush(bLoadHover ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")),
+				LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH, bLoadHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
+		{
+			const FLinearColor LoadBgCol = bLoadHover ? FLinearColor(0.95f, 0.80f, 0.25f, 0.98f) : FLinearColor(0.18f, 0.38f, 0.65f, 0.90f);
+			HUD->DrawRect(LoadBgCol, LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH);
+		}
+		HUD->DrawText(TEXT("读取"), bLoadHover ? CWUITheme::GoldTitle : CWUITheme::TextPrimary, LoadBtnX + 18.0f, LoadBtnY + 7.0f, nullptr, 0.85f);
 
 		// Draw Delete Button
 		const bool bDelHover = (HUD->HoveredSaveSlotIndex == i && HUD->HoveredSaveAction == 1);
-		const FLinearColor DelBgCol = bDelHover ? FLinearColor(0.90f, 0.20f, 0.20f, 0.98f) : FLinearColor(0.40f, 0.12f, 0.12f, 0.85f);
-		HUD->DrawRect(DelBgCol, DelBtnX, DelBtnY, DelBtnW, ActionBtnH);
-		HUD->DrawLine(DelBtnX, DelBtnY, DelBtnX + DelBtnW, DelBtnY, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
-		HUD->DrawLine(DelBtnX, DelBtnY + ActionBtnH, DelBtnX + DelBtnW, DelBtnY + ActionBtnH, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
-		HUD->DrawLine(DelBtnX, DelBtnY, DelBtnX, DelBtnY + ActionBtnH, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
-		HUD->DrawLine(DelBtnX + DelBtnW, DelBtnY, DelBtnX + DelBtnW, DelBtnY + ActionBtnH, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
-		HUD->DrawText(TEXT("删除"), FLinearColor::White, DelBtnX + 13.0f, DelBtnY + 7.0f, nullptr, 0.82f);
+		if (!HUD->DrawUIKitBrush(bDelHover ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal")),
+				DelBtnX, DelBtnY, DelBtnW, ActionBtnH, bDelHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
+		{
+			const FLinearColor DelBgCol = bDelHover ? FLinearColor(0.90f, 0.20f, 0.20f, 0.98f) : FLinearColor(0.40f, 0.12f, 0.12f, 0.85f);
+			HUD->DrawRect(DelBgCol, DelBtnX, DelBtnY, DelBtnW, ActionBtnH);
+		}
+		HUD->DrawText(TEXT("删除"), CWUITheme::TextPrimary, DelBtnX + 13.0f, DelBtnY + 7.0f, nullptr, 0.82f);
 
 		SlotY += CardH + CardSpacing;
 	}
@@ -516,15 +525,15 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 	const float BackBtnW = 200.0f;
 	const float BackBtnH = 34.0f;
 	const float BackBtnX = ModalX + (ModalW - BackBtnW) * 0.5f;
-	const float BackBtnY = ModalY + ModalH - BackBtnH - 12.0f;
+	const float BackBtnY = ModalY + ModalH - BackBtnH - 24.0f;
 	HUD->SaveBackToMenuButtonRect = FBox2D(FVector2D(BackBtnX, BackBtnY), FVector2D(BackBtnX + BackBtnW, BackBtnY + BackBtnH));
 
-	const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
-	HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX + BackBtnW, BackBtnY, BlueBorder, 1.2f);
-	HUD->DrawLine(BackBtnX, BackBtnY + BackBtnH, BackBtnX + BackBtnW, BackBtnY + BackBtnH, BlueBorder, 1.2f);
-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX, BackBtnY + BackBtnH, BlueBorder, 1.2f);
-	HUD->DrawLine(BackBtnX + BackBtnW, BackBtnY, BackBtnX + BackBtnW, BackBtnY + BackBtnH, BlueBorder, 1.2f);
+	const FName LoadBackSkin = HUD->bSaveBackToMenuHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
+	if (!HUD->DrawUIKitBrush(LoadBackSkin, BackBtnX, BackBtnY, BackBtnW, BackBtnH, HUD->bSaveBackToMenuHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
+	{
+		const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
+		HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
+	}
 
 	HUD->DrawText(TEXT("返 回 主 菜 单 (Back)"), HUD->bSaveBackToMenuHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White,
 		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);

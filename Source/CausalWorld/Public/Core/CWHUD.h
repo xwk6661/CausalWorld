@@ -289,10 +289,15 @@ public:
 	bool DrawUIKitTexture(FName AssetId, float X, float Y, float W, float H,
 		const FLinearColor& Tint = FLinearColor::White, float Rotation = 0.0f);
 
-	/** @brief 九宫格拉伸绘制（面板/框体/槽位/条形件；无 Margin 配置时退化为拉伸） */
+	/** @brief 九宫格拉伸绘制（面板/框体/槽位/条形件；MaxCornerPx>0 时限制角块最大视觉像素） */
 	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
 	bool DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
-		const FLinearColor& Tint = FLinearColor::White);
+		const FLinearColor& Tint = FLinearColor::White, float MaxCornerPx = 0.0f);
+
+	/** @brief 动态测宽胶囊标签（自动按 GetTextSize 计算宽度并右对齐，杜绝文字溢出） */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	void DrawUIKitTagPill(const FString& Label, const FLinearColor& TextColor,
+		float RightX, float CenterY, float Height = 24.0f, float Scale = 0.86f, float MinWidth = 72.0f);
 
 	/** @brief 等比缩放居中绘制（图标/头像/纹章：不拉伸变形） */
 	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")

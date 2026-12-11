@@ -1,0 +1,1600 @@
+diff --git a/Scripts/gen_uikit_table.py b/Scripts/gen_uikit_table.py
+index b915afb..4f14912 100644
+--- a/Scripts/gen_uikit_table.py
++++ b/Scripts/gen_uikit_table.py
+@@ -25,32 +25,36 @@ HEADER = """// Copyright CausalWorld Project. All Rights Reserved.
+ """
+ 
+ 
+-# 人工边距覆盖（源图像素）：仅用于"内部装饰靠近某一端"的件——
+-# 这类装饰若落在中段 slice 里会被横向拉伸成条带（对话卡的左侧凹槽就是典型）。
++# 人工边距覆盖（源图像素）：配合 Scripts/rebuild_uikit_chrome.py 对称重构后的统一安全边距。
+ MARGIN_OVERRIDES = {
+-    # 对话卡：左端凹槽 + 右端斜收，两端都要进角块，否则会被中段拉成"梭形"
+-    "UI_Card_DialogueNormal": (96, 14, 61, 14),
+-    "UI_Card_DialogueHover": (96, 14, 61, 14),
+-    # 按钮/页签：左右端斜肩跨度较大（源图 ~60px），边距给到端饰之外
+-    "UI_Btn_PrimaryNormal": (61, 14, 61, 14),
+-    "UI_Btn_PrimaryHover": (61, 14, 61, 14),
+-    "UI_Btn_ActionPositive": (61, 14, 61, 16),
+-    "UI_Btn_DangerNormal": (61, 14, 61, 14),
+-    "UI_Btn_DangerHover": (61, 14, 61, 16),
+-    "UI_Tab_NavActive": (61, 16, 61, 14),
+-    "UI_Tab_NavInactive": (61, 16, 61, 14),
+-    "UI_Tab_FilterSelected": (61, 20, 61, 14),
+-    # 列表行 / 语义框 / 胶囊标签 / 浮窗：同样保护端头斜收
+-    "UI_Row_ListCard": (48, 12, 48, 12),
+-    "UI_Box_AlertRed": (48, 12, 48, 12),
+-    "UI_Box_InfoCyan": (48, 12, 48, 12),
+-    "UI_Pill_Tag": (48, 12, 48, 12),
+-    "UI_Prompt_FloatingBar": (48, 12, 48, 12),
+-    "UI_Toast_Notification": (90, 14, 90, 14),
+-    # 条槽：端帽 + 斜收进角块
+-    "UI_Bar_TrackFrame": (64, 24, 64, 24),
+-    "UI_Compass_Track": (64, 17, 64, 17),
+-    # 方槽：绘制尺寸接近源图且必须严格正方，整图等比缩放最安全（避免角部刻痕被拉成竖线）
++    # 主模态框 / 标题横幅：对称修复后四边完全均衡
++    "UI_Panel_ModalGold": (36, 36, 36, 36),
++    "UI_Panel_ModalBlue": (36, 36, 36, 36),
++    "UI_Panel_HeaderBanner": (20, 12, 20, 12),
++    "UI_Panel_SubContainer": (24, 24, 24, 24),
++    # 对话卡：经 rebuild_uikit_chrome.py 移除左侧凹槽并镜像对称后，恢复均衡边距（不再需要 96px 畸形左边距）
++    "UI_Card_DialogueNormal": (24, 14, 24, 14),
++    "UI_Card_DialogueHover": (24, 14, 24, 14),
++    # 按钮/页签：保护左右端斜肩
++    "UI_Btn_PrimaryNormal": (36, 14, 36, 14),
++    "UI_Btn_PrimaryHover": (36, 14, 36, 14),
++    "UI_Btn_ActionPositive": (36, 14, 36, 14),
++    "UI_Btn_DangerNormal": (36, 14, 36, 14),
++    "UI_Btn_DangerHover": (36, 14, 36, 14),
++    "UI_Tab_NavActive": (36, 14, 36, 14),
++    "UI_Tab_NavInactive": (36, 14, 36, 14),
++    "UI_Tab_FilterSelected": (36, 14, 36, 14),
++    # 列表行 / 语义框 / 胶囊标签 / 浮窗
++    "UI_Row_ListCard": (24, 12, 24, 12),
++    "UI_Box_AlertRed": (24, 12, 24, 12),
++    "UI_Box_InfoCyan": (24, 12, 24, 12),
++    "UI_Pill_Tag": (24, 12, 24, 12),
++    "UI_Prompt_FloatingBar": (32, 12, 32, 12),
++    "UI_Toast_Notification": (48, 14, 48, 14),
++    # 条槽：端帽进角块
++    "UI_Bar_TrackFrame": (32, 16, 32, 16),
++    "UI_Compass_Track": (48, 16, 48, 16),
++    # 方槽：整图等比缩放
+     "UI_Slot_Empty": (0, 0, 0, 0),
+     "UI_Slot_Filled": (0, 0, 0, 0),
+     "UI_Slot_Selected": (0, 0, 0, 0),
+diff --git a/Scripts/rebuild_uikit_chrome.py b/Scripts/rebuild_uikit_chrome.py
+new file mode 100644
+index 0000000..f8751e9
+--- /dev/null
++++ b/Scripts/rebuild_uikit_chrome.py
+@@ -0,0 +1,330 @@
++#!/usr/bin/env python
++# -*- coding: utf-8 -*-
++"""CausalWorld · 2D UI 结构件对称重构、条槽镂空与自动质检脚本
++
++解决四类素材层根因：
++  1. AI 合图格内偏移导致 UI_Panel_ModalGold / ModalBlue / Card 右侧金边被裁切缺失
++     → 以完好一侧做水平/四象限对称重建，恢复四边完整金框；
++  2. UI_Panel_HeaderBanner 左侧孤立凸出尖刺导致左上角突兀错位
++     → 裁去左端孤立尖刺并左右对称化；
++  3. UI_Card_DialogueNormal/Hover 左侧画死凹槽，迫使 9-slice 左边距拉到 96px 产生畸变
++     → 抹平内腔凹槽并左右对称化（Hover 态保留左侧亮金强调竖条）；
++  4. UI_Bar_TrackFrame 实心内腔导致满血/满耐力时 FillSegment 盖死金边
++     → 镂空内腔像素（Alpha=0），配合 CWHUD::DrawUIKitBar 顶层叠框实现永不吞边。
++
++用法：
++  python Scripts/rebuild_uikit_chrome.py [--dry-run] [--restore]
++"""
++
++import argparse
++import os
++import shutil
++from typing import Dict, List, Tuple
++
++import numpy as np
++from PIL import Image, ImageDraw
++
++SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
++PROJECT_DIR = os.path.dirname(SCRIPT_DIR)
++UI_ROOT = os.path.join(PROJECT_DIR, "ArtSource", "UI", "BlackRiver")
++BACKUP_DIR = os.path.join(UI_ROOT, "_before_symfix")
++PREVIEW_OUT = os.path.join(UI_ROOT, "_Preview", "SymFix_BeforeAfter.png")
++
++
++def _ensure_backup(rel_path: str) -> str:
++    """首次运行把原图备份到 _before_symfix，后续重跑始终以备份为源（幂等）。"""
++    src = os.path.join(UI_ROOT, rel_path)
++    bak = os.path.join(BACKUP_DIR, rel_path)
++    if not os.path.exists(bak):
++        os.makedirs(os.path.dirname(bak), exist_ok=True)
++        shutil.copy2(src, bak)
++    return bak
++
++
++def _mirror_lr_from_left(arr: np.ndarray) -> np.ndarray:
++    """以完好的左半边镜像重建右半边。"""
++    out = arr.copy()
++    h, w, _ = out.shape
++    half = w // 2
++    out[:, w - half :] = out[:, :half][:, ::-1]
++    return out
++
++
++def _mirror_quadrant_tl(arr: np.ndarray) -> np.ndarray:
++    """以左上象限做四象限对称（适用于四角完全对称的框体）。"""
++    out = arr.copy()
++    h, w, _ = out.shape
++    hh, hw = h // 2, w // 2
++    out[:, w - hw :] = out[:, :hw][:, ::-1]
++    out[h - hh :, :] = out[:hh, :][::-1, :]
++    return out
++
++
++def _mirror_quadrant_bl(arr: np.ndarray) -> np.ndarray:
++    """以左下象限做四象限对称（当底边比顶边更完整时使用）。"""
++    out = arr.copy()
++    h, w, _ = out.shape
++    hh, hw = h // 2, w // 2
++    out[:, w - hw :] = out[:, :hw][:, ::-1]
++    out[:hh, :] = out[h - hh :, :][::-1, :]
++    return out
++
++
++def _boost_gold_rim(arr: np.ndarray, factor: float = 1.18) -> np.ndarray:
++    """适度提亮哑金/暖色边框像素（不动深色黑曜石内腔），提升暗底可读性。"""
++    out = arr.astype(np.float32)
++    r, g, b, a = out[:, :, 0], out[:, :, 1], out[:, :, 2], out[:, :, 3]
++    luma = 0.299 * r + 0.587 * g + 0.114 * b
++    # 选中可见且偏亮/暖色的边框像素（避开深蓝黑内腔 luma < 45）
++    mask = (a > 60) & (luma >= 45) & ((r - b > 12) | (luma >= 75))
++    for ch in range(3):
++        out[:, :, ch] = np.where(mask, np.clip(out[:, :, ch] * factor, 0, 255), out[:, :, ch])
++    return out.astype(np.uint8)
++
++
++def _fix_modal_panel(arr: np.ndarray) -> np.ndarray:
++    """主模态金框/蓝框：左半边与底边完整，右半边被裁切 → 先左右镜像，再修齐顶边。"""
++    # 先取左半边镜像补齐右边框
++    sym = _mirror_lr_from_left(arr)
++    # 若底边比顶边更厚更完整，用底半边镜像到顶半边保证上下对称
++    h = sym.shape[0]
++    top_gold = np.mean(sym[:12, :, 0].astype(np.float32) - sym[:12, :, 2].astype(np.float32))
++    bot_gold = np.mean(sym[h - 12 :, :, 0].astype(np.float32) - sym[h - 12 :, :, 2].astype(np.float32))
++    if bot_gold > top_gold + 3.0:
++        sym = _mirror_quadrant_bl(arr)
++    return _boost_gold_rim(sym, 1.10)
++
++
++def _fix_header_banner(arr: np.ndarray) -> np.ndarray:
++    """标题横幅：裁掉左端孤立透明/尖刺区，再用右半边对称重建。"""
++    h, w, _ = arr.shape
++    alpha = arr[:, :, 3]
++    # 找到主矩形左起点（该列超过 70% 行不透明）
++    col_cov = (alpha > 40).mean(axis=0)
++    solid_cols = np.where(col_cov > 0.70)[0]
++    if len(solid_cols) > 20:
++        x0 = int(solid_cols[0])
++        cropped = arr[:, x0:]
++        # 缩放回原始宽度并从右半边镜像保证两端一致
++        pil_crop = Image.fromarray(cropped, "RGBA").resize((w, h), Image.Resampling.LANCZOS)
++        sym = np.array(pil_crop)
++        half = w // 2
++        sym[:, :half] = sym[:, w - half :][:, ::-1]
++        return _boost_gold_rim(sym, 1.10)
++    return _mirror_lr_from_left(arr)
++
++
++def _fix_dialogue_card(arr: np.ndarray, is_hover: bool) -> np.ndarray:
++    """对话选项卡片：抹平左侧画死凹槽，镜像修复右边框，Hover 态叠加清晰左金竖条。"""
++    h, w, _ = arr.shape
++    # 先用中段干净内腔颜色（x=45%~55%, y=35%~65%）填充内部凹槽区域
++    cx0, cx1 = int(w * 0.45), int(w * 0.55)
++    cy0, cy1 = int(h * 0.35), int(h * 0.65)
++    cavity_col = np.median(arr[cy0:cy1, cx0:cx1].reshape(-1, 4), axis=0).astype(np.uint8)
++    cavity_col[3] = 255
++
++    # Hover 态源图左侧自带粗金竖条，若从左镜像会变成双侧粗条 → 改用干净的右半边镜像到左侧
++    if is_hover:
++        sym = arr.copy()
++        half = w // 2
++        sym[:, :half] = sym[:, w - half :][:, ::-1]
++    else:
++        sym = _mirror_lr_from_left(arr)
++
++    # 把内腔（避开四边 16px 边框）平滑填充，去除左侧画死凹槽的杂色
++    pad_x, pad_y = 18, 14
++    if h > pad_y * 2 + 4 and w > pad_x * 2 + 4:
++        sym[pad_y : h - pad_y, pad_x : w - pad_x] = cavity_col
++
++    sym = _boost_gold_rim(sym, 1.22 if is_hover else 1.18)
++
++    if is_hover:
++        # 仅左侧内嵌 5px 哑金亮条（悬停视觉焦点清晰，右侧保持对称细金边）
++        bar_x0, bar_x1 = 6, 11
++        bar_y0, bar_y1 = 12, h - 12
++        sym[bar_y0:bar_y1, bar_x0:bar_x1] = np.array([240, 198, 86, 255], dtype=np.uint8)
++    return sym
++
++
++def _fix_bar_track_hollow(arr: np.ndarray) -> np.ndarray:
++    """条槽：先四象限对称，再把内腔深色区域镂空（Alpha=0）以便顶层叠框永不吞边。"""
++    sym = _mirror_quadrant_tl(arr)
++    sym = _boost_gold_rim(sym, 1.18)
++    h, w, _ = sym.shape
++    r, g, b, a = sym[:, :, 0].astype(np.float32), sym[:, :, 1].astype(np.float32), sym[:, :, 2].astype(np.float32), sym[:, :, 3]
++    luma = 0.299 * r + 0.587 * g + 0.114 * b
++    # 仅在内腔盒内镂空暗像素（保留四周至少 12% 高度与 24px 端帽边框）
++    iy0, iy1 = max(6, int(h * 0.24)), min(h - 6, int(h * 0.76))
++    ix0, ix1 = max(14, int(w * 0.08)), min(w - 14, int(w * 0.92))
++    cavity = np.zeros((h, w), dtype=bool)
++    cavity[iy0:iy1, ix0:ix1] = True
++    # 暗像素（非金色边框）设为透明
++    dark_inside = cavity & (luma < 68) & ((r - b) < 22)
++    sym[dark_inside, 3] = 0
++    return sym
++
++
++def _fix_generic_sym(arr: np.ndarray, boost: float = 1.18) -> np.ndarray:
++    """通用按钮/列表行/标签：左右镜像对称 + 边框提亮。"""
++    sym = _mirror_lr_from_left(arr)
++    return _boost_gold_rim(sym, boost)
++
++
++def _audit_symmetry(arr: np.ndarray) -> Tuple[float, float, bool]:
++    """检测左右边缘与上下边缘不透明覆盖率对称度。"""
++    h, w, _ = arr.shape
++    a = arr[:, :, 3] > 20
++    left_cov = a[:, :3].any(axis=1).mean()
++    right_cov = a[:, w - 3 :].any(axis=1).mean()
++    top_cov = a[:3, :].any(axis=0).mean()
++    bot_cov = a[h - 3 :, :].any(axis=0).mean()
++    lr_diff = abs(left_cov - right_cov)
++    tb_diff = abs(top_cov - bot_cov)
++    ok = (lr_diff <= 0.12) and (tb_diff <= 0.15)
++    return lr_diff, tb_diff, ok
++
++
++TASKS: List[Tuple[str, str]] = [
++    ("Chrome/UI_Panel_ModalGold.png", "modal"),
++    ("Chrome/UI_Panel_ModalBlue.png", "modal"),
++    ("Chrome/UI_Panel_HeaderBanner.png", "header"),
++    ("Chrome/UI_Panel_SubContainer.png", "quad"),
++    ("Chrome/UI_Panel_SideCard.png", "quad"),
++    ("Chrome/UI_Card_DialogueNormal.png", "card_normal"),
++    ("Chrome/UI_Card_DialogueHover.png", "card_hover"),
++    ("Chrome/UI_Row_ListCard.png", "sym_hi"),
++    ("Chrome/UI_Box_InfoCyan.png", "sym_hi"),
++    ("Chrome/UI_Box_AlertRed.png", "sym_hi"),
++    ("Controls/UI_Btn_PrimaryNormal.png", "sym_hi"),
++    ("Controls/UI_Btn_PrimaryHover.png", "sym_hi"),
++    ("Controls/UI_Btn_ActionPositive.png", "sym_hi"),
++    ("Controls/UI_Btn_DangerNormal.png", "sym_hi"),
++    ("Controls/UI_Btn_DangerHover.png", "sym_hi"),
++    ("Controls/UI_Tab_NavActive.png", "sym"),
++    ("Controls/UI_Tab_NavInactive.png", "sym"),
++    ("Controls/UI_Tab_FilterSelected.png", "sym"),
++    ("Controls/UI_Pill_Tag.png", "sym_hi"),
++    ("Controls/UI_Badge_HotkeySquare.png", "quad"),
++    ("HUD/UI_Bar_TrackFrame.png", "bar_hollow"),
++    ("HUD/UI_Compass_Track.png", "sym"),
++    ("HUD/UI_Prompt_FloatingBar.png", "sym_hi"),
++    ("HUD/UI_Toast_Notification.png", "sym_hi"),
++]
++
++
++def _render_preview(pairs: List[Tuple[str, Image.Image, Image.Image]]) -> None:
++    """输出修复前后对比图，便于人眼核验。"""
++    if not pairs:
++        return
++    col_w = 340
++    row_h = 120
++    pad = 16
++    w = pad * 3 + col_w * 2
++    h = pad + len(pairs) * (row_h + pad) + 32
++    canvas = Image.new("RGBA", (w, h), (22, 26, 34, 255))
++    draw = ImageDraw.Draw(canvas)
++    draw.text((pad, 8), "BEFORE (Original)", fill=(255, 160, 140, 255))
++    draw.text((pad * 2 + col_w, 8), "AFTER (Symmetry + Rim Boost / Hollow Track)", fill=(140, 255, 180, 255))
++
++    y = 32
++    for label, im_before, im_after in pairs:
++        for idx, im in enumerate((im_before, im_after)):
++            x = pad + idx * (col_w + pad)
++            # 浅灰棋盘背景方便看清透明与残缺边缘
++            draw.rectangle([x, y, x + col_w, y + row_h - 18], fill=(48, 52, 62, 255))
++            fit = im.copy()
++            fit.thumbnail((col_w - 12, row_h - 26), Image.Resampling.LANCZOS)
++            ox = x + (col_w - fit.width) // 2
++            oy = y + (row_h - 18 - fit.height) // 2
++            canvas.alpha_composite(fit, (ox, oy))
++        draw.text((pad, y + row_h - 16), label, fill=(210, 220, 235, 255))
++        y += row_h + pad
++
++    os.makedirs(os.path.dirname(PREVIEW_OUT), exist_ok=True)
++    canvas.save(PREVIEW_OUT)
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description="CausalWorld UI Chrome 对称重构与质检")
++    parser.add_argument("--dry-run", action="store_true", help="仅统计与质检，不写回 PNG")
++    parser.add_argument("--restore", action="store_true", help="从 _before_symfix 恢复原图")
++    args = parser.parse_args()
++
++    if args.restore:
++        if not os.path.exists(BACKUP_DIR):
++            print("[SymFix] 未找到备份目录:", BACKUP_DIR)
++            return 1
++        restored = 0
++        for rel_path, _ in TASKS:
++            bak = os.path.join(BACKUP_DIR, rel_path)
++            dst = os.path.join(UI_ROOT, rel_path)
++            if os.path.exists(bak):
++                shutil.copy2(bak, dst)
++                restored += 1
++        print(f"[SymFix] 已恢复 {restored} 件原图")
++        return 0
++
++    preview_keys = {
++        "Chrome/UI_Panel_ModalGold.png",
++        "Chrome/UI_Panel_HeaderBanner.png",
++        "Chrome/UI_Card_DialogueNormal.png",
++        "Chrome/UI_Card_DialogueHover.png",
++        "Controls/UI_Btn_PrimaryNormal.png",
++        "HUD/UI_Bar_TrackFrame.png",
++    }
++    preview_pairs: List[Tuple[str, Image.Image, Image.Image]] = []
++
++    passed = 0
++    failed = 0
++    for rel_path, mode in TASKS:
++        dst = os.path.join(UI_ROOT, rel_path)
++        if not os.path.exists(dst):
++            print(f"[SymFix] 跳过缺失文件: {rel_path}")
++            continue
++        src = _ensure_backup(rel_path) if not args.dry_run else (
++            os.path.join(BACKUP_DIR, rel_path) if os.path.exists(os.path.join(BACKUP_DIR, rel_path)) else dst
++        )
++        im_orig = Image.open(src).convert("RGBA")
++        arr = np.array(im_orig)
++
++        if mode == "modal":
++            repaired = _fix_modal_panel(arr)
++        elif mode == "header":
++            repaired = _fix_header_banner(arr)
++        elif mode == "quad":
++            repaired = _boost_gold_rim(_mirror_quadrant_tl(arr), 1.15)
++        elif mode == "card_normal":
++            repaired = _fix_dialogue_card(arr, is_hover=False)
++        elif mode == "card_hover":
++            repaired = _fix_dialogue_card(arr, is_hover=True)
++        elif mode == "bar_hollow":
++            repaired = _fix_bar_track_hollow(arr)
++        elif mode == "sym_hi":
++            repaired = _fix_generic_sym(arr, boost=1.22)
++        else:
++            repaired = _fix_generic_sym(arr, boost=1.12)
++
++        lr_diff, tb_diff, ok = _audit_symmetry(repaired)
++        status = "PASS" if ok else "WARN"
++        if ok:
++            passed += 1
++        else:
++            failed += 1
++        print(f"[{status}] {rel_path:38s} mode={mode:11s} lr_diff={lr_diff:.3f} tb_diff={tb_diff:.3f}")
++
++        im_new = Image.fromarray(repaired, "RGBA")
++        if not args.dry_run:
++            im_new.save(dst)
++        if rel_path in preview_keys:
++            preview_pairs.append((rel_path, im_orig, im_new))
++
++    if not args.dry_run:
++        _render_preview(preview_pairs)
++        print(f"[SymFix] 对比预览已生成: {PREVIEW_OUT}")
++
++    print(f"[SymFix] 完成: PASS={passed}, WARN={failed}, Total={passed + failed}")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/Source/CausalWorld/Private/Core/CWHUD.cpp b/Source/CausalWorld/Private/Core/CWHUD.cpp
+index 746eef8..44bf0ef 100644
+--- a/Source/CausalWorld/Private/Core/CWHUD.cpp
++++ b/Source/CausalWorld/Private/Core/CWHUD.cpp
+@@ -168,7 +168,7 @@ bool ACWHUD::DrawUIKitTexture(FName AssetId, float X, float Y, float W, float H,
+ }
+ 
+ bool ACWHUD::DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
+-	const FLinearColor& Tint)
++	const FLinearColor& Tint, float MaxCornerPx)
+ {
+ 	UTexture2D* Texture = UIKitTexture(AssetId);
+ 	if (!Texture || W <= 0.0f || H <= 0.0f)
+@@ -189,15 +189,18 @@ bool ACWHUD::DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
+ 	}
+ 
+ 	// 九宫格几何：**角块统一缩放**（受限于较短边方向），边条只沿自身长度拉伸。
+-	// 关键点：若按横向/纵向各自的缩放率去算边距（UMG Box 的默认做法），
+-	// 45° 斜切角会变成 74×32 这类不等比形状 —— 这就是"窗框/按钮边角被拉歪"的根因。
+-	// 这里让四角始终以同一缩放率 S 绘制，宽高比与源图一致，斜切角、端帽、角饰都不变形。
+ 	const float ScaleX = W / TexW;
+ 	const float ScaleY = H / TexH;
+ 	float CornerScale = FMath::Min(ScaleX, ScaleY);
+-	// 上限 1.0：角饰/斜切角**永不放大**，保证"形状与原始像素一致"，
+-	// 同时避免大窗（如 1060×620 档案面板）把 39px 角块撑到 65px 盖住首行内容。
+ 	CornerScale = FMath::Clamp(CornerScale, 0.02f, 1.0f);
++
++	// 视觉像素上限：让宽屏大窗与窄高菜单保持一致的边框视觉厚度
++	const float MaxMarginSrc = FMath::Max(FMath::Max(Margins.X, Margins.Z), FMath::Max(Margins.Y, Margins.W));
++	if (MaxCornerPx > 0.0f && MaxMarginSrc > 0.0f)
++	{
++		CornerScale = FMath::Min(CornerScale, MaxCornerPx / MaxMarginSrc);
++	}
++
+ 	// 保护：四边边距合计不得超过 90%，否则小控件会退化成"只有四个角"
+ 	if (Margins.X + Margins.Z > 0.0f)
+ 	{
+@@ -285,26 +288,60 @@ bool ACWHUD::DrawUIKitIconSize(FName AssetId, float X, float Y, float Size,
+ bool ACWHUD::DrawUIKitBar(FName TrackId, FName FillId, float X, float Y, float W, float H,
+ 	float Percent, const FLinearColor& FillTint)
+ {
+-	if (!DrawUIKitBrush(TrackId, X, Y, W, H))
++	if (!HasUIKitTexture(TrackId))
+ 	{
+ 		return false;
+ 	}
+ 
++	// 1. 深色内腔底色（配合 rebuild_uikit_chrome.py 镂空后的 TrackFrame）
++	const float InsetX = FMath::Clamp(H * 0.28f, 3.0f, 6.0f);
++	const float InsetY = FMath::Clamp(H * 0.22f, 2.0f, 4.0f);
++	const float InnerW = FMath::Max(2.0f, W - InsetX * 2.0f);
++	const float InnerH = FMath::Max(2.0f, H - InsetY * 2.0f);
++	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.94f), X + InsetX, Y + InsetY, InnerW, InnerH);
++
++	// 2. 进度填充层（置于边框之下，满血/满耐力永不吞边）
+ 	const float ClampedPct = FMath::Clamp(Percent, 0.0f, 1.0f);
+ 	if (ClampedPct > 0.001f)
+ 	{
+-		// 填充条内缩 2px 并留出端头，避免盖住底槽的金色端帽
+-		const float Inset = 2.0f;
+-		const float FillW = FMath::Max(4.0f, (W - Inset * 2.0f) * ClampedPct);
+-		// 填充条也走九宫格：进度很短时端头的 45° 斜切不会被压成一条竖线
+-		if (!DrawUIKitBrush(FillId, X + Inset, Y + Inset, FillW, FMath::Max(2.0f, H - Inset * 2.0f), FillTint))
++		const float FillW = FMath::Max(2.0f, InnerW * ClampedPct);
++		if (!DrawUIKitBrush(FillId, X + InsetX, Y + InsetY, FillW, InnerH, FillTint))
+ 		{
+-			DrawRect(FillTint, X, Y, W * ClampedPct, H);
++			DrawRect(FillTint, X + InsetX, Y + InsetY, FillW, InnerH);
+ 		}
+ 	}
++
++	// 3. 顶层叠加镂空金框底槽，确保四边与端帽始终清晰锐利
++	DrawUIKitBrush(TrackId, X, Y, W, H, FLinearColor::White, FMath::Min(14.0f, H * 0.9f));
+ 	return true;
+ }
+ 
++void ACWHUD::DrawUIKitTagPill(const FString& Label, const FLinearColor& TextColor,
++	float RightX, float CenterY, float Height, float Scale, float MinWidth)
++{
++	if (Label.IsEmpty())
++	{
++		return;
++	}
++	float TextW = 0.0f;
++	float TextH = 0.0f;
++	GetTextSize(Label, TextW, TextH, nullptr, Scale);
++	const float PillW = FMath::Max(MinWidth, TextW + 22.0f);
++	const float PillX = RightX - PillW;
++	const float PillY = CenterY - Height * 0.5f;
++
++	if (!DrawUIKitBrush(TEXT("UI_Pill_Tag"), PillX, PillY, PillW, Height, FLinearColor::White, 12.0f))
++	{
++		DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.88f), PillX, PillY, PillW, Height);
++		DrawLine(PillX, PillY, PillX + PillW, PillY, TextColor, 1.0f);
++		DrawLine(PillX, PillY + Height, PillX + PillW, PillY + Height, TextColor, 1.0f);
++	}
++
++	const float TextX = PillX + (PillW - TextW) * 0.5f;
++	const float TextY = PillY + FMath::Max(1.0f, (Height - TextH) * 0.5f);
++	DrawText(Label, TextColor, TextX, TextY, nullptr, Scale);
++}
++
+ int32 ACWHUD::DrawWrappedText(
+ 	const FString& InText,
+ 	const FLinearColor& Color,
+diff --git a/Source/CausalWorld/Private/Core/HUD/CWHUDCharacterSheetOverlay.cpp b/Source/CausalWorld/Private/Core/HUD/CWHUDCharacterSheetOverlay.cpp
+index c05ba66..1278805 100644
+--- a/Source/CausalWorld/Private/Core/HUD/CWHUDCharacterSheetOverlay.cpp
++++ b/Source/CausalWorld/Private/Core/HUD/CWHUDCharacterSheetOverlay.cpp
+@@ -3,6 +3,7 @@
+ #include "Core/HUD/CWHUDCharacterSheetOverlay.h"
+ 
+ #include "UI/CWUIKitMap.h"
++#include "UI/CWUITheme.h"
+ #include "Core/CWHUD.h"
+ #include "UI/CWCharacterSheetWidget.h"
+ #include "Character/CWCharacter.h"
+@@ -115,38 +116,39 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
+ 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
+ 
+-	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.94f);
+-	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
+-	const FLinearColor SubPanelBg(0.016f, 0.022f, 0.036f, 0.94f);
+-	const FLinearColor CyanAccent(0.38f, 0.86f, 1.0f, 1.0f);
++	const FLinearColor GoldBorder = CWUITheme::GoldBorder;
++	const FLinearColor GoldTitle = CWUITheme::GoldTitle;
++	const FLinearColor SubPanelBg = CWUITheme::FallbackSubBg;
++	const FLinearColor CyanAccent = CWUITheme::CyanAccent;
++
++	const float HeaderH = 46.0f;
++	const FCWModalChromeLayout Layout = FCWModalChromeLayout::Build(ModalX, ModalY, ModalW, ModalH, HeaderH, 24.0f, 24.0f, 44.0f);
+ 
+ 	// 1. 全屏暗角与主体框体
+-	HUD->DrawRect(FLinearColor(0.005f, 0.008f, 0.015f, 0.65f), 0.f, 0.f, ScreenWidth, ScreenHeight);
+-	// 1. 主窗框：2D-11 九宫格；缺图回退纯色 + 四边线
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
++	HUD->DrawRect(CWUITheme::ScreenScrim, 0.f, 0.f, ScreenWidth, ScreenHeight);
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
+ 	{
+ 		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.82f), ModalX + 7.0f, ModalY + 7.0f, ModalW, ModalH);
+-		HUD->DrawRect(FLinearColor(0.024f, 0.031f, 0.048f, 0.98f), ModalX, ModalY, ModalW, ModalH);
++		HUD->DrawRect(CWUITheme::FallbackPanelBg, ModalX, ModalY, ModalW, ModalH);
+ 		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+ 		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+ 		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+ 		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+ 	}
+ 
+-	// 2. 顶部导航栏：2D-11 HeaderBanner + 2D-13 页签两态
+-	const float HeaderH = 48.0f;
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 12.0f, ModalY + 2.0f, ModalW - 24.0f, HeaderH - 2.0f))
++	// 2. 顶部导航栏（内嵌于安全区，不压左右角饰）
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH, CWUITheme::SpriteNormal, 14.0f))
+ 	{
+-		HUD->DrawRect(FLinearColor(0.042f, 0.058f, 0.092f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+-		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
++		HUD->DrawRect(FLinearColor(0.042f, 0.058f, 0.092f, 0.98f), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH);
++		HUD->DrawLine(Layout.BannerX, Layout.BannerY + Layout.BannerH, Layout.BannerX + Layout.BannerW, Layout.BannerY + Layout.BannerH, GoldBorder, 1.5f);
+ 	}
+ 
+-	// 角色档案 Active Tab Pill
+-	const float CharTabX = ModalX + 46.0f;
+-	const float TabY = ModalY + 9.0f;
++	// 角色档案 Active Tab Pill（从 HeaderLeftX 起排，彻底避开左上金角）
++	const float CharTabX = Layout.HeaderLeftX;
++	const float TabH = 28.0f;
++	const float TabY = Layout.BannerY + (Layout.BannerH - TabH) * 0.5f;
+ 	const float TabW = 166.0f;
+-	const float TabH = 30.0f;
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Tab_NavActive"), CharTabX, TabY, TabW, TabH))
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Tab_NavActive"), CharTabX, TabY, TabW, TabH, CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
+ 	{
+ 		HUD->DrawRect(FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), CharTabX, TabY, TabW, TabH);
+ 		HUD->DrawLine(CharTabX, TabY, CharTabX + TabW, TabY, GoldTitle, 1.6f);
+@@ -163,13 +165,13 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 	}
+ 	HUD->DrawText(TEXT("切换：随身行囊 [I]"), FLinearColor(0.80f, 0.86f, 0.94f), InvTabX + 16.0f, TabY + 7.0f, nullptr, 0.94f);
+ 
+-	// 关闭按钮
++	// 关闭按钮（右对齐于 HeaderRightX）
+ 	const float CloseW = 108.0f;
+-	const float CloseH = 30.0f;
+-	const float CloseX = ModalX + ModalW - CloseW - 46.0f;
++	const float CloseH = TabH;
++	const float CloseX = Layout.HeaderRightX - CloseW;
+ 	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, TabY), FVector2D(CloseX + CloseW, TabY + CloseH));
+ 	const FName CloseSkin = HUD->bCloseButtonHovered ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal"));
+-	if (!HUD->DrawUIKitBrush(CloseSkin, CloseX, TabY, CloseW, CloseH))
++	if (!HUD->DrawUIKitBrush(CloseSkin, CloseX, TabY, CloseW, CloseH, HUD->bCloseButtonHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
+ 	{
+ 		HUD->DrawRect(HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.92f), CloseX, TabY, CloseW, CloseH);
+ 	}
+@@ -201,28 +203,32 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 	HUD->DrawText(FString::Printf(TEXT("LV.%d  流浪调查者   ·   经验 %d / %d"), Stats->CharacterLevel, Stats->CurrentXP, MaxXP),
+ 		GoldTitle, InvTabX + TabW + 32.0f, TabY + 6.0f, nullptr, 0.95f);
+ 
+-	const float BodyY = ModalY + HeaderH + 14.0f;
+-	const float ColH = ModalH - HeaderH - 44.0f;
++	const float BodyY = Layout.ContentY;
++	const float ColH = Layout.ContentH;
+ 
+ 	// ==============================================================
+ 	// 左栏 (Width: 274px): 角色立绘徽记 + 生存资源槽 + 战斗衍生概览
+ 	// ==============================================================
+-	const float LeftX = ModalX + 18.0f;
+-	const float LeftW = 274.0f;
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_SubContainer"), LeftX, BodyY, LeftW, ColH, SubPanelBg))
++	const float LeftX = Layout.ContentX;
++	const float LeftW = 272.0f;
++	// 重要：DrawUIKitBrush 必须传 SpriteNormal（不可传深色 SubPanelBg 压黑纹理）
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_SubContainer"), LeftX, BodyY, LeftW, ColH, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
+ 	{
+ 		HUD->DrawRect(SubPanelBg, LeftX, BodyY, LeftW, ColH);
+ 		HUD->DrawLine(LeftX, BodyY, LeftX + LeftW, BodyY, GoldBorder, 1.2f);
+ 	}
+ 
+-	// 角色徽章与肖像占位框
+-	const float CrestX = LeftX + 16.0f;
+-	const float CrestY = BodyY + 14.0f;
+-	const float CrestW = LeftW - 32.0f;
+-	const float CrestH = 122.0f;
+-	HUD->DrawRect(FLinearColor(0.04f, 0.055f, 0.088f, 0.95f), CrestX, CrestY, CrestW, CrestH);
+-	HUD->DrawLine(CrestX, CrestY, CrestX + CrestW, CrestY, GoldBorder, 1.0f);
+-	HUD->DrawLine(CrestX, CrestY + CrestH, CrestX + CrestW, CrestY + CrestH, GoldBorder, 1.0f);
++	// 角色徽章与肖像卡片（统一走 UI_Row_ListCard）
++	const float CrestX = LeftX + 14.0f;
++	const float CrestY = BodyY + 12.0f;
++	const float CrestW = LeftW - 28.0f;
++	const float CrestH = 114.0f;
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CrestX, CrestY, CrestW, CrestH, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
++	{
++		HUD->DrawRect(FLinearColor(0.04f, 0.055f, 0.088f, 0.95f), CrestX, CrestY, CrestW, CrestH);
++		HUD->DrawLine(CrestX, CrestY, CrestX + CrestW, CrestY, GoldBorder, 1.0f);
++		HUD->DrawLine(CrestX, CrestY + CrestH, CrestX + CrestW, CrestY + CrestH, GoldBorder, 1.0f);
++	}
+ 
+ 	// 纹章圆盾框占位符
+ 	const float AvatarSize = 68.0f;
+@@ -249,10 +255,9 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 		HUD->DrawLine(AvatarX, AvatarY, AvatarX, AvatarY + AvatarSize, GoldTitle, 1.6f);
+ 		HUD->DrawLine(AvatarX + AvatarSize, AvatarY, AvatarX + AvatarSize, AvatarY + AvatarSize, GoldTitle, 1.6f);
+ 	}
+-	// 主角为中立行旅，用中立徽章锚定阵营色
+-	HUD->DrawUIKitIconSize(TEXT("UI_Fac_Neutral"), AvatarX + AvatarSize - 20.0f, AvatarY + AvatarSize - 20.0f, 20.0f);
+-
++	// 中立徽章放在角色名称右侧，不遮挡人物立绘肩部
+ 	HUD->DrawText(TEXT("无名旅人"), GoldTitle, AvatarX + AvatarSize + 14.0f, AvatarY + 4.0f, nullptr, 1.12f);
++	HUD->DrawUIKitIconSize(TEXT("UI_Fac_Neutral"), CrestX + CrestW - 26.0f, AvatarY + 2.0f, 18.0f);
+ 	HUD->DrawText(FString::Printf(TEXT("等阶: Lv.%d 调查者"), Stats->CharacterLevel), FLinearColor(0.82f, 0.88f, 0.96f), AvatarX + AvatarSize + 14.0f, AvatarY + 30.0f, nullptr, 0.84f);
+ 	const int32 CoinsCount = WS ? WS->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins"))) : 0;
+ 	HUD->DrawText(FString::Printf(TEXT("随身银币: %d 枚"), CoinsCount), FLinearColor(0.95f, 0.82f, 0.35f), AvatarX + AvatarSize + 14.0f, AvatarY + 50.0f, nullptr, 0.82f);
+@@ -280,10 +285,10 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 		LeftY += 20.0f;
+ 	};
+ 
+-	DrawVitalBar(TEXT("生命值 (HP)"), TEXT("HP"), Stats->CurrentHealth, Stats->GetMaxHealth(), TEXT(""), FLinearColor(0.84f, 0.22f, 0.24f));
+-	DrawVitalBar(TEXT("行动力 / 耐力 (AP)"), TEXT("AP"), Stats->CurrentActionPoints, Stats->GetMaxActionPoints(), TEXT(""), FLinearColor(0.22f, 0.78f, 0.45f));
++	DrawVitalBar(TEXT("生命值 (HP)"), TEXT("HP"), Stats->CurrentHealth, Stats->GetMaxHealth(), TEXT(""), CWUITheme::VitalHP);
++	DrawVitalBar(TEXT("行动力 / 耐力 (AP)"), TEXT("AP"), Stats->CurrentActionPoints, Stats->GetMaxActionPoints(), TEXT(""), CWUITheme::VitalAP);
+ 	DrawVitalBar(TEXT("行囊负重"), TEXT("Carry"), Stats->CurrentCarryWeight, Stats->GetMaxCarryWeight(), TEXT("kg"),
+-		Stats->IsOverencumbered() ? FLinearColor(0.95f, 0.25f, 0.25f) : FLinearColor(0.86f, 0.68f, 0.24f));
++		Stats->IsOverencumbered() ? CWUITheme::VitalDanger : CWUITheme::VitalCarry);
+ 
+ 	LeftY += 6.0f;
+ 	HUD->DrawLine(CrestX, LeftY, CrestX + CrestW, LeftY, FLinearColor(0.25f, 0.35f, 0.48f, 0.6f), 1.0f);
+@@ -304,26 +309,33 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 	{
+ 		GuardBounty = WS->GetBounty(FName(TEXT("Player")));
+ 	}
+-	HUD->DrawRect(GuardBounty > 0 ? FLinearColor(0.22f, 0.05f, 0.06f, 0.90f) : FLinearColor(0.05f, 0.11f, 0.14f, 0.90f), CrestX, LeftY, CrestW, 56.0f);
+-	HUD->DrawLine(CrestX, LeftY, CrestX + CrestW, LeftY, GuardBounty > 0 ? FLinearColor(0.95f, 0.30f, 0.30f) : FLinearColor(0.30f, 0.72f, 0.85f), 1.0f);
++	const FName RepBoxAsset = GuardBounty > 0 ? FName(TEXT("UI_Box_AlertRed")) : FName(TEXT("UI_Box_InfoCyan"));
++	if (!HUD->DrawUIKitBrush(RepBoxAsset, CrestX, LeftY, CrestW, 56.0f, CWUITheme::SpriteNormal, 12.0f))
++	{
++		HUD->DrawRect(GuardBounty > 0 ? FLinearColor(0.22f, 0.05f, 0.06f, 0.90f) : FLinearColor(0.05f, 0.11f, 0.14f, 0.90f), CrestX, LeftY, CrestW, 56.0f);
++		HUD->DrawLine(CrestX, LeftY, CrestX + CrestW, LeftY, GuardBounty > 0 ? FLinearColor(0.95f, 0.30f, 0.30f) : FLinearColor(0.30f, 0.72f, 0.85f), 1.0f);
++	}
+ 	HUD->DrawText(GuardBounty > 0 ? TEXT("通缉警示 · 法网追查") : TEXT("地区声誉 · 清白良民"),
+ 		GuardBounty > 0 ? FLinearColor(1.0f, 0.42f, 0.42f) : CyanAccent, CrestX + 10.0f, LeftY + 8.0f, nullptr, 0.88f);
+ 	HUD->DrawText(GuardBounty > 0 ? FString::Printf(TEXT("当前悬赏金：%d 枚银币（遇卫兵易被盘查）"), GuardBounty) : TEXT("未有公开通缉悬赏，可自由出入公共区域。"),
+ 		FLinearColor(0.84f, 0.88f, 0.94f), CrestX + 10.0f, LeftY + 30.0f, nullptr, 0.78f);
+ 
+ 	// ==============================================================
+-	// 中栏 (Width: 382px): 7 维 S.P.E.C.I.A.L. 核心属性卡片
++	// 中栏 (Width: 378px): 7 维 S.P.E.C.I.A.L. 核心属性卡片
+ 	// ==============================================================
+-	const float MidX = LeftX + LeftW + 14.0f;
+-	const float MidW = 382.0f;
+-	HUD->DrawRect(SubPanelBg, MidX, BodyY, MidW, ColH);
+-	HUD->DrawLine(MidX, BodyY, MidX + MidW, BodyY, GoldBorder, 1.2f);
++	const float MidX = LeftX + LeftW + 12.0f;
++	const float MidW = 378.0f;
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_SubContainer"), MidX, BodyY, MidW, ColH, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
++	{
++		HUD->DrawRect(SubPanelBg, MidX, BodyY, MidW, ColH);
++		HUD->DrawLine(MidX, BodyY, MidX + MidW, BodyY, GoldBorder, 1.2f);
++	}
+ 
+ 	HUD->DrawText(TEXT("S.P.E.C.I.A.L. 天赋属性"), GoldTitle, MidX + 16.0f, BodyY + 12.0f, nullptr, 1.02f);
+ 	if (Stats->UnassignedStatPoints > 0)
+ 	{
+-		HUD->DrawRect(FLinearColor(0.55f, 0.40f, 0.10f, 0.95f), MidX + MidW - 140.0f, BodyY + 10.0f, 124.0f, 22.0f);
+-		HUD->DrawText(FString::Printf(TEXT("待分配属性点: %d"), Stats->UnassignedStatPoints), GoldTitle, MidX + MidW - 130.0f, BodyY + 12.0f, nullptr, 0.82f);
++		HUD->DrawUIKitTagPill(FString::Printf(TEXT("待分配属性点: %d"), Stats->UnassignedStatPoints),
++			GoldTitle, MidX + MidW - 14.0f, BodyY + 21.0f, 22.0f, 0.80f, 118.0f);
+ 	}
+ 	else
+ 	{
+@@ -353,14 +365,17 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 		FString::Printf(TEXT("暴击几率 %.1f%% · 偷窃/投骰运气"), Stats->GetCriticalChance())
+ 	};
+ 
+-	float SpecY = BodyY + 46.0f;
+-	const float CardH = 66.0f;
++	float SpecY = BodyY + 42.0f;
++	const float CardH = 60.0f;
+ 	for (int32 i = 0; i < 7; ++i)
+ 	{
+ 		const float CX = MidX + 14.0f;
+ 		const float CW = MidW - 28.0f;
+-		HUD->DrawRect(FLinearColor(0.032f, 0.044f, 0.068f, 0.92f), CX, SpecY, CW, CardH);
+-		HUD->DrawLine(CX, SpecY, CX + CW, SpecY, FLinearColor(0.24f, 0.30f, 0.42f, 0.8f), 1.0f);
++		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CX, SpecY, CW, CardH, CWUITheme::SpriteNormal, 12.0f))
++		{
++			HUD->DrawRect(CWUITheme::FallbackCardBg, CX, SpecY, CW, CardH);
++			HUD->DrawLine(CX, SpecY, CX + CW, SpecY, FLinearColor(0.24f, 0.30f, 0.42f, 0.8f), 1.0f);
++		}
+ 
+ 		// 左侧 SPECIAL 属性图标（2D-07）；缺图回退字母方章
+ 		if (!HUD->DrawUIKitIconSize(CWUIKitMap::AttributeIcon(AttrCodes[i][0]), CX + 8.0f, SpecY + 10.0f, 34.0f))
+@@ -391,37 +406,44 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 		}
+ 
+ 		// 效果说明
+-		HUD->DrawText(AttrEffects[i], FLinearColor(0.68f, 0.76f, 0.86f), CX + 52.0f, SpecY + 44.0f, nullptr, 0.76f);
++		HUD->DrawText(AttrEffects[i], CWUITheme::TextSecondary, CX + 52.0f, SpecY + 41.0f, nullptr, 0.74f);
+ 
+-		// [+] 加点按钮
++		// [+] 加点按钮（统一走 UI_Btn_ActionPositive）
+ 		if (Stats->UnassignedStatPoints > 0 && AttrVals[i] < 10)
+ 		{
+-			const float BtnW = 46.0f;
++			const float BtnW = 52.0f;
+ 			const float BtnH = 22.0f;
+ 			const float BtnX = CX + CW - BtnW - 8.0f;
+-			const float BtnY = SpecY + 24.0f;
++			const float BtnY = SpecY + 20.0f;
+ 			HUD->StatPlusButtonRects.Add(AttrKeys[i], FBox2D(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH)));
+ 			const bool bHov = (HUD->HoveredStatPlusName == AttrKeys[i]);
+-			HUD->DrawRect(bHov ? FLinearColor(0.95f, 0.75f, 0.15f, 0.98f) : FLinearColor(0.26f, 0.38f, 0.14f, 0.92f), BtnX, BtnY, BtnW, BtnH);
+-			HUD->DrawText(TEXT("+提升"), FLinearColor::White, BtnX + 6.0f, BtnY + 3.0f, nullptr, 0.76f);
++			const FName PlusSkin = bHov ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_ActionPositive"));
++			if (!HUD->DrawUIKitBrush(PlusSkin, BtnX, BtnY, BtnW, BtnH, bHov ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
++			{
++				HUD->DrawRect(bHov ? FLinearColor(0.95f, 0.75f, 0.15f, 0.98f) : FLinearColor(0.26f, 0.38f, 0.14f, 0.92f), BtnX, BtnY, BtnW, BtnH);
++			}
++			HUD->DrawText(TEXT("+提升"), bHov ? GoldTitle : CWUITheme::TextPrimary, BtnX + 8.0f, BtnY + 3.0f, nullptr, 0.76f);
+ 		}
+ 
+-		SpecY += CardH + 6.0f;
++		SpecY += CardH + 5.0f;
+ 	}
+ 
+ 	// ==============================================================
+-	// 右栏 (Width: 356px): 7 大派生技能与经验特质记录
++	// 右栏: 7 大派生技能与经验特质记录
+ 	// ==============================================================
+-	const float RightX = MidX + MidW + 14.0f;
+-	const float RightW = ModalW - (RightX - ModalX) - 18.0f;
+-	HUD->DrawRect(SubPanelBg, RightX, BodyY, RightW, ColH);
+-	HUD->DrawLine(RightX, BodyY, RightX + RightW, BodyY, GoldBorder, 1.2f);
++	const float RightX = MidX + MidW + 12.0f;
++	const float RightW = (Layout.ContentX + Layout.ContentW) - RightX;
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_SubContainer"), RightX, BodyY, RightW, ColH, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
++	{
++		HUD->DrawRect(SubPanelBg, RightX, BodyY, RightW, ColH);
++		HUD->DrawLine(RightX, BodyY, RightX + RightW, BodyY, GoldBorder, 1.2f);
++	}
+ 
+ 	HUD->DrawText(TEXT("核心博弈与探索技能"), CyanAccent, RightX + 16.0f, BodyY + 12.0f, nullptr, 1.02f);
+ 	if (Stats->UnassignedSkillPoints > 0)
+ 	{
+-		HUD->DrawRect(FLinearColor(0.12f, 0.42f, 0.28f, 0.95f), RightX + RightW - 134.0f, BodyY + 10.0f, 118.0f, 22.0f);
+-		HUD->DrawText(FString::Printf(TEXT("技能点: %d"), Stats->UnassignedSkillPoints), FLinearColor(0.45f, 1.0f, 0.65f), RightX + RightW - 122.0f, BodyY + 12.0f, nullptr, 0.82f);
++		HUD->DrawUIKitTagPill(FString::Printf(TEXT("技能点: %d"), Stats->UnassignedSkillPoints),
++			FLinearColor(0.55f, 0.95f, 0.72f), RightX + RightW - 14.0f, BodyY + 21.0f, 22.0f, 0.80f, 88.0f);
+ 	}
+ 
+ 	const FName SkillKeys[] = {
+@@ -437,14 +459,14 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 		TEXT("主导属性：感知 [P] + 敏捷 [A]"), TEXT("主导属性：敏捷 [A] + 幸运 [L]"), TEXT("主导属性：力量 [S] + 敏捷 [A]"), TEXT("主导属性：感知 [P] + 智力 [I]")
+ 	};
+ 
+-	float SkY = BodyY + 46.0f;
+-	const float SkH = 54.0f;
++	float SkY = BodyY + 42.0f;
++	const float SkH = 51.0f;
+ 	for (int32 s = 0; s < 7; ++s)
+ 	{
+ 		const int32 SkVal = Stats->GetDerivedSkill(SkillKeys[s]);
+ 		const float SX = RightX + 14.0f;
+ 		const float SW = RightW - 28.0f;
+-		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), SX, SkY, SW, SkH))
++		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), SX, SkY, SW, SkH, CWUITheme::SpriteNormal, 12.0f))
+ 		{
+ 			HUD->DrawRect(FLinearColor(0.028f, 0.038f, 0.058f, 0.90f), SX, SkY, SW, SkH);
+ 		}
+@@ -459,32 +481,42 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 		HUD->DrawText(FString::Printf(TEXT("%d / 100"), SkVal), CyanAccent, SX + SW - 108.0f, SkY + 6.0f, nullptr, 0.86f);
+ 		HUD->DrawText(SkillFormulas[s], FLinearColor(0.56f, 0.64f, 0.74f), SkTextX, SkY + 25.0f, nullptr, 0.74f);
+ 
+-		const float BarW = SW - 74.0f;
++		const float BarW = SW - 76.0f;
+ 		const float Ratio = FMath::Clamp(static_cast<float>(SkVal) / 100.0f, 0.0f, 1.0f);
+-		HUD->DrawRect(FLinearColor(0.06f, 0.08f, 0.12f), SX + 10.0f, SkY + 42.0f, BarW, 6.0f);
+-		HUD->DrawRect(FLinearColor(0.28f, 0.76f, 0.92f), SX + 10.0f, SkY + 42.0f, BarW * Ratio, 6.0f);
++		if (!HUD->DrawUIKitBar(TEXT("UI_Bar_TrackFrame"), TEXT("UI_Bar_FillSegment"), SX + 10.0f, SkY + 38.0f, BarW, 8.0f, Ratio, CWUITheme::SkillFill))
++		{
++			HUD->DrawRect(FLinearColor(0.06f, 0.08f, 0.12f), SX + 10.0f, SkY + 38.0f, BarW, 8.0f);
++			HUD->DrawRect(CWUITheme::SkillFill, SX + 10.0f, SkY + 38.0f, BarW * Ratio, 8.0f);
++		}
+ 
+ 		if (Stats->UnassignedSkillPoints > 0 && SkVal < 100)
+ 		{
+-			const float BtnW = 46.0f;
++			const float BtnW = 52.0f;
+ 			const float BtnH = 22.0f;
+ 			const float BtnX = SX + SW - BtnW - 8.0f;
+-			const float BtnY = SkY + 18.0f;
++			const float BtnY = SkY + 15.0f;
+ 			HUD->SkillPlusButtonRects.Add(SkillKeys[s], FBox2D(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH)));
+ 			const bool bHov = (HUD->HoveredSkillPlusName == SkillKeys[s]);
+-			HUD->DrawRect(bHov ? FLinearColor(0.20f, 0.85f, 0.45f, 0.98f) : FLinearColor(0.12f, 0.36f, 0.25f, 0.92f), BtnX, BtnY, BtnW, BtnH);
+-			HUD->DrawText(TEXT("+提升"), FLinearColor::White, BtnX + 6.0f, BtnY + 3.0f, nullptr, 0.76f);
++			const FName PlusSkin = bHov ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_ActionPositive"));
++			if (!HUD->DrawUIKitBrush(PlusSkin, BtnX, BtnY, BtnW, BtnH, bHov ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
++			{
++				HUD->DrawRect(bHov ? FLinearColor(0.20f, 0.85f, 0.45f, 0.98f) : FLinearColor(0.12f, 0.36f, 0.25f, 0.92f), BtnX, BtnY, BtnW, BtnH);
++			}
++			HUD->DrawText(TEXT("+提升"), bHov ? GoldTitle : CWUITheme::TextPrimary, BtnX + 8.0f, BtnY + 3.0f, nullptr, 0.76f);
+ 		}
+ 
+-		SkY += SkH + 5.0f;
++		SkY += SkH + 4.0f;
+ 	}
+ 
+-	// 因果特质与已知专长摘要
+-	const float TraitY = SkY + 6.0f;
++	// 因果特质与已知专长摘要（统一走 UI_Row_ListCard）
++	const float TraitY = SkY + 4.0f;
+ 	const float TraitH = (BodyY + ColH) - TraitY - 10.0f;
+-	if (TraitH >= 50.0f)
++	if (TraitH >= 44.0f)
+ 	{
+-		HUD->DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.92f), RightX + 14.0f, TraitY, RightW - 28.0f, TraitH);
++		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), RightX + 14.0f, TraitY, RightW - 28.0f, TraitH, CWUITheme::SpriteNormal, 12.0f))
++		{
++			HUD->DrawRect(FLinearColor(0.04f, 0.05f, 0.08f, 0.92f), RightX + 14.0f, TraitY, RightW - 28.0f, TraitH);
++		}
+ 		HUD->DrawText(TEXT("◆ 已觉醒因果认知特质"), GoldTitle, RightX + 24.0f, TraitY + 8.0f, nullptr, 0.84f);
+ 		const bool bKnowsPoison = WS && WS->IsNPCBeliefTrue(FName(TEXT("Player")), FName(TEXT("Belief.Player.PoisonIsAconite")));
+ 		const bool bExonerated = WS && WS->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated")));
+@@ -497,6 +529,7 @@ void UCWHUDCharacterSheetOverlay::DrawCharacterSheetModal(ACWHUD* HUD, float Scr
+ 			RightX + 24.0f, TraitY + 30.0f, nullptr, 0.78f);
+ 	}
+ 
++	// 底部操作提示放在 Footer 安全区，与底部金边保持净空
+ 	HUD->DrawText(TEXT("[K] 关闭档案  ·  [I] 切换至随身行囊  ·  点击 [+提升] 分配成长点数"),
+-		FLinearColor(0.68f, 0.74f, 0.82f), ModalX + 20.0f, ModalY + ModalH - 22.0f, nullptr, 0.86f);
++		CWUITheme::TextSecondary, Layout.ContentX + 4.0f, Layout.FooterY, nullptr, 0.84f);
+ }
+diff --git a/Source/CausalWorld/Private/Core/HUD/CWHUDDialogueOverlay.cpp b/Source/CausalWorld/Private/Core/HUD/CWHUDDialogueOverlay.cpp
+index adebc90..6738df7 100644
+--- a/Source/CausalWorld/Private/Core/HUD/CWHUDDialogueOverlay.cpp
++++ b/Source/CausalWorld/Private/Core/HUD/CWHUDDialogueOverlay.cpp
+@@ -3,6 +3,7 @@
+ #include "Core/HUD/CWHUDDialogueOverlay.h"
+ 
+ #include "UI/CWUIKitMap.h"
++#include "UI/CWUITheme.h"
+ #include "Core/CWHUD.h"
+ #include "Dialogue/CWDialogueSession.h"
+ #include "Character/CWCharacter.h"
+@@ -671,26 +672,28 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
+ 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
+ 	const float ModalY = ScreenHeight - ModalH - 16.0f;
+ 
+-	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+-	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
++	const FLinearColor GoldBorder = CWUITheme::GoldBorder;
++	const FLinearColor GoldTitle = CWUITheme::GoldTitle;
+ 
+-	// 1. 主模态窗框体：2D-11 九宫格底板（黑曜石 + 哑金斜切角），缺图回退纯色矩形 + 四边线
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
++	const float HeaderH = 44.0f;
++	const FCWModalChromeLayout Layout = FCWModalChromeLayout::Build(ModalX, ModalY, ModalW, ModalH, HeaderH, 10.0f, 24.0f, 44.0f);
++
++	// 1. 主模态窗框体
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
+ 	{
+ 		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+-		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.95f), ModalX, ModalY, ModalW, ModalH);
++		HUD->DrawRect(CWUITheme::FallbackPanelBg, ModalX, ModalY, ModalW, ModalH);
+ 		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
+ 		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+ 		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
+ 		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
+ 	}
+ 
+-	// 2. 顶部标题横幅：2D-11 HeaderBanner；缺图回退深钢蓝条 + 底线
+-	const float HeaderH = 42.0f;
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 12.0f, ModalY + 2.0f, ModalW - 24.0f, HeaderH - 2.0f))
++	// 2. 顶部标题横幅（落入安全区，左右不压角饰）
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH, CWUITheme::SpriteNormal, 14.0f))
+ 	{
+-		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+-		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
++		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH);
++		HUD->DrawLine(Layout.BannerX, Layout.BannerY + Layout.BannerH, Layout.BannerX + Layout.BannerW, Layout.BannerY + Layout.BannerH, GoldBorder, 1.5f);
+ 	}
+ 
+ 	FString BadgeChar = TEXT("民");
+@@ -806,10 +809,10 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
+ 		CrestId = CWUIKitMap::CrestForBadgeChar(BadgeChar);
+ 	}
+ 
+-	const float PortraitSize = 34.0f;
+-	// 让开左上斜切角饰（9-slice 角块 1:1 绘制，39px），避免头像压在角饰上
+-	const float PortraitX = ModalX + 46.0f;
+-	const float PortraitY = ModalY + 6.0f;
++	// 头像垂直居中于顶栏横幅内，不压横幅底金线
++	const float PortraitSize = 30.0f;
++	const float PortraitX = Layout.HeaderLeftX;
++	const float PortraitY = Layout.BannerY + (Layout.BannerH - PortraitSize) * 0.5f;
+ 	bool bPortraitDrawn = false;
+ 	if (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC)
+ 	{
+@@ -817,78 +820,79 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
+ 			PortraitX, PortraitY, PortraitSize, PortraitSize);
+ 	}
+ 
+-	float HeaderTextX = ModalX + 52.0f;
++	float HeaderTextX = Layout.HeaderLeftX + 6.0f;
+ 	if (bPortraitDrawn)
+ 	{
+-		// 纹章压在头像右下角，作为阵营色锚点
+-		HUD->DrawUIKitIconSize(CrestId, PortraitX + PortraitSize - 12.0f, PortraitY + PortraitSize - 12.0f, 16.0f);
+-		HeaderTextX = PortraitX + PortraitSize + 14.0f;
++		HUD->DrawUIKitIconSize(CrestId, PortraitX + PortraitSize + 4.0f, PortraitY + (PortraitSize - 18.0f) * 0.5f, 18.0f);
++		HeaderTextX = PortraitX + PortraitSize + 28.0f;
+ 	}
+ 	else
+ 	{
+-		const bool bCrestTex = HUD->DrawUIKitIconSize(CrestId, ModalX + 46.0f, ModalY + 8.0f, 26.0f);
++		const bool bCrestTex = HUD->DrawUIKitIconSize(CrestId, PortraitX, Layout.BannerY + (Layout.BannerH - 24.0f) * 0.5f, 24.0f);
+ 		if (!bCrestTex)
+ 		{
+-			HUD->DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), ModalX + 46.0f, ModalY + 8.0f, 26.0f, 26.0f);
+-			HUD->DrawText(BadgeChar, FLinearColor::White, ModalX + 52.0f, ModalY + 11.0f, nullptr, 1.00f);
++			HUD->DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), PortraitX, Layout.BannerY + 9.0f, 24.0f, 24.0f);
++			HUD->DrawText(BadgeChar, FLinearColor::White, PortraitX + 5.0f, Layout.BannerY + 12.0f, nullptr, 0.96f);
+ 		}
+-		HeaderTextX = ModalX + 82.0f;
++		HeaderTextX = PortraitX + 34.0f;
+ 	}
+ 
+-	HUD->DrawText(DisplayTitle, GoldTitle, HeaderTextX, ModalY + 9.0f, nullptr, 1.22f);
++	HUD->DrawText(DisplayTitle, GoldTitle, HeaderTextX, Layout.BannerY + 11.0f, nullptr, 1.18f);
+ 
+-	// 情绪副标题：2D-08 情绪图标 + 文案（图标缺失则纯文字）
+-	float SubtitleX = ModalX + 290.0f;
++	// 情绪副标题：2D-08 情绪图标 + 文案
++	float SubtitleX = ModalX + 305.0f;
+ 	if (HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession && !bIsSceneInteractableMode)
+ 	{
+ 		const FName EmotionId = CWUIKitMap::EmotionIcon(HUD->CurrentDialogueNPC->DialogueSession->ActiveTopicEmotion);
+-		if (HUD->DrawUIKitIconSize(EmotionId, SubtitleX - 2.0f, ModalY + 12.0f, 18.0f))
++		if (HUD->DrawUIKitIconSize(EmotionId, SubtitleX - 2.0f, Layout.BannerY + 13.0f, 18.0f))
+ 		{
+ 			SubtitleX += 22.0f;
+ 		}
+ 	}
+-	HUD->DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), SubtitleX, ModalY + 12.0f, nullptr, 0.92f);
++	HUD->DrawText(SubtitleStr, CWUITheme::TextSecondary, SubtitleX, Layout.BannerY + 13.0f, nullptr, 0.90f);
+ 
+ 	const TArray<FCWDialogueHistoryEntry>& ActiveHistory = (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession)
+ 		? HUD->CurrentDialogueNPC->DialogueSession->ConversationHistory
+ 		: HUD->FallbackDialogueHistory;
+ 
+-	// History Transcript Toggle Button [📜 记录 (N)]
+-	const float HistW = 118.0f;
+-	const float HistH = 26.0f;
++	// History Transcript Toggle Button [记录 (N)]（统一换皮 UI_Btn_Primary* 并对齐 HeaderRightX）
++	const float HistW = 112.0f;
++	const float BtnH = 26.0f;
+ 	const float CloseW = 104.0f;
+-	const float HistX = ModalX + ModalW - CloseW - 14.0f - HistW - 10.0f;
+-	const float HistY = ModalY + 8.0f;
+-	HUD->DialogueHistoryToggleRect = FBox2D(FVector2D(HistX, HistY), FVector2D(HistX + HistW, HistY + HistH));
+-	HUD->DrawRect(HUD->bShowDialogueHistory ? FLinearColor(0.24f, 0.40f, 0.56f, 0.95f) : FLinearColor(0.08f, 0.11f, 0.17f, 0.92f), HistX, HistY, HistW, HistH);
+-	HUD->DrawLine(HistX, HistY, HistX + HistW, HistY, GoldBorder, 1.0f);
+-	HUD->DrawLine(HistX, HistY + HistH, HistX + HistW, HistY + HistH, GoldBorder, 1.0f);
+-	HUD->DrawText(FString::Printf(TEXT("记录 (%d)"), ActiveHistory.Num()), HUD->bShowDialogueHistory ? GoldTitle : FLinearColor(0.86f, 0.90f, 0.96f), HistX + 18.0f, HistY + 4.0f, nullptr, 0.86f);
+-
+-	// Interactive Close Button [✕ 离开 (Esc)]
+-	const float CloseH = 28.0f;
+-	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
+-	const float CloseY = ModalY + 7.0f;
+-	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
+-
+-	const FLinearColor CloseBgCol = HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
+-	const FLinearColor CloseBorderCol = HUD->bCloseButtonHovered ? FLinearColor(1.0f, 0.45f, 0.45f, 1.0f) : GoldBorder;
+-
+-	HUD->DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
+-	HUD->DrawLine(CloseX, CloseY, CloseX + CloseW, CloseY, CloseBorderCol, 1.0f);
+-	HUD->DrawLine(CloseX, CloseY + CloseH, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
+-	HUD->DrawLine(CloseX, CloseY, CloseX, CloseY + CloseH, CloseBorderCol, 1.0f);
+-	HUD->DrawLine(CloseX + CloseW, CloseY, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
+-	HUD->DrawText(TEXT("✕ 离开 [Esc]"), FLinearColor::White, CloseX + 12.0f, CloseY + 5.0f, nullptr, 0.90f);
++	const float BtnY = Layout.BannerY + (Layout.BannerH - BtnH) * 0.5f;
++	const float CloseX = Layout.HeaderRightX - CloseW;
++	const float HistX = CloseX - HistW - 8.0f;
++	HUD->DialogueHistoryToggleRect = FBox2D(FVector2D(HistX, BtnY), FVector2D(HistX + HistW, BtnY + BtnH));
++	const FName HistSkin = HUD->bShowDialogueHistory ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
++	if (!HUD->DrawUIKitBrush(HistSkin, HistX, BtnY, HistW, BtnH, CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
++	{
++		HUD->DrawRect(HUD->bShowDialogueHistory ? FLinearColor(0.24f, 0.40f, 0.56f, 0.95f) : FLinearColor(0.08f, 0.11f, 0.17f, 0.92f), HistX, BtnY, HistW, BtnH);
++		HUD->DrawLine(HistX, BtnY, HistX + HistW, BtnY, GoldBorder, 1.0f);
++		HUD->DrawLine(HistX, BtnY + BtnH, HistX + HistW, BtnY + BtnH, GoldBorder, 1.0f);
++	}
++	HUD->DrawText(FString::Printf(TEXT("记录 (%d)"), ActiveHistory.Num()), HUD->bShowDialogueHistory ? GoldTitle : CWUITheme::TextPrimary, HistX + 20.0f, BtnY + 4.0f, nullptr, 0.86f);
++
++	// Interactive Close Button [✕ 离开 [Esc]]（统一换皮 UI_Btn_Danger*）
++	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, BtnY), FVector2D(CloseX + CloseW, BtnY + BtnH));
++	const FName CloseSkin = HUD->bCloseButtonHovered ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal"));
++	if (!HUD->DrawUIKitBrush(CloseSkin, CloseX, BtnY, CloseW, BtnH, HUD->bCloseButtonHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
++	{
++		const FLinearColor CloseBgCol = HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
++		const FLinearColor CloseBorderCol = HUD->bCloseButtonHovered ? FLinearColor(1.0f, 0.45f, 0.45f, 1.0f) : GoldBorder;
++		HUD->DrawRect(CloseBgCol, CloseX, BtnY, CloseW, BtnH);
++		HUD->DrawLine(CloseX, BtnY, CloseX + CloseW, BtnY, CloseBorderCol, 1.0f);
++		HUD->DrawLine(CloseX, BtnY + BtnH, CloseX + CloseW, BtnY + BtnH, CloseBorderCol, 1.0f);
++	}
++	HUD->DrawText(TEXT("✕ 离开 [Esc]"), CWUITheme::TextPrimary, CloseX + 12.0f, BtnY + 4.0f, nullptr, 0.88f);
+ 
+ 	// ==============================================================
+ 	// 3. Full-Width Speech Bubble (Expanded Height + Optional Narrative Cue)
+ 	// ==============================================================
+-	const float ContentX = ModalX + 20.0f;
+-	const float ContentW = ModalW - 40.0f;
++	const float ContentX = Layout.ContentX;
++	const float ContentW = Layout.ContentW;
+ 
+-	const float SpeechBoxY = ModalY + 50.0f;
+-	const float SpeechBoxH = 152.0f;
++	const float SpeechBoxY = Layout.ContentY;
++	const float SpeechBoxH = 140.0f;
+ 	HUD->DialogueSpeechBoxRect = FBox2D(FVector2D(ContentX, SpeechBoxY), FVector2D(ContentX + ContentW, SpeechBoxY + SpeechBoxH));
+ 	HUD->DialogueHistoryUpRect = FBox2D();
+ 	HUD->DialogueHistoryDownRect = FBox2D();
+@@ -937,7 +941,10 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
+ 		return;
+ 	}
+ 
+-	HUD->DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), ContentX, SpeechBoxY, ContentW, SpeechBoxH);
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_SubContainer"), ContentX, SpeechBoxY, ContentW, SpeechBoxH, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
++	{
++		HUD->DrawRect(CWUITheme::FallbackSubBg, ContentX, SpeechBoxY, ContentW, SpeechBoxH);
++	}
+ 
+ 	FLinearColor AccentBarCol = GoldBorder;
+ 	FLinearColor TextCol = FLinearColor(0.95f, 0.96f, 0.98f);
+@@ -1105,9 +1112,9 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
+ 		const FLinearColor CardBg = bHovered ? FLinearColor(0.11f, 0.14f, 0.21f, 0.96f) : FLinearColor(0.045f, 0.060f, 0.090f, 0.88f);
+ 		const FLinearColor CardBorder = bHovered ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
+ 
+-		// 选项卡本体：2D-12 常态 / 悬停两态（悬停态自带左侧亮金竖条）；缺图回退纯色 + 四边线
++		// 选项卡本体：必须传 SpriteNormal / SpriteHover，不可传入深色 CardBg 导致纹理压黑
+ 		const FName CardAsset = bHovered ? FName(TEXT("UI_Card_DialogueHover")) : FName(TEXT("UI_Card_DialogueNormal"));
+-		if (!HUD->DrawUIKitBrush(CardAsset, CardX, CardY, CardW, CardH, CardBg))
++		if (!HUD->DrawUIKitBrush(CardAsset, CardX, CardY, CardW, CardH, bHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
+ 		{
+ 			HUD->DrawRect(CardBg, CardX, CardY, CardW, CardH);
+ 			HUD->DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 1.8f : 1.0f);
+@@ -1214,14 +1221,8 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
+ 
+ 		if (!TagStr.IsEmpty())
+ 		{
+-			const float PillW = 86.0f;
+-			const float PillH = 24.0f;
+-			const float PillX = CardX + CardW - PillW - 12.0f;
+-			const float PillY = CardY + (CardH - PillH) * 0.5f;
+-			HUD->DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f), PillX, PillY, PillW, PillH);
+-			HUD->DrawLine(PillX, PillY, PillX + PillW, PillY, TagCol, 1.0f);
+-			HUD->DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, TagCol, 1.0f);
+-			HUD->DrawText(TagStr, TagCol, PillX + 10.0f, PillY + 4.0f, nullptr, 0.88f);
++			// 动态测宽胶囊标签：右对齐于卡片安全内沿，杜绝 [Perception≥30] 等长文本溢出
++			HUD->DrawUIKitTagPill(TagStr, TagCol, CardX + CardW - 14.0f, CardY + CardH * 0.5f, 24.0f, 0.84f, 76.0f);
+ 		}
+ 	}
+ 
+diff --git a/Source/CausalWorld/Private/Core/HUD/CWHUDInventoryOverlay.cpp b/Source/CausalWorld/Private/Core/HUD/CWHUDInventoryOverlay.cpp
+index 0d820ae..68c4061 100644
+--- a/Source/CausalWorld/Private/Core/HUD/CWHUDInventoryOverlay.cpp
++++ b/Source/CausalWorld/Private/Core/HUD/CWHUDInventoryOverlay.cpp
+@@ -458,7 +458,7 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
+ 				: Meta.Rarity == ECWItemRarity::Uncommon ? FName(TEXT("CMP_Slot_Uncommon"))
+ 				: Meta.Rarity == ECWItemRarity::Rare ? FName(TEXT("CMP_Slot_Rare"))
+ 				: FName(TEXT("CMP_Slot_Common")));
+-		if (!HUD->DrawUIKitBrush(SlotAsset, SX, SY, SlotW, SlotH, SlotBg))
++		if (!HUD->DrawUIKitBrush(SlotAsset, SX, SY, SlotW, SlotH, bSelected ? FLinearColor(1.12f, 1.08f, 0.96f, 1.0f) : FLinearColor::White))
+ 		{
+ 			HUD->DrawRect(SlotBg, SX, SY, SlotW, SlotH);
+ 			HUD->DrawLine(SX, SY, SX + SlotW, SY, RimCol, RimThick);
+diff --git a/Source/CausalWorld/Private/Core/HUD/CWHUDPauseOverlay.cpp b/Source/CausalWorld/Private/Core/HUD/CWHUDPauseOverlay.cpp
+index feddb50..56fc0a1 100644
+--- a/Source/CausalWorld/Private/Core/HUD/CWHUDPauseOverlay.cpp
++++ b/Source/CausalWorld/Private/Core/HUD/CWHUDPauseOverlay.cpp
+@@ -23,6 +23,7 @@
+ 
+ #include "Core/HUD/CWHUDPauseOverlay.h"
+ #include "UI/CWUIKitMap.h"
++#include "UI/CWUITheme.h"
+ 
+ void UCWHUDPauseOverlay::OpenPauseMenu(ACWHUD* HUD)
+ {
+@@ -139,35 +140,36 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
+ 	// Fullscreen backdrop darkening mask
+ 	HUD->DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.78f), 0.f, 0.f, ScreenWidth, ScreenHeight);
+ 
+-	const float MenuW = 460.0f;
+-	const float MenuH = 568.0f;
++	const float MenuW = 468.0f;
++	const float MenuH = 584.0f;
+ 	const float MenuX = (ScreenWidth - MenuW) * 0.5f;
+ 	const float MenuY = (ScreenHeight - MenuH) * 0.5f;
+ 
+-	// Shadow & Body：2D-11 主模态框 + 标题横幅；缺图回退纯色 + 四边线
+-	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
+-	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), MenuX, MenuY, MenuW, MenuH))
++	const FLinearColor GoldBorder = CWUITheme::GoldBorder;
++	const FLinearColor GoldTitle = CWUITheme::GoldTitle;
++	const float HeaderH = 48.0f;
++	const FCWModalChromeLayout Layout = FCWModalChromeLayout::Build(MenuX, MenuY, MenuW, MenuH, HeaderH, 24.0f, 28.0f, 40.0f);
++
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), MenuX, MenuY, MenuW, MenuH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
+ 	{
+ 		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), MenuX + 6.0f, MenuY + 6.0f, MenuW, MenuH);
+-		HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), MenuX, MenuY, MenuW, MenuH);
++		HUD->DrawRect(CWUITheme::FallbackPanelBg, MenuX, MenuY, MenuW, MenuH);
+ 		HUD->DrawLine(MenuX, MenuY, MenuX + MenuW, MenuY, GoldBorder, 2.0f);
+ 		HUD->DrawLine(MenuX, MenuY + MenuH, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
+ 		HUD->DrawLine(MenuX, MenuY, MenuX, MenuY + MenuH, GoldBorder, 2.0f);
+ 		HUD->DrawLine(MenuX + MenuW, MenuY, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
+ 	}
+ 
+-	// Header Banner
+-	const float HeaderH = 50.0f;
+-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), MenuX + 12.0f, MenuY + 2.0f, MenuW - 24.0f, HeaderH - 2.0f))
++	// Header Banner（位于安全区内）
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH, CWUITheme::SpriteNormal, 14.0f))
+ 	{
+-		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), MenuX, MenuY, MenuW, HeaderH);
+-		HUD->DrawLine(MenuX, MenuY + HeaderH, MenuX + MenuW, MenuY + HeaderH, GoldBorder, 1.5f);
++		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH);
++		HUD->DrawLine(Layout.BannerX, Layout.BannerY + Layout.BannerH, Layout.BannerX + Layout.BannerW, Layout.BannerY + Layout.BannerH, GoldBorder, 1.5f);
+ 	}
+ 
+-	// 标题纹章：2D-09 纹章本体（小尺寸复用）
+-	const bool bLogoIcon = HUD->DrawUIKitIconSize(TEXT("UI_Logo_BlackRiver_Crest"), MenuX + 118.0f, MenuY + 6.0f, 38.0f);
+-	HUD->DrawText(TEXT("系统菜单"), GoldTitle, MenuX + (bLogoIcon ? 166.0f : 184.0f), MenuY + 14.0f, nullptr, 1.24f);
++	// 标题纹章与文字居中对齐
++	const bool bLogoIcon = HUD->DrawUIKitIconSize(TEXT("UI_Logo_BlackRiver_Crest"), MenuX + 130.0f, Layout.BannerY + 7.0f, 34.0f);
++	HUD->DrawText(TEXT("系统菜单"), GoldTitle, MenuX + (bLogoIcon ? 174.0f : 186.0f), Layout.BannerY + 12.0f, nullptr, 1.22f);
+ 
+ 	// Player Status Briefing
+ 	APlayerController* PC = HUD->GetOwningPlayerController();
+@@ -185,7 +187,7 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
+ 	}
+ 
+ 	const FString Summary = FString::Printf(TEXT("生命 %.0f/%.0f  ·  耐力 %.0f/%.0f  ·  负重 %.1f/%.1f kg"), HP, MaxHP, AP, MaxAP, CurW, MaxW);
+-	HUD->DrawText(Summary, FLinearColor(0.75f, 0.80f, 0.88f), MenuX + 42.0f, MenuY + 62.0f, nullptr, 0.94f);
++	HUD->DrawText(Summary, CWUITheme::TextSecondary, Layout.ContentX + 12.0f, Layout.ContentY + 2.0f, nullptr, 0.92f);
+ 
+ 	// Menu Buttons (8 independent RPG entries)
+ 	const TCHAR* BtnLabels[] = {
+@@ -200,10 +202,10 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
+ 	};
+ 
+ 	HUD->PauseMenuButtonRects.Empty();
+-	const float BtnW = 380.0f;
+-	const float BtnH = 39.0f;
+-	const float BtnSpacing = 7.0f;
+-	float BtnY = MenuY + 90.0f;
++	const float BtnW = 384.0f;
++	const float BtnH = 40.0f;
++	const float BtnSpacing = 8.0f;
++	float BtnY = Layout.ContentY + 32.0f;
+ 
+ 	for (int32 i = 0; i < 8; ++i)
+ 	{
+@@ -215,11 +217,11 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
+ 		const FLinearColor BorderCol = bHover ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
+ 		const FLinearColor TextCol = bHover ? GoldTitle : FLinearColor(0.95f, 0.96f, 0.98f);
+ 
+-		// 2D-13 主按钮皮肤（常态/悬停）；第 7 项"退出游戏"用危险皮肤
++		// 2D-13 主按钮皮肤：传 SpriteNormal / SpriteHover，严禁传深色 BgCol 压黑贴图
+ 		const FName BtnSkin = (i == 7)
+ 			? (bHover ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal")))
+ 			: (bHover ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")));
+-		if (!HUD->DrawUIKitBrush(BtnSkin, BtnX, BtnY, BtnW, BtnH, BgCol))
++		if (!HUD->DrawUIKitBrush(BtnSkin, BtnX, BtnY, BtnW, BtnH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
+ 		{
+ 			HUD->DrawRect(BgCol, BtnX, BtnY, BtnW, BtnH);
+ 			HUD->DrawLine(BtnX, BtnY, BtnX + BtnW, BtnY, BorderCol, bHover ? 1.8f : 1.0f);
+@@ -232,9 +234,9 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
+ 		BtnY += BtnH + BtnSpacing;
+ 	}
+ 
+-	// Footer Hint
++	// Footer Hint（位于 Footer 安全区，与底部金边保持清晰净空）
+ 	HUD->DrawText(TEXT("按 [Esc] 返回游戏"),
+-		FLinearColor(0.68f, 0.74f, 0.82f, 0.92f), MenuX + 165.0f, MenuY + MenuH - 26.0f, nullptr, 0.90f);
++		CWUITheme::TextSecondary, MenuX + 168.0f, Layout.FooterY, nullptr, 0.88f);
+ }
+ 
+ 
+@@ -311,7 +313,7 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
+ 		const FLinearColor CardBorder = bHover ? FLinearColor(1.0f, 0.85f, 0.35f, 1.0f) : FLinearColor(0.25f, 0.40f, 0.60f, 0.70f);
+ 
+ 		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
+-		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, CardBg))
++		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f))
+ 		{
+ 			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
+ 			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
+@@ -367,15 +369,17 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
+ 	const float BackBtnW = 200.0f;
+ 	const float BackBtnH = 34.0f;
+ 	const float BackBtnX = ModalX + (ModalW - BackBtnW) * 0.5f;
+-	const float BackBtnY = ModalY + ModalH - BackBtnH - 12.0f;
++	const float BackBtnY = ModalY + ModalH - BackBtnH - 24.0f;
+ 	HUD->SaveBackToMenuButtonRect = FBox2D(FVector2D(BackBtnX, BackBtnY), FVector2D(BackBtnX + BackBtnW, BackBtnY + BackBtnH));
+ 
+-	const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
+-	HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
+-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX + BackBtnW, BackBtnY, GoldBorder, 1.2f);
+-	HUD->DrawLine(BackBtnX, BackBtnY + BackBtnH, BackBtnX + BackBtnW, BackBtnY + BackBtnH, GoldBorder, 1.2f);
+-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX, BackBtnY + BackBtnH, GoldBorder, 1.2f);
+-	HUD->DrawLine(BackBtnX + BackBtnW, BackBtnY, BackBtnX + BackBtnW, BackBtnY + BackBtnH, GoldBorder, 1.2f);
++	const FName SaveBackSkin = HUD->bSaveBackToMenuHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
++	if (!HUD->DrawUIKitBrush(SaveBackSkin, BackBtnX, BackBtnY, BackBtnW, BackBtnH, HUD->bSaveBackToMenuHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
++	{
++		const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
++		HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
++		HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX + BackBtnW, BackBtnY, GoldBorder, 1.2f);
++		HUD->DrawLine(BackBtnX, BackBtnY + BackBtnH, BackBtnX + BackBtnW, BackBtnY + BackBtnH, GoldBorder, 1.2f);
++	}
+ 
+ 	HUD->DrawText(TEXT("返 回 主 菜 单 (Back)"), HUD->bSaveBackToMenuHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White,
+ 		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);
+@@ -393,21 +397,26 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
+ 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
+ 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
+ 
+-	// Background and Border
+-	HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
+-	HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+-
++	// Background and Border：统一接入 UI_Panel_ModalBlue + UI_Panel_HeaderBanner
+ 	const FLinearColor BlueBorder(0.2f, 0.65f, 0.95f, 0.92f);
+-	HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, BlueBorder, 2.0f);
+-	HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
+-	HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, BlueBorder, 2.0f);
+-	HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalBlue"), ModalX, ModalY, ModalW, ModalH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
++	{
++		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
++		HUD->DrawRect(CWUITheme::FallbackPanelBg, ModalX, ModalY, ModalW, ModalH);
++		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, BlueBorder, 2.0f);
++		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
++		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, BlueBorder, 2.0f);
++		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
++	}
+ 
+ 	// Header
+ 	const float HeaderH = 48.0f;
+-	HUD->DrawRect(FLinearColor(0.05f, 0.09f, 0.16f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
+-	HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, BlueBorder, 1.5f);
+-	HUD->DrawText(TEXT("读取进度 · LOAD GAME (上古卷轴式多存档管理)"), FLinearColor(0.35f, 0.85f, 1.0f), ModalX + 24.0f, ModalY + 13.0f, nullptr, 1.15f);
++	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 14.0f, ModalY + 8.0f, ModalW - 28.0f, HeaderH, CWUITheme::SpriteNormal, 14.0f))
++	{
++		HUD->DrawRect(FLinearColor(0.05f, 0.09f, 0.16f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
++		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, BlueBorder, 1.5f);
++	}
++	HUD->DrawText(TEXT("读取进度 · LOAD GAME (上古卷轴式多存档管理)"), CWUITheme::CyanAccent, ModalX + 44.0f, ModalY + 19.0f, nullptr, 1.12f);
+ 
+ 	// Slot List
+ 	HUD->SaveSlotRowRects.Empty();
+@@ -431,7 +440,7 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
+ 		const FLinearColor CardBorder = bHover ? FLinearColor(0.40f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.20f, 0.35f, 0.55f, 0.70f);
+ 
+ 		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
+-		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, CardBg))
++		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f))
+ 		{
+ 			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
+ 			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
+@@ -485,23 +494,23 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
+ 
+ 		// Draw Load Button
+ 		const bool bLoadHover = (HUD->HoveredSaveSlotIndex == i && HUD->HoveredSaveAction == 0);
+-		const FLinearColor LoadBgCol = bLoadHover ? FLinearColor(0.95f, 0.80f, 0.25f, 0.98f) : FLinearColor(0.18f, 0.38f, 0.65f, 0.90f);
+-		HUD->DrawRect(LoadBgCol, LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH);
+-		HUD->DrawLine(LoadBtnX, LoadBtnY, LoadBtnX + LoadBtnW, LoadBtnY, BlueBorder, 1.0f);
+-		HUD->DrawLine(LoadBtnX, LoadBtnY + ActionBtnH, LoadBtnX + LoadBtnW, LoadBtnY + ActionBtnH, BlueBorder, 1.0f);
+-		HUD->DrawLine(LoadBtnX, LoadBtnY, LoadBtnX, LoadBtnY + ActionBtnH, BlueBorder, 1.0f);
+-		HUD->DrawLine(LoadBtnX + LoadBtnW, LoadBtnY, LoadBtnX + LoadBtnW, LoadBtnY + ActionBtnH, BlueBorder, 1.0f);
+-		HUD->DrawText(TEXT("读取"), bLoadHover ? FLinearColor(0.05f, 0.05f, 0.05f) : FLinearColor::White, LoadBtnX + 18.0f, LoadBtnY + 7.0f, nullptr, 0.85f);
++		if (!HUD->DrawUIKitBrush(bLoadHover ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")),
++				LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH, bLoadHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
++		{
++			const FLinearColor LoadBgCol = bLoadHover ? FLinearColor(0.95f, 0.80f, 0.25f, 0.98f) : FLinearColor(0.18f, 0.38f, 0.65f, 0.90f);
++			HUD->DrawRect(LoadBgCol, LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH);
++		}
++		HUD->DrawText(TEXT("读取"), bLoadHover ? CWUITheme::GoldTitle : CWUITheme::TextPrimary, LoadBtnX + 18.0f, LoadBtnY + 7.0f, nullptr, 0.85f);
+ 
+ 		// Draw Delete Button
+ 		const bool bDelHover = (HUD->HoveredSaveSlotIndex == i && HUD->HoveredSaveAction == 1);
+-		const FLinearColor DelBgCol = bDelHover ? FLinearColor(0.90f, 0.20f, 0.20f, 0.98f) : FLinearColor(0.40f, 0.12f, 0.12f, 0.85f);
+-		HUD->DrawRect(DelBgCol, DelBtnX, DelBtnY, DelBtnW, ActionBtnH);
+-		HUD->DrawLine(DelBtnX, DelBtnY, DelBtnX + DelBtnW, DelBtnY, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
+-		HUD->DrawLine(DelBtnX, DelBtnY + ActionBtnH, DelBtnX + DelBtnW, DelBtnY + ActionBtnH, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
+-		HUD->DrawLine(DelBtnX, DelBtnY, DelBtnX, DelBtnY + ActionBtnH, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
+-		HUD->DrawLine(DelBtnX + DelBtnW, DelBtnY, DelBtnX + DelBtnW, DelBtnY + ActionBtnH, FLinearColor(0.8f, 0.2f, 0.2f), 1.0f);
+-		HUD->DrawText(TEXT("删除"), FLinearColor::White, DelBtnX + 13.0f, DelBtnY + 7.0f, nullptr, 0.82f);
++		if (!HUD->DrawUIKitBrush(bDelHover ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal")),
++				DelBtnX, DelBtnY, DelBtnW, ActionBtnH, bDelHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
++		{
++			const FLinearColor DelBgCol = bDelHover ? FLinearColor(0.90f, 0.20f, 0.20f, 0.98f) : FLinearColor(0.40f, 0.12f, 0.12f, 0.85f);
++			HUD->DrawRect(DelBgCol, DelBtnX, DelBtnY, DelBtnW, ActionBtnH);
++		}
++		HUD->DrawText(TEXT("删除"), CWUITheme::TextPrimary, DelBtnX + 13.0f, DelBtnY + 7.0f, nullptr, 0.82f);
+ 
+ 		SlotY += CardH + CardSpacing;
+ 	}
+@@ -516,15 +525,15 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
+ 	const float BackBtnW = 200.0f;
+ 	const float BackBtnH = 34.0f;
+ 	const float BackBtnX = ModalX + (ModalW - BackBtnW) * 0.5f;
+-	const float BackBtnY = ModalY + ModalH - BackBtnH - 12.0f;
++	const float BackBtnY = ModalY + ModalH - BackBtnH - 24.0f;
+ 	HUD->SaveBackToMenuButtonRect = FBox2D(FVector2D(BackBtnX, BackBtnY), FVector2D(BackBtnX + BackBtnW, BackBtnY + BackBtnH));
+ 
+-	const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
+-	HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
+-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX + BackBtnW, BackBtnY, BlueBorder, 1.2f);
+-	HUD->DrawLine(BackBtnX, BackBtnY + BackBtnH, BackBtnX + BackBtnW, BackBtnY + BackBtnH, BlueBorder, 1.2f);
+-	HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX, BackBtnY + BackBtnH, BlueBorder, 1.2f);
+-	HUD->DrawLine(BackBtnX + BackBtnW, BackBtnY, BackBtnX + BackBtnW, BackBtnY + BackBtnH, BlueBorder, 1.2f);
++	const FName LoadBackSkin = HUD->bSaveBackToMenuHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
++	if (!HUD->DrawUIKitBrush(LoadBackSkin, BackBtnX, BackBtnY, BackBtnW, BackBtnH, HUD->bSaveBackToMenuHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
++	{
++		const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
++		HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
++	}
+ 
+ 	HUD->DrawText(TEXT("返 回 主 菜 单 (Back)"), HUD->bSaveBackToMenuHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White,
+ 		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);
+diff --git a/Source/CausalWorld/Private/UI/CWUIKitTable.inl b/Source/CausalWorld/Private/UI/CWUIKitTable.inl
+index 8baafb0..c220c72 100644
+--- a/Source/CausalWorld/Private/UI/CWUIKitTable.inl
++++ b/Source/CausalWorld/Private/UI/CWUIKitTable.inl
+@@ -22,19 +22,19 @@ static const FCWUIAssetRow GCWUIAssetTable[] =
+ 	{ TEXT("UI_Skill_Sneak"), TEXT("Attributes"), 0, 0, 0, 0 },
+ 	{ TEXT("UI_Skill_Speech"), TEXT("Attributes"), 0, 0, 0, 0 },
+ 	// ---- Chrome ----
+-	{ TEXT("UI_Box_AlertRed"), TEXT("Chrome"), 48, 12, 48, 12 },
+-	{ TEXT("UI_Box_InfoCyan"), TEXT("Chrome"), 48, 12, 48, 12 },
+-	{ TEXT("UI_Card_DialogueHover"), TEXT("Chrome"), 96, 14, 61, 14 },
+-	{ TEXT("UI_Card_DialogueNormal"), TEXT("Chrome"), 96, 14, 61, 14 },
++	{ TEXT("UI_Box_AlertRed"), TEXT("Chrome"), 24, 12, 24, 12 },
++	{ TEXT("UI_Box_InfoCyan"), TEXT("Chrome"), 24, 12, 24, 12 },
++	{ TEXT("UI_Card_DialogueHover"), TEXT("Chrome"), 24, 14, 24, 14 },
++	{ TEXT("UI_Card_DialogueNormal"), TEXT("Chrome"), 24, 14, 24, 14 },
+ 	{ TEXT("UI_Divider_Gold"), TEXT("Chrome"), 8, 8, 8, 8 },
+ 	{ TEXT("UI_Frame_Portrait"), TEXT("Chrome"), 27, 27, 27, 27 },
+ 	{ TEXT("UI_Panel_DocFrame"), TEXT("Chrome"), 40, 40, 40, 40 },
+-	{ TEXT("UI_Panel_HeaderBanner"), TEXT("Chrome"), 12, 12, 12, 12 },
+-	{ TEXT("UI_Panel_ModalBlue"), TEXT("Chrome"), 40, 40, 40, 40 },
+-	{ TEXT("UI_Panel_ModalGold"), TEXT("Chrome"), 39, 39, 39, 39 },
++	{ TEXT("UI_Panel_HeaderBanner"), TEXT("Chrome"), 20, 12, 20, 12 },
++	{ TEXT("UI_Panel_ModalBlue"), TEXT("Chrome"), 36, 36, 36, 36 },
++	{ TEXT("UI_Panel_ModalGold"), TEXT("Chrome"), 36, 36, 36, 36 },
+ 	{ TEXT("UI_Panel_SideCard"), TEXT("Chrome"), 31, 31, 31, 31 },
+-	{ TEXT("UI_Panel_SubContainer"), TEXT("Chrome"), 37, 37, 37, 37 },
+-	{ TEXT("UI_Row_ListCard"), TEXT("Chrome"), 48, 12, 48, 12 },
++	{ TEXT("UI_Panel_SubContainer"), TEXT("Chrome"), 24, 24, 24, 24 },
++	{ TEXT("UI_Row_ListCard"), TEXT("Chrome"), 24, 12, 24, 12 },
+ 	{ TEXT("UI_Slot_Empty"), TEXT("Chrome"), 0, 0, 0, 0 },
+ 	{ TEXT("UI_Slot_Filled"), TEXT("Chrome"), 0, 0, 0, 0 },
+ 	{ TEXT("UI_Slot_Selected"), TEXT("Chrome"), 0, 0, 0, 0 },
+@@ -46,19 +46,19 @@ static const FCWUIAssetRow GCWUIAssetTable[] =
+ 	{ TEXT("CMP_Slot_Uncommon"), TEXT("Composites"), 0, 0, 0, 0 },
+ 	// ---- Controls ----
+ 	{ TEXT("UI_Badge_HotkeySquare"), TEXT("Controls"), 13, 13, 13, 13 },
+-	{ TEXT("UI_Btn_ActionPositive"), TEXT("Controls"), 61, 14, 61, 16 },
+-	{ TEXT("UI_Btn_DangerHover"), TEXT("Controls"), 61, 14, 61, 16 },
+-	{ TEXT("UI_Btn_DangerNormal"), TEXT("Controls"), 61, 14, 61, 14 },
+-	{ TEXT("UI_Btn_PrimaryHover"), TEXT("Controls"), 61, 14, 61, 14 },
+-	{ TEXT("UI_Btn_PrimaryNormal"), TEXT("Controls"), 61, 14, 61, 14 },
+-	{ TEXT("UI_Pill_Tag"), TEXT("Controls"), 48, 12, 48, 12 },
++	{ TEXT("UI_Btn_ActionPositive"), TEXT("Controls"), 36, 14, 36, 14 },
++	{ TEXT("UI_Btn_DangerHover"), TEXT("Controls"), 36, 14, 36, 14 },
++	{ TEXT("UI_Btn_DangerNormal"), TEXT("Controls"), 36, 14, 36, 14 },
++	{ TEXT("UI_Btn_PrimaryHover"), TEXT("Controls"), 36, 14, 36, 14 },
++	{ TEXT("UI_Btn_PrimaryNormal"), TEXT("Controls"), 36, 14, 36, 14 },
++	{ TEXT("UI_Pill_Tag"), TEXT("Controls"), 24, 12, 24, 12 },
+ 	{ TEXT("UI_Scroll_ArrowDown"), TEXT("Controls"), 16, 16, 16, 16 },
+ 	{ TEXT("UI_Scroll_ArrowUp"), TEXT("Controls"), 16, 16, 16, 16 },
+ 	{ TEXT("UI_Scroll_Thumb"), TEXT("Controls"), 8, 8, 8, 8 },
+ 	{ TEXT("UI_Scroll_Track"), TEXT("Controls"), 8, 8, 8, 8 },
+-	{ TEXT("UI_Tab_FilterSelected"), TEXT("Controls"), 61, 20, 61, 14 },
+-	{ TEXT("UI_Tab_NavActive"), TEXT("Controls"), 61, 16, 61, 14 },
+-	{ TEXT("UI_Tab_NavInactive"), TEXT("Controls"), 61, 16, 61, 14 },
++	{ TEXT("UI_Tab_FilterSelected"), TEXT("Controls"), 36, 14, 36, 14 },
++	{ TEXT("UI_Tab_NavActive"), TEXT("Controls"), 36, 14, 36, 14 },
++	{ TEXT("UI_Tab_NavInactive"), TEXT("Controls"), 36, 14, 36, 14 },
+ 	// ---- Documents ----
+ 	{ TEXT("Doc_BoardDecree"), TEXT("Documents"), 0, 0, 0, 0 },
+ 	{ TEXT("Doc_CaravanLedger"), TEXT("Documents"), 0, 0, 0, 0 },
+@@ -82,18 +82,18 @@ static const FCWUIAssetRow GCWUIAssetTable[] =
+ 	{ TEXT("UI_Fac_RiverGuild"), TEXT("Factions"), 0, 0, 0, 0 },
+ 	// ---- HUD ----
+ 	{ TEXT("UI_Bar_FillSegment"), TEXT("HUD"), 31, 0, 31, 0 },
+-	{ TEXT("UI_Bar_TrackFrame"), TEXT("HUD"), 64, 24, 64, 24 },
++	{ TEXT("UI_Bar_TrackFrame"), TEXT("HUD"), 32, 16, 32, 16 },
+ 	{ TEXT("UI_Compass_Pointer"), TEXT("HUD"), 11, 11, 11, 11 },
+-	{ TEXT("UI_Compass_Track"), TEXT("HUD"), 64, 17, 64, 17 },
++	{ TEXT("UI_Compass_Track"), TEXT("HUD"), 48, 16, 48, 16 },
+ 	{ TEXT("UI_Crosshair_Reticle"), TEXT("HUD"), 13, 13, 13, 13 },
+ 	{ TEXT("UI_Pip_SpecialEmpty"), TEXT("HUD"), 14, 14, 14, 14 },
+ 	{ TEXT("UI_Pip_SpecialFull"), TEXT("HUD"), 14, 14, 14, 14 },
+ 	{ TEXT("UI_Prompt_DiamondAnchor"), TEXT("HUD"), 13, 13, 13, 13 },
+-	{ TEXT("UI_Prompt_FloatingBar"), TEXT("HUD"), 48, 12, 48, 12 },
++	{ TEXT("UI_Prompt_FloatingBar"), TEXT("HUD"), 32, 12, 32, 12 },
+ 	{ TEXT("UI_QuestObj_Active"), TEXT("HUD"), 13, 13, 13, 13 },
+ 	{ TEXT("UI_QuestObj_Completed"), TEXT("HUD"), 13, 13, 13, 13 },
+ 	{ TEXT("UI_QuestObj_Invalidated"), TEXT("HUD"), 13, 13, 13, 13 },
+-	{ TEXT("UI_Toast_Notification"), TEXT("HUD"), 90, 14, 90, 14 },
++	{ TEXT("UI_Toast_Notification"), TEXT("HUD"), 48, 14, 48, 14 },
+ 	// ---- Items ----
+ 	{ TEXT("Item_BlackMarketHerbs"), TEXT("Items"), 0, 0, 0, 0 },
+ 	{ TEXT("Item_CaravanLedger"), TEXT("Items"), 0, 0, 0, 0 },
+diff --git a/Source/CausalWorld/Public/Core/CWHUD.h b/Source/CausalWorld/Public/Core/CWHUD.h
+index f8b006e..6655bcd 100644
+--- a/Source/CausalWorld/Public/Core/CWHUD.h
++++ b/Source/CausalWorld/Public/Core/CWHUD.h
+@@ -289,10 +289,15 @@ public:
+ 	bool DrawUIKitTexture(FName AssetId, float X, float Y, float W, float H,
+ 		const FLinearColor& Tint = FLinearColor::White, float Rotation = 0.0f);
+ 
+-	/** @brief 九宫格拉伸绘制（面板/框体/槽位/条形件；无 Margin 配置时退化为拉伸） */
++	/** @brief 九宫格拉伸绘制（面板/框体/槽位/条形件；MaxCornerPx>0 时限制角块最大视觉像素） */
+ 	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+ 	bool DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
+-		const FLinearColor& Tint = FLinearColor::White);
++		const FLinearColor& Tint = FLinearColor::White, float MaxCornerPx = 0.0f);
++
++	/** @brief 动态测宽胶囊标签（自动按 GetTextSize 计算宽度并右对齐，杜绝文字溢出） */
++	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
++	void DrawUIKitTagPill(const FString& Label, const FLinearColor& TextColor,
++		float RightX, float CenterY, float Height = 24.0f, float Scale = 0.86f, float MinWidth = 72.0f);
+ 
+ 	/** @brief 等比缩放居中绘制（图标/头像/纹章：不拉伸变形） */
+ 	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+diff --git a/Source/CausalWorld/Public/UI/CWUITheme.h b/Source/CausalWorld/Public/UI/CWUITheme.h
+new file mode 100644
+index 0000000..0804c5f
+--- /dev/null
++++ b/Source/CausalWorld/Public/UI/CWUITheme.h
+@@ -0,0 +1,114 @@
++// Copyright CausalWorld Project. All Rights Reserved.
++
++#pragma once
++
++#include "CoreMinimal.h"
++
++/**
++ * @brief 《黑河商路》统一 UI 色板与模态窗安全区盒模型
++ *
++ * 目标：
++ *   1. 收敛所有 Overlay 的配色口径（黑曜石 + 哑金 + 羊皮纸白 + 暗朱红/苔藓绿/松石青），
++ *      消除旧式刺眼纯色（亮粉红/亮薄荷绿）与散落硬编码 RGB；
++ *   2. 提供统一的模态窗安全区（Header / Content / Footer），杜绝文字压底金边、
++ *      页签撞左上角饰、右上按钮压边框等重叠问题；
++ *   3. 明确区分 DrawUIKitBrush 的乘色 Tint（应始终接近白色）与回退 DrawRect 的底色。
++ */
++namespace CWUITheme
++{
++	// ---- 贴图乘色（传给 DrawUIKitBrush，严禁传入深色背景 RGB 导致贴图压黑）----
++	inline const FLinearColor SpriteNormal(1.0f, 1.0f, 1.0f, 1.0f);
++	inline const FLinearColor SpriteHover(1.12f, 1.08f, 0.96f, 1.0f);
++	inline const FLinearColor SpriteSubtle(0.92f, 0.94f, 0.98f, 0.98f);
++	inline const FLinearColor SpriteDimmed(0.76f, 0.78f, 0.84f, 0.95f);
++
++	// ---- 黑曜石与哑金核心色板 ----
++	inline const FLinearColor ScreenScrim(0.006f, 0.009f, 0.016f, 0.74f);
++	inline const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.95f);
++	inline const FLinearColor GoldTitle(0.98f, 0.87f, 0.48f, 1.0f);
++	inline const FLinearColor CyanAccent(0.42f, 0.84f, 0.92f, 1.0f);
++
++	// ---- 文本层级 ----
++	inline const FLinearColor TextPrimary(0.94f, 0.93f, 0.90f, 1.0f);
++	inline const FLinearColor TextSecondary(0.76f, 0.80f, 0.86f, 1.0f);
++	inline const FLinearColor TextMuted(0.58f, 0.63f, 0.72f, 0.95f);
++
++	// ---- 语义状态色（与黑曜石哑金协调的低饱和质感色）----
++	inline const FLinearColor VitalHP(0.76f, 0.20f, 0.22f, 1.0f);
++	inline const FLinearColor VitalAP(0.24f, 0.66f, 0.44f, 1.0f);
++	inline const FLinearColor VitalCarry(0.82f, 0.64f, 0.24f, 1.0f);
++	inline const FLinearColor VitalDanger(0.88f, 0.24f, 0.22f, 1.0f);
++	inline const FLinearColor SkillFill(0.30f, 0.70f, 0.82f, 1.0f);
++
++	// ---- 回退白盒底色（仅在 DrawUIKitBrush 返回 false 时用于 DrawRect）----
++	inline const FLinearColor FallbackPanelBg(0.024f, 0.031f, 0.048f, 0.97f);
++	inline const FLinearColor FallbackSubBg(0.018f, 0.024f, 0.038f, 0.94f);
++	inline const FLinearColor FallbackCardBg(0.035f, 0.046f, 0.068f, 0.92f);
++	inline const FLinearColor FallbackCardHover(0.095f, 0.125f, 0.185f, 0.96f);
++
++	// ---- 统一度量 ----
++	constexpr float ModalMaxCornerPx = 28.0f;
++	constexpr float CardMaxCornerPx  = 16.0f;
++	constexpr float BtnMaxCornerPx   = 14.0f;
++}
++
++/**
++ * @struct FCWModalChromeLayout
++ * @brief 模态窗安全区切分结果（保证任何子控件/提示字不压外框金边与角饰）
++ */
++struct FCWModalChromeLayout
++{
++	float ModalX = 0.0f;
++	float ModalY = 0.0f;
++	float ModalW = 0.0f;
++	float ModalH = 0.0f;
++
++	// 顶栏横幅矩形（内缩避开外框顶/左右金边）
++	float BannerX = 0.0f;
++	float BannerY = 0.0f;
++	float BannerW = 0.0f;
++	float BannerH = 0.0f;
++
++	// 顶栏内安全起止 X（避开左右角饰）
++	float HeaderLeftX = 0.0f;
++	float HeaderRightX = 0.0f;
++
++	// 主体内容安全区
++	float ContentX = 0.0f;
++	float ContentY = 0.0f;
++	float ContentW = 0.0f;
++	float ContentH = 0.0f;
++
++	// 底部提示栏安全 Y（位于底金边上方至少 16px 净空处）
++	float FooterY = 0.0f;
++
++	static FCWModalChromeLayout Build(
++		float InModalX, float InModalY, float InModalW, float InModalH,
++		float InHeaderH = 48.0f, float InFooterH = 26.0f,
++		float InSidePad = 24.0f, float InCornerClearance = 38.0f)
++	{
++		FCWModalChromeLayout L;
++		L.ModalX = InModalX;
++		L.ModalY = InModalY;
++		L.ModalW = InModalW;
++		L.ModalH = InModalH;
++
++		// 横幅紧贴外框内沿，不压左右外金边
++		L.BannerX = InModalX + 14.0f;
++		L.BannerY = InModalY + 8.0f;
++		L.BannerW = InModalW - 28.0f;
++		L.BannerH = InHeaderH;
++
++		L.HeaderLeftX = InModalX + InCornerClearance;
++		L.HeaderRightX = InModalX + InModalW - InCornerClearance;
++
++		L.ContentX = InModalX + InSidePad;
++		L.ContentY = L.BannerY + L.BannerH + 10.0f;
++		L.ContentW = InModalW - InSidePad * 2.0f;
++
++		const float BottomBorderSafe = 22.0f;
++		L.FooterY = InModalY + InModalH - BottomBorderSafe - InFooterH + 4.0f;
++		L.ContentH = FMath::Max(40.0f, (InModalY + InModalH - BottomBorderSafe - InFooterH - 6.0f) - L.ContentY);
++		return L;
++	}
++};

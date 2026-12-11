@@ -458,7 +458,7 @@ void UCWHUDInventoryOverlay::DrawCharacterInventoryModal(ACWHUD* HUD, float Scre
 				: Meta.Rarity == ECWItemRarity::Uncommon ? FName(TEXT("CMP_Slot_Uncommon"))
 				: Meta.Rarity == ECWItemRarity::Rare ? FName(TEXT("CMP_Slot_Rare"))
 				: FName(TEXT("CMP_Slot_Common")));
-		if (!HUD->DrawUIKitBrush(SlotAsset, SX, SY, SlotW, SlotH, SlotBg))
+		if (!HUD->DrawUIKitBrush(SlotAsset, SX, SY, SlotW, SlotH, bIsSelected ? FLinearColor(1.12f, 1.08f, 0.96f, 1.0f) : FLinearColor::White))
 		{
 			HUD->DrawRect(SlotBg, SX, SY, SlotW, SlotH);
 			HUD->DrawLine(SX, SY, SX + SlotW, SY, RimCol, RimThick);

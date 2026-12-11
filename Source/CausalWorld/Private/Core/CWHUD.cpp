@@ -168,7 +168,7 @@ bool ACWHUD::DrawUIKitTexture(FName AssetId, float X, float Y, float W, float H,
 }
 
 bool ACWHUD::DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
-	const FLinearColor& Tint)
+	const FLinearColor& Tint, float MaxCornerPx)
 {
 	UTexture2D* Texture = UIKitTexture(AssetId);
 	if (!Texture || W <= 0.0f || H <= 0.0f)
@@ -189,15 +189,18 @@ bool ACWHUD::DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
 	}
 
 	// 九宫格几何：**角块统一缩放**（受限于较短边方向），边条只沿自身长度拉伸。
-	// 关键点：若按横向/纵向各自的缩放率去算边距（UMG Box 的默认做法），
-	// 45° 斜切角会变成 74×32 这类不等比形状 —— 这就是"窗框/按钮边角被拉歪"的根因。
-	// 这里让四角始终以同一缩放率 S 绘制，宽高比与源图一致，斜切角、端帽、角饰都不变形。
 	const float ScaleX = W / TexW;
 	const float ScaleY = H / TexH;
 	float CornerScale = FMath::Min(ScaleX, ScaleY);
-	// 上限 1.0：角饰/斜切角**永不放大**，保证"形状与原始像素一致"，
-	// 同时避免大窗（如 1060×620 档案面板）把 39px 角块撑到 65px 盖住首行内容。
 	CornerScale = FMath::Clamp(CornerScale, 0.02f, 1.0f);
+
+	// 视觉像素上限：让宽屏大窗与窄高菜单保持一致的边框视觉厚度
+	const float MaxMarginSrc = FMath::Max(FMath::Max(Margins.X, Margins.Z), FMath::Max(Margins.Y, Margins.W));
+	if (MaxCornerPx > 0.0f && MaxMarginSrc > 0.0f)
+	{
+		CornerScale = FMath::Min(CornerScale, MaxCornerPx / MaxMarginSrc);
+	}
+
 	// 保护：四边边距合计不得超过 90%，否则小控件会退化成"只有四个角"
 	if (Margins.X + Margins.Z > 0.0f)
 	{
@@ -285,24 +288,58 @@ bool ACWHUD::DrawUIKitIconSize(FName AssetId, float X, float Y, float Size,
 bool ACWHUD::DrawUIKitBar(FName TrackId, FName FillId, float X, float Y, float W, float H,
 	float Percent, const FLinearColor& FillTint)
 {
-	if (!DrawUIKitBrush(TrackId, X, Y, W, H))
+	if (!HasUIKitTexture(TrackId))
 	{
 		return false;
 	}
 
+	// 1. 深色内腔底色（配合 rebuild_uikit_chrome.py 镂空后的 TrackFrame）
+	const float InsetX = FMath::Clamp(H * 0.28f, 3.0f, 6.0f);
+	const float InsetY = FMath::Clamp(H * 0.22f, 2.0f, 4.0f);
+	const float InnerW = FMath::Max(2.0f, W - InsetX * 2.0f);
+	const float InnerH = FMath::Max(2.0f, H - InsetY * 2.0f);
+	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.94f), X + InsetX, Y + InsetY, InnerW, InnerH);
+
+	// 2. 进度填充层（置于边框之下，满血/满耐力永不吞边）
 	const float ClampedPct = FMath::Clamp(Percent, 0.0f, 1.0f);
 	if (ClampedPct > 0.001f)
 	{
-		// 填充条内缩 2px 并留出端头，避免盖住底槽的金色端帽
-		const float Inset = 2.0f;
-		const float FillW = FMath::Max(4.0f, (W - Inset * 2.0f) * ClampedPct);
-		// 填充条也走九宫格：进度很短时端头的 45° 斜切不会被压成一条竖线
-		if (!DrawUIKitBrush(FillId, X + Inset, Y + Inset, FillW, FMath::Max(2.0f, H - Inset * 2.0f), FillTint))
+		const float FillW = FMath::Max(2.0f, InnerW * ClampedPct);
+		if (!DrawUIKitBrush(FillId, X + InsetX, Y + InsetY, FillW, InnerH, FillTint))
 		{
-			DrawRect(FillTint, X, Y, W * ClampedPct, H);
+			DrawRect(FillTint, X + InsetX, Y + InsetY, FillW, InnerH);
 		}
 	}
+
+	// 3. 顶层叠加镂空金框底槽，确保四边与端帽始终清晰锐利
+	DrawUIKitBrush(TrackId, X, Y, W, H, FLinearColor::White, FMath::Min(14.0f, H * 0.9f));
 	return true;
+}
+
+void ACWHUD::DrawUIKitTagPill(const FString& Label, const FLinearColor& TextColor,
+	float RightX, float CenterY, float Height, float Scale, float MinWidth)
+{
+	if (Label.IsEmpty())
+	{
+		return;
+	}
+	float TextW = 0.0f;
+	float TextH = 0.0f;
+	GetTextSize(Label, TextW, TextH, nullptr, Scale);
+	const float PillW = FMath::Max(MinWidth, TextW + 22.0f);
+	const float PillX = RightX - PillW;
+	const float PillY = CenterY - Height * 0.5f;
+
+	if (!DrawUIKitBrush(TEXT("UI_Pill_Tag"), PillX, PillY, PillW, Height, FLinearColor::White, 12.0f))
+	{
+		DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.88f), PillX, PillY, PillW, Height);
+		DrawLine(PillX, PillY, PillX + PillW, PillY, TextColor, 1.0f);
+		DrawLine(PillX, PillY + Height, PillX + PillW, PillY + Height, TextColor, 1.0f);
+	}
+
+	const float TextX = PillX + (PillW - TextW) * 0.5f;
+	const float TextY = PillY + FMath::Max(1.0f, (Height - TextH) * 0.5f);
+	DrawText(Label, TextColor, TextX, TextY, nullptr, Scale);
 }
 
 int32 ACWHUD::DrawWrappedText(

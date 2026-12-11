@@ -3,6 +3,7 @@
 #include "Core/HUD/CWHUDDialogueOverlay.h"
 
 #include "UI/CWUIKitMap.h"
+#include "UI/CWUITheme.h"
 #include "Core/CWHUD.h"
 #include "Dialogue/CWDialogueSession.h"
 #include "Character/CWCharacter.h"
@@ -671,26 +672,28 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = ScreenHeight - ModalH - 16.0f;
 
-	const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.92f);
-	const FLinearColor GoldTitle(1.0f, 0.88f, 0.42f, 1.0f);
+	const FLinearColor GoldBorder = CWUITheme::GoldBorder;
+	const FLinearColor GoldTitle = CWUITheme::GoldTitle;
 
-	// 1. 主模态窗框体：2D-11 九宫格底板（黑曜石 + 哑金斜切角），缺图回退纯色矩形 + 四边线
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
+	const float HeaderH = 44.0f;
+	const FCWModalChromeLayout Layout = FCWModalChromeLayout::Build(ModalX, ModalY, ModalW, ModalH, HeaderH, 10.0f, 24.0f, 44.0f);
+
+	// 1. 主模态窗框体
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
 	{
 		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-		HUD->DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.95f), ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawRect(CWUITheme::FallbackPanelBg, ModalX, ModalY, ModalW, ModalH);
 		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
 		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
 		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 	}
 
-	// 2. 顶部标题横幅：2D-11 HeaderBanner；缺图回退深钢蓝条 + 底线
-	const float HeaderH = 42.0f;
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 12.0f, ModalY + 2.0f, ModalW - 24.0f, HeaderH - 2.0f))
+	// 2. 顶部标题横幅（落入安全区，左右不压角饰）
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH, CWUITheme::SpriteNormal, 14.0f))
 	{
-		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
+		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH);
+		HUD->DrawLine(Layout.BannerX, Layout.BannerY + Layout.BannerH, Layout.BannerX + Layout.BannerW, Layout.BannerY + Layout.BannerH, GoldBorder, 1.5f);
 	}
 
 	FString BadgeChar = TEXT("民");
@@ -806,10 +809,10 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		CrestId = CWUIKitMap::CrestForBadgeChar(BadgeChar);
 	}
 
-	const float PortraitSize = 34.0f;
-	// 让开左上斜切角饰（9-slice 角块 1:1 绘制，39px），避免头像压在角饰上
-	const float PortraitX = ModalX + 46.0f;
-	const float PortraitY = ModalY + 6.0f;
+	// 头像垂直居中于顶栏横幅内，不压横幅底金线
+	const float PortraitSize = 30.0f;
+	const float PortraitX = Layout.HeaderLeftX;
+	const float PortraitY = Layout.BannerY + (Layout.BannerH - PortraitSize) * 0.5f;
 	bool bPortraitDrawn = false;
 	if (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC)
 	{
@@ -817,78 +820,79 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 			PortraitX, PortraitY, PortraitSize, PortraitSize);
 	}
 
-	float HeaderTextX = ModalX + 52.0f;
+	float HeaderTextX = Layout.HeaderLeftX + 6.0f;
 	if (bPortraitDrawn)
 	{
-		// 纹章压在头像右下角，作为阵营色锚点
-		HUD->DrawUIKitIconSize(CrestId, PortraitX + PortraitSize - 12.0f, PortraitY + PortraitSize - 12.0f, 16.0f);
-		HeaderTextX = PortraitX + PortraitSize + 14.0f;
+		HUD->DrawUIKitIconSize(CrestId, PortraitX + PortraitSize + 4.0f, PortraitY + (PortraitSize - 18.0f) * 0.5f, 18.0f);
+		HeaderTextX = PortraitX + PortraitSize + 28.0f;
 	}
 	else
 	{
-		const bool bCrestTex = HUD->DrawUIKitIconSize(CrestId, ModalX + 46.0f, ModalY + 8.0f, 26.0f);
+		const bool bCrestTex = HUD->DrawUIKitIconSize(CrestId, PortraitX, Layout.BannerY + (Layout.BannerH - 24.0f) * 0.5f, 24.0f);
 		if (!bCrestTex)
 		{
-			HUD->DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), ModalX + 46.0f, ModalY + 8.0f, 26.0f, 26.0f);
-			HUD->DrawText(BadgeChar, FLinearColor::White, ModalX + 52.0f, ModalY + 11.0f, nullptr, 1.00f);
+			HUD->DrawRect(FLinearColor(0.65f, 0.48f, 0.16f, 0.95f), PortraitX, Layout.BannerY + 9.0f, 24.0f, 24.0f);
+			HUD->DrawText(BadgeChar, FLinearColor::White, PortraitX + 5.0f, Layout.BannerY + 12.0f, nullptr, 0.96f);
 		}
-		HeaderTextX = ModalX + 82.0f;
+		HeaderTextX = PortraitX + 34.0f;
 	}
 
-	HUD->DrawText(DisplayTitle, GoldTitle, HeaderTextX, ModalY + 9.0f, nullptr, 1.22f);
+	HUD->DrawText(DisplayTitle, GoldTitle, HeaderTextX, Layout.BannerY + 11.0f, nullptr, 1.18f);
 
-	// 情绪副标题：2D-08 情绪图标 + 文案（图标缺失则纯文字）
-	float SubtitleX = ModalX + 290.0f;
+	// 情绪副标题：2D-08 情绪图标 + 文案
+	float SubtitleX = ModalX + 305.0f;
 	if (HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession && !bIsSceneInteractableMode)
 	{
 		const FName EmotionId = CWUIKitMap::EmotionIcon(HUD->CurrentDialogueNPC->DialogueSession->ActiveTopicEmotion);
-		if (HUD->DrawUIKitIconSize(EmotionId, SubtitleX - 2.0f, ModalY + 12.0f, 18.0f))
+		if (HUD->DrawUIKitIconSize(EmotionId, SubtitleX - 2.0f, Layout.BannerY + 13.0f, 18.0f))
 		{
 			SubtitleX += 22.0f;
 		}
 	}
-	HUD->DrawText(SubtitleStr, FLinearColor(0.72f, 0.78f, 0.86f, 0.95f), SubtitleX, ModalY + 12.0f, nullptr, 0.92f);
+	HUD->DrawText(SubtitleStr, CWUITheme::TextSecondary, SubtitleX, Layout.BannerY + 13.0f, nullptr, 0.90f);
 
 	const TArray<FCWDialogueHistoryEntry>& ActiveHistory = (!bIsSceneInteractableMode && HUD->CurrentDialogueNPC && HUD->CurrentDialogueNPC->DialogueSession)
 		? HUD->CurrentDialogueNPC->DialogueSession->ConversationHistory
 		: HUD->FallbackDialogueHistory;
 
-	// History Transcript Toggle Button [📜 记录 (N)]
-	const float HistW = 118.0f;
-	const float HistH = 26.0f;
+	// History Transcript Toggle Button [记录 (N)]（统一换皮 UI_Btn_Primary* 并对齐 HeaderRightX）
+	const float HistW = 112.0f;
+	const float BtnH = 26.0f;
 	const float CloseW = 104.0f;
-	const float HistX = ModalX + ModalW - CloseW - 14.0f - HistW - 10.0f;
-	const float HistY = ModalY + 8.0f;
-	HUD->DialogueHistoryToggleRect = FBox2D(FVector2D(HistX, HistY), FVector2D(HistX + HistW, HistY + HistH));
-	HUD->DrawRect(HUD->bShowDialogueHistory ? FLinearColor(0.24f, 0.40f, 0.56f, 0.95f) : FLinearColor(0.08f, 0.11f, 0.17f, 0.92f), HistX, HistY, HistW, HistH);
-	HUD->DrawLine(HistX, HistY, HistX + HistW, HistY, GoldBorder, 1.0f);
-	HUD->DrawLine(HistX, HistY + HistH, HistX + HistW, HistY + HistH, GoldBorder, 1.0f);
-	HUD->DrawText(FString::Printf(TEXT("记录 (%d)"), ActiveHistory.Num()), HUD->bShowDialogueHistory ? GoldTitle : FLinearColor(0.86f, 0.90f, 0.96f), HistX + 18.0f, HistY + 4.0f, nullptr, 0.86f);
+	const float BtnY = Layout.BannerY + (Layout.BannerH - BtnH) * 0.5f;
+	const float CloseX = Layout.HeaderRightX - CloseW;
+	const float HistX = CloseX - HistW - 8.0f;
+	HUD->DialogueHistoryToggleRect = FBox2D(FVector2D(HistX, BtnY), FVector2D(HistX + HistW, BtnY + BtnH));
+	const FName HistSkin = HUD->bShowDialogueHistory ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
+	if (!HUD->DrawUIKitBrush(HistSkin, HistX, BtnY, HistW, BtnH, CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
+	{
+		HUD->DrawRect(HUD->bShowDialogueHistory ? FLinearColor(0.24f, 0.40f, 0.56f, 0.95f) : FLinearColor(0.08f, 0.11f, 0.17f, 0.92f), HistX, BtnY, HistW, BtnH);
+		HUD->DrawLine(HistX, BtnY, HistX + HistW, BtnY, GoldBorder, 1.0f);
+		HUD->DrawLine(HistX, BtnY + BtnH, HistX + HistW, BtnY + BtnH, GoldBorder, 1.0f);
+	}
+	HUD->DrawText(FString::Printf(TEXT("记录 (%d)"), ActiveHistory.Num()), HUD->bShowDialogueHistory ? GoldTitle : CWUITheme::TextPrimary, HistX + 20.0f, BtnY + 4.0f, nullptr, 0.86f);
 
-	// Interactive Close Button [✕ 离开 (Esc)]
-	const float CloseH = 28.0f;
-	const float CloseX = ModalX + ModalW - CloseW - 14.0f;
-	const float CloseY = ModalY + 7.0f;
-	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, CloseY), FVector2D(CloseX + CloseW, CloseY + CloseH));
-
-	const FLinearColor CloseBgCol = HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
-	const FLinearColor CloseBorderCol = HUD->bCloseButtonHovered ? FLinearColor(1.0f, 0.45f, 0.45f, 1.0f) : GoldBorder;
-
-	HUD->DrawRect(CloseBgCol, CloseX, CloseY, CloseW, CloseH);
-	HUD->DrawLine(CloseX, CloseY, CloseX + CloseW, CloseY, CloseBorderCol, 1.0f);
-	HUD->DrawLine(CloseX, CloseY + CloseH, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
-	HUD->DrawLine(CloseX, CloseY, CloseX, CloseY + CloseH, CloseBorderCol, 1.0f);
-	HUD->DrawLine(CloseX + CloseW, CloseY, CloseX + CloseW, CloseY + CloseH, CloseBorderCol, 1.0f);
-	HUD->DrawText(TEXT("✕ 离开 [Esc]"), FLinearColor::White, CloseX + 12.0f, CloseY + 5.0f, nullptr, 0.90f);
+	// Interactive Close Button [✕ 离开 [Esc]]（统一换皮 UI_Btn_Danger*）
+	HUD->CloseButtonRect = FBox2D(FVector2D(CloseX, BtnY), FVector2D(CloseX + CloseW, BtnY + BtnH));
+	const FName CloseSkin = HUD->bCloseButtonHovered ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal"));
+	if (!HUD->DrawUIKitBrush(CloseSkin, CloseX, BtnY, CloseW, BtnH, HUD->bCloseButtonHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
+	{
+		const FLinearColor CloseBgCol = HUD->bCloseButtonHovered ? FLinearColor(0.75f, 0.18f, 0.18f, 0.95f) : FLinearColor(0.10f, 0.13f, 0.18f, 0.90f);
+		const FLinearColor CloseBorderCol = HUD->bCloseButtonHovered ? FLinearColor(1.0f, 0.45f, 0.45f, 1.0f) : GoldBorder;
+		HUD->DrawRect(CloseBgCol, CloseX, BtnY, CloseW, BtnH);
+		HUD->DrawLine(CloseX, BtnY, CloseX + CloseW, BtnY, CloseBorderCol, 1.0f);
+		HUD->DrawLine(CloseX, BtnY + BtnH, CloseX + CloseW, BtnY + BtnH, CloseBorderCol, 1.0f);
+	}
+	HUD->DrawText(TEXT("✕ 离开 [Esc]"), CWUITheme::TextPrimary, CloseX + 12.0f, BtnY + 4.0f, nullptr, 0.88f);
 
 	// ==============================================================
 	// 3. Full-Width Speech Bubble (Expanded Height + Optional Narrative Cue)
 	// ==============================================================
-	const float ContentX = ModalX + 20.0f;
-	const float ContentW = ModalW - 40.0f;
+	const float ContentX = Layout.ContentX;
+	const float ContentW = Layout.ContentW;
 
-	const float SpeechBoxY = ModalY + 50.0f;
-	const float SpeechBoxH = 152.0f;
+	const float SpeechBoxY = Layout.ContentY;
+	const float SpeechBoxH = 140.0f;
 	HUD->DialogueSpeechBoxRect = FBox2D(FVector2D(ContentX, SpeechBoxY), FVector2D(ContentX + ContentW, SpeechBoxY + SpeechBoxH));
 	HUD->DialogueHistoryUpRect = FBox2D();
 	HUD->DialogueHistoryDownRect = FBox2D();
@@ -937,7 +941,10 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		return;
 	}
 
-	HUD->DrawRect(FLinearColor(0.015f, 0.020f, 0.032f, 0.92f), ContentX, SpeechBoxY, ContentW, SpeechBoxH);
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_SubContainer"), ContentX, SpeechBoxY, ContentW, SpeechBoxH, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
+	{
+		HUD->DrawRect(CWUITheme::FallbackSubBg, ContentX, SpeechBoxY, ContentW, SpeechBoxH);
+	}
 
 	FLinearColor AccentBarCol = GoldBorder;
 	FLinearColor TextCol = FLinearColor(0.95f, 0.96f, 0.98f);
@@ -1105,9 +1112,9 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 		const FLinearColor CardBg = bHovered ? FLinearColor(0.11f, 0.14f, 0.21f, 0.96f) : FLinearColor(0.045f, 0.060f, 0.090f, 0.88f);
 		const FLinearColor CardBorder = bHovered ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
 
-		// 选项卡本体：2D-12 常态 / 悬停两态（悬停态自带左侧亮金竖条）；缺图回退纯色 + 四边线
+		// 选项卡本体：必须传 SpriteNormal / SpriteHover，不可传入深色 CardBg 导致纹理压黑
 		const FName CardAsset = bHovered ? FName(TEXT("UI_Card_DialogueHover")) : FName(TEXT("UI_Card_DialogueNormal"));
-		if (!HUD->DrawUIKitBrush(CardAsset, CardX, CardY, CardW, CardH, CardBg))
+		if (!HUD->DrawUIKitBrush(CardAsset, CardX, CardY, CardW, CardH, bHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx))
 		{
 			HUD->DrawRect(CardBg, CardX, CardY, CardW, CardH);
 			HUD->DrawLine(CardX, CardY, CardX + CardW, CardY, CardBorder, bHovered ? 1.8f : 1.0f);
@@ -1214,14 +1221,8 @@ void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float Scre
 
 		if (!TagStr.IsEmpty())
 		{
-			const float PillW = 86.0f;
-			const float PillH = 24.0f;
-			const float PillX = CardX + CardW - PillW - 12.0f;
-			const float PillY = CardY + (CardH - PillH) * 0.5f;
-			HUD->DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f), PillX, PillY, PillW, PillH);
-			HUD->DrawLine(PillX, PillY, PillX + PillW, PillY, TagCol, 1.0f);
-			HUD->DrawLine(PillX, PillY + PillH, PillX + PillW, PillY + PillH, TagCol, 1.0f);
-			HUD->DrawText(TagStr, TagCol, PillX + 10.0f, PillY + 4.0f, nullptr, 0.88f);
+			// 动态测宽胶囊标签：右对齐于卡片安全内沿，杜绝 [Perception≥30] 等长文本溢出
+			HUD->DrawUIKitTagPill(TagStr, TagCol, CardX + CardW - 14.0f, CardY + CardH * 0.5f, 24.0f, 0.84f, 76.0f);
 		}
 	}
 

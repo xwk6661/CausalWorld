@@ -25,32 +25,36 @@ HEADER = """// Copyright CausalWorld Project. All Rights Reserved.
 """
 
 
-# 人工边距覆盖（源图像素）：仅用于"内部装饰靠近某一端"的件——
-# 这类装饰若落在中段 slice 里会被横向拉伸成条带（对话卡的左侧凹槽就是典型）。
+# 人工边距覆盖（源图像素）：配合 Scripts/rebuild_uikit_chrome.py 对称重构后的统一安全边距。
 MARGIN_OVERRIDES = {
-    # 对话卡：左端凹槽 + 右端斜收，两端都要进角块，否则会被中段拉成"梭形"
-    "UI_Card_DialogueNormal": (96, 14, 61, 14),
-    "UI_Card_DialogueHover": (96, 14, 61, 14),
-    # 按钮/页签：左右端斜肩跨度较大（源图 ~60px），边距给到端饰之外
-    "UI_Btn_PrimaryNormal": (61, 14, 61, 14),
-    "UI_Btn_PrimaryHover": (61, 14, 61, 14),
-    "UI_Btn_ActionPositive": (61, 14, 61, 16),
-    "UI_Btn_DangerNormal": (61, 14, 61, 14),
-    "UI_Btn_DangerHover": (61, 14, 61, 16),
-    "UI_Tab_NavActive": (61, 16, 61, 14),
-    "UI_Tab_NavInactive": (61, 16, 61, 14),
-    "UI_Tab_FilterSelected": (61, 20, 61, 14),
-    # 列表行 / 语义框 / 胶囊标签 / 浮窗：同样保护端头斜收
-    "UI_Row_ListCard": (48, 12, 48, 12),
-    "UI_Box_AlertRed": (48, 12, 48, 12),
-    "UI_Box_InfoCyan": (48, 12, 48, 12),
-    "UI_Pill_Tag": (48, 12, 48, 12),
-    "UI_Prompt_FloatingBar": (48, 12, 48, 12),
-    "UI_Toast_Notification": (90, 14, 90, 14),
-    # 条槽：端帽 + 斜收进角块
-    "UI_Bar_TrackFrame": (64, 24, 64, 24),
-    "UI_Compass_Track": (64, 17, 64, 17),
-    # 方槽：绘制尺寸接近源图且必须严格正方，整图等比缩放最安全（避免角部刻痕被拉成竖线）
+    # 主模态框 / 标题横幅：对称修复后四边完全均衡
+    "UI_Panel_ModalGold": (36, 36, 36, 36),
+    "UI_Panel_ModalBlue": (36, 36, 36, 36),
+    "UI_Panel_HeaderBanner": (20, 12, 20, 12),
+    "UI_Panel_SubContainer": (24, 24, 24, 24),
+    # 对话卡：经 rebuild_uikit_chrome.py 移除左侧凹槽并镜像对称后，恢复均衡边距（不再需要 96px 畸形左边距）
+    "UI_Card_DialogueNormal": (24, 14, 24, 14),
+    "UI_Card_DialogueHover": (24, 14, 24, 14),
+    # 按钮/页签：保护左右端斜肩
+    "UI_Btn_PrimaryNormal": (36, 14, 36, 14),
+    "UI_Btn_PrimaryHover": (36, 14, 36, 14),
+    "UI_Btn_ActionPositive": (36, 14, 36, 14),
+    "UI_Btn_DangerNormal": (36, 14, 36, 14),
+    "UI_Btn_DangerHover": (36, 14, 36, 14),
+    "UI_Tab_NavActive": (36, 14, 36, 14),
+    "UI_Tab_NavInactive": (36, 14, 36, 14),
+    "UI_Tab_FilterSelected": (36, 14, 36, 14),
+    # 列表行 / 语义框 / 胶囊标签 / 浮窗
+    "UI_Row_ListCard": (24, 12, 24, 12),
+    "UI_Box_AlertRed": (24, 12, 24, 12),
+    "UI_Box_InfoCyan": (24, 12, 24, 12),
+    "UI_Pill_Tag": (24, 12, 24, 12),
+    "UI_Prompt_FloatingBar": (32, 12, 32, 12),
+    "UI_Toast_Notification": (48, 14, 48, 14),
+    # 条槽：端帽进角块
+    "UI_Bar_TrackFrame": (32, 16, 32, 16),
+    "UI_Compass_Track": (48, 16, 48, 16),
+    # 方槽：整图等比缩放
     "UI_Slot_Empty": (0, 0, 0, 0),
     "UI_Slot_Filled": (0, 0, 0, 0),
     "UI_Slot_Selected": (0, 0, 0, 0),
