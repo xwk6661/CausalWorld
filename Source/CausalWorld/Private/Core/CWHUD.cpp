@@ -28,11 +28,96 @@
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameplayTagContainer.h"
+#include "UI/CWUITheme.h"
+
+void ACWHUD::DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y,
+	float Scale, float ShadowOffset)
+{
+	if (Text.IsEmpty())
+	{
+		return;
+	}
+	// 1px 暗色投影：亮沙地/浅色背景下保证文字对比度，绘制顺序为先影后字。
+	AHUD::DrawText(Text, CWUITheme::TextShadow, X + ShadowOffset, Y + ShadowOffset, nullptr, Scale);
+	AHUD::DrawText(Text, Color, X, Y, nullptr, Scale);
+}
+
+void ACWHUD::DrawTextCentered(const FString& Text, const FLinearColor& Color,
+	float RectX, float RectY, float RectW, float RectH, float Scale, bool bShadow)
+{
+	float TextW = 0.0f;
+	float TextH = 0.0f;
+	AHUD::GetTextSize(Text, TextW, TextH, nullptr, Scale);
+	const float TextX = RectX + (RectW - TextW) * 0.5f;
+	const float TextY = RectY + (RectH - TextH) * 0.5f;
+	if (bShadow)
+	{
+		DrawShadowedText(Text, Color, TextX, TextY, Scale);
+	}
+	else
+	{
+		AHUD::DrawText(Text, Color, TextX, TextY, nullptr, Scale);
+	}
+}
+
+void ACWHUD::DrawTextRightAligned(const FString& Text, const FLinearColor& Color,
+	float RightX, float Y, float Scale, bool bShadow)
+{
+	float TextW = 0.0f;
+	float TextH = 0.0f;
+	AHUD::GetTextSize(Text, TextW, TextH, nullptr, Scale);
+	if (bShadow)
+	{
+		DrawShadowedText(Text, Color, RightX - TextW, Y, Scale);
+	}
+	else
+	{
+		AHUD::DrawText(Text, Color, RightX - TextW, Y, nullptr, Scale);
+	}
+}
+
+FString ACWHUD::FitTextToWidth(const FString& Text, float MaxWidth, float Scale, const FString& Ellipsis) const
+{
+	if (Text.IsEmpty() || MaxWidth <= 0.0f)
+	{
+		return Text;
+	}
+
+	float TextW = 0.0f;
+	float TextH = 0.0f;
+	AHUD::GetTextSize(Text, TextW, TextH, nullptr, Scale);
+	if (TextW <= MaxWidth)
+	{
+		return Text;
+	}
+
+	float EllipsisW = 0.0f;
+	AHUD::GetTextSize(Ellipsis, EllipsisW, TextH, nullptr, Scale);
+	if (EllipsisW >= MaxWidth)
+	{
+		return Ellipsis;
+	}
+
+	// 逐字符回退，保证中英混排下不会截出半个字形宽度异常。
+	int32 Len = Text.Len();
+	while (Len > 0)
+	{
+		--Len;
+		const FString Candidate = Text.Left(Len) + Ellipsis;
+		AHUD::GetTextSize(Candidate, TextW, TextH, nullptr, Scale);
+		if (TextW <= MaxWidth)
+		{
+			return Candidate;
+		}
+	}
+	return Ellipsis;
+}
 
 ACWHUD::ACWHUD()
 {
@@ -162,8 +247,10 @@ bool ACWHUD::DrawUIKitTexture(FName AssetId, float X, float Y, float W, float H,
 	{
 		return false;
 	}
-	DrawTexture(Texture, X, Y, W, H, 0.0f, 0.0f, 1.0f, 1.0f, Tint, BLEND_Translucent,
-		1.0f, false, Rotation);
+	// 像素对齐：整图像素对齐绘制，避免半像素采样造成的边缘模糊
+	DrawTexture(Texture, FMath::RoundToFloat(X), FMath::RoundToFloat(Y),
+		FMath::Max(1.0f, FMath::RoundToFloat(W)), FMath::Max(1.0f, FMath::RoundToFloat(H)),
+		0.0f, 0.0f, 1.0f, 1.0f, Tint, BLEND_Translucent, 1.0f, false, Rotation);
 	return true;
 }
 
@@ -275,7 +362,10 @@ bool ACWHUD::DrawUIKitIcon(FName AssetId, float X, float Y, float W, float H,
 	const float OffsetX = X + (W - DrawW) * 0.5f;
 	const float OffsetY = Y + (H - DrawH) * 0.5f;
 
-	DrawTexture(Texture, OffsetX, OffsetY, DrawW, DrawH, 0.0f, 0.0f, 1.0f, 1.0f, Tint, BLEND_Translucent);
+	// 像素对齐：避免半像素采样导致图标边缘发虚/闪烁（UI 图标为静态元素，可安全取整）
+	DrawTexture(Texture, FMath::RoundToFloat(OffsetX), FMath::RoundToFloat(OffsetY),
+		FMath::Max(1.0f, FMath::RoundToFloat(DrawW)), FMath::Max(1.0f, FMath::RoundToFloat(DrawH)),
+		0.0f, 0.0f, 1.0f, 1.0f, Tint, BLEND_Translucent);
 	return true;
 }
 
@@ -288,24 +378,25 @@ bool ACWHUD::DrawUIKitIconSize(FName AssetId, float X, float Y, float Size,
 bool ACWHUD::DrawUIKitBar(FName TrackId, FName FillId, float X, float Y, float W, float H,
 	float Percent, const FLinearColor& FillTint)
 {
-	if (!HasUIKitTexture(TrackId))
+	if (!HasUIKitTexture(TrackId) || !HasUIKitTexture(FillId))
 	{
 		return false;
 	}
 
-	// 1. 深色内腔底色（配合 rebuild_uikit_chrome.py 镂空后的 TrackFrame）
+	// 1. 深色内腔底色（配合高清透明镂空 TrackFrame）
 	const float InsetX = FMath::Clamp(H * 0.28f, 3.0f, 6.0f);
 	const float InsetY = FMath::Clamp(H * 0.22f, 2.0f, 4.0f);
 	const float InnerW = FMath::Max(2.0f, W - InsetX * 2.0f);
 	const float InnerH = FMath::Max(2.0f, H - InsetY * 2.0f);
 	DrawRect(FLinearColor(0.025f, 0.032f, 0.048f, 0.94f), X + InsetX, Y + InsetY, InnerW, InnerH);
 
-	// 2. 进度填充层（置于边框之下，满血/满耐力永不吞边）
+	// 2. 新版透明渐变 FillSegment 在镂空 TrackFrame 下方按实际百分比绘制。
 	const float ClampedPct = FMath::Clamp(Percent, 0.0f, 1.0f);
-	if (ClampedPct > 0.001f)
+	if (ClampedPct > 0.0f)
 	{
-		const float FillW = FMath::Max(2.0f, InnerW * ClampedPct);
-		if (!DrawUIKitBrush(FillId, X + InsetX, Y + InsetY, FillW, InnerH, FillTint))
+		const float FillW = FMath::Max(1.0f, InnerW * ClampedPct);
+		if (!DrawUIKitBrush(FillId, X + InsetX, Y + InsetY, FillW, InnerH, FillTint,
+				FMath::Min(10.0f, InnerH * 0.5f)))
 		{
 			DrawRect(FillTint, X + InsetX, Y + InsetY, FillW, InnerH);
 		}
@@ -326,20 +417,19 @@ void ACWHUD::DrawUIKitTagPill(const FString& Label, const FLinearColor& TextColo
 	float TextW = 0.0f;
 	float TextH = 0.0f;
 	GetTextSize(Label, TextW, TextH, nullptr, Scale);
-	const float PillW = FMath::Max(MinWidth, TextW + 22.0f);
+	const float PillW = FMath::Max(MinWidth, TextW + 20.0f * Scale);
 	const float PillX = RightX - PillW;
 	const float PillY = CenterY - Height * 0.5f;
+	const float MaxCornerPx = FMath::Min(10.0f, Height * 0.45f);
 
-	if (!DrawUIKitBrush(TEXT("UI_Pill_Tag"), PillX, PillY, PillW, Height, FLinearColor::White, 12.0f))
+	if (!DrawUIKitBrush(TEXT("UI_Pill_Tag"), PillX, PillY, PillW, Height, FLinearColor::White, MaxCornerPx))
 	{
-		DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.88f), PillX, PillY, PillW, Height);
-		DrawLine(PillX, PillY, PillX + PillW, PillY, TextColor, 1.0f);
-		DrawLine(PillX, PillY + Height, PillX + PillW, PillY + Height, TextColor, 1.0f);
+		DrawRect(CWUITheme::ObsidianPanelBg, PillX, PillY, PillW, Height);
+		DrawLine(PillX, PillY, PillX + PillW, PillY, CWUITheme::AntiqueBrass, 1.0f);
+		DrawLine(PillX, PillY + Height, PillX + PillW, PillY + Height, CWUITheme::AntiqueBrass, 1.0f);
 	}
 
-	const float TextX = PillX + (PillW - TextW) * 0.5f;
-	const float TextY = PillY + FMath::Max(1.0f, (Height - TextH) * 0.5f);
-	DrawText(Label, TextColor, TextX, TextY, nullptr, Scale);
+	DrawTextCentered(Label, TextColor, PillX, PillY, PillW, Height, Scale, true);
 }
 
 int32 ACWHUD::DrawWrappedText(
@@ -417,6 +507,7 @@ void ACWHUD::DrawHUD()
 	const float ScreenHeight = Canvas->ClipY;
 	const float CenterX = ScreenWidth * 0.5f;
 	const float CenterY = ScreenHeight * 0.5f;
+	const float UIScale = CWUITheme::ComputeUIScale(ScreenWidth, ScreenHeight);
 
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
@@ -667,7 +758,7 @@ void ACWHUD::DrawHUD()
 	else
 	{
 		// 1. Compass Bar
-		DrawCompassBar(CenterX, CompassTopOffset, CameraYaw, PawnLoc);
+		DrawCompassBar(CenterX, CompassTopOffset * UIScale, CameraYaw, PawnLoc);
 
 		// Draw Crosshair
 		DrawCrosshair(CenterX, CenterY);
@@ -692,7 +783,7 @@ void ACWHUD::DrawHUD()
 	}
 
 	// Always overlay notifications at top center
-	DrawNotifications(CenterX, CompassTopOffset + CompassHeight + 16.0f);
+	DrawNotifications(CenterX, (CompassTopOffset + CompassHeight + 16.0f) * UIScale);
 }
 
 void ACWHUD::HandleMouseClick()

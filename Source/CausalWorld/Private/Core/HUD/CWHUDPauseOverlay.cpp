@@ -137,22 +137,24 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 {
 	if (!HUD) { return; }
 
-	// Fullscreen backdrop darkening mask
-	HUD->DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.78f), 0.f, 0.f, ScreenWidth, ScreenHeight);
+	const float S = CWUITheme::ComputeUIScale(ScreenWidth, ScreenHeight);
 
-	const float MenuW = 468.0f;
-	const float MenuH = 584.0f;
+	// Fullscreen backdrop darkening mask
+	HUD->DrawRect(CWUITheme::ScreenScrim, 0.f, 0.f, ScreenWidth, ScreenHeight);
+
+	const float MenuW = 468.0f * S;
+	const float MenuH = 584.0f * S;
 	const float MenuX = (ScreenWidth - MenuW) * 0.5f;
 	const float MenuY = (ScreenHeight - MenuH) * 0.5f;
 
 	const FLinearColor GoldBorder = CWUITheme::GoldBorder;
 	const FLinearColor GoldTitle = CWUITheme::GoldTitle;
 	const float HeaderH = 48.0f;
-	const FCWModalChromeLayout Layout = FCWModalChromeLayout::Build(MenuX, MenuY, MenuW, MenuH, HeaderH, 24.0f, 28.0f, 40.0f);
+	const FCWModalChromeLayout Layout = FCWModalChromeLayout::Build(
+		MenuX, MenuY, MenuW, MenuH, HeaderH, 24.0f, 28.0f, 40.0f, S);
 
 	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), MenuX, MenuY, MenuW, MenuH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
 	{
-		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f), MenuX + 6.0f, MenuY + 6.0f, MenuW, MenuH);
 		HUD->DrawRect(CWUITheme::FallbackPanelBg, MenuX, MenuY, MenuW, MenuH);
 		HUD->DrawLine(MenuX, MenuY, MenuX + MenuW, MenuY, GoldBorder, 2.0f);
 		HUD->DrawLine(MenuX, MenuY + MenuH, MenuX + MenuW, MenuY + MenuH, GoldBorder, 2.0f);
@@ -161,15 +163,21 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	}
 
 	// Header Banner（位于安全区内）
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH, CWUITheme::SpriteNormal, 14.0f))
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH, CWUITheme::SpriteNormal, 14.0f * S))
 	{
-		HUD->DrawRect(FLinearColor(0.045f, 0.062f, 0.095f, 0.98f), Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH);
+		HUD->DrawRect(CWUITheme::FallbackCardBg, Layout.BannerX, Layout.BannerY, Layout.BannerW, Layout.BannerH);
 		HUD->DrawLine(Layout.BannerX, Layout.BannerY + Layout.BannerH, Layout.BannerX + Layout.BannerW, Layout.BannerY + Layout.BannerH, GoldBorder, 1.5f);
 	}
 
-	// 标题纹章与文字居中对齐
-	const bool bLogoIcon = HUD->DrawUIKitIconSize(TEXT("UI_Logo_BlackRiver_Crest"), MenuX + 130.0f, Layout.BannerY + 7.0f, 34.0f);
-	HUD->DrawText(TEXT("系统菜单"), GoldTitle, MenuX + (bLogoIcon ? 174.0f : 186.0f), Layout.BannerY + 12.0f, nullptr, 1.22f);
+	// 标题纹章 + 居中标题
+	const float CrestSize = 30.0f * S;
+	float TitleW = 0.0f, TitleH = 0.0f;
+	HUD->GetTextSize(TEXT("系统菜单"), TitleW, TitleH, nullptr, 1.18f * S);
+	const float TitleGroupW = CrestSize + 10.0f * S + TitleW;
+	const float TitleGroupX = MenuX + (MenuW - TitleGroupW) * 0.5f;
+	HUD->DrawUIKitIconSize(TEXT("UI_Logo_BlackRiver_Crest"), TitleGroupX, Layout.BannerY + (Layout.BannerH - CrestSize) * 0.5f, CrestSize);
+	HUD->DrawShadowedText(TEXT("系统菜单"), GoldTitle, TitleGroupX + CrestSize + 10.0f * S,
+		Layout.BannerY + (Layout.BannerH - TitleH) * 0.5f, 1.18f * S, 1.2f * S);
 
 	// Player Status Briefing
 	APlayerController* PC = HUD->GetOwningPlayerController();
@@ -187,7 +195,7 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	}
 
 	const FString Summary = FString::Printf(TEXT("生命 %.0f/%.0f  ·  耐力 %.0f/%.0f  ·  负重 %.1f/%.1f kg"), HP, MaxHP, AP, MaxAP, CurW, MaxW);
-	HUD->DrawText(Summary, CWUITheme::TextSecondary, Layout.ContentX + 12.0f, Layout.ContentY + 2.0f, nullptr, 0.92f);
+	HUD->DrawTextCentered(Summary, CWUITheme::TextSecondary, Layout.ContentX, Layout.ContentY, Layout.ContentW, 20.0f * S, 0.88f * S, true);
 
 	// Menu Buttons (8 independent RPG entries)
 	const TCHAR* BtnLabels[] = {
@@ -202,10 +210,10 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 	};
 
 	HUD->PauseMenuButtonRects.Empty();
-	const float BtnW = 384.0f;
-	const float BtnH = 40.0f;
-	const float BtnSpacing = 8.0f;
-	float BtnY = Layout.ContentY + 32.0f;
+	const float BtnW = 384.0f * S;
+	const float BtnH = 40.0f * S;
+	const float BtnSpacing = 8.0f * S;
+	float BtnY = Layout.ContentY + 30.0f * S;
 
 	for (int32 i = 0; i < 8; ++i)
 	{
@@ -213,16 +221,14 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 		HUD->PauseMenuButtonRects.Add(FBox2D(FVector2D(BtnX, BtnY), FVector2D(BtnX + BtnW, BtnY + BtnH)));
 
 		const bool bHover = (HUD->HoveredPauseMenuItem == i);
-		const FLinearColor BgCol = bHover ? FLinearColor(0.11f, 0.14f, 0.21f, 0.96f) : FLinearColor(0.045f, 0.060f, 0.090f, 0.88f);
-		const FLinearColor BorderCol = bHover ? GoldTitle : FLinearColor(0.45f, 0.40f, 0.24f, 0.55f);
-		const FLinearColor TextCol = bHover ? GoldTitle : FLinearColor(0.95f, 0.96f, 0.98f);
 
-		// 2D-13 主按钮皮肤：传 SpriteNormal / SpriteHover，严禁传深色 BgCol 压黑贴图
 		const FName BtnSkin = (i == 7)
 			? (bHover ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal")))
 			: (bHover ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")));
 		if (!HUD->DrawUIKitBrush(BtnSkin, BtnX, BtnY, BtnW, BtnH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
 		{
+			const FLinearColor BgCol = bHover ? CWUITheme::FallbackCardHover : CWUITheme::FallbackCardBg;
+			const FLinearColor BorderCol = bHover ? GoldTitle : CWUITheme::HairlineDivider;
 			HUD->DrawRect(BgCol, BtnX, BtnY, BtnW, BtnH);
 			HUD->DrawLine(BtnX, BtnY, BtnX + BtnW, BtnY, BorderCol, bHover ? 1.8f : 1.0f);
 			HUD->DrawLine(BtnX, BtnY + BtnH, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
@@ -230,13 +236,14 @@ void UCWHUDPauseOverlay::DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, floa
 			HUD->DrawLine(BtnX + BtnW, BtnY, BtnX + BtnW, BtnY + BtnH, BorderCol, bHover ? 1.8f : 1.0f);
 		}
 
-		HUD->DrawText(BtnLabels[i], TextCol, BtnX + 125.0f, BtnY + 11.0f, nullptr, 1.04f);
+		HUD->DrawTextCentered(BtnLabels[i], bHover ? GoldTitle : CWUITheme::TextPrimary,
+			BtnX, BtnY, BtnW, BtnH, 1.00f * S, true);
 		BtnY += BtnH + BtnSpacing;
 	}
 
 	// Footer Hint（位于 Footer 安全区，与底部金边保持清晰净空）
-	HUD->DrawText(TEXT("按 [Esc] 返回游戏"),
-		CWUITheme::TextSecondary, MenuX + 168.0f, Layout.FooterY, nullptr, 0.88f);
+	HUD->DrawTextCentered(TEXT("按 [Esc] 返回游戏"), CWUITheme::TextSecondary,
+		Layout.ContentX, Layout.FooterY, Layout.ContentW, 18.0f * S, 0.86f * S, true);
 }
 
 
@@ -244,145 +251,160 @@ void UCWHUDPauseOverlay::DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 {
 	if (!HUD) { return; }
 
-	HUD->DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.82f), 0.f, 0.f, ScreenWidth, ScreenHeight);
+	const float S = CWUITheme::ComputeUIScale(ScreenWidth, ScreenHeight);
 
-	const float ModalW = 720.0f;
-	const float ModalH = 580.0f;
+	HUD->DrawRect(CWUITheme::ScreenScrim, 0.f, 0.f, ScreenWidth, ScreenHeight);
+
+	const float ModalW = 720.0f * S;
+	const float ModalH = 580.0f * S;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Background and Border：2D-11 主模态框 + 标题横幅
-	const FLinearColor GoldBorder(0.85f, 0.68f, 0.22f, 0.95f);
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH))
+	const FLinearColor GoldBorder = CWUITheme::GoldBorder;
+	const FLinearColor GoldTitle = CWUITheme::GoldTitle;
+
+	const FCWModalChromeLayout L = FCWModalChromeLayout::Build(
+		ModalX, ModalY, ModalW, ModalH, 48.0f, 26.0f, 24.0f, 44.0f, S);
+
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalGold"), ModalX, ModalY, ModalW, ModalH,
+			CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
 	{
-		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
-		HUD->DrawRect(FLinearColor(0.03f, 0.045f, 0.08f, 0.98f), ModalX, ModalY, ModalW, ModalH);
+		HUD->DrawRect(CWUITheme::FallbackPanelBg, ModalX, ModalY, ModalW, ModalH);
 		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, GoldBorder, 2.0f);
 		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 		HUD->DrawLine(ModalX, ModalY, ModalX, ModalY + ModalH, GoldBorder, 2.0f);
 		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, GoldBorder, 2.0f);
 	}
 
-	// Header
-	const float HeaderH = 48.0f;
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 12.0f, ModalY + 2.0f, ModalW - 24.0f, HeaderH - 2.0f))
+	// Header（清理开发态残留文案）
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), L.BannerX, L.BannerY, L.BannerW, L.BannerH,
+			CWUITheme::SpriteNormal, 14.0f * S))
 	{
-		HUD->DrawRect(FLinearColor(0.08f, 0.07f, 0.04f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, GoldBorder, 1.5f);
+		HUD->DrawRect(CWUITheme::FallbackCardBg, L.BannerX, L.BannerY, L.BannerW, L.BannerH);
+		HUD->DrawLine(L.BannerX, L.BannerY + L.BannerH, L.BannerX + L.BannerW, L.BannerY + L.BannerH, GoldBorder, 1.5f);
 	}
-	HUD->DrawText(TEXT("储存游戏 · SAVE GAME (上古卷轴式存档槽位)"), FLinearColor(1.0f, 0.90f, 0.40f), ModalX + 46.0f, ModalY + 13.0f, nullptr, 1.15f);
+	HUD->DrawShadowedText(TEXT("储存游戏"), GoldTitle, L.HeaderLeftX, L.BannerY + 8.0f * S, 1.14f * S, 1.2f * S);
+	HUD->DrawTextRightAligned(TEXT("选择存档槽位覆盖，或新建存档"), CWUITheme::TextMuted,
+		L.HeaderRightX, L.BannerY + 16.0f * S, 0.78f * S, false);
 
-	// Create New Save Button
-	const float NewBtnW = ModalW - 48.0f;
-	const float NewBtnH = 36.0f;
-	const float NewBtnX = ModalX + 24.0f;
-	const float NewBtnY = ModalY + 58.0f;
+	// Create New Save Button（提升视觉权重：Primary 皮肤 + 居中文字）
+	const float NewBtnW = L.ContentW;
+	const float NewBtnH = 36.0f * S;
+	const float NewBtnX = L.ContentX;
+	const float NewBtnY = L.ContentY;
 	HUD->SaveCreateNewButtonRect = FBox2D(FVector2D(NewBtnX, NewBtnY), FVector2D(NewBtnX + NewBtnW, NewBtnY + NewBtnH));
 
-	const FLinearColor NewBtnBgCol = HUD->bSaveCreateNewHovered ? FLinearColor(1.0f, 1.0f, 1.0f, 1.0f) : FLinearColor(0.75f, 0.78f, 0.85f, 1.0f);
 	if (!HUD->DrawUIKitBrush(HUD->bSaveCreateNewHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")),
-			NewBtnX, NewBtnY, NewBtnW, NewBtnH, NewBtnBgCol))
+			NewBtnX, NewBtnY, NewBtnW, NewBtnH, HUD->bSaveCreateNewHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
 	{
-		HUD->DrawRect(NewBtnBgCol, NewBtnX, NewBtnY, NewBtnW, NewBtnH);
+		HUD->DrawRect(HUD->bSaveCreateNewHovered ? CWUITheme::FallbackCardHover : CWUITheme::FallbackCardBg, NewBtnX, NewBtnY, NewBtnW, NewBtnH);
 		HUD->DrawLine(NewBtnX, NewBtnY, NewBtnX + NewBtnW, NewBtnY, GoldBorder, 1.2f);
 		HUD->DrawLine(NewBtnX, NewBtnY + NewBtnH, NewBtnX + NewBtnW, NewBtnY + NewBtnH, GoldBorder, 1.2f);
-		HUD->DrawLine(NewBtnX, NewBtnY, NewBtnX, NewBtnY + NewBtnH, GoldBorder, 1.2f);
-		HUD->DrawLine(NewBtnX + NewBtnW, NewBtnY, NewBtnX + NewBtnW, NewBtnY + NewBtnH, GoldBorder, 1.2f);
 	}
+	HUD->DrawTextCentered(TEXT("+ 建立新存档槽位"), HUD->bSaveCreateNewHovered ? GoldTitle : CWUITheme::TextPrimary,
+		NewBtnX, NewBtnY, NewBtnW, NewBtnH, 0.96f * S, true);
 
-	HUD->DrawText(TEXT("+ 建立新存档槽位 (Create New Save)"),
-		HUD->bSaveCreateNewHovered ? FLinearColor(0.05f, 0.05f, 0.05f) : FLinearColor(1.0f, 0.92f, 0.50f),
-		NewBtnX + 200.0f, NewBtnY + 9.0f, nullptr, 0.95f);
-
-	// Slot List
+	// Slot List：三列物理隔离（左地标 / 中信息 / 右操作）
 	HUD->SaveSlotRowRects.Empty();
-	float SlotY = ModalY + 104.0f;
-	const float CardW = ModalW - 48.0f;
-	const float CardH = 68.0f;
-	const float CardSpacing = 8.0f;
+	float SlotY = NewBtnY + NewBtnH + 10.0f * S;
+	const float CardX = L.ContentX;
+	const float CardW = L.ContentW;
+	const float CardH = 58.0f * S;
+	const float CardSpacing = 5.0f * S;
+	const float RightColW = 136.0f * S;
+	const float MidX = CardX + 72.0f * S;
+	const float MidW = CardW - 72.0f * S - RightColW - 12.0f * S;
 
 	const int32 DisplayCount = FMath::Min(HUD->CachedSaveSlots.Num(), 5);
 	for (int32 i = 0; i < DisplayCount; ++i)
 	{
 		const FCWSaveSlotMetadata& Slot = HUD->CachedSaveSlots[i];
-		const float CardX = ModalX + 24.0f;
 		HUD->SaveSlotRowRects.Add(FBox2D(FVector2D(CardX, SlotY), FVector2D(CardX + CardW, SlotY + CardH)));
 
 		const bool bHover = (HUD->HoveredSaveSlotIndex == i);
-		const FLinearColor CardBg = bHover ? FLinearColor(0.12f, 0.22f, 0.38f, 0.96f) : FLinearColor(0.04f, 0.06f, 0.10f, 0.92f);
-		const FLinearColor CardBorder = bHover ? FLinearColor(1.0f, 0.85f, 0.35f, 1.0f) : FLinearColor(0.25f, 0.40f, 0.60f, 0.70f);
 
-		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
-		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f))
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH,
+				bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f * S))
 		{
-			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
+			HUD->DrawRect(bHover ? CWUITheme::FallbackCardHover : CWUITheme::FallbackCardBg, CardX, SlotY, CardW, CardH);
+			const FLinearColor CardBorder = bHover ? GoldTitle : CWUITheme::HairlineDivider;
 			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
 			HUD->DrawLine(CardX, SlotY + CardH, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
 			HUD->DrawLine(CardX, SlotY, CardX, SlotY + CardH, CardBorder, 1.2f);
 			HUD->DrawLine(CardX + CardW, SlotY, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
 		}
 
-		// 2D-10 存档地标徽章（按区域名映射）置于槽卡右端，既不遮挡文字也强化区域辨识
-		HUD->DrawUIKitIconSize(CWUIKitMap::LandmarkBadge(Slot.LocationName), CardX + CardW - 62.0f, SlotY + 8.0f, 52.0f);
+		// 左列：地标视觉锚点（垂直居中，柔和色调融入黑曜石哑金氛围）
+		HUD->DrawUIKitIconSize(CWUIKitMap::LandmarkBadge(Slot.LocationName), CardX + 12.0f * S,
+			SlotY + (CardH - 44.0f * S) * 0.5f, 44.0f * S, FLinearColor(0.84f, 0.88f, 0.90f, 0.95f));
 
-		// Badge
-		FString BadgeStr = TEXT("[手动]");
-		FLinearColor BadgeCol = FLinearColor(0.2f, 0.9f, 0.4f);
+		// 中列第 1 行：紧凑类型胶囊 + 存档名称
+		FString BadgeStr = TEXT("手动");
+		FLinearColor BadgeCol = CWUITheme::VitalAP;
 		if (Slot.SaveType == ECWSaveSlotType::Quick)
 		{
-			BadgeStr = TEXT("[快速]");
-			BadgeCol = FLinearColor(1.0f, 0.85f, 0.25f);
+			BadgeStr = TEXT("快速");
+			BadgeCol = CWUITheme::VitalAmber;
 		}
 		else if (Slot.SaveType == ECWSaveSlotType::Auto)
 		{
-			BadgeStr = TEXT("[自动]");
-			BadgeCol = FLinearColor(0.3f, 0.8f, 1.0f);
+			BadgeStr = TEXT("自动");
+			BadgeCol = CWUITheme::MutedTeal;
 		}
-		HUD->DrawText(BadgeStr, BadgeCol, CardX + 12.0f, SlotY + 12.0f, nullptr, 0.88f);
+		float BadgeTextW = 0.0f, BadgeTextH = 0.0f;
+		HUD->GetTextSize(BadgeStr, BadgeTextW, BadgeTextH, nullptr, 0.72f * S);
+		const float BadgeW = BadgeTextW + 12.0f * S;
+		const float BadgeH = 16.0f * S;
+		const float BadgeX = MidX;
+		const float BadgeY = SlotY + 8.0f * S;
+		HUD->DrawRect(FLinearColor(0.012f, 0.016f, 0.025f, 0.90f), BadgeX, BadgeY, BadgeW, BadgeH);
+		HUD->DrawLine(BadgeX, BadgeY + BadgeH, BadgeX + BadgeW, BadgeY + BadgeH, BadgeCol, 1.0f);
+		HUD->DrawTextCentered(BadgeStr, BadgeCol, BadgeX, BadgeY, BadgeW, BadgeH, 0.72f * S, false);
 
-		// Title & Location
-		HUD->DrawText(Slot.DisplayName, bHover ? FLinearColor(1.0f, 0.95f, 0.6f) : FLinearColor::White, CardX + 68.0f, SlotY + 12.0f, nullptr, 0.92f);
+		const float NameX = BadgeX + BadgeW + 8.0f * S;
+		HUD->DrawShadowedText(HUD->FitTextToWidth(Slot.DisplayName, MidX + MidW - NameX, 0.90f * S),
+			bHover ? GoldTitle : CWUITheme::TextPrimary, NameX, SlotY + 7.0f * S, 0.90f * S, 1.0f * S);
 
-		// Sub details
-		const FString DetailStr = FString::Printf(TEXT("区域: %s  |  等级: Lv.%d  |  生命: %.0f/%.0f"),
+		// 中列第 2 行：区域 / 等级 / 生命 + 时间 / 游玩时长（异常值兜底）
+		const FString DateStr = Slot.DateFormatted.StartsWith(TEXT("1970-")) ? TEXT("早期记录") : Slot.DateFormatted;
+		const FString PlayStr = Slot.PlayTimeFormatted.IsEmpty() ? TEXT("--:--:--") : Slot.PlayTimeFormatted;
+		const FString DetailStr = FString::Printf(TEXT("区域: %s  ·  Lv.%d  ·  HP %.0f/%.0f"),
 			*Slot.LocationName, Slot.CharacterLevel, Slot.Health, Slot.MaxHealth);
-		HUD->DrawText(DetailStr, FLinearColor(0.75f, 0.85f, 0.95f), CardX + 68.0f, SlotY + 34.0f, nullptr, 0.80f);
+		const FString TimeStr = FString::Printf(TEXT("%s  ·  游玩 %s"), *DateStr, *PlayStr);
+		HUD->DrawShadowedText(HUD->FitTextToWidth(DetailStr, MidW, 0.76f * S),
+			CWUITheme::TextSecondary, MidX, SlotY + 28.0f * S, 0.76f * S, 1.0f * S);
+		HUD->DrawShadowedText(HUD->FitTextToWidth(TimeStr, MidW, 0.72f * S),
+			CWUITheme::TextMuted, MidX, SlotY + 42.0f * S, 0.72f * S, 1.0f * S);
 
-		// Timestamp & Playtime
-		const FString TimeStr = FString::Printf(TEXT("时间: %s  |  游玩: %s"), *Slot.DateFormatted, *Slot.PlayTimeFormatted);
-		HUD->DrawText(TimeStr, FLinearColor(0.60f, 0.70f, 0.85f), CardX + 68.0f, SlotY + 49.0f, nullptr, 0.75f);
-
-		// Overwrite indicator
-		HUD->DrawText(TEXT("[点击覆盖保存]"), bHover ? FLinearColor(1.0f, 0.85f, 0.35f) : FLinearColor(0.5f, 0.65f, 0.85f),
-			CardX + CardW - 130.0f, SlotY + 24.0f, nullptr, 0.82f);
+		// 右列：独立操作区（绝不与徽章/文字重叠）
+		HUD->DrawUIKitTagPill(TEXT("覆盖保存"), bHover ? GoldTitle : CWUITheme::TextSecondary,
+			CardX + CardW - 12.0f * S, SlotY + CardH * 0.5f, 24.0f * S, 0.80f * S, 96.0f * S);
 
 		SlotY += CardH + CardSpacing;
 	}
 
 	if (HUD->CachedSaveSlots.Num() == 0)
 	{
-		HUD->DrawText(TEXT("暂无存档记录，点击上方【+ 建立新存档槽位】创建"),
-			FLinearColor(0.7f, 0.7f, 0.75f), ModalX + 160.0f, ModalY + 180.0f, nullptr, 0.95f);
+		HUD->DrawTextCentered(TEXT("暂无存档记录，点击上方【+ 建立新存档槽位】创建"),
+			CWUITheme::TextSecondary, L.ContentX, NewBtnY + NewBtnH + 40.0f * S, L.ContentW, 24.0f * S, 0.92f * S, true);
 	}
 
-	// Back Button
-	const float BackBtnW = 200.0f;
-	const float BackBtnH = 34.0f;
+	// Back Button（纯中文 + 居中）
+	const float BackBtnW = 200.0f * S;
+	const float BackBtnH = 32.0f * S;
 	const float BackBtnX = ModalX + (ModalW - BackBtnW) * 0.5f;
-	const float BackBtnY = ModalY + ModalH - BackBtnH - 24.0f;
+	const float BackBtnY = L.FooterY - BackBtnH - 2.0f * S;
 	HUD->SaveBackToMenuButtonRect = FBox2D(FVector2D(BackBtnX, BackBtnY), FVector2D(BackBtnX + BackBtnW, BackBtnY + BackBtnH));
 
 	const FName SaveBackSkin = HUD->bSaveBackToMenuHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
 	if (!HUD->DrawUIKitBrush(SaveBackSkin, BackBtnX, BackBtnY, BackBtnW, BackBtnH, HUD->bSaveBackToMenuHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
 	{
-		const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
-		HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
+		HUD->DrawRect(HUD->bSaveBackToMenuHovered ? CWUITheme::FallbackCardHover : CWUITheme::FallbackCardBg, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
 		HUD->DrawLine(BackBtnX, BackBtnY, BackBtnX + BackBtnW, BackBtnY, GoldBorder, 1.2f);
 		HUD->DrawLine(BackBtnX, BackBtnY + BackBtnH, BackBtnX + BackBtnW, BackBtnY + BackBtnH, GoldBorder, 1.2f);
 	}
-
-	HUD->DrawText(TEXT("返 回 主 菜 单 (Back)"), HUD->bSaveBackToMenuHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White,
-		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);
+	HUD->DrawTextCentered(TEXT("返回主菜单 [Esc]"), HUD->bSaveBackToMenuHovered ? GoldTitle : CWUITheme::TextPrimary,
+		BackBtnX, BackBtnY, BackBtnW, BackBtnH, 0.88f * S, true);
 }
 
 
@@ -390,18 +412,23 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 {
 	if (!HUD) { return; }
 
-	HUD->DrawRect(FLinearColor(0.01f, 0.015f, 0.03f, 0.82f), 0.f, 0.f, ScreenWidth, ScreenHeight);
+	const float S = CWUITheme::ComputeUIScale(ScreenWidth, ScreenHeight);
 
-	const float ModalW = 720.0f;
-	const float ModalH = 580.0f;
+	HUD->DrawRect(CWUITheme::ScreenScrim, 0.f, 0.f, ScreenWidth, ScreenHeight);
+
+	const float ModalW = 720.0f * S;
+	const float ModalH = 580.0f * S;
 	const float ModalX = (ScreenWidth - ModalW) * 0.5f;
 	const float ModalY = (ScreenHeight - ModalH) * 0.5f;
 
-	// Background and Border：统一接入 UI_Panel_ModalBlue + UI_Panel_HeaderBanner
-	const FLinearColor BlueBorder(0.2f, 0.65f, 0.95f, 0.92f);
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalBlue"), ModalX, ModalY, ModalW, ModalH, CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
+	const FLinearColor BlueBorder = CWUITheme::MutedTeal;
+
+	const FCWModalChromeLayout L = FCWModalChromeLayout::Build(
+		ModalX, ModalY, ModalW, ModalH, 48.0f, 26.0f, 24.0f, 44.0f, S);
+
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_ModalBlue"), ModalX, ModalY, ModalW, ModalH,
+			CWUITheme::SpriteNormal, CWUITheme::ModalMaxCornerPx))
 	{
-		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.80f), ModalX + 6.0f, ModalY + 6.0f, ModalW, ModalH);
 		HUD->DrawRect(CWUITheme::FallbackPanelBg, ModalX, ModalY, ModalW, ModalH);
 		HUD->DrawLine(ModalX, ModalY, ModalX + ModalW, ModalY, BlueBorder, 2.0f);
 		HUD->DrawLine(ModalX, ModalY + ModalH, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
@@ -409,132 +436,142 @@ void UCWHUDPauseOverlay::DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth
 		HUD->DrawLine(ModalX + ModalW, ModalY, ModalX + ModalW, ModalY + ModalH, BlueBorder, 2.0f);
 	}
 
-	// Header
-	const float HeaderH = 48.0f;
-	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), ModalX + 14.0f, ModalY + 8.0f, ModalW - 28.0f, HeaderH, CWUITheme::SpriteNormal, 14.0f))
+	// Header（清理开发态残留文案）
+	if (!HUD->DrawUIKitBrush(TEXT("UI_Panel_HeaderBanner"), L.BannerX, L.BannerY, L.BannerW, L.BannerH,
+			CWUITheme::SpriteNormal, 14.0f * S))
 	{
-		HUD->DrawRect(FLinearColor(0.05f, 0.09f, 0.16f, 0.98f), ModalX, ModalY, ModalW, HeaderH);
-		HUD->DrawLine(ModalX, ModalY + HeaderH, ModalX + ModalW, ModalY + HeaderH, BlueBorder, 1.5f);
+		HUD->DrawRect(CWUITheme::FallbackCardBg, L.BannerX, L.BannerY, L.BannerW, L.BannerH);
+		HUD->DrawLine(L.BannerX, L.BannerY + L.BannerH, L.BannerX + L.BannerW, L.BannerY + L.BannerH, BlueBorder, 1.5f);
 	}
-	HUD->DrawText(TEXT("读取进度 · LOAD GAME (上古卷轴式多存档管理)"), CWUITheme::CyanAccent, ModalX + 44.0f, ModalY + 19.0f, nullptr, 1.12f);
+	HUD->DrawShadowedText(TEXT("读取进度"), CWUITheme::GoldTitle, L.HeaderLeftX, L.BannerY + 8.0f * S, 1.14f * S, 1.2f * S);
+	HUD->DrawTextRightAligned(TEXT("选择存档槽位读取或删除"), CWUITheme::TextMuted,
+		L.HeaderRightX, L.BannerY + 16.0f * S, 0.78f * S, false);
 
-	// Slot List
+	// Slot List：三列物理隔离（左地标 / 中信息 / 右操作）
 	HUD->SaveSlotRowRects.Empty();
 	HUD->SaveSlotActionLoadRects.Empty();
 	HUD->SaveSlotActionDeleteRects.Empty();
 
-	float SlotY = ModalY + 58.0f;
-	const float CardW = ModalW - 48.0f;
-	const float CardH = 68.0f;
-	const float CardSpacing = 8.0f;
+	float SlotY = L.ContentY;
+	const float CardX = L.ContentX;
+	const float CardW = L.ContentW;
+	const float CardH = 58.0f * S;
+	const float CardSpacing = 5.0f * S;
+	const float RightColW = 136.0f * S;
+	const float MidX = CardX + 72.0f * S;
+	const float MidW = CardW - 72.0f * S - RightColW - 12.0f * S;
 
 	const int32 DisplayCount = FMath::Min(HUD->CachedSaveSlots.Num(), 6);
 	for (int32 i = 0; i < DisplayCount; ++i)
 	{
 		const FCWSaveSlotMetadata& Slot = HUD->CachedSaveSlots[i];
-		const float CardX = ModalX + 24.0f;
 		HUD->SaveSlotRowRects.Add(FBox2D(FVector2D(CardX, SlotY), FVector2D(CardX + CardW, SlotY + CardH)));
 
 		const bool bHover = (HUD->HoveredSaveSlotIndex == i);
-		const FLinearColor CardBg = bHover ? FLinearColor(0.10f, 0.22f, 0.38f, 0.96f) : FLinearColor(0.04f, 0.06f, 0.10f, 0.92f);
-		const FLinearColor CardBorder = bHover ? FLinearColor(0.40f, 0.85f, 1.0f, 1.0f) : FLinearColor(0.20f, 0.35f, 0.55f, 0.70f);
 
-		// 2D-12 通用列表行卡（存档槽底板）；缺图回退纯色 + 四边线
-		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH, bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f))
+		if (!HUD->DrawUIKitBrush(TEXT("UI_Row_ListCard"), CardX, SlotY, CardW, CardH,
+				bHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 12.0f * S))
 		{
-			HUD->DrawRect(CardBg, CardX, SlotY, CardW, CardH);
+			HUD->DrawRect(bHover ? CWUITheme::FallbackCardHover : CWUITheme::FallbackCardBg, CardX, SlotY, CardW, CardH);
+			const FLinearColor CardBorder = bHover ? CWUITheme::MutedTeal : CWUITheme::HairlineDivider;
 			HUD->DrawLine(CardX, SlotY, CardX + CardW, SlotY, CardBorder, 1.2f);
 			HUD->DrawLine(CardX, SlotY + CardH, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
 			HUD->DrawLine(CardX, SlotY, CardX, SlotY + CardH, CardBorder, 1.2f);
 			HUD->DrawLine(CardX + CardW, SlotY, CardX + CardW, SlotY + CardH, CardBorder, 1.2f);
 		}
 
-		// 2D-10 存档地标徽章（按区域名映射）置于槽卡右端，既不遮挡文字也强化区域辨识
-		HUD->DrawUIKitIconSize(CWUIKitMap::LandmarkBadge(Slot.LocationName), CardX + CardW - 62.0f, SlotY + 8.0f, 52.0f);
+		// 左列：地标视觉锚点（垂直居中）
+		HUD->DrawUIKitIconSize(CWUIKitMap::LandmarkBadge(Slot.LocationName), CardX + 12.0f * S,
+			SlotY + (CardH - 44.0f * S) * 0.5f, 44.0f * S, FLinearColor(0.84f, 0.88f, 0.90f, 0.95f));
 
-		// Badge
-		FString BadgeStr = TEXT("[手动]");
-		FLinearColor BadgeCol = FLinearColor(0.2f, 0.9f, 0.4f);
+		// 中列第 1 行：紧凑类型胶囊 + 存档名称
+		FString BadgeStr = TEXT("手动");
+		FLinearColor BadgeCol = CWUITheme::VitalAP;
 		if (Slot.SaveType == ECWSaveSlotType::Quick)
 		{
-			BadgeStr = TEXT("[快速]");
-			BadgeCol = FLinearColor(1.0f, 0.85f, 0.25f);
+			BadgeStr = TEXT("快速");
+			BadgeCol = CWUITheme::VitalAmber;
 		}
 		else if (Slot.SaveType == ECWSaveSlotType::Auto)
 		{
-			BadgeStr = TEXT("[自动]");
-			BadgeCol = FLinearColor(0.3f, 0.8f, 1.0f);
+			BadgeStr = TEXT("自动");
+			BadgeCol = CWUITheme::MutedTeal;
 		}
-		HUD->DrawText(BadgeStr, BadgeCol, CardX + 12.0f, SlotY + 12.0f, nullptr, 0.88f);
+		float BadgeTextW = 0.0f, BadgeTextH = 0.0f;
+		HUD->GetTextSize(BadgeStr, BadgeTextW, BadgeTextH, nullptr, 0.72f * S);
+		const float BadgeW = BadgeTextW + 12.0f * S;
+		const float BadgeH = 16.0f * S;
+		const float BadgeX = MidX;
+		const float BadgeY = SlotY + 8.0f * S;
+		HUD->DrawRect(FLinearColor(0.012f, 0.016f, 0.025f, 0.90f), BadgeX, BadgeY, BadgeW, BadgeH);
+		HUD->DrawLine(BadgeX, BadgeY + BadgeH, BadgeX + BadgeW, BadgeY + BadgeH, BadgeCol, 1.0f);
+		HUD->DrawTextCentered(BadgeStr, BadgeCol, BadgeX, BadgeY, BadgeW, BadgeH, 0.72f * S, false);
 
-		// Title & Location
-		HUD->DrawText(Slot.DisplayName, bHover ? FLinearColor(1.0f, 0.95f, 0.6f) : FLinearColor::White, CardX + 68.0f, SlotY + 12.0f, nullptr, 0.92f);
+		const float NameX = BadgeX + BadgeW + 8.0f * S;
+		HUD->DrawShadowedText(HUD->FitTextToWidth(Slot.DisplayName, MidX + MidW - NameX, 0.90f * S),
+			bHover ? CWUITheme::GoldTitle : CWUITheme::TextPrimary, NameX, SlotY + 7.0f * S, 0.90f * S, 1.0f * S);
 
-		// Sub details
-		const FString DetailStr = FString::Printf(TEXT("区域: %s  |  等级: Lv.%d  |  生命: %.0f/%.0f"),
+		// 中列第 2 行：区域 / 等级 / 生命 + 时间 / 游玩时长（异常值兜底）
+		const FString DateStr = Slot.DateFormatted.StartsWith(TEXT("1970-")) ? TEXT("早期记录") : Slot.DateFormatted;
+		const FString PlayStr = Slot.PlayTimeFormatted.IsEmpty() ? TEXT("--:--:--") : Slot.PlayTimeFormatted;
+		const FString DetailStr = FString::Printf(TEXT("区域: %s  ·  Lv.%d  ·  HP %.0f/%.0f"),
 			*Slot.LocationName, Slot.CharacterLevel, Slot.Health, Slot.MaxHealth);
-		HUD->DrawText(DetailStr, FLinearColor(0.75f, 0.85f, 0.95f), CardX + 68.0f, SlotY + 34.0f, nullptr, 0.80f);
+		const FString TimeStr = FString::Printf(TEXT("%s  ·  游玩 %s"), *DateStr, *PlayStr);
+		HUD->DrawShadowedText(HUD->FitTextToWidth(DetailStr, MidW, 0.76f * S),
+			CWUITheme::TextSecondary, MidX, SlotY + 28.0f * S, 0.76f * S, 1.0f * S);
+		HUD->DrawShadowedText(HUD->FitTextToWidth(TimeStr, MidW, 0.72f * S),
+			CWUITheme::TextMuted, MidX, SlotY + 42.0f * S, 0.72f * S, 1.0f * S);
 
-		// Timestamp & Playtime
-		const FString TimeStr = FString::Printf(TEXT("时间: %s  |  游玩: %s"), *Slot.DateFormatted, *Slot.PlayTimeFormatted);
-		HUD->DrawText(TimeStr, FLinearColor(0.60f, 0.70f, 0.85f), CardX + 68.0f, SlotY + 49.0f, nullptr, 0.75f);
+		// 右列：读取 / 删除 两个独立按钮并排右对齐（彻底修复与地标徽章叠压）
+		const float ActionBtnH = 30.0f * S;
+		const float LoadBtnW = 70.0f * S;
+		const float DelBtnW = 56.0f * S;
+		const float BtnGap = 10.0f * S;
+		const float DelBtnX = CardX + CardW - DelBtnW - 12.0f * S;
+		const float LoadBtnX = DelBtnX - LoadBtnW - BtnGap;
+		const float ActionBtnY = SlotY + (CardH - ActionBtnH) * 0.5f;
 
-		// Action Buttons: [读取] and [删除]
-		const float ActionBtnH = 30.0f;
-		const float LoadBtnW = 68.0f;
-		const float DelBtnW = 54.0f;
+		HUD->SaveSlotActionDeleteRects.Add(FBox2D(FVector2D(DelBtnX, ActionBtnY), FVector2D(DelBtnX + DelBtnW, ActionBtnY + ActionBtnH)));
+		HUD->SaveSlotActionLoadRects.Add(FBox2D(FVector2D(LoadBtnX, ActionBtnY), FVector2D(LoadBtnX + LoadBtnW, ActionBtnY + ActionBtnH)));
 
-		const float DelBtnX = CardX + CardW - DelBtnW - 12.0f;
-		const float DelBtnY = SlotY + 18.0f;
-		HUD->SaveSlotActionDeleteRects.Add(FBox2D(FVector2D(DelBtnX, DelBtnY), FVector2D(DelBtnX + DelBtnW, DelBtnY + ActionBtnH)));
-
-		const float LoadBtnX = DelBtnX - LoadBtnW - 8.0f;
-		const float LoadBtnY = SlotY + 18.0f;
-		HUD->SaveSlotActionLoadRects.Add(FBox2D(FVector2D(LoadBtnX, LoadBtnY), FVector2D(LoadBtnX + LoadBtnW, LoadBtnY + ActionBtnH)));
-
-		// Draw Load Button
-		const bool bLoadHover = (HUD->HoveredSaveSlotIndex == i && HUD->HoveredSaveAction == 0);
+		const bool bLoadHover = (bHover && HUD->HoveredSaveAction == 0);
 		if (!HUD->DrawUIKitBrush(bLoadHover ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal")),
-				LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH, bLoadHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
+				LoadBtnX, ActionBtnY, LoadBtnW, ActionBtnH, bLoadHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f * S))
 		{
-			const FLinearColor LoadBgCol = bLoadHover ? FLinearColor(0.95f, 0.80f, 0.25f, 0.98f) : FLinearColor(0.18f, 0.38f, 0.65f, 0.90f);
-			HUD->DrawRect(LoadBgCol, LoadBtnX, LoadBtnY, LoadBtnW, ActionBtnH);
+			HUD->DrawRect(bLoadHover ? CWUITheme::FallbackCardHover : CWUITheme::FallbackCardBg, LoadBtnX, ActionBtnY, LoadBtnW, ActionBtnH);
 		}
-		HUD->DrawText(TEXT("读取"), bLoadHover ? CWUITheme::GoldTitle : CWUITheme::TextPrimary, LoadBtnX + 18.0f, LoadBtnY + 7.0f, nullptr, 0.85f);
+		HUD->DrawTextCentered(TEXT("读取"), bLoadHover ? CWUITheme::GoldTitle : CWUITheme::TextPrimary,
+			LoadBtnX, ActionBtnY, LoadBtnW, ActionBtnH, 0.84f * S, true);
 
-		// Draw Delete Button
-		const bool bDelHover = (HUD->HoveredSaveSlotIndex == i && HUD->HoveredSaveAction == 1);
+		const bool bDelHover = (bHover && HUD->HoveredSaveAction == 1);
 		if (!HUD->DrawUIKitBrush(bDelHover ? FName(TEXT("UI_Btn_DangerHover")) : FName(TEXT("UI_Btn_DangerNormal")),
-				DelBtnX, DelBtnY, DelBtnW, ActionBtnH, bDelHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f))
+				DelBtnX, ActionBtnY, DelBtnW, ActionBtnH, bDelHover ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, 10.0f * S))
 		{
-			const FLinearColor DelBgCol = bDelHover ? FLinearColor(0.90f, 0.20f, 0.20f, 0.98f) : FLinearColor(0.40f, 0.12f, 0.12f, 0.85f);
-			HUD->DrawRect(DelBgCol, DelBtnX, DelBtnY, DelBtnW, ActionBtnH);
+			HUD->DrawRect(bDelHover ? CWUITheme::VitalDanger : CWUITheme::FallbackCardBg, DelBtnX, ActionBtnY, DelBtnW, ActionBtnH);
 		}
-		HUD->DrawText(TEXT("删除"), CWUITheme::TextPrimary, DelBtnX + 13.0f, DelBtnY + 7.0f, nullptr, 0.82f);
+		HUD->DrawTextCentered(TEXT("删除"), CWUITheme::TextPrimary, DelBtnX, ActionBtnY, DelBtnW, ActionBtnH, 0.82f * S, true);
 
 		SlotY += CardH + CardSpacing;
 	}
 
 	if (HUD->CachedSaveSlots.Num() == 0)
 	{
-		HUD->DrawText(TEXT("未找到任何存档文件，请先在游戏中或暂停菜单中保存"),
-			FLinearColor(0.7f, 0.7f, 0.75f), ModalX + 170.0f, ModalY + 180.0f, nullptr, 0.95f);
+		HUD->DrawTextCentered(TEXT("未找到任何存档文件，请先在游戏中或暂停菜单中保存"),
+			CWUITheme::TextSecondary, L.ContentX, L.ContentY + 40.0f * S, L.ContentW, 24.0f * S, 0.92f * S, true);
 	}
 
-	// Back Button
-	const float BackBtnW = 200.0f;
-	const float BackBtnH = 34.0f;
+	// Back Button（纯中文 + 居中）
+	const float BackBtnW = 200.0f * S;
+	const float BackBtnH = 32.0f * S;
 	const float BackBtnX = ModalX + (ModalW - BackBtnW) * 0.5f;
-	const float BackBtnY = ModalY + ModalH - BackBtnH - 24.0f;
+	const float BackBtnY = L.FooterY - BackBtnH - 2.0f * S;
 	HUD->SaveBackToMenuButtonRect = FBox2D(FVector2D(BackBtnX, BackBtnY), FVector2D(BackBtnX + BackBtnW, BackBtnY + BackBtnH));
 
 	const FName LoadBackSkin = HUD->bSaveBackToMenuHovered ? FName(TEXT("UI_Btn_PrimaryHover")) : FName(TEXT("UI_Btn_PrimaryNormal"));
 	if (!HUD->DrawUIKitBrush(LoadBackSkin, BackBtnX, BackBtnY, BackBtnW, BackBtnH, HUD->bSaveBackToMenuHovered ? CWUITheme::SpriteHover : CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx))
 	{
-		const FLinearColor BackBtnBgCol = HUD->bSaveBackToMenuHovered ? FLinearColor(0.25f, 0.45f, 0.75f, 0.95f) : FLinearColor(0.08f, 0.12f, 0.20f, 0.90f);
-		HUD->DrawRect(BackBtnBgCol, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
+		HUD->DrawRect(HUD->bSaveBackToMenuHovered ? CWUITheme::FallbackCardHover : CWUITheme::FallbackCardBg, BackBtnX, BackBtnY, BackBtnW, BackBtnH);
 	}
-
-	HUD->DrawText(TEXT("返 回 主 菜 单 (Back)"), HUD->bSaveBackToMenuHovered ? FLinearColor(1.0f, 0.95f, 0.5f) : FLinearColor::White,
-		BackBtnX + 32.0f, BackBtnY + 8.0f, nullptr, 0.88f);
+	HUD->DrawTextCentered(TEXT("返回主菜单 [Esc]"), HUD->bSaveBackToMenuHovered ? CWUITheme::GoldTitle : CWUITheme::TextPrimary,
+		BackBtnX, BackBtnY, BackBtnW, BackBtnH, 0.88f * S, true);
 }

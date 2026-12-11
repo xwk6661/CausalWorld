@@ -22,34 +22,61 @@ namespace CWUITheme
 	inline const FLinearColor SpriteSubtle(0.92f, 0.94f, 0.98f, 0.98f);
 	inline const FLinearColor SpriteDimmed(0.76f, 0.78f, 0.84f, 0.95f);
 
-	// ---- 黑曜石与哑金核心色板 ----
+	// ---- 黑曜石与哑金核心色板（线性空间，对应规范中的 sRGB Hex）----
 	inline const FLinearColor ScreenScrim(0.006f, 0.009f, 0.016f, 0.74f);
-	inline const FLinearColor GoldBorder(0.85f, 0.68f, 0.28f, 0.95f);
-	inline const FLinearColor GoldTitle(0.98f, 0.87f, 0.48f, 1.0f);
-	inline const FLinearColor CyanAccent(0.42f, 0.84f, 0.92f, 1.0f);
+	inline const FLinearColor AntiqueBrass(0.55f, 0.35f, 0.10f, 0.92f);
+	inline const FLinearColor GoldBorder = AntiqueBrass;
+	inline const FLinearColor GoldTitle(0.80f, 0.63f, 0.28f, 1.0f);
+	inline const FLinearColor MutedTeal(0.14f, 0.42f, 0.50f, 1.0f);
+	inline const FLinearColor CyanAccent = MutedTeal;
+	inline const FLinearColor ObsidianPanelBg(0.012f, 0.016f, 0.025f, 0.94f);
+	inline const FLinearColor SlateCardBg(0.018f, 0.026f, 0.042f, 0.92f);
+	inline const FLinearColor HairlineDivider(0.14f, 0.19f, 0.28f, 0.65f);
 
 	// ---- 文本层级 ----
-	inline const FLinearColor TextPrimary(0.94f, 0.93f, 0.90f, 1.0f);
-	inline const FLinearColor TextSecondary(0.76f, 0.80f, 0.86f, 1.0f);
-	inline const FLinearColor TextMuted(0.58f, 0.63f, 0.72f, 0.95f);
+	inline const FLinearColor TextPrimary(0.84f, 0.78f, 0.66f, 1.0f);
+	inline const FLinearColor TextSecondary(0.42f, 0.48f, 0.56f, 1.0f);
+	inline const FLinearColor TextMuted(0.22f, 0.26f, 0.33f, 0.95f);
+	inline const FLinearColor TextShadow(0.005f, 0.008f, 0.015f, 0.88f);
 
-	// ---- 语义状态色（与黑曜石哑金协调的低饱和质感色）----
-	inline const FLinearColor VitalHP(0.76f, 0.20f, 0.22f, 1.0f);
-	inline const FLinearColor VitalAP(0.24f, 0.66f, 0.44f, 1.0f);
-	inline const FLinearColor VitalCarry(0.82f, 0.64f, 0.24f, 1.0f);
-	inline const FLinearColor VitalDanger(0.88f, 0.24f, 0.22f, 1.0f);
-	inline const FLinearColor SkillFill(0.30f, 0.70f, 0.82f, 1.0f);
+	// ---- 语义状态色（柔和翡翠 / 青钢 / 朱砂，不使用荧光色）----
+	inline const FLinearColor VitalHP(0.42f, 0.06f, 0.06f, 1.0f);
+	inline const FLinearColor VitalAP(0.08f, 0.25f, 0.12f, 1.0f);
+	inline const FLinearColor VitalAmber(0.48f, 0.28f, 0.06f, 1.0f);
+	inline const FLinearColor VitalCarry = VitalAmber;
+	inline const FLinearColor VitalDanger(0.56f, 0.10f, 0.08f, 1.0f);
+	inline const FLinearColor SkillFill = MutedTeal;
 
 	// ---- 回退白盒底色（仅在 DrawUIKitBrush 返回 false 时用于 DrawRect）----
-	inline const FLinearColor FallbackPanelBg(0.024f, 0.031f, 0.048f, 0.97f);
-	inline const FLinearColor FallbackSubBg(0.018f, 0.024f, 0.038f, 0.94f);
-	inline const FLinearColor FallbackCardBg(0.035f, 0.046f, 0.068f, 0.92f);
-	inline const FLinearColor FallbackCardHover(0.095f, 0.125f, 0.185f, 0.96f);
+	inline const FLinearColor FallbackPanelBg = ObsidianPanelBg;
+	inline const FLinearColor FallbackSubBg = SlateCardBg;
+	inline const FLinearColor FallbackCardBg(0.026f, 0.036f, 0.055f, 0.94f);
+	inline const FLinearColor FallbackCardHover(0.070f, 0.090f, 0.125f, 0.96f);
 
-	// ---- 统一度量 ----
-	constexpr float ModalMaxCornerPx = 28.0f;
+	// ---- 统一响应式度量：720p 为 1.0，1080p 封顶 1.4 ----
+	constexpr float SharedModalBaseW = 1040.0f;
+	constexpr float SharedModalBaseH = 610.0f;
+	constexpr float ModalMaxCornerPx = 20.0f;
 	constexpr float CardMaxCornerPx  = 16.0f;
 	constexpr float BtnMaxCornerPx   = 14.0f;
+
+	/**
+	 * @brief 运行时 UI 缩放偏置（控制台变量 cw.UI.ScaleBias，默认 1.0）
+	 *
+	 * 便于在编辑器/打包运行时实时微调全部 Canvas UI 的整体尺寸，无需重新编译：
+	 *   cw.UI.ScaleBias 1.05   → 所有界面等比放大 5%
+	 *   cw.UI.ScaleBias 0.95   → 所有界面等比缩小 5%
+	 * 定义位于 Private/UI/CWUIKitSubsystem.cpp，与 cw.UI.Textures 同一处维护。
+	 */
+	float GetUIScaleBias();
+
+	inline float ComputeUIScale(float ScreenWidth, float ScreenHeight)
+	{
+		const float ScaleW = ScreenWidth / 1280.0f;
+		const float ScaleH = ScreenHeight / 720.0f;
+		const float Raw = FMath::Min(ScaleW, ScaleH) * GetUIScaleBias();
+		return FMath::Clamp(Raw, 0.85f, 1.40f);
+	}
 }
 
 /**
@@ -85,7 +112,8 @@ struct FCWModalChromeLayout
 	static FCWModalChromeLayout Build(
 		float InModalX, float InModalY, float InModalW, float InModalH,
 		float InHeaderH = 48.0f, float InFooterH = 26.0f,
-		float InSidePad = 24.0f, float InCornerClearance = 38.0f)
+		float InSidePad = 24.0f, float InCornerClearance = 38.0f,
+		float InScale = 1.0f)
 	{
 		FCWModalChromeLayout L;
 		L.ModalX = InModalX;
@@ -93,22 +121,25 @@ struct FCWModalChromeLayout
 		L.ModalW = InModalW;
 		L.ModalH = InModalH;
 
-		// 横幅紧贴外框内沿，不压左右外金边
-		L.BannerX = InModalX + 14.0f;
-		L.BannerY = InModalY + 8.0f;
-		L.BannerW = InModalW - 28.0f;
-		L.BannerH = InHeaderH;
+		// 所有安全区均从 720p 基准等比缩放；模态框自身尺寸由调用方预先缩放。
+		const float S = FMath::Max(0.01f, InScale);
+		const float SideSafe = FMath::Max(InSidePad, 34.0f) * S;
+		const float HeaderInset = FMath::Max(18.0f, InCornerClearance - 20.0f) * S;
+		L.BannerX = InModalX + SideSafe;
+		L.BannerY = InModalY + 28.0f * S;
+		L.BannerW = InModalW - SideSafe * 2.0f;
+		L.BannerH = InHeaderH * S;
 
-		L.HeaderLeftX = InModalX + InCornerClearance;
-		L.HeaderRightX = InModalX + InModalW - InCornerClearance;
+		L.HeaderLeftX = L.BannerX + HeaderInset;
+		L.HeaderRightX = L.BannerX + L.BannerW - HeaderInset;
 
-		L.ContentX = InModalX + InSidePad;
-		L.ContentY = L.BannerY + L.BannerH + 10.0f;
-		L.ContentW = InModalW - InSidePad * 2.0f;
+		L.ContentX = InModalX + SideSafe;
+		L.ContentY = L.BannerY + L.BannerH + 8.0f * S;
+		L.ContentW = InModalW - SideSafe * 2.0f;
 
-		const float BottomBorderSafe = 22.0f;
-		L.FooterY = InModalY + InModalH - BottomBorderSafe - InFooterH + 4.0f;
-		L.ContentH = FMath::Max(40.0f, (InModalY + InModalH - BottomBorderSafe - InFooterH - 6.0f) - L.ContentY);
+		const float BottomBorderSafe = 34.0f * S;
+		L.FooterY = InModalY + InModalH - BottomBorderSafe - InFooterH * S + 2.0f * S;
+		L.ContentH = FMath::Max(40.0f * S, L.FooterY - 6.0f * S - L.ContentY);
 		return L;
 	}
 };

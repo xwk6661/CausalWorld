@@ -6,6 +6,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
+#include "UI/CWUITheme.h"
 
 namespace CWUIKitCVars
 {
@@ -15,6 +16,18 @@ namespace CWUIKitCVars
 		1,
 		TEXT("CausalWorld 2D 素材接入总开关。1=启用切图素材绘制，0=回退纯 Canvas 程序绘制。"),
 		ECVF_Default);
+
+	/** @brief UI 整体缩放偏置：运行时微调所有 Canvas 界面的尺寸，无需重编译 */
+	static TAutoConsoleVariable<float> CVarUIScaleBias(
+		TEXT("cw.UI.ScaleBias"),
+		1.0f,
+		TEXT("CausalWorld UI 整体缩放偏置（默认 1.0）。0.90=整体缩小 10%，1.10=整体放大 10%；最终仍受 0.85~1.40 安全区间约束。"),
+		ECVF_Default);
+}
+
+float CWUITheme::GetUIScaleBias()
+{
+	return CWUIKitCVars::CVarUIScaleBias.GetValueOnAnyThread();
 }
 
 // --------------------------------------------------------------------------------------

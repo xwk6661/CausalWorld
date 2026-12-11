@@ -585,6 +585,18 @@ public:
 	 * @brief 多行文本智能自动折行绘制辅助函数
 	 * @return 绘制的总行数
 	 */
+	/** @brief 统一的亮/暗场景高可读文本、精准居中与右对齐绘制 */
+	void DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y,
+		float Scale = 1.0f, float ShadowOffset = 1.2f);
+	void DrawTextCentered(const FString& Text, const FLinearColor& Color,
+		float RectX, float RectY, float RectW, float RectH, float Scale = 1.0f, bool bShadow = true);
+	void DrawTextRightAligned(const FString& Text, const FLinearColor& Color,
+		float RightX, float Y, float Scale = 1.0f, bool bShadow = true);
+
+	/** @brief 按可用宽度截断文本（超出部分以省略号收尾），用于窄栏/卡片防溢出 */
+	FString FitTextToWidth(const FString& Text, float MaxWidth, float Scale = 1.0f,
+		const FString& Ellipsis = TEXT("…")) const;
+
 	int32 DrawWrappedText(
 		const FString& InText,
 		const FLinearColor& Color,
