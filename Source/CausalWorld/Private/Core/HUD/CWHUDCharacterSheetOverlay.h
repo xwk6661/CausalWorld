@@ -21,5 +21,4 @@ public:
 	static void ToggleCharacterSheet(ACWHUD* HUD);
 	static void OpenCharacterSheet(ACWHUD* HUD);
 	static void CloseCharacterSheet(ACWHUD* HUD);
-	static void DrawCharacterSheetModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 };

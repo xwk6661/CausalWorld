@@ -20,8 +20,6 @@ public:
 	static void DropInventoryItem(ACWHUD* HUD, int32 ItemIndex);
 	static void UseInventoryItem(ACWHUD* HUD, int32 ItemIndex);
 	static void CloseInventory(ACWHUD* HUD);
-	static void DrawCharacterInventoryModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 	static void OpenDocumentReader(ACWHUD* HUD, const FText& InTitle, const FText& InBody);
 	static void CloseDocumentReader(ACWHUD* HUD);
-	static void DrawDocumentReaderModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 };
