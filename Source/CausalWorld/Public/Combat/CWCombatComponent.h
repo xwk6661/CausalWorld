@@ -13,6 +13,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPoiseChanged, float, CurrentPois
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPrecisionHitLanded, const FCWPrecisionHitResult&, HitResult);
 
 class UCWWeaponDataAsset;
+class UCWCharacterAnimSetDataAsset;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponEquippedSignature, UCWWeaponDataAsset*, WeaponData);
 
 /**
@@ -293,6 +294,14 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	TArray<FCWAttackData> LightAttackCombo;
+
+	/**
+	 * @brief 应用角色基础动作集（闪避/格挡/受击/连招与重击蒙太奇）
+	 *
+	 * 由宿主 ACWCharacter / ACWNPCCharacter 在 BeginPlay 一次性调用；
+	 * 只填充当前为空的槽位，蓝图显式指定的动作优先。
+	 */
+	void ApplyAnimSetDefaults(const UCWCharacterAnimSetDataAsset* AnimSet);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	FCWAttackData HeavyAttack;

@@ -1,6 +1,8 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Combat/CWCombatComponent.h"
+#include "Character/CWCharacterAnimSetDataAsset.h"
+#include "Core/CWProjectSettings.h"
 #include "Combat/CWCombatTraceSolver.h"
 #include "Combat/CWCombatAnimationLibrary.h"
 #include "Combat/CWWeaponDataAsset.h"
@@ -88,47 +90,13 @@ UCWCombatComponent::UCWCombatComponent()
 	bIsIFrameActive = false;
 	bIsHyperArmorActive = false;
 
-	// 内置招式动作资产兜底：即使武器数据资产 (DA) 缺失/未装配，轻击与重击也必须持有可见的蒙太奇。
-	// 否则 ExecuteAttack 会以"空蒙太奇"执行 —— 状态机照常走完，但角色毫无挥拳动作、也不产生任何判定，
-	// 玩家侧表现即为"鼠标左键点击与 X 键重击完全无反应"（根因之一）。
-	static ConstructorHelpers::FObjectFinder<UAnimMontage> ComboMontageFinder(
-		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
-	static ConstructorHelpers::FObjectFinder<UAnimMontage> ChargedMontageFinder(
-		TEXT("/Game/Combat/Animations/AM_ChargedAttack.AM_ChargedAttack"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashAnimFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> BlockAnimFinder(
-		TEXT("/Game/Combat/Animations/Unarmed/MM_Blocking_2.MM_Blocking_2"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> HeavyHitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Hvy_01.MM_HitReact_Front_Hvy_01"));
-
-	UAnimMontage* ComboFallbackMontage = ComboMontageFinder.Succeeded() ? ComboMontageFinder.Object : nullptr;
-	UAnimMontage* ChargedFallbackMontage = ChargedMontageFinder.Succeeded() ? ChargedMontageFinder.Object : nullptr;
-	if (DashAnimFinder.Succeeded())
-	{
-		DodgeAnimSequence = DashAnimFinder.Object;
-	}
-	if (BlockAnimFinder.Succeeded())
-	{
-		BlockAnimSequence = BlockAnimFinder.Object;
-	}
-	if (HitReactFinder.Succeeded())
-	{
-		HitReactAnimSequence = HitReactFinder.Object;
-	}
-	if (HeavyHitReactFinder.Succeeded())
-	{
-		HeavyHitReactAnimSequence = HeavyHitReactFinder.Object;
-	}
-
 	ComboCancelRatio = 0.70f;
 	GlobalAttackSpeedScale = 1.0f;
 	StaggerRecoveryTime = 0.50f;
 	AttackLungeSpeed = 220.0f;
 
-	// 默认填充三段开箱即用的类魂轻击连招与重击参数
+	// 默认填充三段开箱即用的类魂轻击连招与重击参数。
+	// 蒙太奇指针留空，由 ApplyAnimSetDefaults（BeginPlay 读取 CharacterAnimSet）统一补齐。
 	if (LightAttackCombo.Num() == 0)
 	{
 		FCWAttackData Light1;
@@ -137,7 +105,6 @@ UCWCombatComponent::UCWCombatComponent()
 		Light1.StaminaCost = 16.0f;
 		Light1.BaseDamage = 22.0f;
 		Light1.PoiseDamage = 30.0f;
-		Light1.Montage = ComboFallbackMontage;
 		Light1.MontageSectionName = FName(TEXT("Melee01"));
 		LightAttackCombo.Add(Light1);
 
@@ -147,7 +114,6 @@ UCWCombatComponent::UCWCombatComponent()
 		Light2.StaminaCost = 18.0f;
 		Light2.BaseDamage = 26.0f;
 		Light2.PoiseDamage = 35.0f;
-		Light2.Montage = ComboFallbackMontage;
 		Light2.MontageSectionName = FName(TEXT("Melee02"));
 		LightAttackCombo.Add(Light2);
 
@@ -157,7 +123,6 @@ UCWCombatComponent::UCWCombatComponent()
 		Light3.StaminaCost = 25.0f;
 		Light3.BaseDamage = 38.0f;
 		Light3.PoiseDamage = 55.0f;
-		Light3.Montage = ComboFallbackMontage;
 		Light3.MontageSectionName = FName(TEXT("Melee03"));
 		LightAttackCombo.Add(Light3);
 	}
@@ -168,7 +133,6 @@ UCWCombatComponent::UCWCombatComponent()
 	HeavyAttack.BaseDamage = 52.0f;
 	HeavyAttack.PoiseDamage = 80.0f;
 	HeavyAttack.bHasHyperArmor = true;
-	HeavyAttack.Montage = ChargedFallbackMontage;
 
 	RiposteAttack.AttackName = TEXT("Critical_Riposte");
 	RiposteAttack.AttackType = ECWAttackType::Riposte;
@@ -1233,4 +1197,56 @@ void UCWCombatComponent::ExitCombatStance()
 void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 {
 	UCWCombatAnimationLibrary::UpdateWeaponIdleAnimation(this, DeltaTime);
+}
+
+void UCWCombatComponent::ApplyAnimSetDefaults(const UCWCharacterAnimSetDataAsset* AnimSet)
+{
+	if (!AnimSet)
+	{
+		return;
+	}
+
+	// 只填充"当前为空"的槽位：蓝图为单个角色显式指派的动作优先于动作集默认值
+	if (!DodgeAnimSequence)
+	{
+		DodgeAnimSequence = AnimSet->DodgeAnim.LoadSynchronous();
+	}
+	if (!BlockAnimSequence)
+	{
+		BlockAnimSequence = AnimSet->BlockAnim.LoadSynchronous();
+		if (BlockAnimSequence)
+		{
+			BlockPoseTime = AnimSet->BlockPoseTime;
+		}
+	}
+	if (!HitReactAnimSequence)
+	{
+		HitReactAnimSequence = AnimSet->HitReactLight.LoadSynchronous();
+	}
+	if (!HeavyHitReactAnimSequence)
+	{
+		HeavyHitReactAnimSequence = AnimSet->HitReactHeavy.LoadSynchronous();
+	}
+
+	UAnimMontage* ComboMontage = AnimSet->ComboMontage.LoadSynchronous();
+	UAnimMontage* ChargedMontage = AnimSet->ChargedMontage.LoadSynchronous();
+
+	// 招式表在构造函数里已建好骨架（数值与段名），此处只补蒙太奇指针
+	for (FCWAttackData& Attack : LightAttackCombo)
+	{
+		if (!Attack.Montage)
+		{
+			Attack.Montage = ComboMontage;
+		}
+	}
+	if (!HeavyAttack.Montage)
+	{
+		HeavyAttack.Montage = ChargedMontage;
+	}
+
+	UE_LOG(LogCW, Verbose, TEXT("[CombatComponent] 动作集已应用：闪避=%s 格挡=%s 连招蒙太奇=%s 重击蒙太奇=%s"),
+		DodgeAnimSequence ? *DodgeAnimSequence->GetName() : TEXT("NONE"),
+		BlockAnimSequence ? *BlockAnimSequence->GetName() : TEXT("NONE"),
+		ComboMontage ? *ComboMontage->GetName() : TEXT("NONE"),
+		ChargedMontage ? *ChargedMontage->GetName() : TEXT("NONE"));
 }

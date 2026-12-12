@@ -3,12 +3,12 @@
   "generated_at": "2026-12-12",
   "gates": {
     "hardcoded_asset_paths": {
-      "count": 68,
+      "count": 48,
       "target": 0,
       "phase": "P1"
     },
     "sync_asset_loads": {
-      "count": 52,
+      "count": 33,
       "target": 0,
       "phase": "P1"
     },

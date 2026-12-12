@@ -2,6 +2,8 @@
 
 #include "Character/CWCharacter.h"
 #include "Character/CWLocomotionComponent.h"
+#include "Character/CWCharacterAnimSetDataAsset.h"
+#include "Core/CWProjectSettings.h"
 #include "Character/CWCharacterDebugLibrary.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
@@ -23,7 +25,6 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
@@ -209,22 +210,13 @@ ACWCharacter::ACWCharacter()
 	AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
 	AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(
-		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (CylinderFinder.Succeeded())
-	{
-		AvatarMesh->SetStaticMesh(CylinderFinder.Object);
-	}
+	// 白盒网格不再构造期硬编码加载：BeginPlay 时由 UCWProjectSettings::ResolveWhiteboxMesh 注入
 
 	// 9. 白盒近战武器网格体 (MeleeWeaponMesh，仅用于纯胶囊几何白盒模式，默认隐藏)
 	MeleeWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeWeaponMesh"));
 	MeleeWeaponMesh->SetupAttachment(AvatarMesh);
 	MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	MeleeWeaponMesh->SetVisibility(false);
-	if (CylinderFinder.Succeeded())
-	{
-		MeleeWeaponMesh->SetStaticMesh(CylinderFinder.Object);
-	}
 
 	// 10. 类魂战斗组件 (CombatComponent)
 	EquippedWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EquippedWeaponMesh"));
@@ -244,31 +236,8 @@ ACWCharacter::ACWCharacter()
 
 	CombatComponent = CreateDefaultSubobject<UCWCombatComponent>(TEXT("CombatComponent"));
 
-	// 默认闪避动画：官方 MM_Dash（蓝图未显式覆盖时生效）
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> DashFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Dash.MM_Dash"));
-	if (DashFinder.Succeeded() && CombatComponent && !CombatComponent->DodgeAnimSequence)
-	{
-		CombatComponent->DodgeAnimSequence = DashFinder.Object;
-	}
-
-	// 默认格挡姿态动画：装载通用徒手防御动画序列
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> SoulsBlockFinder(
-		TEXT("/Game/Combat/Animations/Unarmed/MM_Blocking_2.MM_Blocking_2"));
-	if (SoulsBlockFinder.Succeeded() && CombatComponent)
-	{
-		CombatComponent->BlockAnimSequence = SoulsBlockFinder.Object;
-		CombatComponent->BlockPoseTime = 0.2f;
-	}
-
-	// 默认招式数据资产：BP_CWCharacter 若未在 Details 面板指派，则由 C++ 兜底装载，
-	// 彻底根除"战斗组件无武器数据资产 → 轻击/重击招式表为空蒙太奇 → 左键与 X 键无任何反应"的故障。
-	static ConstructorHelpers::FObjectFinder<UCWWeaponDataAsset> DefaultMovesetFinder(
-		TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
-	if (DefaultMovesetFinder.Succeeded())
-	{
-		DefaultMovesetAsset = DefaultMovesetFinder.Object;
-	}
+	// 动作资产（闪避/格挡/连招/受击/死亡/动画蓝图/默认招式）统一由 UCWCharacterAnimSetDataAsset 提供，
+	// BeginPlay -> ApplyProjectAnimSet() 一次性解析；构造期零 ConstructorHelpers、零同步资产加载。
 
 	// 11. 目标锁定镜头组件 (TargetingComponent)
 	TargetingComponent = CreateDefaultSubobject<UCWTargetingComponent>(TEXT("TargetingComponent"));
@@ -276,25 +245,64 @@ ACWCharacter::ACWCharacter()
 	// 11.5 移动与潜行姿态组件 (LocomotionComponent)
 	LocomotionComponent = CreateDefaultSubobject<UCWLocomotionComponent>(TEXT("LocomotionComponent"));
 
-	// 12. 移动与姿态动画蓝图预加载 (Unarmed / Crouch)
-	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedBPFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
-	if (UnarmedBPFinder.Succeeded())
+	// 12. 移动与姿态动画蓝图类（ABP_Unarmed / ABP_Crouch）由 ApplyProjectAnimSet() 从动作集注入。
+}
+
+void ACWCharacter::ApplyProjectAnimSet()
+{
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	if (!Settings)
 	{
-		UnarmedAnimBPClass = UnarmedBPFinder.Class;
+		return;
 	}
 
-	static ConstructorHelpers::FClassFinder<UAnimInstance> CrouchBPFinder(
-		TEXT("/Game/Combat/Animations/Crouch/ABP_Crouch"));
-	if (CrouchBPFinder.Succeeded())
+	// 1) 白盒占位网格（原先在构造函数里硬编码 /Engine/BasicShapes/Cylinder）
+	if (UStaticMesh* CylinderMesh = Settings->ResolveWhiteboxMesh(ECWWhiteboxShape::Cylinder))
 	{
-		CrouchAnimBPClass = CrouchBPFinder.Class;
+		if (AvatarMesh && !AvatarMesh->GetStaticMesh())
+		{
+			AvatarMesh->SetStaticMesh(CylinderMesh);
+		}
+		if (MeleeWeaponMesh && !MeleeWeaponMesh->GetStaticMesh())
+		{
+			MeleeWeaponMesh->SetStaticMesh(CylinderMesh);
+		}
+	}
+
+	// 2) 角色基础动作集
+	const UCWCharacterAnimSetDataAsset* AnimSet = Settings->ResolveCharacterAnimSet();
+	if (!AnimSet)
+	{
+		UE_LOG(LogCW, Warning,
+			TEXT("[CWCharacter] 未配置 CharacterAnimSet（Project Settings -> Game -> CausalWorld），动作与招式将沿用蓝图内配置。"));
+		return;
+	}
+
+	if (CombatComponent)
+	{
+		CombatComponent->ApplyAnimSetDefaults(AnimSet);
+	}
+
+	if (!UnarmedAnimBPClass && !AnimSet->UnarmedAnimBPClass.IsNull())
+	{
+		UnarmedAnimBPClass = AnimSet->UnarmedAnimBPClass.LoadSynchronous();
+	}
+	if (!CrouchAnimBPClass && !AnimSet->CrouchAnimBPClass.IsNull())
+	{
+		CrouchAnimBPClass = AnimSet->CrouchAnimBPClass.LoadSynchronous();
+	}
+	if (!DefaultMovesetAsset && !AnimSet->DefaultMoveset.IsNull())
+	{
+		DefaultMovesetAsset = AnimSet->DefaultMoveset.LoadSynchronous();
 	}
 }
 
 void ACWCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 0. 应用 L1/L2 配置层的角色基础动作集（动作序列 / 蒙太奇 / 动画蓝图 / 默认招式 / 白盒网格）
+	ApplyProjectAnimSet();
 
 	// 强制对齐骨骼网格体相对坐标，防止蓝图 CDO 历史序列化偏移导致脚底陷地或悬空
 	if (GetMesh())

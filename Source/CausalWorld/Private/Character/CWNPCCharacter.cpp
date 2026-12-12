@@ -1,6 +1,8 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWNPCCharacter.h"
+#include "Character/CWCharacterAnimSetDataAsset.h"
+#include "Core/CWProjectSettings.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Character/CWNPCPerceptionComponent.h"
@@ -124,16 +126,6 @@ ACWNPCCharacter::ACWNPCCharacter()
 	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
 		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
-	static ConstructorHelpers::FClassFinder<UAnimInstance> UnarmedAnimBPFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
-	static ConstructorHelpers::FObjectFinder<UAnimMontage> AttackMontageFinder(
-		TEXT("/Game/Combat/Animations/AM_ComboAttack.AM_ComboAttack"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> DeathAnimFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> HitReactFinder(
-		TEXT("/Game/Characters/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01.MM_HitReact_Front_Lgt_01"));
-	static ConstructorHelpers::FObjectFinder<UCWWeaponDataAsset> DefaultMovesetFinder(
-		TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
 
 	if (MannyMeshFinder.Succeeded())
 	{
@@ -145,11 +137,7 @@ ACWNPCCharacter::ACWNPCCharacter()
 		GetMesh()->SetCollisionResponseToAllChannels(ECR_Ignore);
 		GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 		GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-		if (UnarmedAnimBPFinder.Succeeded())
-		{
-			UnarmedAnimBPClass = UnarmedAnimBPFinder.Class;
-			GetMesh()->SetAnimInstanceClass(UnarmedAnimBPFinder.Class);
-		}
+		// 动画蓝图类由 ApplyProjectAnimSet() 从动作集注入（构造期不再同步加载）
 		bUseSkeletalAnimation = true;
 	}
 
@@ -158,21 +146,51 @@ ACWNPCCharacter::ACWNPCCharacter()
 	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r")));
 	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	if (AttackMontageFinder.Succeeded())
+}
+
+void ACWNPCCharacter::ApplyProjectAnimSet()
+{
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	if (!Settings)
 	{
-		AttackMontage = AttackMontageFinder.Object;
+		return;
 	}
-	if (DeathAnimFinder.Succeeded())
+
+	const UCWCharacterAnimSetDataAsset* AnimSet = Settings->ResolveCharacterAnimSet();
+	if (!AnimSet)
 	{
-		DeathAnimSequence = DeathAnimFinder.Object;
+		UE_LOG(LogCW, Warning,
+			TEXT("[CWNPCCharacter] 未配置 CharacterAnimSet（Project Settings -> Game -> CausalWorld），NPC 动作沿用蓝图内配置。"));
+		return;
 	}
-	if (HitReactFinder.Succeeded())
+
+	if (!UnarmedAnimBPClass && !AnimSet->UnarmedAnimBPClass.IsNull())
 	{
-		HitReactAnimSequence = HitReactFinder.Object;
+		UnarmedAnimBPClass = AnimSet->UnarmedAnimBPClass.LoadSynchronous();
+		if (GetMesh() && UnarmedAnimBPClass && !GetMesh()->GetAnimInstance())
+		{
+			GetMesh()->SetAnimInstanceClass(UnarmedAnimBPClass);
+		}
 	}
-	if (DefaultMovesetFinder.Succeeded())
+	if (!AttackMontage && !AnimSet->ComboMontage.IsNull())
 	{
-		DefaultMovesetAsset = DefaultMovesetFinder.Object;
+		AttackMontage = AnimSet->ComboMontage.LoadSynchronous();
+	}
+	if (!DeathAnimSequence && !AnimSet->DeathAnim.IsNull())
+	{
+		DeathAnimSequence = AnimSet->DeathAnim.LoadSynchronous();
+	}
+	if (!HitReactAnimSequence && !AnimSet->HitReactLight.IsNull())
+	{
+		HitReactAnimSequence = AnimSet->HitReactLight.LoadSynchronous();
+	}
+	if (!DefaultMovesetAsset && !AnimSet->DefaultMoveset.IsNull())
+	{
+		DefaultMovesetAsset = AnimSet->DefaultMoveset.LoadSynchronous();
+	}
+	if (CombatComponent)
+	{
+		CombatComponent->ApplyAnimSetDefaults(AnimSet);
 	}
 }
 
@@ -180,6 +198,9 @@ void ACWNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	InitialSpawnLocation = GetActorLocation();
+
+	// 0. 应用角色基础动作集（动画蓝图 / 连招蒙太奇 / 死亡 / 受击 / 默认招式）
+	ApplyProjectAnimSet();
 
 	// 组件指针自愈：防止蓝图 CDO 序列化残留导致 NPC 战斗组件指针为空
 	if (!CombatComponent)
@@ -874,12 +895,26 @@ UAnimSequenceBase* ACWNPCCharacter::GetPeacefulIdleAnimation() const
 	const bool bIsGuard = UCWContentRegistrySubsystem::IsAuthorityNPC(this) ||
 		(SpecialStats && SpecialStats->FactionTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Faction.Guard"), false)));
 
-	// 阵营为卫兵且处于站岗待命状态时，播放严谨挺拔的哨兵站姿 MM_Standing_Idle_3
+	// 阵营为卫兵且处于站岗待命状态时，播放严谨挺拔的哨兵站姿（动作集 PeacefulIdleAnim）
 	if (bIsGuard)
 	{
-		static UAnimSequence* GuardIdleSeq = LoadObject<UAnimSequence>(
-			nullptr, TEXT("/Game/Combat/Animations/Sword/MM_Standing_Idle_3.MM_Standing_Idle_3"));
-		return GuardIdleSeq;
+		static TWeakObjectPtr<UAnimSequence> CachedGuardIdle;
+		if (CachedGuardIdle.IsValid())
+		{
+			return CachedGuardIdle.Get();
+		}
+		if (const UCWProjectSettings* Settings = UCWProjectSettings::Get())
+		{
+			if (const UCWCharacterAnimSetDataAsset* AnimSet = Settings->ResolveCharacterAnimSet())
+			{
+				if (UAnimSequence* GuardIdle = AnimSet->PeacefulIdleAnim.LoadSynchronous())
+				{
+					CachedGuardIdle = GuardIdle;
+					return GuardIdle;
+				}
+			}
+		}
+		return nullptr;
 	}
 
 	// 平民、商人、黑市掮客：返回 nullptr，使 DefaultSlot 留空，由 ABP_Unarmed (BS_Idle_Walk_Run) 原生驱动松弛呼吸的 MM_Idle

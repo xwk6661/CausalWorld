@@ -8,8 +8,21 @@
 
 class APawn;
 class AHUD;
+class UAnimInstance;
 class UDataAsset;
+class UStaticMesh;
 class UStringTable;
+class UCWCharacterAnimSetDataAsset;
+
+/** @brief 白盒占位几何类型（替代散落在各处的 `/Engine/BasicShapes/*` 硬编码路径） */
+UENUM(BlueprintType)
+enum class ECWWhiteboxShape : uint8
+{
+	Cube UMETA(DisplayName = "立方体"),
+	Cylinder UMETA(DisplayName = "圆柱体"),
+	Plane UMETA(DisplayName = "平面"),
+	Sphere UMETA(DisplayName = "球体")
+};
 
 /**
  * @class UCWProjectSettings
@@ -89,7 +102,7 @@ public:
 
 	/** @brief 角色基础动作集（Phase 2：DA_CharacterAnimSet） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
-	TSoftObjectPtr<UDataAsset> CharacterAnimSet;
+	TSoftObjectPtr<UCWCharacterAnimSetDataAsset> CharacterAnimSet;
 
 	/** @brief 手势库（Phase 2：DA_GestureLibrary） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
@@ -102,6 +115,30 @@ public:
 	/** @brief 全局系统提示 StringTable（Phase 1：ST_CausalWorld_System） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Localization")
 	TSoftObjectPtr<UStringTable> GlobalSystemStringTable;
+
+	// ------------------------------------------------------------------
+	// 白盒占位几何（统一入口，杜绝 `/Engine/BasicShapes/*` 散落硬编码）
+	// ------------------------------------------------------------------
+
+	/** @brief 立方体白盒网格（默认 /Engine/BasicShapes/Cube） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Whitebox")
+	TSoftObjectPtr<UStaticMesh> WhiteboxCubeMesh;
+
+	/** @brief 圆柱体白盒网格（默认 /Engine/BasicShapes/Cylinder） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Whitebox")
+	TSoftObjectPtr<UStaticMesh> WhiteboxCylinderMesh;
+
+	/** @brief 平面白盒网格（默认 /Engine/BasicShapes/Plane） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Whitebox")
+	TSoftObjectPtr<UStaticMesh> WhiteboxPlaneMesh;
+
+	/** @brief 球体白盒网格（默认 /Engine/BasicShapes/Sphere） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Whitebox")
+	TSoftObjectPtr<UStaticMesh> WhiteboxSphereMesh; 
+
+	/** @brief 白盒动态材质基材（默认 /Engine/BasicShapes/BasicShapeMaterial，色值由 Color/BaseColor 参数驱动） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Whitebox")
+	TSoftObjectPtr<class UMaterialInterface> WhiteboxBaseMaterial;
 
 	// ------------------------------------------------------------------
 	// 灰度开关（回滚/对照验证用，默认关闭新路径）
@@ -131,4 +168,13 @@ public:
 
 	/** @brief 同步解析任意数据资产槽位；空值返回 nullptr（不告警，允许功能未启用） */
 	UDataAsset* ResolveDataAsset(const TSoftObjectPtr<UDataAsset>& Slot, const TCHAR* SlotName) const;
+
+	/** @brief 解析角色基础动作集（未配置/加载失败返回 nullptr，调用方保持原状） */
+	const UCWCharacterAnimSetDataAsset* ResolveCharacterAnimSet() const;
+
+	/** @brief 解析白盒占位网格；未配置或加载失败返回 nullptr（调用方跳过赋值即可） */
+	UStaticMesh* ResolveWhiteboxMesh(ECWWhiteboxShape Shape) const;
+
+	/** @brief 解析白盒动态材质基材（未配置返回 nullptr，调用方回退引擎默认材质） */
+	class UMaterialInterface* ResolveWhiteboxBaseMaterial() const;
 };

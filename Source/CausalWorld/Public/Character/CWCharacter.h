@@ -276,6 +276,14 @@ public:
 	TSubclassOf<UAnimInstance> CurrentAppliedAnimBPClass;
 
 	/**
+	 * @brief 应用 L1/L2 配置层的角色基础动作集（白盒网格 / 动作序列 / 蒙太奇 / 动画蓝图 / 默认招式）
+	 *
+	 * 由 BeginPlay 自动调用；构造期不再通过 ConstructorHelpers 同步加载任何动画资产。
+	 * 只填充"当前为空"的槽位，蓝图显式覆盖的值优先。
+	 */
+	void ApplyProjectAnimSet();
+
+	/**
 	 * @brief 武器热切换（现行基线锁定为纯徒手 DA_MannyCombat；备用架构支持单手剑/双手大剑/战斧扩展）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")

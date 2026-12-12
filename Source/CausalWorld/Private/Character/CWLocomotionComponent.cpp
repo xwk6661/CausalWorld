@@ -1,6 +1,8 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWLocomotionComponent.h"
+#include "Character/CWCharacterAnimSetDataAsset.h"
+#include "Core/CWProjectSettings.h"
 #include "Character/CWCharacter.h"
 #include "Character/CWNPCCharacter.h"
 #include "Combat/CWCombatComponent.h"
@@ -170,8 +172,15 @@ void UCWLocomotionComponent::HandleCrouchStateChanged(bool bCrouched)
 		{
 			if (bCrouched)
 			{
-				const TCHAR* CrouchSeqPath = TEXT("/Game/Combat/Animations/Crouch/MM_Standing_To_Crouch.MM_Standing_To_Crouch");
-				if (UAnimSequence* TransSeq = LoadObject<UAnimSequence>(nullptr, CrouchSeqPath))
+				UAnimSequence* TransSeq = nullptr;
+				if (const UCWProjectSettings* Settings = UCWProjectSettings::Get())
+				{
+					if (const UCWCharacterAnimSetDataAsset* AnimSet = Settings->ResolveCharacterAnimSet())
+					{
+						TransSeq = AnimSet->CrouchTransitionAnim.LoadSynchronous();
+					}
+				}
+				if (TransSeq)
 				{
 					AnimInst->PlaySlotAnimationAsDynamicMontage(
 						TransSeq,
@@ -516,10 +525,13 @@ void UCWLocomotionComponent::UpdateLocomotionAnimInstance()
 	}
 
 	// 统一使用已内嵌站立/蹲伏分层混合状态机的 ABP_Unarmed，杜绝 SetAnimInstanceClass 切换重置姿态造成瞬移抽帧
+	// 动画蓝图类由 UCWProjectSettings::CharacterAnimSet -> ACWCharacter::ApplyProjectAnimSet() 注入；
+	// 这里不再做硬编码 LoadClass 兜底，缺失时保持当前动画蓝图并告警。
 	TSubclassOf<UAnimInstance> TargetClass = Char->UnarmedAnimBPClass;
-	if (!TargetClass)
+	if (!TargetClass && !bWarnedMissingAnimBP)
 	{
-		TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
+		bWarnedMissingAnimBP = true;
+		UE_LOG(LogCW, Warning, TEXT("[Locomotion] UnarmedAnimBPClass 未配置（检查 CharacterAnimSet 动作集），跳过动画蓝图切换。"));
 	}
 
 	if (TargetClass && TargetClass != Char->CurrentAppliedAnimBPClass)

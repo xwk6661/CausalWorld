@@ -2,6 +2,9 @@
 
 #include "Core/CWProjectSettings.h"
 #include "Core/CWLog.h"
+#include "Character/CWCharacterAnimSetDataAsset.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "UObject/SoftObjectPtr.h"
@@ -101,5 +104,64 @@ UDataAsset* UCWProjectSettings::ResolveDataAsset(const TSoftObjectPtr<UDataAsset
 		TEXT("[CWProjectSettings] 数据资产槽位 %s=%s 加载失败，调用方将走白盒/旧路径兜底。"),
 		SlotName ? SlotName : TEXT("<unnamed>"),
 		*Slot.ToString());
+	return nullptr;
+}
+
+const UCWCharacterAnimSetDataAsset* UCWProjectSettings::ResolveCharacterAnimSet() const
+{
+	if (CharacterAnimSet.IsNull())
+	{
+		return nullptr;
+	}
+
+	if (const UCWCharacterAnimSetDataAsset* Loaded = CharacterAnimSet.LoadSynchronous())
+	{
+		return Loaded;
+	}
+
+	UE_LOG(LogCW, Warning,
+		TEXT("[CWProjectSettings] CharacterAnimSet=%s 加载失败，角色将保持构造函数默认动作配置。"),
+		*CharacterAnimSet.ToString());
+	return nullptr;
+}
+
+UStaticMesh* UCWProjectSettings::ResolveWhiteboxMesh(ECWWhiteboxShape Shape) const
+{
+	const TSoftObjectPtr<UStaticMesh>* Slot = nullptr;
+	switch (Shape)
+	{
+	case ECWWhiteboxShape::Cube:     Slot = &WhiteboxCubeMesh;     break;
+	case ECWWhiteboxShape::Cylinder: Slot = &WhiteboxCylinderMesh; break;
+	case ECWWhiteboxShape::Plane:    Slot = &WhiteboxPlaneMesh;    break;
+	case ECWWhiteboxShape::Sphere:   Slot = &WhiteboxSphereMesh;   break;
+	default: break;
+	}
+
+	if (!Slot || Slot->IsNull())
+	{
+		return nullptr;
+	}
+
+	if (UStaticMesh* Mesh = Slot->LoadSynchronous())
+	{
+		return Mesh;
+	}
+
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] 白盒网格 %s 加载失败，调用方将跳过赋值。"), *Slot->ToString());
+	return nullptr;
+}
+
+UMaterialInterface* UCWProjectSettings::ResolveWhiteboxBaseMaterial() const
+{
+	if (WhiteboxBaseMaterial.IsNull())
+	{
+		return nullptr;
+	}
+	if (UMaterialInterface* Mat = WhiteboxBaseMaterial.LoadSynchronous())
+	{
+		return Mat;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] 白盒基材 %s 加载失败，回退引擎默认材质。"),
+		*WhiteboxBaseMaterial.ToString());
 	return nullptr;
 }

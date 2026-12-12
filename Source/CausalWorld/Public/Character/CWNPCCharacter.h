@@ -285,6 +285,13 @@ public:
 	bool IsCombatActive() const { return bIsCombatActive; }
 
 	/** @brief 获取非战斗状态下的沉浸生活待机动画 (守卫展示哨兵站姿 MM_Standing_Idle_3，平民返回 nullptr 由 ABP_Unarmed 呈现自然呼吸 MM_Idle) */
+	/**
+	 * @brief 应用 L1/L2 配置层的角色基础动作集（动画蓝图 / 连招蒙太奇 / 死亡 / 受击 / 默认招式）
+	 *
+	 * 由 BeginPlay 自动调用；只填充"当前为空"的槽位，蓝图显式覆盖的值优先。
+	 */
+	void ApplyProjectAnimSet();
+
 	virtual UAnimSequenceBase* GetPeacefulIdleAnimation() const;
 
 	// ==========================================
