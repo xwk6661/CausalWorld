@@ -178,10 +178,63 @@ void UCWHUDRootWidget::RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
 
 	if (!bStaticBrushesApplied)
 	{
-		ApplyTextureOrTint(CompassTrack, TEXT("UI_Compass_Track"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), true);
+		ApplyTextureOrTint(CompassTrack, TEXT("UI_Compass_Track"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), true, 14.0f);
 		ApplyTextureOrTint(CompassPointer, TEXT("UI_Compass_Pointer"), CWUITheme::GoldTitle);
 		ApplyTextureOrTint(CrosshairTexture, TEXT("UI_Crosshair_Reticle"), CWUITheme::TextPrimary);
 		ApplyTextureOrTint(PromptKeycap, TEXT("UI_Key_E"), FLinearColor(0.15f, 0.18f, 0.24f, 1.0f));
+		if (SituationBorder)
+		{
+			SituationBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.84f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+		}
+		ApplyTextureOrTint(SituationDivider, TEXT("UI_Divider_Gold"), CWUITheme::AntiqueBrass, true, 6.0f);
+		if (LegendBorder)
+		{
+			LegendBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.84f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+		}
+		if (ControlsBorder)
+		{
+			ControlsBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+		}
+		if (CombatBorder)
+		{
+			CombatBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+		}
+		if (PromptBorder)
+		{
+			PromptBorder->SetBrush(MakeAssetBrush(TEXT("UI_Prompt_FloatingBar"),
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), true, CWUITheme::SpriteNormal, 14.0f));
+		}
+		if (StealthBorder)
+		{
+			StealthBorder->SetBrush(MakeAssetBrush(TEXT("UI_Prompt_FloatingBar"),
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.90f), true, CWUITheme::SpriteNormal, 14.0f));
+		}
+		if (CombatStateBorder)
+		{
+			CombatStateBorder->SetBrush(MakeAssetBrush(TEXT("UI_Prompt_FloatingBar"),
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.90f), true, CWUITheme::SpriteNormal, 12.0f));
+		}
+		for (FNotificationWidgets& Entry : NotificationWidgets)
+		{
+			if (Entry.Root)
+			{
+				Entry.Root->SetBrush(MakeAssetBrush(TEXT("UI_Toast_Notification"),
+					FLinearColor(0.025f, 0.032f, 0.048f, 0.92f), true, CWUITheme::SpriteNormal, 16.0f));
+			}
+		}
+		for (FStatRowWidgets& Row : CombatRows)
+		{
+			ApplyTextureOrTint(Row.BarBg, TEXT("UI_Bar_TrackFrame"), CWUITheme::FallbackPanelBg, true, 10.0f);
+			ApplyTextureOrTint(Row.BarFill, TEXT("UI_Bar_FillSegment"), CWUITheme::TextPrimary, true, 6.0f);
+		}
+		ApplyTextureOrTint(EnemyHpBg, TEXT("UI_Bar_TrackFrame"), FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), true, 10.0f);
+		ApplyTextureOrTint(EnemyHpFill, TEXT("UI_Bar_FillSegment"), FLinearColor(0.9f, 0.25f, 0.2f, 0.9f), true, 6.0f);
+		ApplyTextureOrTint(EnemyPoiseBg, TEXT("UI_Bar_TrackFrame"), FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), true, 8.0f);
+		ApplyTextureOrTint(EnemyPoiseFill, TEXT("UI_Bar_FillSegment"), FLinearColor(1.0f, 0.75f, 0.2f, 0.9f), true, 6.0f);
 		ApplyTextureOrTint(QuestLogPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
 		ApplyTextureOrTint(QuestLogHeaderBg, TEXT("UI_Panel_HeaderBanner"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
 		ApplyTextureOrTint(QuestLogSubBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
@@ -335,6 +388,7 @@ void UCWHUDRootWidget::RefreshCompass(ACWHUD* HUD, float CenterX, float TopY, fl
 	const float BarHeight = 32.0f * S;
 	const float HalfFOV = FMath::Max(1.0f, HUD->CompassHalfFOV);
 	const float HalfWidth = BarWidth * 0.5f;
+	const float TrackInnerHalf = FMath::Max(1.0f, HalfWidth - 26.0f * S);
 	LastVisibleTickCount = 0;
 
 	for (int32 i = 0; i < CachedHeadings.Num() && i < CompassTickLabels.Num(); ++i)
@@ -349,7 +403,7 @@ void UCWHUDRootWidget::RefreshCompass(ACWHUD* HUD, float CenterX, float TopY, fl
 			continue;
 		}
 
-		const float X = HalfWidth + (DeltaYaw / HalfFOV) * HalfWidth;
+		const float X = (DeltaYaw / HalfFOV) * TrackInnerHalf;
 		const float TickH = (Heading.bMajor ? 8.0f : 4.0f) * S;
 		const FLinearColor TickColor = Heading.bIsNorth ? CWUITheme::VitalDanger : CWUITheme::TextPrimary;
 
@@ -387,7 +441,7 @@ void UCWHUDRootWidget::RefreshCompass(ACWHUD* HUD, float CenterX, float TopY, fl
 			Proj.Name = POI.Name;
 			Proj.Label = FString::Printf(TEXT("▼ %s (%.0fm)"), *POI.Name.ToString(), DistMeters);
 			Proj.Color = POI.MarkerColor;
-			Proj.ScreenX = HalfWidth + (DeltaYaw / HalfFOV) * HalfWidth;
+			Proj.ScreenX = (DeltaYaw / HalfFOV) * TrackInnerHalf;
 			VisiblePOIs.Add(Proj);
 		}
 	}
@@ -4661,6 +4715,7 @@ void UCWHUDRootWidget::RefreshCombat(ACWHUD* HUD, float ViewW, float ViewH, floa
 	const float BarHeights[4] = { 14.0f, 10.0f, 10.0f, 7.0f };
 
 	CombatBorder->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	SetSlotPosSize(CombatBorder, FVector2D(16.0f * S, -16.0f * S), FVector2D(424.0f * S, 120.0f * S));
 	for (int32 i = 0; i < CombatRows.Num() && i < 4; ++i)
 	{
 		FStatRowWidgets& Row = CombatRows[i];
@@ -4668,13 +4723,17 @@ void UCWHUDRootWidget::RefreshCombat(ACWHUD* HUD, float ViewW, float ViewH, floa
 		const bool bLow = Pct <= 0.25f;
 		const FLinearColor LabelCol = bLow ? CWUITheme::VitalDanger : CWUITheme::TextPrimary;
 		const float BarTop = (23.0f - BarHeights[i]) * 0.5f;
+		const float FillInsetX = 4.0f * S;
+		const float FillInsetY = FMath::Min(2.0f * S, BarHeights[i] * 0.22f * S);
+		const float FillMaxW = FMath::Max(0.0f, 190.0f * S - FillInsetX * 2.0f);
+		const float FillH = FMath::Max(2.0f * S, BarHeights[i] * S - FillInsetY * 2.0f);
 
-		SetSlotPosSize(Row.Root, FVector2D(12.0f * S, (12.0f + i * 23.0f) * S), FVector2D(382.0f * S, 23.0f * S));
+		SetSlotPosSize(Row.Root, FVector2D(24.0f * S, (14.0f + i * 23.0f) * S), FVector2D(384.0f * S, 23.0f * S));
 		SetSlotPosSize(Row.Icon, FVector2D(0.0f, (23.0f - 16.0f) * 0.5f * S), FVector2D(16.0f * S, 16.0f * S));
 		SetSlotPosSize(Row.Label, FVector2D(24.0f * S, 3.0f * S), FVector2D(76.0f * S, 18.0f * S));
 		SetSlotPosSize(Row.BarBg, FVector2D(100.0f * S, BarTop * S), FVector2D(190.0f * S, BarHeights[i] * S));
-		SetSlotPosSize(Row.BarFill, FVector2D(100.0f * S, BarTop * S),
-			FVector2D(190.0f * S * Pct, BarHeights[i] * S));
+		SetSlotPosSize(Row.BarFill, FVector2D(100.0f * S + FillInsetX, BarTop * S + FillInsetY),
+			FVector2D(FillMaxW * Pct, FillH));
 		SetSlotPosSize(Row.Value, FVector2D(292.0f * S, 3.0f * S), FVector2D(90.0f * S, 18.0f * S));
 
 		SetTextColor(Row.Label, LabelCol);

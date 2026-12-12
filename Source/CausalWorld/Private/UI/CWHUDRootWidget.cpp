@@ -2364,7 +2364,7 @@ void UCWHUDRootWidget::BuildStealthBadge()
 
 void UCWHUDRootWidget::BuildPrompt()
 {
-	PromptBorder = MakeBorder(TEXT("PromptBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), FMargin(10.0f, 3.0f));
+	PromptBorder = MakeBorder(TEXT("PromptBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), FMargin(18.0f, 5.0f));
 	AddToCanvas(PromptBorder, FAnchors(0.0f, 0.0f, 0.0f, 0.0f), FVector2D(0.5f, 1.0f), FVector2D::ZeroVector,
 		FVector2D::ZeroVector, true);
 
@@ -2404,7 +2404,7 @@ void UCWHUDRootWidget::BuildPrompt()
 
 void UCWHUDRootWidget::BuildSituationCard()
 {
-	SituationBorder = MakeBorder(TEXT("SituationBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(14.0f, 12.0f));
+	SituationBorder = MakeBorder(TEXT("SituationBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(26.0f, 12.0f, 16.0f, 12.0f));
 	AddToCanvas(SituationBorder, FAnchors(1.0f, 0.0f, 1.0f, 0.0f), FVector2D(1.0f, 0.0f), FVector2D(-24.0f, 24.0f),
 		FVector2D::ZeroVector, true);
 
@@ -2422,11 +2422,13 @@ void UCWHUDRootWidget::BuildSituationCard()
 		VSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 1.0f));
 	}
 
-	SituationDivider = MakeText(TEXT("SituationDivider"), 8, CWUITheme::HairlineDivider, false);
-	SituationDivider->SetText(FText::FromString(TEXT("────────────────")));
-	if (UVerticalBoxSlot* VSlot = VBox->AddChildToVerticalBox(SituationDivider))
+	USizeBox* DividerBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("SituationDividerBox"));
+	DividerBox->SetHeightOverride(8.0f);
+	SituationDivider = MakeImage(TEXT("SituationDivider"), CWUITheme::AntiqueBrass);
+	DividerBox->SetContent(SituationDivider);
+	if (UVerticalBoxSlot* VSlot = VBox->AddChildToVerticalBox(DividerBox))
 	{
-		VSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+		VSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 6.0f));
 	}
 
 	SituationBodyBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("SituationBodyBox"));
@@ -2455,7 +2457,7 @@ void UCWHUDRootWidget::BuildSituationCard()
 
 void UCWHUDRootWidget::BuildPerceptionLegend()
 {
-	LegendBorder = MakeBorder(TEXT("PerceptionLegendBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(14.0f, 10.0f));
+	LegendBorder = MakeBorder(TEXT("PerceptionLegendBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(26.0f, 10.0f, 14.0f, 10.0f));
 	AddToCanvas(LegendBorder, FAnchors(1.0f, 0.0f, 1.0f, 0.0f), FVector2D(1.0f, 0.0f), FVector2D(-24.0f, 220.0f),
 		FVector2D::ZeroVector, true);
 
@@ -2494,14 +2496,10 @@ void UCWHUDRootWidget::BuildCombatPanel()
 {
 	CombatBorder = MakeBorder(TEXT("CombatBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.62f), FMargin(0.0f));
 	AddToCanvas(CombatBorder, FAnchors(0.0f, 1.0f, 0.0f, 1.0f), FVector2D(0.0f, 1.0f), FVector2D(16.0f, -16.0f),
-		FVector2D(406.0f, 116.0f));
+		FVector2D(424.0f, 120.0f));
 
 	UCanvasPanel* CombatCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("CombatCanvas"));
 	CombatBorder->SetContent(CombatCanvas);
-
-	UImage* AccentStrip = MakeImage(TEXT("CombatAccentStrip"), CWUITheme::AntiqueBrass);
-	AddToPanel(CombatCanvas, AccentStrip, FAnchors(0.0f, 0.0f, 0.0f, 0.0f), FVector2D(0.0f, 0.0f),
-		FVector2D(0.0f, 0.0f), FVector2D(2.0f, 116.0f));
 
 	const TCHAR* RowNames[4] = { TEXT("生命值"), TEXT("行动点"), TEXT("精力值"), TEXT("架势韧性") };
 	const TCHAR* IconKeys[4] = { TEXT("HP"), TEXT("AP"), TEXT("Stamina"), TEXT("Poise") };
@@ -2638,7 +2636,11 @@ void UCWHUDRootWidget::BuildNotifications()
 		Entry.StripBox->SetHeightOverride(30.0f);
 		Entry.Strip = MakeImage(*FString::Printf(TEXT("NotificationStrip_%d"), i), CWUITheme::VitalAP);
 		Entry.StripBox->SetContent(Entry.Strip);
-		Row->AddChildToHorizontalBox(Entry.StripBox);
+		if (UHorizontalBoxSlot* StripSlot = Row->AddChildToHorizontalBox(Entry.StripBox))
+		{
+			StripSlot->SetPadding(FMargin(12.0f, 6.0f, 0.0f, 6.0f));
+			StripSlot->SetVerticalAlignment(VAlign_Center);
+		}
 
 		Entry.TextBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
 			*FString::Printf(TEXT("NotificationTextBox_%d"), i));
@@ -2659,7 +2661,7 @@ void UCWHUDRootWidget::BuildNotifications()
 
 void UCWHUDRootWidget::BuildControlsHelp()
 {
-	ControlsBorder = MakeBorder(TEXT("ControlsHelpBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), FMargin(12.0f, 8.0f));
+	ControlsBorder = MakeBorder(TEXT("ControlsHelpBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), FMargin(26.0f, 10.0f, 14.0f, 10.0f));
 	AddToCanvas(ControlsBorder, FAnchors(0.0f, 1.0f, 0.0f, 1.0f), FVector2D(0.0f, 1.0f), FVector2D(24.0f, -24.0f),
 		FVector2D(435.0f, 228.0f));
 

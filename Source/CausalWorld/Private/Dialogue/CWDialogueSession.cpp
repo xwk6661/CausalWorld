@@ -801,7 +801,120 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 
 	if (Choice.ChoiceID == FName(TEXT("Dyn_AskStatus")))
 	{
-		ReactionLine = ResolveDynamicOpeningText();
+		if (GM && GM->TextAssembler && NPC)
+		{
+			const FString RuleStatus = GM->TextAssembler->QueryContextualRuleLine(
+				NPC->NPCID, TEXT("AskStatus"), RelScore, NPC->DialogueState);
+			if (!RuleStatus.IsEmpty() && RuleStatus != ActiveTopicResponseText)
+			{
+				ReactionLine = RuleStatus;
+			}
+		}
+
+		if (ReactionLine.IsEmpty() && NPC)
+		{
+			TArray<FString> Segments;
+
+			// 1. 当前所处区域与物价/戒备态势
+			const FName ZoneID = CWDialogueHelper::ResolveZoneIDForLocation(NPC->GetActorLocation(), Reg);
+			FString ZoneLabel;
+			if (Reg && !ZoneID.IsNone())
+			{
+				for (const FCWContentZoneSpec& Zone : Reg->GetAllZones())
+				{
+					if (Zone.ZoneID == ZoneID)
+					{
+						ZoneLabel = Zone.DisplayName.IsEmpty() ? Zone.ZoneID.ToString() : Zone.DisplayName;
+						break;
+					}
+				}
+			}
+			const float PriceMult = (GM && GM->WorldState)
+				? CWDialogueHelper::ResolveZonePriceMultiplier(GM->WorldState, ZoneID)
+				: 1.0f;
+			if (!ZoneLabel.IsEmpty())
+			{
+				if (PriceMult > 1.05f)
+				{
+					Segments.Add(FString::Printf(TEXT("眼下%s风声紧得很，盘查严、行市也比平日贵出不少。"), *ZoneLabel));
+				}
+				else
+				{
+					Segments.Add(FString::Printf(TEXT("%s这边表面看着平静，私底下各方人马都在互相提防。"), *ZoneLabel));
+				}
+			}
+
+			// 2. 通缉与态度反馈
+			const int32 PlayerBounty = (GM && GM->WorldState)
+				? GM->WorldState->GetBounty(FName(TEXT("Player")))
+				: 0;
+			if (PlayerBounty > 0)
+			{
+				Segments.Add(FString::Printf(TEXT("听说官府正挂着你的悬赏（%d 银币），说话办事最好留个心眼。"), PlayerBounty));
+				ReactionMood = ECWEmotion::Suspicious;
+			}
+			else if (RelScore >= 20)
+			{
+				Segments.Add(TEXT("你我算有些交情，若真查到什么眉目，尽可以拿来商量。"));
+				ReactionMood = ECWEmotion::Cooperative;
+			}
+			else if (RelScore <= -15)
+			{
+				Segments.Add(TEXT("我对你的底细还不放心，别指望我把什么都往外说。"));
+				ReactionMood = ECWEmotion::Suspicious;
+			}
+
+			// 3. 与当前 NPC 关联的活跃任务或当前活跃局势
+			if (QuestWeb && GM && GM->WorldState)
+			{
+				const TArray<FCWQuestRuntimeState> ActiveQuests = QuestWeb->GetActiveQuestsSnapshot(GM->WorldState);
+				const TSet<FName> RelatedQuestIDs = QuestWeb->GetQuestsImpactedByEntity(NPC->NPCID);
+				FName PickedQuestID = NAME_None;
+				for (const FCWQuestRuntimeState& Q : ActiveQuests)
+				{
+					if (RelatedQuestIDs.Contains(Q.QuestID))
+					{
+						PickedQuestID = Q.QuestID;
+						break;
+					}
+				}
+				if (PickedQuestID.IsNone() && ActiveQuests.Num() > 0)
+				{
+					PickedQuestID = ActiveQuests[0].QuestID;
+				}
+				if (!PickedQuestID.IsNone())
+				{
+					const FString QTitle = QuestWeb->GetQuestTitle(PickedQuestID);
+					const FString QSummary = QuestWeb->GetQuestSummary(PickedQuestID);
+					if (!QTitle.IsEmpty() && !QSummary.IsEmpty())
+					{
+						Segments.Add(FString::Printf(TEXT("眼下大伙儿最关心的还是「%s」——%s"), *QTitle, *QSummary));
+					}
+					else if (!QTitle.IsEmpty())
+					{
+						Segments.Add(FString::Printf(TEXT("最近商路上都在议论「%s」，你若想插手，可得先摸清实据。"), *QTitle));
+					}
+				}
+			}
+
+			if (UCWNPCCognitiveComponent* Cog = NPC->GetCognitiveComponent())
+			{
+				const FString DealTerms = Cog->ActiveDealTerms.TrimStartAndEnd();
+				if (!DealTerms.IsEmpty())
+				{
+					Segments.Add(FString::Printf(TEXT("至于刚才说的条件依旧作数：%s"), *DealTerms));
+				}
+			}
+
+			if (Segments.Num() > 0)
+			{
+				ReactionLine = FString::Printf(TEXT("「%s」"), *FString::Join(Segments, TEXT(" ")));
+			}
+			else
+			{
+				ReactionLine = TEXT("「这一带近来风声不算太平，各方都在盯着商路与码头的动静，有实据再细谈吧。」");
+			}
+		}
 	}
 	else if (ChoiceIDStr.StartsWith(TEXT("Anchor_")) && Reg && NPC)
 	{

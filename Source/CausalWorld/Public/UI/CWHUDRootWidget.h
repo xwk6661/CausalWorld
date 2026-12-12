@@ -931,7 +931,7 @@ private:
 	TObjectPtr<UBorder> SituationBorder = nullptr;
 	TObjectPtr<USizeBox> SituationSizeBox = nullptr;
 	TObjectPtr<UTextBlock> SituationTitle = nullptr;
-	TObjectPtr<UTextBlock> SituationDivider = nullptr;
+	TObjectPtr<UImage> SituationDivider = nullptr;
 	TObjectPtr<UVerticalBox> SituationBodyBox = nullptr;
 	TArray<TObjectPtr<UTextBlock>> SituationLines;
 	TObjectPtr<UTextBlock> SituationFooter = nullptr;
