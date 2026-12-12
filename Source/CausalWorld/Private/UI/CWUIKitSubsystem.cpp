@@ -113,7 +113,7 @@ UTexture2D* UCWUIKitSubsystem::Resolve(FName AssetId)
 		if (!WarnedMissing.Contains(AssetId))
 		{
 			WarnedMissing.Add(AssetId);
-			UE_LOG(LogCausalWorld, Verbose, TEXT("[CWUIKit] 未登记素材 ID: %s"), *AssetId.ToString());
+			UE_LOG(LogCW, Verbose, TEXT("[CWUIKit] 未登记素材 ID: %s"), *AssetId.ToString());
 		}
 		TextureCache.Add(AssetId, nullptr);
 		return nullptr;
@@ -126,7 +126,7 @@ UTexture2D* UCWUIKitSubsystem::Resolve(FName AssetId)
 		if (!WarnedMissing.Contains(AssetId))
 		{
 			WarnedMissing.Add(AssetId);
-			UE_LOG(LogCausalWorld, Warning,
+			UE_LOG(LogCW, Warning,
 				TEXT("[CWUIKit] 素材纹理缺失：%s（请运行 Scripts/import_blackriver_ui.py 导入）"), *PackagePath);
 		}
 	}
