@@ -2404,7 +2404,7 @@ void UCWHUDRootWidget::BuildPrompt()
 
 void UCWHUDRootWidget::BuildSituationCard()
 {
-	SituationBorder = MakeBorder(TEXT("SituationBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(26.0f, 12.0f, 16.0f, 12.0f));
+	SituationBorder = MakeBorder(TEXT("SituationBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(40.0f, 14.0f, 18.0f, 14.0f));
 	AddToCanvas(SituationBorder, FAnchors(1.0f, 0.0f, 1.0f, 0.0f), FVector2D(1.0f, 0.0f), FVector2D(-24.0f, 24.0f),
 		FVector2D::ZeroVector, true);
 
@@ -2457,7 +2457,7 @@ void UCWHUDRootWidget::BuildSituationCard()
 
 void UCWHUDRootWidget::BuildPerceptionLegend()
 {
-	LegendBorder = MakeBorder(TEXT("PerceptionLegendBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(26.0f, 10.0f, 14.0f, 10.0f));
+	LegendBorder = MakeBorder(TEXT("PerceptionLegendBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(40.0f, 12.0f, 16.0f, 12.0f));
 	AddToCanvas(LegendBorder, FAnchors(1.0f, 0.0f, 1.0f, 0.0f), FVector2D(1.0f, 0.0f), FVector2D(-24.0f, 220.0f),
 		FVector2D::ZeroVector, true);
 
@@ -2496,7 +2496,7 @@ void UCWHUDRootWidget::BuildCombatPanel()
 {
 	CombatBorder = MakeBorder(TEXT("CombatBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.62f), FMargin(0.0f));
 	AddToCanvas(CombatBorder, FAnchors(0.0f, 1.0f, 0.0f, 1.0f), FVector2D(0.0f, 1.0f), FVector2D(16.0f, -16.0f),
-		FVector2D(424.0f, 120.0f));
+		FVector2D(438.0f, 120.0f));
 
 	UCanvasPanel* CombatCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("CombatCanvas"));
 	CombatBorder->SetContent(CombatCanvas);
@@ -2661,7 +2661,7 @@ void UCWHUDRootWidget::BuildNotifications()
 
 void UCWHUDRootWidget::BuildControlsHelp()
 {
-	ControlsBorder = MakeBorder(TEXT("ControlsHelpBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), FMargin(26.0f, 10.0f, 14.0f, 10.0f));
+	ControlsBorder = MakeBorder(TEXT("ControlsHelpBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), FMargin(40.0f, 12.0f, 16.0f, 12.0f));
 	AddToCanvas(ControlsBorder, FAnchors(0.0f, 1.0f, 0.0f, 1.0f), FVector2D(0.0f, 1.0f), FVector2D(24.0f, -24.0f),
 		FVector2D(435.0f, 228.0f));
 

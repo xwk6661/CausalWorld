@@ -983,6 +983,7 @@ private:
 	// ---- 探针缓存 ----
 	bool bProgrammaticTreeBuilt = false;
 	bool bStaticBrushesApplied = false;
+	int32 LastInventoryCategoryFilter = INDEX_NONE;
 	float LastUIScale = 1.0f;
 	FVector2D LastViewSize = FVector2D::ZeroVector;
 	int32 LastVisibleTickCount = 0;
