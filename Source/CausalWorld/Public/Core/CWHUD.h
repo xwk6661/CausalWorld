@@ -618,22 +618,6 @@ public:
 		float Scale = 1.0f, float ShadowOffset = 1.2f);
 	void DrawTextCentered(const FString& Text, const FLinearColor& Color,
 		float RectX, float RectY, float RectW, float RectH, float Scale = 1.0f, bool bShadow = true);
-	void DrawTextRightAligned(const FString& Text, const FLinearColor& Color,
-		float RightX, float Y, float Scale = 1.0f, bool bShadow = true);
-
-	/** @brief 按可用宽度截断文本（超出部分以省略号收尾），用于窄栏/卡片防溢出 */
-	FString FitTextToWidth(const FString& Text, float MaxWidth, float Scale = 1.0f,
-		const FString& Ellipsis = TEXT("…")) const;
-
-	int32 DrawWrappedText(
-		const FString& InText,
-		const FLinearColor& Color,
-		float StartX,
-		float StartY,
-		float MaxWidth,
-		float LineSpacing = 22.0f,
-		float Scale = 1.0f,
-		UFont* InFont = nullptr);
 
 private:
 
@@ -708,35 +692,15 @@ private:
 	TMap<FName, FBox2D> SkillPlusButtonRects;
 	FName HoveredSkillPlusName = NAME_None;
 
-	// 书信文书阅读模态 (Document / Book Reader Modal)
+	// 书信文书阅读模态状态 (Document / Book Reader Modal)
 	bool bIsReadingDocument = false;
 	FText ActiveDocumentTitle;
 	FText ActiveDocumentBody;
-	FBox2D DocumentCloseButtonRect;
-	bool bDocumentCloseHovered = false;
 
-
-	// 搜刮交互命中包围盒
-	TArray<FBox2D> LootItemButtonRects;
+	// 搜刮与暂停菜单当前选中/悬停索引（供 UMG 视图层高亮同步）
 	int32 HoveredLootItemIndex = -1;
-	FBox2D LootTakeAllButtonRect;
-	bool bLootTakeAllHovered = false;
-	FBox2D LootCloseButtonRect;
-	bool bLootCloseHovered = false;
-
-	// 暂停菜单交互命中包围盒
-	TArray<FBox2D> PauseMenuButtonRects;
 	int32 HoveredPauseMenuItem = -1;
 
-	// 存档与读档浏览器交互命中包围盒
+	// 存档与读档浏览器槽位缓存（由 UCWHUDPauseOverlay::RefreshSaveSlotList 填充）
 	TArray<FCWSaveSlotMetadata> CachedSaveSlots;
-	TArray<FBox2D> SaveSlotRowRects;
-	TArray<FBox2D> SaveSlotActionLoadRects;
-	TArray<FBox2D> SaveSlotActionDeleteRects;
-	FBox2D SaveCreateNewButtonRect;
-	bool bSaveCreateNewHovered = false;
-	FBox2D SaveBackToMenuButtonRect;
-	bool bSaveBackToMenuHovered = false;
-	int32 HoveredSaveSlotIndex = -1;
-	int32 HoveredSaveAction = -1;
 };

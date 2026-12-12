@@ -1,14 +1,15 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+/**
+ * @file CWHUDQuestLogOverlay.cpp
+ * @brief 任务图谱状态角标与生命周期文案格式化实现
+ *
+ * 架构说明：
+ * - Phase 3 UMG 收口后，任务图谱视觉渲染已统一由 UCWHUDRootWidget（CWHUDRootWidget_QuestLog.cpp）承担；
+ * - 本文件仅保留无状态的中文角标映射纯函数，供 UMG 视图层与遥测/诊断模块复用。
+ */
+
 #include "Core/HUD/CWHUDQuestLogOverlay.h"
-#include "Core/CWHUD.h"
-#include "Core/CWGameModeBase.h"
-#include "Simulation/Quest/CWQuestWebSubsystem.h"
-#include "Simulation/CWWorldState.h"
-#include "Engine/Canvas.h"
-#include "Engine/World.h"
-#include "UI/CWUIKitMap.h"
-#include "UI/CWUITheme.h"
 
 FString UCWHUDQuestLogOverlay::FormatObjectiveStateBadge(ECWQuestObjectiveState State)
 {

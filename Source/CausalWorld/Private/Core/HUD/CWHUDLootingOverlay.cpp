@@ -1,5 +1,14 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+/**
+ * @file CWHUDLootingOverlay.cpp
+ * @brief 尸体/宝箱搜刮与潜行扒窃/反向栽赃的业务状态与结算控制器
+ *
+ * 架构说明：
+ * - 统一经 UCWWorldSimulation 单写者执行容器转移、盗窃目击判定与栽赃落账；
+ * - 提供 GetLootingTargetInfo 供 UCWHUDRootWidget_Looting 复用标题与容器 ID 解析。
+ */
+
 #include "Core/HUD/CWHUDLootingOverlay.h"
 #include "Core/CWHUD.h"
 #include "Character/CWCharacter.h"
@@ -17,14 +26,11 @@
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
-#include "Engine/Canvas.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameplayTagContainer.h"
-#include "UI/CWUIKitMap.h"
-#include "UI/CWUITheme.h"
 
 namespace
 {
@@ -72,8 +78,6 @@ void UCWHUDLootingOverlay::OpenLooting(ACWHUD* HUD, ACWNPCCharacter* InNPC)
 	HUD->bIsLootingActive = true;
 	HUD->CurrentLootingNPC = InNPC;
 	HUD->HoveredLootItemIndex = -1;
-	HUD->bLootTakeAllHovered = false;
-	HUD->bLootCloseHovered = false;
 
 	if (APlayerController* PC = HUD->GetOwningPlayerController())
 	{
@@ -107,8 +111,6 @@ void UCWHUDLootingOverlay::OpenInteractableLooting(ACWHUD* HUD, ACWInteractableA
 	HUD->bIsLootingActive = true;
 	HUD->CurrentLootingInteractable = InInteractable;
 	HUD->HoveredLootItemIndex = -1;
-	HUD->bLootTakeAllHovered = false;
-	HUD->bLootCloseHovered = false;
 
 	if (APlayerController* PC = HUD->GetOwningPlayerController())
 	{
@@ -131,9 +133,6 @@ void UCWHUDLootingOverlay::CloseLooting(ACWHUD* HUD)
 	HUD->CurrentLootingNPC = nullptr;
 	HUD->CurrentLootingInteractable = nullptr;
 	HUD->HoveredLootItemIndex = -1;
-	HUD->bLootTakeAllHovered = false;
-	HUD->bLootCloseHovered = false;
-	HUD->LootItemButtonRects.Empty();
 
 	HUD->LastUIClosedTime = FPlatformTime::Seconds();
 	if (APlayerController* MyPC = HUD->GetOwningPlayerController())

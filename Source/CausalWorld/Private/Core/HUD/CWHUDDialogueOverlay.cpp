@@ -1,9 +1,16 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+/**
+ * @file CWHUDDialogueOverlay.cpp
+ * @brief NPC 对话会话与场景交互实体模态的业务状态控制器
+ *
+ * 架构说明：
+ * - 管理对话会话启停、镜头衔接、选项分层排序（GetOrderedExecutableChoices）与选项执行落账；
+ * - 视觉呈现与按钮点击已统一由 UCWHUDRootWidget_Dialogue 接管。
+ */
+
 #include "Core/HUD/CWHUDDialogueOverlay.h"
 
-#include "UI/CWUIKitMap.h"
-#include "UI/CWUITheme.h"
 #include "Core/CWHUD.h"
 #include "Dialogue/CWDialogueSession.h"
 #include "Character/CWCharacter.h"
@@ -27,7 +34,6 @@
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "EngineUtils.h"
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
-#include "Engine/Canvas.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"

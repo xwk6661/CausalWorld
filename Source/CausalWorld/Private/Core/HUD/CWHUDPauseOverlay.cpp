@@ -1,34 +1,30 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
-#include "Core/CWHUD.h"
-#include "Character/CWCharacter.h"
-#include "Combat/CWCombatComponent.h"
-#include "Combat/CWTargetingComponent.h"
-#include "Core/CWLog.h"
-#include "Inventory/CWItemActor.h"
-#include "Character/CWNPCCharacter.h"
-#include "AI/CWAIController.h"
-#include "Interaction/CWInteractionComponent.h"
-#include "Core/CWGameModeBase.h"
-#include "Simulation/CWSpecialStatsComponent.h"
-#include "Interaction/CWInteractionFlowDispatcher.h"
-#include "Simulation/CWWorldSimulation.h"
-#include "Simulation/CWWorldState.h"
-#include "Engine/Canvas.h"
-#include "GameFramework/PlayerController.h"
-#include "GameFramework/Pawn.h"
-#include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetSystemLibrary.h"
-#include "GameplayTagContainer.h"
+/**
+ * @file CWHUDPauseOverlay.cpp
+ * @brief 系统暂停菜单与存/读档浏览器状态控制器
+ *
+ * 职责边界：
+ * - 控制暂停主菜单、存档浏览器、读档浏览器三态子页面流转；
+ * - 统一管理输入模式切换与关闭防穿透冷却；
+ * - 通过 UCWSaveManager 刷新槽位列表缓存，供 UCWHUDRootWidget_PauseMenu 渲染消费。
+ */
 
 #include "Core/HUD/CWHUDPauseOverlay.h"
-#include "UI/CWUIKitMap.h"
-#include "UI/CWUITheme.h"
+
+#include "Character/CWCharacter.h"
+#include "Core/CWHUD.h"
+#include "Core/CWSaveManager.h"
+#include "GameFramework/PlayerController.h"
 
 void UCWHUDPauseOverlay::OpenPauseMenu(ACWHUD* HUD)
 {
-	if (!HUD) { return; }
+	if (!HUD)
+	{
+		return;
+	}
 
+	// 互斥关闭其他模态并重置到暂停主菜单根页
 	HUD->CloseAllModalStates();
 	HUD->bIsPauseMenuActive = true;
 	HUD->PauseSubMenuMode = ECWPauseSubMenuMode::Main;
@@ -49,16 +45,16 @@ void UCWHUDPauseOverlay::OpenPauseMenu(ACWHUD* HUD)
 
 void UCWHUDPauseOverlay::ClosePauseMenu(ACWHUD* HUD)
 {
-	if (!HUD) { return; }
+	if (!HUD)
+	{
+		return;
+	}
 
 	HUD->bIsPauseMenuActive = false;
 	HUD->PauseSubMenuMode = ECWPauseSubMenuMode::Main;
 	HUD->HoveredPauseMenuItem = -1;
-	HUD->PauseMenuButtonRects.Empty();
-	HUD->SaveSlotRowRects.Empty();
-	HUD->SaveSlotActionLoadRects.Empty();
-	HUD->SaveSlotActionDeleteRects.Empty();
 
+	// 记录关闭时刻并恢复纯游戏操作输入模式
 	HUD->LastUIClosedTime = FPlatformTime::Seconds();
 	if (APlayerController* MyPC = HUD->GetOwningPlayerController())
 	{
@@ -74,10 +70,14 @@ void UCWHUDPauseOverlay::ClosePauseMenu(ACWHUD* HUD)
 
 void UCWHUDPauseOverlay::TogglePauseMenu(ACWHUD* HUD)
 {
-	if (!HUD) { return; }
+	if (!HUD)
+	{
+		return;
+	}
 
 	if (HUD->bIsPauseMenuActive)
 	{
+		// 若当前处于存/读档二级子页，按 Esc 优先返回暂停主菜单而非直接退出
 		if (HUD->PauseSubMenuMode != ECWPauseSubMenuMode::Main)
 		{
 			HUD->BackToPauseMainMenu();
@@ -95,7 +95,10 @@ void UCWHUDPauseOverlay::TogglePauseMenu(ACWHUD* HUD)
 
 void UCWHUDPauseOverlay::OpenSaveGameBrowser(ACWHUD* HUD)
 {
-	if (!HUD) { return; }
+	if (!HUD)
+	{
+		return;
+	}
 
 	HUD->PauseSubMenuMode = ECWPauseSubMenuMode::SaveGameBrowser;
 	HUD->RefreshSaveSlotList();
@@ -103,7 +106,10 @@ void UCWHUDPauseOverlay::OpenSaveGameBrowser(ACWHUD* HUD)
 
 void UCWHUDPauseOverlay::OpenLoadGameBrowser(ACWHUD* HUD)
 {
-	if (!HUD) { return; }
+	if (!HUD)
+	{
+		return;
+	}
 
 	HUD->PauseSubMenuMode = ECWPauseSubMenuMode::LoadGameBrowser;
 	HUD->RefreshSaveSlotList();
@@ -111,14 +117,20 @@ void UCWHUDPauseOverlay::OpenLoadGameBrowser(ACWHUD* HUD)
 
 void UCWHUDPauseOverlay::BackToPauseMainMenu(ACWHUD* HUD)
 {
-	if (!HUD) { return; }
+	if (!HUD)
+	{
+		return;
+	}
 
 	HUD->PauseSubMenuMode = ECWPauseSubMenuMode::Main;
 }
 
 void UCWHUDPauseOverlay::RefreshSaveSlotList(ACWHUD* HUD)
 {
-	if (!HUD) { return; }
+	if (!HUD)
+	{
+		return;
+	}
 
 	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
 	{

@@ -68,59 +68,6 @@ void ACWHUD::DrawTextCentered(const FString& Text, const FLinearColor& Color,
 	}
 }
 
-void ACWHUD::DrawTextRightAligned(const FString& Text, const FLinearColor& Color,
-	float RightX, float Y, float Scale, bool bShadow)
-{
-	float TextW = 0.0f;
-	float TextH = 0.0f;
-	AHUD::GetTextSize(Text, TextW, TextH, nullptr, Scale);
-	if (bShadow)
-	{
-		DrawShadowedText(Text, Color, RightX - TextW, Y, Scale);
-	}
-	else
-	{
-		AHUD::DrawText(Text, Color, RightX - TextW, Y, nullptr, Scale);
-	}
-}
-
-FString ACWHUD::FitTextToWidth(const FString& Text, float MaxWidth, float Scale, const FString& Ellipsis) const
-{
-	if (Text.IsEmpty() || MaxWidth <= 0.0f)
-	{
-		return Text;
-	}
-
-	float TextW = 0.0f;
-	float TextH = 0.0f;
-	AHUD::GetTextSize(Text, TextW, TextH, nullptr, Scale);
-	if (TextW <= MaxWidth)
-	{
-		return Text;
-	}
-
-	float EllipsisW = 0.0f;
-	AHUD::GetTextSize(Ellipsis, EllipsisW, TextH, nullptr, Scale);
-	if (EllipsisW >= MaxWidth)
-	{
-		return Ellipsis;
-	}
-
-	// 逐字符回退，保证中英混排下不会截出半个字形宽度异常。
-	int32 Len = Text.Len();
-	while (Len > 0)
-	{
-		--Len;
-		const FString Candidate = Text.Left(Len) + Ellipsis;
-		AHUD::GetTextSize(Candidate, TextW, TextH, nullptr, Scale);
-		if (TextW <= MaxWidth)
-		{
-			return Candidate;
-		}
-	}
-	return Ellipsis;
-}
-
 ACWHUD::ACWHUD()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -434,68 +381,6 @@ void ACWHUD::DrawUIKitTagPill(const FString& Label, const FLinearColor& TextColo
 	DrawTextCentered(Label, TextColor, PillX, PillY, PillW, Height, Scale, true);
 }
 
-int32 ACWHUD::DrawWrappedText(
-	const FString& InText,
-	const FLinearColor& Color,
-	float StartX,
-	float StartY,
-	float MaxWidth,
-	float LineSpacing,
-	float Scale,
-	UFont* InFont)
-{
-	if (InText.IsEmpty() || MaxWidth <= 0.0f)
-	{
-		return 0;
-	}
-
-	TArray<FString> SourceParagraphs;
-	InText.ParseIntoArrayLines(SourceParagraphs, false);
-
-	float CurrentY = StartY;
-	int32 LineCount = 0;
-
-	// 逐段逐字贪心断行算法，完美兼容 CJK 宽字符与标点
-	for (const FString& Paragraph : SourceParagraphs)
-	{
-		if (Paragraph.IsEmpty())
-		{
-			CurrentY += LineSpacing;
-			LineCount++;
-			continue;
-		}
-
-		FString CurrentLine = TEXT("");
-		for (int32 CharIdx = 0; CharIdx < Paragraph.Len(); ++CharIdx)
-		{
-			FString TestLine = CurrentLine + Paragraph.Mid(CharIdx, 1);
-			float TestW = 0.f, TestH = 0.f;
-			GetTextSize(TestLine, TestW, TestH, InFont, Scale);
-
-			if (TestW > MaxWidth && !CurrentLine.IsEmpty())
-			{
-				DrawText(CurrentLine, Color, StartX, CurrentY, InFont, Scale);
-				CurrentY += LineSpacing;
-				LineCount++;
-				CurrentLine = Paragraph.Mid(CharIdx, 1);
-			}
-			else
-			{
-				CurrentLine = TestLine;
-			}
-		}
-
-		if (!CurrentLine.IsEmpty())
-		{
-			DrawText(CurrentLine, Color, StartX, CurrentY, InFont, Scale);
-			CurrentY += LineSpacing;
-			LineCount++;
-		}
-	}
-
-	return LineCount;
-}
-
 void ACWHUD::BeginPlay()
 {
 	Super::BeginPlay();
@@ -508,18 +393,22 @@ void ACWHUD::BeginPlay()
 	}
 }
 
+/**
+ * @brief 每帧 HUD 驱动入口（Phase 3 收口后仅驱动 UMG 视图刷新，不再使用 Canvas 立即模式绘制）
+ *
+ * 关键可靠性设计：
+ * - 不再依赖 Canvas 非空（移除旧版 if (!Canvas) return），确保无 Canvas 渲染帧下 UMG 状态仍能同步；
+ * - 先更新各模态的 UMG 接管标志位，再统一调用 UIManager->RefreshHUD 完成数据到控件的增量刷新。
+ */
 void ACWHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
-	if (!Canvas)
-	{
-		return;
-	}
-
 	UCWUIManagerSubsystem* UIManager = UCWUIManagerSubsystem::Get(this);
 	UCWHUDRootWidget* UMGRoot = UIManager ? UIManager->EnsureHUDWidget(this) : nullptr;
 	const bool bUMGActive = UIManager && UIManager->IsUMGEnabled() && UMGRoot != nullptr;
+
+	// 同步各模态当前是否由 UMG 视图层接管
 	bDialogueUMGActive = bUMGActive && bIsDialogueActive && UIManager->IsDialogueUMGEnabled();
 	bLootingUMGActive = bUMGActive && bIsLootingActive && UIManager->IsLootingUMGEnabled();
 	bPickpocketUMGActive = bUMGActive && bIsPickpocketActive && UIManager->IsLootingUMGEnabled();
@@ -528,6 +417,7 @@ void ACWHUD::DrawHUD()
 	bDocumentUMGActive = bUMGActive && bIsReadingDocument && UIManager->IsInventoryUMGEnabled();
 	bCharacterSheetUMGActive =
 		bUMGActive && bIsCharacterSheetActive && UIManager->IsCharacterSheetUMGEnabled();
+
 	if (bUMGActive)
 	{
 		UIManager->RefreshHUD(this, IsAnyModalOpen());

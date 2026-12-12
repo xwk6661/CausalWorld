@@ -1,5 +1,17 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+/**
+ * @file CWActionValidatorCognitive.cpp
+ * @brief 管线 B（UCWNPCStrategyService）认知提案解析、台词清洗与值级认识论锚定门禁
+ *
+ * 职责边界：
+ * - L1（ParseCognitiveProposalJson）：容错解析模型 JSON 提案至强类型结构；
+ * - L2（ValidateCognitiveProposal）：校验职能/目标存活硬约束，以及严格零上帝视角的认识论锚定
+ *   （强制校验 AnchorMemoryID 与 BeliefUpdate.Value 中所有实体/事实前缀 Token 必须命中当前 NPC 认知快照，
+ *    否则以 REJECT_EPISTEMIC_UNANCHORED 拦截）；
+ * - L3（SanitizeCognitiveLine）：硬截断超长台词并过滤内部标识符/出戏元游戏词汇。
+ */
+
 #include "Interaction/CWActionValidator.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWContentRegistrySubsystem.h"

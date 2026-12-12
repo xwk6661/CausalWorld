@@ -1,5 +1,15 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+/**
+ * @file CWHUDInventoryOverlay.cpp
+ * @brief 随身行囊（物品使用/丢弃）与文书阅读模态的业务状态控制器
+ *
+ * 架构说明：
+ * - 负责行囊开关、物品丢弃至场景地面、消耗品/文书使用结算与输入模式切换；
+ * - 视觉呈现已全部迁入 UCWHUDRootWidget_Inventory。
+ */
+
+#include "Core/HUD/CWHUDInventoryOverlay.h"
 #include "Core/CWHUD.h"
 #include "UI/CWInventoryWidget.h"
 #include "Blueprint/UserWidget.h"
@@ -16,7 +26,6 @@
 #include "Interaction/CWInteractionFlowDispatcher.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
-#include "Engine/Canvas.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -25,10 +34,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameplayTagContainer.h"
 
-#include "Core/HUD/CWHUDInventoryOverlay.h"
 
-#include "UI/CWUIKitMap.h"
-#include "UI/CWUITheme.h"
 
 void UCWHUDInventoryOverlay::ToggleInventory(ACWHUD* HUD)
 {
@@ -253,7 +259,6 @@ void UCWHUDInventoryOverlay::CloseDocumentReader(ACWHUD* HUD)
 	if (!HUD) { return; }
 
 	HUD->bIsReadingDocument = false;
-	HUD->bDocumentCloseHovered = false;
 	HUD->LastUIClosedTime = FPlatformTime::Seconds();
 
 	if (APlayerController* PC = HUD->GetOwningPlayerController())

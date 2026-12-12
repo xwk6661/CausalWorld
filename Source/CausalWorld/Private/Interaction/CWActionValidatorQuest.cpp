@@ -1,5 +1,16 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+/**
+ * @file CWActionValidatorQuest.cpp
+ * @brief 管线 A（UCWQuestArbiterService）封闭谓词解析与四维任务仲裁安全门禁
+ *
+ * 职责边界：
+ * - 严格解析封闭谓词运算符白名单（ParsePredicateOpStrict）与区域标志键白名单（IsValidZoneFlagKey）；
+ * - ParseQuestProposalJson：解析 SchemaVersion=2 动态任务提案并检测越权写 NPC 私有信念行为；
+ * - ValidateQuestArbiterProposal：依次执行 D1 时序漂移校验、D2 物理真值校验、D3 不可违背公理与认识论隔离、
+ *   D4 谓词与动态交互钩子可达性编译，确保 LLM 提案绝不破坏任务图谱一致性。
+ */
+
 #include "Interaction/CWActionValidator.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
