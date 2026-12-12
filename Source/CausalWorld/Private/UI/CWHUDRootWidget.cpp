@@ -207,6 +207,12 @@ UCanvasPanelSlot* UCWHUDRootWidget::AddToCanvas(UWidget* Child, const FAnchors& 
 	return AddToPanel(HUDLayer, Child, Anchors, Alignment, Position, Size, bAutoSize);
 }
 
+void UCWHUDRootWidget::RefreshThemeBrushes()
+{
+	bStaticBrushesApplied = false;
+	LastInventoryCategoryFilter = -1;
+}
+
 bool UCWHUDRootWidget::ApplyTextureOrTint(UImage* Image, FName AssetId, const FLinearColor& FallbackTint,
 	bool bNineSlice, float MaxCornerPx)
 {
@@ -216,10 +222,20 @@ bool UCWHUDRootWidget::ApplyTextureOrTint(UImage* Image, FName AssetId, const FL
 	}
 
 	UTexture2D* Texture = nullptr;
-	UCWUIKitSubsystem* Kit = UCWUIKitSubsystem::Get(this);
-	if (Kit && !AssetId.IsNone())
+	if (!AssetId.IsNone())
 	{
-		Texture = Kit->Resolve(AssetId);
+		if (const TObjectPtr<UTexture2D>* OverridePtr = TextureOverrides.Find(AssetId))
+		{
+			Texture = OverridePtr->Get();
+		}
+	}
+	if (!Texture)
+	{
+		UCWUIKitSubsystem* Kit = UCWUIKitSubsystem::Get(this);
+		if (Kit && !AssetId.IsNone())
+		{
+			Texture = Kit->Resolve(AssetId);
+		}
 	}
 
 	if (!Texture)
@@ -243,8 +259,15 @@ FSlateBrush UCWHUDRootWidget::MakeAssetBrush(FName AssetId, const FLinearColor& 
 {
 	FSlateBrush Brush;
 	UTexture2D* Texture = nullptr;
+	if (!AssetId.IsNone())
+	{
+		if (const TObjectPtr<UTexture2D>* OverridePtr = TextureOverrides.Find(AssetId))
+		{
+			Texture = OverridePtr->Get();
+		}
+	}
 	UCWUIKitSubsystem* Kit = UCWUIKitSubsystem::Get(this);
-	if (Kit && !AssetId.IsNone())
+	if (!Texture && Kit && !AssetId.IsNone())
 	{
 		Texture = Kit->Resolve(AssetId);
 	}
@@ -269,7 +292,20 @@ FSlateBrush UCWHUDRootWidget::MakeAssetBrush(FName AssetId, const FLinearColor& 
 	Brush.TintColor = FSlateColor(AssetTint);
 
 	FVector4 Margins;
-	if (bNineSlice && Kit && Kit->GetNineSlice(AssetId, Margins))
+	bool bHasMargins = false;
+	if (bNineSlice && !AssetId.IsNone())
+	{
+		if (const FVector4* OverrideMargins = NineSliceMarginOverrides.Find(AssetId))
+		{
+			Margins = *OverrideMargins;
+			bHasMargins = (Margins.X > 0.0f || Margins.Y > 0.0f || Margins.Z > 0.0f || Margins.W > 0.0f);
+		}
+		else if (Kit && Kit->GetNineSlice(AssetId, Margins))
+		{
+			bHasMargins = true;
+		}
+	}
+	if (bHasMargins)
 	{
 		Brush.DrawAs = ESlateBrushDrawType::Box;
 		const float UvL = FMath::Clamp(Margins.X / TexW, 0.0f, 0.45f);
@@ -297,7 +333,7 @@ UButton* UCWHUDRootWidget::MakeButton(const TCHAR* Name, FName NormalAssetId, FN
 	const FLinearColor& NormalAssetTint, const FLinearColor& HoverAssetTint)
 {
 	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
-	const float CornerCap = bNineSlice ? CWUITheme::BtnMaxCornerPx : 0.0f;
+	const float CornerCap = bNineSlice ? BtnMaxCornerPxOverride : 0.0f;
 	FButtonStyle Style;
 	Style.SetNormal(MakeAssetBrush(NormalAssetId, FallbackNormal, bNineSlice, NormalAssetTint, CornerCap));
 	Style.SetHovered(MakeAssetBrush(HoverAssetId, FallbackHovered, bNineSlice, HoverAssetTint, CornerCap));
@@ -308,6 +344,7 @@ UButton* UCWHUDRootWidget::MakeButton(const TCHAR* Name, FName NormalAssetId, FN
 	Button->SetStyle(Style);
 	Button->SetClickMethod(EButtonClickMethod::MouseDown);
 	Button->SetBackgroundColor(FLinearColor::White);
+	Button->SetCursor(EMouseCursor::Hand);
 	Button->SetVisibility(ESlateVisibility::Visible);
 	return Button;
 }
@@ -723,8 +760,10 @@ void UCWHUDRootWidget::BuildDialogue()
 		DialogueChoices.Add(Choice);
 	}
 
-	DialogueScrollUpButton = MakeButton(TEXT("DialogueScrollUpButton"), NAME_None, NAME_None,
-		FLinearColor(0.06f, 0.08f, 0.12f, 0.88f), FLinearColor(0.18f, 0.22f, 0.30f, 0.95f));
+	DialogueScrollUpButton = MakeButton(TEXT("DialogueScrollUpButton"),
+		TEXT("UI_Badge_HotkeySquare"), TEXT("UI_Badge_HotkeySquare"),
+		FLinearColor(0.06f, 0.08f, 0.12f, 0.88f), FLinearColor(0.18f, 0.22f, 0.30f, 0.95f), true,
+		CWUITheme::SpriteNormal, CWUITheme::SpriteHover);
 	DialogueScrollUpButton->OnClicked.AddDynamic(this, &UCWHUDRootWidget::HandleDialogueScrollUpClicked);
 	DialogueScrollUpText = MakeText(TEXT("DialogueScrollUpText"), 11, CWUITheme::GoldTitle);
 	DialogueScrollUpText->SetText(FText::FromString(TEXT("▲")));
@@ -732,8 +771,10 @@ void UCWHUDRootWidget::BuildDialogue()
 	AddToPanel(DialogueContentPanel, DialogueScrollUpButton, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
 		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 150.0f), FVector2D(22.0f, 20.0f));
 
-	DialogueScrollDownButton = MakeButton(TEXT("DialogueScrollDownButton"), NAME_None, NAME_None,
-		FLinearColor(0.06f, 0.08f, 0.12f, 0.88f), FLinearColor(0.18f, 0.22f, 0.30f, 0.95f));
+	DialogueScrollDownButton = MakeButton(TEXT("DialogueScrollDownButton"),
+		TEXT("UI_Badge_HotkeySquare"), TEXT("UI_Badge_HotkeySquare"),
+		FLinearColor(0.06f, 0.08f, 0.12f, 0.88f), FLinearColor(0.18f, 0.22f, 0.30f, 0.95f), true,
+		CWUITheme::SpriteNormal, CWUITheme::SpriteHover);
 	DialogueScrollDownButton->OnClicked.AddDynamic(this, &UCWHUDRootWidget::HandleDialogueScrollDownClicked);
 	DialogueScrollDownText = MakeText(TEXT("DialogueScrollDownText"), 11, CWUITheme::GoldTitle);
 	DialogueScrollDownText->SetText(FText::FromString(TEXT("▼")));
@@ -764,8 +805,10 @@ void UCWHUDRootWidget::BuildDialogue()
 	AddToPanel(DialogueHistoryPanel, DialogueHistoryTitle, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
 		FVector2D(0.0f, 0.0f), FVector2D(14.0f, 8.0f), FVector2D(700.0f, 20.0f));
 
-	DialogueHistoryUpButton = MakeButton(TEXT("DialogueHistoryUpButton"), NAME_None, NAME_None,
-		FLinearColor(0.12f, 0.16f, 0.24f, 0.95f), FLinearColor(0.20f, 0.26f, 0.36f, 0.95f));
+	DialogueHistoryUpButton = MakeButton(TEXT("DialogueHistoryUpButton"),
+		TEXT("UI_Badge_HotkeySquare"), TEXT("UI_Badge_HotkeySquare"),
+		FLinearColor(0.12f, 0.16f, 0.24f, 0.95f), FLinearColor(0.20f, 0.26f, 0.36f, 0.95f), true,
+		CWUITheme::SpriteNormal, CWUITheme::SpriteHover);
 	DialogueHistoryUpButton->OnClicked.AddDynamic(this, &UCWHUDRootWidget::HandleDialogueHistoryUpClicked);
 	DialogueHistoryUpText = MakeText(TEXT("DialogueHistoryUpText"), 11, CWUITheme::GoldTitle);
 	DialogueHistoryUpText->SetText(FText::FromString(TEXT("▲")));
@@ -773,8 +816,10 @@ void UCWHUDRootWidget::BuildDialogue()
 	AddToPanel(DialogueHistoryPanel, DialogueHistoryUpButton, FAnchors(1.0f, 0.0f, 1.0f, 0.0f),
 		FVector2D(1.0f, 0.0f), FVector2D(-72.0f, 6.0f), FVector2D(30.0f, 24.0f));
 
-	DialogueHistoryDownButton = MakeButton(TEXT("DialogueHistoryDownButton"), NAME_None, NAME_None,
-		FLinearColor(0.12f, 0.16f, 0.24f, 0.95f), FLinearColor(0.20f, 0.26f, 0.36f, 0.95f));
+	DialogueHistoryDownButton = MakeButton(TEXT("DialogueHistoryDownButton"),
+		TEXT("UI_Badge_HotkeySquare"), TEXT("UI_Badge_HotkeySquare"),
+		FLinearColor(0.12f, 0.16f, 0.24f, 0.95f), FLinearColor(0.20f, 0.26f, 0.36f, 0.95f), true,
+		CWUITheme::SpriteNormal, CWUITheme::SpriteHover);
 	DialogueHistoryDownButton->OnClicked.AddDynamic(this, &UCWHUDRootWidget::HandleDialogueHistoryDownClicked);
 	DialogueHistoryDownText = MakeText(TEXT("DialogueHistoryDownText"), 11, CWUITheme::GoldTitle);
 	DialogueHistoryDownText->SetText(FText::FromString(TEXT("▼")));
@@ -1793,8 +1838,8 @@ void UCWHUDRootWidget::BuildInventory()
 		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 0.0f), FVector2D(280.0f, 26.0f));
 
 	InventoryInspectorMeta = MakeText(TEXT("InventoryInspectorMeta"), 11, CWUITheme::TextSecondary);
+	InventoryInspectorMeta->SetAutoWrapText(true);
 	InventoryInspectorMeta->SetClipping(EWidgetClipping::ClipToBounds);
-	InventoryInspectorMeta->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 	AddToPanel(InventoryPanel, InventoryInspectorMeta, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
 		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 0.0f), FVector2D(280.0f, 20.0f));
 
@@ -2404,7 +2449,7 @@ void UCWHUDRootWidget::BuildPrompt()
 
 void UCWHUDRootWidget::BuildSituationCard()
 {
-	SituationBorder = MakeBorder(TEXT("SituationBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(40.0f, 14.0f, 18.0f, 14.0f));
+	SituationBorder = MakeBorder(TEXT("SituationBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), SideCardPadding);
 	AddToCanvas(SituationBorder, FAnchors(1.0f, 0.0f, 1.0f, 0.0f), FVector2D(1.0f, 0.0f), FVector2D(-24.0f, 24.0f),
 		FVector2D::ZeroVector, true);
 
@@ -2457,7 +2502,7 @@ void UCWHUDRootWidget::BuildSituationCard()
 
 void UCWHUDRootWidget::BuildPerceptionLegend()
 {
-	LegendBorder = MakeBorder(TEXT("PerceptionLegendBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), FMargin(40.0f, 12.0f, 16.0f, 12.0f));
+	LegendBorder = MakeBorder(TEXT("PerceptionLegendBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), SideCardPadding);
 	AddToCanvas(LegendBorder, FAnchors(1.0f, 0.0f, 1.0f, 0.0f), FVector2D(1.0f, 0.0f), FVector2D(-24.0f, 220.0f),
 		FVector2D::ZeroVector, true);
 
@@ -2661,7 +2706,7 @@ void UCWHUDRootWidget::BuildNotifications()
 
 void UCWHUDRootWidget::BuildControlsHelp()
 {
-	ControlsBorder = MakeBorder(TEXT("ControlsHelpBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), FMargin(40.0f, 12.0f, 16.0f, 12.0f));
+	ControlsBorder = MakeBorder(TEXT("ControlsHelpBorder"), FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), SideCardPadding);
 	AddToCanvas(ControlsBorder, FAnchors(0.0f, 1.0f, 0.0f, 1.0f), FVector2D(0.0f, 1.0f), FVector2D(24.0f, -24.0f),
 		FVector2D(435.0f, 228.0f));
 

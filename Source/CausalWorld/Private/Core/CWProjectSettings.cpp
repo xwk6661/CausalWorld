@@ -4,6 +4,7 @@
 #include "Core/CWLog.h"
 #include "Character/CWCharacterAnimSetDataAsset.h"
 #include "UI/CWUIKitRegistryDataAsset.h"
+#include "UI/CWHUDRootWidget.h"
 #include "Interaction/CWInteractableVisualDataAsset.h"
 #include "Inventory/CWItemVisualDataAsset.h"
 #include "Character/CWGestureLibraryDataAsset.h"
@@ -261,6 +262,24 @@ const UCWNPCVisualProfileDataAsset* UCWProjectSettings::ResolveNPCVisualProfile(
 	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] NPCVisualProfile=%s 加载失败，NPC 将保留构造期白盒占位。"),
 		*NPCVisualProfile.ToString());
 	return nullptr;
+}
+
+TSubclassOf<UCWHUDRootWidget> UCWProjectSettings::ResolveHUDRootWidgetClass(TSubclassOf<UCWHUDRootWidget> Fallback) const
+{
+	if (HUDRootWidgetClass.IsNull())
+	{
+		return Fallback;
+	}
+	if (UClass* Loaded = HUDRootWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWHUDRootWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] HUDRootWidgetClass=%s 加载失败或非 UCWHUDRootWidget 子类，回退原生 C++ 类。"),
+		*HUDRootWidgetClass.ToString());
+	return Fallback;
 }
 
 TSubclassOf<ACWNPCCharacter> UCWProjectSettings::ResolveDefaultNPCClass(TSubclassOf<ACWNPCCharacter> Fallback) const

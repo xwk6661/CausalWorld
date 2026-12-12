@@ -14,6 +14,7 @@ class UStaticMesh;
 class UStringTable;
 class UCWCharacterAnimSetDataAsset;
 class UCWUIKitRegistryDataAsset;
+class UCWHUDRootWidget;
 class UCWInteractableVisualDataAsset;
 class UCWItemVisualDataAsset;
 class UCWGestureLibraryDataAsset;
@@ -185,6 +186,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Switches|Runtime")
 	bool bUseUMGUI = false;
 
+	/** @brief 可选：在 UE 编辑器中创建的 UCWHUDRootWidget 蓝图子类（如 WBP_CWHUDRoot），用于可视化替换贴图、调整九宫格边距与主题参数；留空时使用原生 C++ 类 */
+	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
+	TSoftClassPtr<UCWHUDRootWidget> HUDRootWidgetClass;
+
 	/** @brief Enhanced Input 灰度开关（Phase 4：0=旧式输入绑定，1=IMC/IA 资产驱动） */
 	UPROPERTY(config, EditAnywhere, Category = "Switches|Runtime")
 	bool bUseEnhancedInput = false;
@@ -198,6 +203,9 @@ public:
 
 	/** @brief 解析默认 HUD 类；未配置/加载失败时返回 Fallback 并打 Warning */
 	TSubclassOf<AHUD> ResolveDefaultHUDClass(TSubclassOf<AHUD> Fallback) const;
+
+	/** @brief 解析 UMG HUD 根控件类（优先使用项目设置中配置的蓝图子类，未配置或加载失败时回退 Fallback） */
+	TSubclassOf<UCWHUDRootWidget> ResolveHUDRootWidgetClass(TSubclassOf<UCWHUDRootWidget> Fallback) const;
 
 	/** @brief 同步解析任意数据资产槽位；空值返回 nullptr（不告警，允许功能未启用） */
 	UDataAsset* ResolveDataAsset(const TSoftObjectPtr<UDataAsset>& Slot, const TCHAR* SlotName) const;

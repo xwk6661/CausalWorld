@@ -45,7 +45,7 @@ struct FSlateBrush;
  * 所有布局在 `RefreshFromHUD` 中按当前视口与 UI 缩放推导；控件只创建一次，
  * 数据变化只改文本/尺寸/可见性，不在 Tick 里重建渲染树。
  */
-UCLASS()
+UCLASS(Blueprintable, BlueprintType)
 class CAUSALWORLD_API UCWHUDRootWidget : public UCWUserWidget
 {
 	GENERATED_BODY()
@@ -73,6 +73,46 @@ public:
 
 	/** @brief WidgetTree 是否已成功构建 */
 	bool IsTreeBuilt() const { return bProgrammaticTreeBuilt; }
+
+	// ------------------------------------------------------------------
+	// UE 编辑器可视化定制接口（在 WBP_CWHUDRoot 蓝图子类 Details 面板直接编辑）
+	// ------------------------------------------------------------------
+
+	/** @brief 贴图资产覆写表：键为 UIKit AssetId（如 UI_Panel_ModalGold / UI_Btn_Primary_Normal），设置后优先替代默认贴图 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI Theme")
+	TMap<FName, TObjectPtr<UTexture2D>> TextureOverrides;
+
+	/** @brief 九宫格边距覆写表（单位：原图像素 L, T, R, B），用于在编辑器中微调任意面板或按钮的九宫格切分 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI Theme")
+	TMap<FName, FVector4> NineSliceMarginOverrides;
+
+	/** @brief 模态大面板九宫格四角最大渲染像素（防止高分图雕花过厚） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI Theme", meta = (ClampMin = "4.0", ClampMax = "64.0"))
+	float ModalMaxCornerPxOverride = 20.0f;
+
+	/** @brief 子卡片/侧边卡片九宫格四角最大渲染像素 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI Theme", meta = (ClampMin = "4.0", ClampMax = "64.0"))
+	float CardMaxCornerPxOverride = 16.0f;
+
+	/** @brief 按钮/页签九宫格四角最大渲染像素 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI Theme", meta = (ClampMin = "4.0", ClampMax = "48.0"))
+	float BtnMaxCornerPxOverride = 14.0f;
+
+	/** @brief 全局 UI 缩放倍率（1.0 为自适应基准，可在蓝图或运行时微调） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI Layout", meta = (ClampMin = "0.5", ClampMax = "2.0"))
+	float UIScaleMultiplier = 1.0f;
+
+	/** @brief 右上局势卡/感知图例/操作指南等侧边卡片的内边距（默认左侧留足 40px 避开金色饰条） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI Layout")
+	FMargin SideCardPadding = FMargin(40.0f, 14.0f, 18.0f, 14.0f);
+
+	/** @brief 蓝图可调用：修改覆写表或主题参数后，标记下一帧重新应用所有静态画刷与样式 */
+	UFUNCTION(BlueprintCallable, Category = "CW|UI Theme")
+	void RefreshThemeBrushes();
+
+	/** @brief 蓝图扩展事件：每次主题画刷应用完成后触发，可在蓝图子类中叠加额外动效或自定义样式 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "CW|UI Theme")
+	void OnHUDThemeApplied();
 
 	/** @brief 递归统计当前树中的控件数量（诊断用） */
 	int32 CountWidgets() const;

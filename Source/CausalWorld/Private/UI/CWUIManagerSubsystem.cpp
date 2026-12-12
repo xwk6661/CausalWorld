@@ -201,7 +201,12 @@ UCWHUDRootWidget* UCWUIManagerSubsystem::EnsureHUDWidget(ACWHUD* HUD)
 		return nullptr;
 	}
 
-	HUDWidget = CreateWidget<UCWHUDRootWidget>(PC, UCWHUDRootWidget::StaticClass());
+	TSubclassOf<UCWHUDRootWidget> RootClass = UCWHUDRootWidget::StaticClass();
+	if (const UCWProjectSettings* Settings = UCWProjectSettings::Get())
+	{
+		RootClass = Settings->ResolveHUDRootWidgetClass(RootClass);
+	}
+	HUDWidget = CreateWidget<UCWHUDRootWidget>(PC, RootClass);
 	if (!HUDWidget)
 	{
 		UE_LOG(LogCW, Warning, TEXT("[CWUMG] HUD 根控件创建失败，回退 Canvas HUD。"));

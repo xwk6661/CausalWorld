@@ -151,7 +151,7 @@ void UCWHUDRootWidget::RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
 		ViewH = FMath::Max(1.0f, HUD->Canvas->ClipY);
 	}
 
-	const float S = CWUITheme::ComputeUIScale(ViewW, ViewH);
+	const float S = CWUITheme::ComputeUIScale(ViewW, ViewH) * FMath::Clamp(UIScaleMultiplier, 0.5f, 2.0f);
 	const float DeltaSeconds = (HUD->GetWorld() && HUD->GetWorld()->GetDeltaSeconds() > 0.0f)
 		? HUD->GetWorld()->GetDeltaSeconds()
 		: 0.016f;
@@ -184,24 +184,27 @@ void UCWHUDRootWidget::RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
 		ApplyTextureOrTint(PromptKeycap, TEXT("UI_Key_E"), FLinearColor(0.15f, 0.18f, 0.24f, 1.0f));
 		if (SituationBorder)
 		{
+			SituationBorder->SetPadding(SideCardPadding);
 			SituationBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
-				FLinearColor(0.012f, 0.016f, 0.025f, 0.84f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.84f), true, CWUITheme::SpriteNormal, CardMaxCornerPxOverride));
 		}
 		ApplyTextureOrTint(SituationDivider, TEXT("UI_Divider_Gold"), CWUITheme::AntiqueBrass, true, 6.0f);
 		if (LegendBorder)
 		{
+			LegendBorder->SetPadding(SideCardPadding);
 			LegendBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
-				FLinearColor(0.012f, 0.016f, 0.025f, 0.84f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.84f), true, CWUITheme::SpriteNormal, CardMaxCornerPxOverride));
 		}
 		if (ControlsBorder)
 		{
+			ControlsBorder->SetPadding(SideCardPadding);
 			ControlsBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
-				FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.94f), true, CWUITheme::SpriteNormal, CardMaxCornerPxOverride));
 		}
 		if (CombatBorder)
 		{
 			CombatBorder->SetBrush(MakeAssetBrush(TEXT("UI_Panel_SideCard"),
-				FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), true, CWUITheme::SpriteNormal, CWUITheme::CardMaxCornerPx));
+				FLinearColor(0.012f, 0.016f, 0.025f, 0.78f), true, CWUITheme::SpriteNormal, CardMaxCornerPxOverride));
 		}
 		if (PromptBorder)
 		{
@@ -235,37 +238,37 @@ void UCWHUDRootWidget::RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
 		ApplyTextureOrTint(EnemyHpFill, TEXT("UI_Bar_FillSegment"), FLinearColor(0.9f, 0.25f, 0.2f, 0.9f), true, 6.0f);
 		ApplyTextureOrTint(EnemyPoiseBg, TEXT("UI_Bar_TrackFrame"), FLinearColor(0.02f, 0.03f, 0.06f, 0.88f), true, 8.0f);
 		ApplyTextureOrTint(EnemyPoiseFill, TEXT("UI_Bar_FillSegment"), FLinearColor(1.0f, 0.75f, 0.2f, 0.9f), true, 6.0f);
-		ApplyTextureOrTint(QuestLogPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(QuestLogHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(QuestLogSubBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(DialoguePanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(DialogueHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(DialogueSpeechBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(LootPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(LootHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(LootSubBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(PickpocketPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(PickpocketHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(PickpocketListBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(PausePanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(PauseHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
+		ApplyTextureOrTint(QuestLogPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(QuestLogHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(QuestLogSubBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(DialoguePanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(DialogueHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(DialogueSpeechBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(LootPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(LootHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(LootSubBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(PickpocketPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(PickpocketHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(PickpocketListBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(PausePanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(PauseHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
 		ApplyTextureOrTint(PauseCrest, TEXT("UI_Logo_BlackRiver_Crest"), CWUITheme::GoldTitle);
-		ApplyTextureOrTint(SavePanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(SaveHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(LoadPanelBg, TEXT("UI_Panel_ModalBlue"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(LoadHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(InventoryPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(InventoryHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(InventoryGridBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(InventoryInspectorBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(InventoryActiveTabBg, TEXT("UI_Tab_NavActive"), FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), true, CWUITheme::BtnMaxCornerPx);
-		ApplyTextureOrTint(DocumentFrame, TEXT("UI_Panel_DocFrame"), FLinearColor(0.10f, 0.08f, 0.06f, 0.98f), true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(CharacterSheetPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, CWUITheme::ModalMaxCornerPx);
-		ApplyTextureOrTint(CharacterSheetHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(CharacterSheetActiveTabBg, TEXT("UI_Tab_NavActive"), FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), true, CWUITheme::BtnMaxCornerPx);
-		ApplyTextureOrTint(CharacterSheetLeftPanelBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(CharacterSheetMiddlePanelBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
-		ApplyTextureOrTint(CharacterSheetRightPanelBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CWUITheme::CardMaxCornerPx);
+		ApplyTextureOrTint(SavePanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(SaveHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(LoadPanelBg, TEXT("UI_Panel_ModalBlue"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(LoadHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(InventoryPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(InventoryHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(InventoryGridBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(InventoryInspectorBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(InventoryActiveTabBg, TEXT("UI_Tab_NavActive"), FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), true, BtnMaxCornerPxOverride);
+		ApplyTextureOrTint(DocumentFrame, TEXT("UI_Panel_DocFrame"), FLinearColor(0.10f, 0.08f, 0.06f, 0.98f), true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(CharacterSheetPanelBg, TEXT("UI_Panel_ModalGold"), CWUITheme::FallbackPanelBg, true, ModalMaxCornerPxOverride);
+		ApplyTextureOrTint(CharacterSheetHeaderBg, TEXT("UI_Toast_Notification"), CWUITheme::FallbackCardBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(CharacterSheetActiveTabBg, TEXT("UI_Tab_NavActive"), FLinearColor(0.56f, 0.42f, 0.14f, 0.96f), true, BtnMaxCornerPxOverride);
+		ApplyTextureOrTint(CharacterSheetLeftPanelBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(CharacterSheetMiddlePanelBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
+		ApplyTextureOrTint(CharacterSheetRightPanelBg, TEXT("UI_Panel_SubContainer"), CWUITheme::FallbackSubBg, true, CardMaxCornerPxOverride);
 		for (TObjectPtr<UImage>& Track : CharacterSheetVitalTracks)
 		{
 			ApplyTextureOrTint(Track, TEXT("UI_Bar_TrackFrame"), CWUITheme::FallbackPanelBg, true, 10.0f);
@@ -290,6 +293,7 @@ void UCWHUDRootWidget::RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
 			ApplyTextureOrTint(CombatRows[i].Icon, CWUIKitMap::VitalIcon(IconKeys[i]), CWUITheme::TextPrimary);
 		}
 		bStaticBrushesApplied = true;
+		OnHUDThemeApplied();
 	}
 
 	// ---- 与视口/缩放绑定的固定几何 ----
@@ -2268,11 +2272,11 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 			const FName NormalId = bSelected ? FName(TEXT("UI_Tab_FilterSelected")) : FName(TEXT("UI_Tab_NavInactive"));
 			const FLinearColor FallbackNormal = bSelected
 				? FLinearColor(0.32f, 0.25f, 0.12f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.12f, 0.90f);
-			Style.SetNormal(MakeAssetBrush(NormalId, FallbackNormal, true, CWUITheme::SpriteNormal, CWUITheme::BtnMaxCornerPx));
+			Style.SetNormal(MakeAssetBrush(NormalId, FallbackNormal, true, CWUITheme::SpriteNormal, BtnMaxCornerPxOverride));
 			Style.SetHovered(MakeAssetBrush(TEXT("UI_Tab_FilterSelected"),
-				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true, CWUITheme::SpriteHover, CWUITheme::BtnMaxCornerPx));
+				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true, CWUITheme::SpriteHover, BtnMaxCornerPxOverride));
 			Style.SetPressed(MakeAssetBrush(TEXT("UI_Tab_FilterSelected"),
-				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true, CWUITheme::SpriteHover, CWUITheme::BtnMaxCornerPx));
+				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true, CWUITheme::SpriteHover, BtnMaxCornerPxOverride));
 			InventoryFilterButtons[FilterIndex]->SetStyle(Style);
 		}
 	}
@@ -2426,7 +2430,7 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 	SetSlotPosSize(InventoryInspectorName, FVector2D(InspTextX, BodyY + 20.0f * S),
 		FVector2D(InspTextW, 26.0f * S));
 	SetSlotPosSize(InventoryInspectorMeta, FVector2D(InspTextX, BodyY + 48.0f * S),
-		FVector2D(InspTextW, 20.0f * S));
+		FVector2D(InspTextW, 44.0f * S));
 	SetSlotPosSize(InventoryInspectorStolen, FVector2D(InspTextX, BodyY + 70.0f * S),
 		FVector2D(InspTextW, 20.0f * S));
 
@@ -2492,6 +2496,7 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 			SelectedStack.UnitWeight * SelectedStack.Count,
 			SelectedStack.UnitValue, SelectedStack.UnitValue * SelectedStack.Count,
 			SelectedMeta.Category == ECWItemCategory::Consumable ? TEXT("常规补给") : TEXT("是"))));
+		InventoryInspectorDescriptionTitle->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		InventoryInspectorDescription->SetText(SelectedMeta.Description);
 
 		InventoryUseButton->SetVisibility(SelectedMeta.bUsable
@@ -2504,7 +2509,10 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 	}
 	else
 	{
-		InventoryInspectorIcon->SetVisibility(ESlateVisibility::Collapsed);
+		const bool bHasEmptyIcon = ApplyTextureOrTint(InventoryInspectorIcon,
+			TEXT("UI_Icon_EmptyPouch"), CWUITheme::TextSecondary);
+		InventoryInspectorIcon->SetVisibility(bHasEmptyIcon
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 		InventoryInspectorName->SetText(FText::FromString(TEXT("该分类下行囊空空如也")));
 		SetTextColor(InventoryInspectorName, CWUITheme::TextSecondary);
 		SetFontSize(InventoryInspectorName, 14.0f * S);
@@ -2513,6 +2521,7 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 		SetFontSize(InventoryInspectorMeta, 10.0f * S);
 		InventoryInspectorStolen->SetVisibility(ESlateVisibility::Collapsed);
 		InventoryInspectorStats->SetText(FText::GetEmpty());
+		InventoryInspectorDescriptionTitle->SetVisibility(ESlateVisibility::Collapsed);
 		InventoryInspectorDescription->SetText(FText::GetEmpty());
 		InventoryUseButton->SetVisibility(ESlateVisibility::Collapsed);
 		InventoryDropButton->SetVisibility(ESlateVisibility::Collapsed);
@@ -2819,12 +2828,17 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 
 		const float Ratio = FMath::Clamp(VitalVals[VitalIndex] /
 			FMath::Max(1.0f, VitalMax[VitalIndex]), 0.0f, 1.0f);
+		const float VitalBarH = 12.0f * S;
+		const float VitalInsetX = 4.0f * S;
+		const float VitalInsetY = 2.0f * S;
 		SetSlotPosSize(CharacterSheetVitalTracks[VitalIndex],
-			FVector2D(CrestX, LeftY), FVector2D(CrestW, 12.0f * S));
+			FVector2D(CrestX, LeftY), FVector2D(CrestW, VitalBarH));
+		const float InnerVitalW = FMath::Max(0.0f, CrestW - VitalInsetX * 2.0f);
 		const float FillW = VitalVals[VitalIndex] > 0.0f
-			? FMath::Max(4.0f * S, CrestW * Ratio) : 0.0f;
+			? FMath::Max(4.0f * S, InnerVitalW * Ratio) : 0.0f;
 		SetSlotPosSize(CharacterSheetVitalFills[VitalIndex],
-			FVector2D(CrestX, LeftY), FVector2D(FillW, 12.0f * S));
+			FVector2D(CrestX + VitalInsetX, LeftY + VitalInsetY),
+			FVector2D(FillW, FMath::Max(2.0f * S, VitalBarH - VitalInsetY * 2.0f)));
 		SetImageTint(CharacterSheetVitalFills[VitalIndex], VitalColors[VitalIndex]);
 		LeftY += 20.0f * S;
 	}
@@ -3060,12 +3074,18 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 			FVector2D(FMath::Max(80.0f * S, SW - (SkTextX - SX) - 8.0f * S), 14.0f * S));
 
 		const float BarW = FMath::Max(40.0f * S, SW - 20.0f * S);
-		const float BarY = SkY + SkH - 12.0f * S;
+		const float BarH = 8.0f * S;
+		const float BarY = SkY + SkH - 13.0f * S;
+		const float SkInsetX = 3.0f * S;
+		const float SkInsetY = 1.5f * S;
 		SetSlotPosSize(Row.BarTrack, FVector2D(SX + 10.0f * S, BarY),
-			FVector2D(BarW, 6.0f * S));
+			FVector2D(BarW, BarH));
 		const float Ratio = FMath::Clamp(static_cast<float>(SkillValue) / 100.0f, 0.0f, 1.0f);
-		SetSlotPosSize(Row.BarFill, FVector2D(SX + 10.0f * S, BarY),
-			FVector2D(BarW * Ratio, 6.0f * S));
+		const float InnerSkillW = FMath::Max(0.0f, BarW - SkInsetX * 2.0f);
+		const float SkillFillW = SkillValue > 0 ? FMath::Max(3.0f * S, InnerSkillW * Ratio) : 0.0f;
+		SetSlotPosSize(Row.BarFill, FVector2D(SX + 10.0f * S + SkInsetX, BarY + SkInsetY),
+			FVector2D(SkillFillW, FMath::Max(2.0f * S, BarH - SkInsetY * 2.0f)));
+		SetImageTint(Row.BarFill, CWUITheme::SkillFill);
 
 		Row.PlusButton->SetVisibility(bCanRaise
 			? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
