@@ -3,14 +3,9 @@
 #include "Interaction/CWActionValidator.h"
 #include "Simulation/CWWorldState.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
-#include "Simulation/CWCausalOntologyLibrary.h"
 #include "Simulation/Quest/CWQuestWebSubsystem.h"
-#include "Interaction/CWActionRuleSetDataAsset.h"
-#include "AI/CWHTNTypes.h"
-#include "AI/CWNPCCognitiveComponent.h"
 #include "Serialization/JsonSerializer.h"
 #include "Dom/JsonObject.h"
-#include "Core/CWLog.h"
 
 namespace CWActionValidatorDetail
 {

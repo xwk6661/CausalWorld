@@ -5,9 +5,12 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Async/Async.h"
+#include "Containers/Queue.h"
 #include "HAL/CriticalSection.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/ScopeLock.h"
+#include "Templates/Atomic.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -19,31 +22,136 @@ UCWLLMTransportClient::UCWLLMTransportClient()
 {
 }
 
+namespace CWLLMTraceWriterDetail
+{
+	struct FTraceEntry
+	{
+		FString FilePath;
+		FString Block;
+	};
+
+	/**
+	 * 进程级串行异步日志落盘器：
+	 * - 多生产者单消费者队列（MPSC）+ 单排空任务，严格保证 AI_Interactions.log 按调用顺序写入；
+	 * - 退出前通过 FCoreDelegates::OnPreExit 同步刷盘；无头/自动化测试与退出期直写防丢日志；
+	 * - 采用有意常驻堆对象（永不触发静态析构顺序竞态）。
+	 */
+	class FSerialTraceWriter
+	{
+	public:
+		static FSerialTraceWriter& Get()
+		{
+			static FSerialTraceWriter* Instance = new FSerialTraceWriter();
+			return *Instance;
+		}
+
+		void EnqueueOrWriteSync(const FString& FilePath, const FString& Block)
+		{
+			if (IsEngineExitRequested() || !GIsRunning || IsRunningCommandlet() || GIsAutomationTesting)
+			{
+				Pending.Enqueue(FTraceEntry{ FilePath, Block });
+				FlushSync();
+				return;
+			}
+
+			EnsurePreExitHook();
+			Pending.Enqueue(FTraceEntry{ FilePath, Block });
+			ScheduleDrain();
+		}
+
+		void FlushSync()
+		{
+			FScopeLock Lock(&FileMutex);
+			DrainLocked();
+		}
+
+	private:
+		void EnsurePreExitHook()
+		{
+			bool bExpected = false;
+			if (bPreExitRegistered.CompareExchange(bExpected, true))
+			{
+				FCoreDelegates::OnPreExit.AddLambda([this]()
+				{
+					FlushSync();
+				});
+			}
+		}
+
+		void ScheduleDrain()
+		{
+			bool bExpected = false;
+			if (!bDrainScheduled.CompareExchange(bExpected, true))
+			{
+				return;
+			}
+
+			Async(EAsyncExecution::ThreadPool, [this]()
+			{
+				for (;;)
+				{
+					{
+						FScopeLock Lock(&FileMutex);
+						DrainLocked();
+					}
+					bDrainScheduled.Store(false);
+					if (Pending.IsEmpty() || IsEngineExitRequested())
+					{
+						break;
+					}
+					bool bRetryExpected = false;
+					if (!bDrainScheduled.CompareExchange(bRetryExpected, true))
+					{
+						break;
+					}
+				}
+			});
+		}
+
+		void DrainLocked()
+		{
+			FString CurrentPath;
+			FString Combined;
+			FTraceEntry Item;
+			while (Pending.Dequeue(Item))
+			{
+				if (!CurrentPath.IsEmpty() && CurrentPath != Item.FilePath)
+				{
+					AppendToFile(CurrentPath, Combined);
+					Combined.Reset();
+				}
+				CurrentPath = Item.FilePath;
+				Combined += Item.Block;
+			}
+			if (!Combined.IsEmpty() && !CurrentPath.IsEmpty())
+			{
+				AppendToFile(CurrentPath, Combined);
+			}
+		}
+
+		static void AppendToFile(const FString& FilePath, const FString& Content)
+		{
+			FFileHelper::SaveStringToFile(
+				Content,
+				*FilePath,
+				FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+				&IFileManager::Get(),
+				FILEWRITE_Append);
+		}
+
+		TQueue<FTraceEntry, EQueueMode::Mpsc> Pending;
+		FCriticalSection FileMutex;
+		TAtomic<bool> bDrainScheduled{ false };
+		TAtomic<bool> bPreExitRegistered{ false };
+	};
+}
+
 void UCWLLMTransportClient::WriteInteractionTrace(const FString& Entry)
 {
 	const FString TraceLogFilePath = FPaths::ProjectSavedDir() / TEXT("Logs/AI_Interactions.log");
 	const FString Timestamp = FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S"));
 	const FString Block = FString::Printf(TEXT("[%s] %s\n"), *Timestamp, *Entry);
-
-	auto WriteBlockToDisk = [TraceLogFilePath, Block]()
-	{
-		static FCriticalSection TraceLogMutex;
-		FScopeLock Lock(&TraceLogMutex);
-		FFileHelper::SaveStringToFile(
-			Block,
-			*TraceLogFilePath,
-			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
-			&IFileManager::Get(),
-			FILEWRITE_Append);
-	};
-
-	if (IsEngineExitRequested() || !GIsRunning)
-	{
-		WriteBlockToDisk();
-		return;
-	}
-
-	Async(EAsyncExecution::ThreadPool, MoveTemp(WriteBlockToDisk));
+	CWLLMTraceWriterDetail::FSerialTraceWriter::Get().EnqueueOrWriteSync(TraceLogFilePath, Block);
 }
 
 void UCWLLMTransportClient::EnsureConfigLoaded(bool bForceReload)
