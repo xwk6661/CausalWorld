@@ -1,5 +1,6 @@
-﻿// Copyright CausalWorld Project. All Rights Reserved.
+// Copyright CausalWorld Project. All Rights Reserved.
 
+#include "Core/Scene/CWVisualProbeSubsystem.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Combat/CWCombatComponent.h"
@@ -48,7 +49,6 @@
 #include "Misc/Paths.h"
 #include "Misc/App.h"
 
-#include "Core/Scene/CWVisualProbeSubsystem.h"
 
 void UCWVisualProbeSubsystem::RunCombatVisualProbe(ACWGameModeBase* GM)
 {

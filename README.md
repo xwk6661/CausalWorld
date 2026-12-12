@@ -2,7 +2,7 @@
 
 > **项目定位**：基于 **Unreal Engine 5.6 C++** 的**v4.1 R2 动态任务网络驱动的开放世界网状叙事框架**——以 `UCWQuestWebSubsystem`（组内 AND / 组间 OR 封闭谓词图谱）为核心中枢，结合**数据驱动世界内容包**（`MirehavenAbbey.json` / `BlackRiverTrade.json`）、**双核硬隔离异步 LLM 管线**（管线 A 任务分支推演 `UCWQuestArbiterService` + 管线 B 零上帝视角社交策略 `UCWNPCStrategyService`）与四维确定性门禁（D1 时序 / D2 物理真值 / D3 硬约束与值级认识论锚定 `REJECT_EPISTEMIC_UNANCHORED` / D4 可达性编译）、**三层记忆 + 确定性 HTN 与有界计划栈**及 **空间分区与距离 Tick 降频**。
 >
-> **工程基准**：UE 5.6 C++ ／ Windows PC Standalone ／ 单机（含独立 `CausalWorldEditor` 编辑器模块）。**规模**：`125 .h + 124 .cpp + 4 .cs + 1 .inl`（共 254 文件，73,551 行，其中非空 64,602 行）。
+> **工程基准**：UE 5.6 C++ ／ Windows PC Standalone ／ 单机（含独立 `CausalWorldEditor` 编辑器模块）。**规模**：`126 .h + 126 .cpp + 4 .cs + 1 .inl`（共 257 文件，73,607 行，其中非空 64,670 行）。
 >
 > **定位边界（重要）**：**未实装**网络同步层（0 行 `Replication`/`RPC`），**无**自建音频资产，仍无独立打包产物 / CI（通过 `-nullrhi` 无头回归 + 探针脚本验收）。详见 [八、明确没做什么](#八明确没做什么)。
 

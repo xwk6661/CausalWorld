@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "Core/CWSaveSerializer.h"
 #include "Core/CWSaveManager.h"
 #include "Core/CWGameModeBase.h"
 #include "Character/CWCharacter.h"
@@ -27,7 +28,6 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Core/CWLog.h"
 
-#include "Core/CWSaveSerializer.h"
 
 bool UCWSaveSerializer::SaveGame(UCWSaveManager* Manager, const FString& SlotName, ECWSaveSlotType SaveType, const FString& CustomDisplayName)
 {

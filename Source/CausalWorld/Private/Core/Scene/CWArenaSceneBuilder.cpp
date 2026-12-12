@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "Core/Scene/CWArenaSceneBuilder.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Combat/CWCombatComponent.h"
@@ -47,7 +48,6 @@
 #include "Misc/Paths.h"
 #include "Misc/App.h"
 
-#include "Core/Scene/CWArenaSceneBuilder.h"
 #include "Core/CWProjectSettings.h"
 #include "Character/CWCharacterAnimSetDataAsset.h"
 

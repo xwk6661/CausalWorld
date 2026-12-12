@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "Combat/CWCombatTraceSolver.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "Combat/CWTargetingComponent.h"
@@ -29,7 +30,6 @@
 
 // 战斗命中判定、骨骼扫掠、顿帧弹反与伤害提交
 
-#include "Combat/CWCombatTraceSolver.h"
 #include "Core/CWProjectSettings.h"
 
 bool UCWCombatTraceSolver::ExecuteAttack(UCWCombatComponent* Combat, const FCWAttackData& AttackData)

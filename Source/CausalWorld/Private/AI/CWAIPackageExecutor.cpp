@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "AI/CWAIPackageExecutor.h"
 #include "AI/CWAIController.h"
 #include "AI/CWNPCStrategyService.h"
 #include "Character/CWNPCCharacter.h"
@@ -26,7 +27,6 @@
 
 // NPC 常态行为包执行（巡逻/漫步/哨戒/侦察/逃跑/对话/屈服）与空间感知反馈
 
-#include "AI/CWAIPackageExecutor.h"
 
 void UCWAIPackageExecutor::ExecuteCurrentPackage(ACWAIController* AI, float DeltaTime)
 {

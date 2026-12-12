@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "Combat/CWCombatAnimationLibrary.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "Combat/CWTargetingComponent.h"
@@ -30,7 +31,6 @@
 
 // 战斗戒备姿态维护、待机动画同步与编辑器 BlendSpace 校准
 
-#include "Combat/CWCombatAnimationLibrary.h"
 
 void UCWCombatAnimationLibrary::RefreshCombatStance(UCWCombatComponent* Combat, float Duration)
 {
