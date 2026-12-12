@@ -1234,10 +1234,3 @@ void UCWCombatComponent::UpdateWeaponIdleAnimation(float DeltaTime)
 {
 	UCWCombatAnimationLibrary::UpdateWeaponIdleAnimation(this, DeltaTime);
 }
-
-#if WITH_EDITOR
-bool UCWCombatComponent::FixupLocomotionBlendSpaces()
-{
-	return UCWCombatAnimationLibrary::FixupLocomotionBlendSpaces();
-}
-#endif

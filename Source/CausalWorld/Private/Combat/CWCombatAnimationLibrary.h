@@ -22,7 +22,7 @@ public:
 	static void RefreshCombatStance(UCWCombatComponent* Combat, float Duration);
 	static void ExitCombatStance(UCWCombatComponent* Combat);
 	static void UpdateWeaponIdleAnimation(UCWCombatComponent* Combat, float DeltaTime);
-#if WITH_EDITOR
-	static bool FixupLocomotionBlendSpaces();
-#endif
+
+	// 注：原 `#if WITH_EDITOR` 的 FixupLocomotionBlendSpaces()（BlendSpace 采样重建 + ControlRig 旁路）
+	// 已迁入独立编辑器模块 CausalWorldEditor，见 UCWEditorAnimationTools::FixupLocomotionBlendSpaces()。
 };

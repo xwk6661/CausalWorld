@@ -1,6 +1,7 @@
 ﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/CWGameModeBase.h"
+#include "Core/CWProjectSettings.h"
 #include "Core/Scene/CWSceneSetupSubsystem.h"
 #include "Core/Scene/CWSceneDefinitionDataAsset.h"
 #include "Core/Scene/CWVisualProbeSubsystem.h"
@@ -63,40 +64,26 @@ ACWGameModeBase::ACWGameModeBase()
 	SaveManager = nullptr;
 	BenchmarkRunner = nullptr;
 
-	// 优先使用标准化 BP_CWCharacter，若未加载则回退到 BP_AIWorldCharacter 或 C++ 原生类
-	static ConstructorHelpers::FClassFinder<APawn> CWCharacterBPClass(TEXT("/Game/Core/Blueprints/BP_CWCharacter"));
-	if (CWCharacterBPClass.Class != nullptr)
-	{
-		DefaultPawnClass = CWCharacterBPClass.Class;
-	}
-	else
-	{
-		static ConstructorHelpers::FClassFinder<APawn> PlayerPawnBPClass(TEXT("/Game/_ThirdParty/Legacy_AIWorld/BP_AIWorldCharacter"));
-		if (PlayerPawnBPClass.Class != nullptr)
-		{
-			DefaultPawnClass = PlayerPawnBPClass.Class;
-		}
-		else
-		{
-			DefaultPawnClass = ACWCharacter::StaticClass();
-		}
-	}
-
-	// 优先使用标准化 BP_CWHUD，若未加载则回退到原生 C++ CWHUD
-	static ConstructorHelpers::FClassFinder<AHUD> CWHUDBPClass(TEXT("/Game/Core/Blueprints/BP_CWHUD"));
-	if (CWHUDBPClass.Class != nullptr)
-	{
-		HUDClass = CWHUDBPClass.Class;
-	}
-	else
-	{
-		HUDClass = ACWHUD::StaticClass();
-	}
+	// 构造函数只设原生兜底类；蓝图类路径统一由 L1 全局配置层 UCWProjectSettings
+	// （Config/DefaultGame.ini -> [/Script/CausalWorld.CWProjectSettings]）以软引用提供，
+	// 构造函数内不再出现任何 ConstructorHelpers 与 `/Game/`、`/Engine/` 硬编码路径。
+	DefaultPawnClass = ACWCharacter::StaticClass();
+	HUDClass = ACWHUD::StaticClass();
 }
 
 void ACWGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
+
+	// 0. 应用 L1 全局配置层（Project Settings -> Game -> CausalWorld）的软引用默认类。
+	//    软引用解析失败时自动回退构造函数里的原生兜底类，保证任何存档/关卡都能起局。
+	if (const UCWProjectSettings* ProjectSettings = UCWProjectSettings::Get())
+	{
+		DefaultPawnClass = ProjectSettings->ResolveDefaultPawnClass(DefaultPawnClass);
+		HUDClass = ProjectSettings->ResolveDefaultHUDClass(HUDClass);
+	}
+	UE_LOG(LogCW, Log, TEXT("[CWGameModeBase] 默认类解析结果：Pawn=%s HUD=%s（来源 Project Settings -> Game -> CausalWorld）"),
+		*GetNameSafe(DefaultPawnClass.Get()), *GetNameSafe(HUDClass.Get()));
 
 	// 1. 初始化单一真理源状态仓库 (WorldState SSOT)
 	WorldState = NewObject<UCWWorldState>(this, TEXT("WorldState"));
@@ -154,14 +141,9 @@ void ACWGameModeBase::StartPlay()
 		GEngine->Exec(GetWorld(), TEXT("DisableAllScreenMessages"));
 	}
 
-#if WITH_EDITOR
-	if (FParse::Param(FCommandLine::Get(), TEXT("cwfixupblendspaces")))
-	{
-		UCWCombatComponent::FixupLocomotionBlendSpaces();
-		FPlatformMisc::RequestExit(false);
-		return;
-	}
-#endif
+	// 注：原 `#if WITH_EDITOR` 的 -cwfixupblendspaces 开关与"首次进关卡自动修 BlendSpace"
+	// 已在 Phase 0 迁出 Runtime 模块；需要修复时在编辑器执行 cw.FixupBlendSpaces
+	// 或 unreal.CWEditorAnimationTools.fixup_locomotion_blend_spaces()（CausalWorldEditor 模块）。
 
 	if (FParse::Param(FCommandLine::Get(), TEXT("cwbench")) || FParse::Param(FCommandLine::Get(), TEXT("aiwbench")))
 	{
@@ -274,14 +256,6 @@ void ACWGameModeBase::StartPlay()
 		}
 		else
 		{
-#if WITH_EDITOR
-			static bool bFixedUpBlendSpacesOnce = false;
-			if (!bFixedUpBlendSpacesOnce)
-			{
-				bFixedUpBlendSpacesOnce = true;
-				UCWCombatComponent::FixupLocomotionBlendSpaces();
-			}
-#endif
 			SetupPlayableDemoScene();
 			if (FParse::Param(FCommandLine::Get(), TEXT("cwsandboxprobe")))
 			{

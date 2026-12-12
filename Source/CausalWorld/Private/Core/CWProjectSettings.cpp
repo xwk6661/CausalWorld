@@ -1,0 +1,105 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#include "Core/CWProjectSettings.h"
+#include "Core/CWLog.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/Pawn.h"
+#include "UObject/SoftObjectPtr.h"
+
+UCWProjectSettings::UCWProjectSettings()
+{
+	// 所有资产槽位默认留空：真实路径只写在 Config/DefaultGame.ini 或编辑器面板中，
+	// 保证 C++ 侧零硬编码资产路径（架构门禁 [4] 硬编码资产路径门）。
+	CategoryName = TEXT("Game");
+	SectionName = TEXT("CausalWorld");
+}
+
+const UCWProjectSettings* UCWProjectSettings::Get()
+{
+	return GetDefault<UCWProjectSettings>();
+}
+
+UCWProjectSettings* UCWProjectSettings::GetMutable()
+{
+	return GetMutableDefault<UCWProjectSettings>();
+}
+
+FName UCWProjectSettings::GetCategoryName() const
+{
+	// 固定归入 Project Settings -> Game，避免 config=Game 默认落到 "Project" 根级
+	return FName(TEXT("Game"));
+}
+
+FName UCWProjectSettings::GetSectionName() const
+{
+	return FName(TEXT("CausalWorld"));
+}
+
+TSubclassOf<APawn> UCWProjectSettings::ResolveDefaultPawnClass(TSubclassOf<APawn> Fallback) const
+{
+	if (DefaultPawnClass.IsNull())
+	{
+		return Fallback;
+	}
+
+	if (UClass* LoadedClass = DefaultPawnClass.LoadSynchronous())
+	{
+		if (LoadedClass->IsChildOf(APawn::StaticClass()))
+		{
+			return LoadedClass;
+		}
+		UE_LOG(LogCW, Warning,
+			TEXT("[CWProjectSettings] DefaultPawnClass=%s 不是 APawn 子类，回退原生类。"),
+			*DefaultPawnClass.ToString());
+		return Fallback;
+	}
+
+	UE_LOG(LogCW, Warning,
+		TEXT("[CWProjectSettings] DefaultPawnClass=%s 加载失败（资产可能已移动/删除），回退原生类。"),
+		*DefaultPawnClass.ToString());
+	return Fallback;
+}
+
+TSubclassOf<AHUD> UCWProjectSettings::ResolveDefaultHUDClass(TSubclassOf<AHUD> Fallback) const
+{
+	if (DefaultHUDClass.IsNull())
+	{
+		return Fallback;
+	}
+
+	if (UClass* LoadedClass = DefaultHUDClass.LoadSynchronous())
+	{
+		if (LoadedClass->IsChildOf(AHUD::StaticClass()))
+		{
+			return LoadedClass;
+		}
+		UE_LOG(LogCW, Warning,
+			TEXT("[CWProjectSettings] DefaultHUDClass=%s 不是 AHUD 子类，回退原生类。"),
+			*DefaultHUDClass.ToString());
+		return Fallback;
+	}
+
+	UE_LOG(LogCW, Warning,
+		TEXT("[CWProjectSettings] DefaultHUDClass=%s 加载失败（资产可能已移动/删除），回退原生类。"),
+		*DefaultHUDClass.ToString());
+	return Fallback;
+}
+
+UDataAsset* UCWProjectSettings::ResolveDataAsset(const TSoftObjectPtr<UDataAsset>& Slot, const TCHAR* SlotName) const
+{
+	if (Slot.IsNull())
+	{
+		return nullptr;
+	}
+
+	if (UDataAsset* Asset = Slot.LoadSynchronous())
+	{
+		return Asset;
+	}
+
+	UE_LOG(LogCW, Warning,
+		TEXT("[CWProjectSettings] 数据资产槽位 %s=%s 加载失败，调用方将走白盒/旧路径兜底。"),
+		SlotName ? SlotName : TEXT("<unnamed>"),
+		*Slot.ToString());
+	return nullptr;
+}
