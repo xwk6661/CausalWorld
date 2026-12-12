@@ -48,6 +48,8 @@
 #include "Misc/App.h"
 
 #include "Core/Scene/CWArenaSceneBuilder.h"
+#include "Core/CWProjectSettings.h"
+#include "Character/CWCharacterAnimSetDataAsset.h"
 
 void UCWArenaSceneBuilder::BuildArenaScene(ACWGameModeBase* GM)
 {
@@ -60,6 +62,9 @@ void UCWArenaSceneBuilder::BuildArenaScene(ACWGameModeBase* GM)
 	}
 
 	UE_LOG(LogCW, Log, TEXT("[CombatArena] 初始化纯净独立战斗角斗场场景..."));
+
+	// L1 配置层（NPC 类 / 备用武器 / 默认招式）
+	const UCWProjectSettings* Cfg = UCWProjectSettings::Get();
 
 	// 1. 获取玩家角色
 	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GM, 0);
@@ -89,7 +94,9 @@ void UCWArenaSceneBuilder::BuildArenaScene(ACWGameModeBase* GM)
 		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 		UClass* EnemyClass = ACWNPCCharacter::StaticClass();
-		UClass* BPEnemyClass = StaticLoadClass(ACWNPCCharacter::StaticClass(), nullptr, TEXT("/Game/Core/Blueprints/BP_CWNPCCharacter.BP_CWNPCCharacter_C"));
+		UClass* BPEnemyClass = Cfg
+			? Cfg->ResolveDefaultNPCClass(ACWNPCCharacter::StaticClass()).Get()
+			: ACWNPCCharacter::StaticClass();
 		if (BPEnemyClass)
 		{
 			EnemyClass = BPEnemyClass;
@@ -97,6 +104,7 @@ void UCWArenaSceneBuilder::BuildArenaScene(ACWGameModeBase* GM)
 
 		ArenaEnemy = World->SpawnActor<ACWNPCCharacter>(EnemyClass, SpawnLocation, SpawnRotation, SpawnParams);
 	}
+
 
 	if (ArenaEnemy)
 	{
@@ -109,8 +117,15 @@ void UCWArenaSceneBuilder::BuildArenaScene(ACWGameModeBase* GM)
 		{
 			if (!CombatComp->DefaultWeapon)
 			{
-				UCWWeaponDataAsset* DefaultWeaponDA = Cast<UCWWeaponDataAsset>(
-					StaticLoadObject(UCWWeaponDataAsset::StaticClass(), nullptr, TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat")));
+				// 默认徒手招式资产来自角色动作集（CharacterAnimSet->DefaultMoveset），不再硬编码 DA 路径
+				UCWWeaponDataAsset* DefaultWeaponDA = nullptr;
+				if (Cfg)
+				{
+					if (const UCWCharacterAnimSetDataAsset* AnimSet = Cfg->ResolveCharacterAnimSet())
+					{
+						DefaultWeaponDA = AnimSet->DefaultMoveset.LoadSynchronous();
+					}
+				}
 				if (DefaultWeaponDA)
 				{
 					CombatComp->DefaultWeapon = DefaultWeaponDA;
@@ -125,7 +140,7 @@ void UCWArenaSceneBuilder::BuildArenaScene(ACWGameModeBase* GM)
 		ArenaEnemy->DisplayName = FText::FromString(TEXT("角斗试炼武士"));
 
 		// 为角斗场敌人装配骑士单手剑招式 (全套类魂轻重连击、格挡与单手剑专属移动 BlendSpace)
-		if (UCWWeaponDataAsset* SwordWeapon = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_SwordCombat.DA_SwordCombat")))
+		if (UCWWeaponDataAsset* SwordWeapon = Cfg ? Cfg->ResolveSecondaryWeaponAsset() : nullptr)
 		{
 			ArenaEnemy->EquipWeapon(SwordWeapon);
 		}

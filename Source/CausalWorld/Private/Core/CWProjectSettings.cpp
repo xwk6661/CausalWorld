@@ -6,6 +6,12 @@
 #include "UI/CWUIKitRegistryDataAsset.h"
 #include "Interaction/CWInteractableVisualDataAsset.h"
 #include "Inventory/CWItemVisualDataAsset.h"
+#include "Character/CWGestureLibraryDataAsset.h"
+#include "Character/CWNPCVisualProfileDataAsset.h"
+#include "Character/CWNPCCharacter.h"
+#include "Combat/CWWeaponDataAsset.h"
+#include "Core/Scene/CWSceneDefinitionDataAsset.h"
+#include "Camera/CameraShakeBase.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/HUD.h"
@@ -225,4 +231,76 @@ const UCWItemVisualDataAsset* UCWProjectSettings::ResolveItemVisual() const
 	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] ItemVisualRegistry=%s 加载失败，道具将使用通用占位外观。"),
 		*ItemVisualRegistry.ToString());
 	return nullptr;
+}
+
+const UCWGestureLibraryDataAsset* UCWProjectSettings::ResolveGestureLibrary() const
+{
+	if (GestureLibrary.IsNull())
+	{
+		return nullptr;
+	}
+	if (const UCWGestureLibraryDataAsset* Loaded = GestureLibrary.LoadSynchronous())
+	{
+		return Loaded;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] GestureLibrary=%s 加载失败，手势播放将直接返回失败。"),
+		*GestureLibrary.ToString());
+	return nullptr;
+}
+
+const UCWNPCVisualProfileDataAsset* UCWProjectSettings::ResolveNPCVisualProfile() const
+{
+	if (NPCVisualProfile.IsNull())
+	{
+		return nullptr;
+	}
+	if (const UCWNPCVisualProfileDataAsset* Loaded = NPCVisualProfile.LoadSynchronous())
+	{
+		return Loaded;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] NPCVisualProfile=%s 加载失败，NPC 将保留构造期白盒占位。"),
+		*NPCVisualProfile.ToString());
+	return nullptr;
+}
+
+TSubclassOf<ACWNPCCharacter> UCWProjectSettings::ResolveDefaultNPCClass(TSubclassOf<ACWNPCCharacter> Fallback) const
+{
+	if (DefaultNPCClass.IsNull())
+	{
+		return Fallback;
+	}
+	if (UClass* Loaded = DefaultNPCClass.LoadSynchronous())
+	{
+		return Loaded;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] DefaultNPCClass=%s 加载失败，回退原生 ACWNPCCharacter。"),
+		*DefaultNPCClass.ToString());
+	return Fallback;
+}
+
+UCWWeaponDataAsset* UCWProjectSettings::ResolveSecondaryWeaponAsset() const
+{
+	if (SecondaryWeaponAsset.IsNull())
+	{
+		return nullptr;
+	}
+	return SecondaryWeaponAsset.LoadSynchronous();
+}
+
+TSubclassOf<UCameraShakeBase> UCWProjectSettings::ResolveHitCameraShake() const
+{
+	if (HitCameraShakeClass.IsNull())
+	{
+		return nullptr;
+	}
+	return HitCameraShakeClass.LoadSynchronous();
+}
+
+UCWSceneDefinitionDataAsset* UCWProjectSettings::ResolveMinimalSandboxDefinition() const
+{
+	if (MinimalSandboxDefinition.IsNull())
+	{
+		return nullptr;
+	}
+	return MinimalSandboxDefinition.LoadSynchronous();
 }

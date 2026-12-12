@@ -16,6 +16,12 @@ class UCWCharacterAnimSetDataAsset;
 class UCWUIKitRegistryDataAsset;
 class UCWInteractableVisualDataAsset;
 class UCWItemVisualDataAsset;
+class UCWGestureLibraryDataAsset;
+class UCWNPCVisualProfileDataAsset;
+class UCWWeaponDataAsset;
+class UCWSceneDefinitionDataAsset;
+class ACWNPCCharacter;
+class UCameraShakeBase;
 
 /** @brief 白盒占位几何类型（替代散落在各处的 `/Engine/BasicShapes/*` 硬编码路径） */
 UENUM(BlueprintType)
@@ -67,6 +73,22 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Core|Classes", meta = (AllowedClasses = "/Script/Engine.Pawn"))
 	TSoftClassPtr<APawn> DefaultPawnClass;
 
+	/** @brief 默认 NPC 蓝图类（场景构建器生成敌人用，建议 BP_CWNPCCharacter） */
+	UPROPERTY(config, EditAnywhere, Category = "Core|Classes")
+	TSoftClassPtr<ACWNPCCharacter> DefaultNPCClass;
+
+	/** @brief 备用/副手武器数据资产（竞技场生成用，如 DA_SwordCombat） */
+	UPROPERTY(config, EditAnywhere, Category = "Core|Classes")
+	TSoftObjectPtr<UCWWeaponDataAsset> SecondaryWeaponAsset;
+
+	/** @brief 命中镜头震动类（建议 BP_CameraShake_Hit_Enemy） */
+	UPROPERTY(config, EditAnywhere, Category = "Core|Classes")
+	TSoftClassPtr<UCameraShakeBase> HitCameraShakeClass;
+
+	/** @brief 最小沙盒关卡定义（建议 DA_MinimalSandbox；缺失时回退读 SceneDefs/MinimalSandbox.json） */
+	UPROPERTY(config, EditAnywhere, Category = "Core|Classes")
+	TSoftObjectPtr<UCWSceneDefinitionDataAsset> MinimalSandboxDefinition;
+
 	/** @brief 默认 HUD 蓝图类（建议 BP_CWHUD）；未配置或加载失败时回退原生 ACWHUD */
 	UPROPERTY(config, EditAnywhere, Category = "Core|Classes", meta = (AllowedClasses = "/Script/Engine.HUD"))
 	TSoftClassPtr<AHUD> DefaultHUDClass;
@@ -111,9 +133,13 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
 	TSoftObjectPtr<UCWCharacterAnimSetDataAsset> CharacterAnimSet;
 
-	/** @brief 手势库（Phase 2：DA_GestureLibrary） */
+	/** @brief 手势库（DA_GestureLibrary → DT_Gestures） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
-	TSoftObjectPtr<UDataAsset> GestureLibrary;
+	TSoftObjectPtr<UCWGestureLibraryDataAsset> GestureLibrary;
+
+	/** @brief NPC 视觉档案（DA_NPCVisualProfiles → DT_NPCVisualProfiles） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
+	TSoftObjectPtr<UCWNPCVisualProfileDataAsset> NPCVisualProfile;
 
 	/** @brief 全局 UI 文案 StringTable（Phase 1：ST_CausalWorld_UI） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Localization")
@@ -193,6 +219,24 @@ public:
 
 	/** @brief 解析道具视觉注册表（未配置/加载失败返回 nullptr → 极简通用占位） */
 	const UCWItemVisualDataAsset* ResolveItemVisual() const;
+
+	/** @brief 解析手势库（未配置/加载失败返回 nullptr → 手势播放直接失败，不崩） */
+	const UCWGestureLibraryDataAsset* ResolveGestureLibrary() const;
+
+	/** @brief 解析 NPC 视觉档案（未配置/加载失败返回 nullptr → 保留构造期白盒占位） */
+	const UCWNPCVisualProfileDataAsset* ResolveNPCVisualProfile() const;
+
+	/** @brief 解析默认 NPC 类（未配置返回 Fallback） */
+	TSubclassOf<ACWNPCCharacter> ResolveDefaultNPCClass(TSubclassOf<ACWNPCCharacter> Fallback) const;
+
+	/** @brief 解析备用武器资产（未配置返回 nullptr） */
+	UCWWeaponDataAsset* ResolveSecondaryWeaponAsset() const;
+
+	/** @brief 解析命中镜头震动类（未配置返回 nullptr） */
+	TSubclassOf<UCameraShakeBase> ResolveHitCameraShake() const;
+
+	/** @brief 解析最小沙盒关卡定义（未配置返回 nullptr，调用方回退 JSON） */
+	UCWSceneDefinitionDataAsset* ResolveMinimalSandboxDefinition() const;
 
 	/** @brief 取 2D 素材包根路径（保证非空，末尾无斜杠） */
 	FString GetUIKitRootPackagePath() const;

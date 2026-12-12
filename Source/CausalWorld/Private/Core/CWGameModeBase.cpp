@@ -316,8 +316,9 @@ bool ACWGameModeBase::SetupMinimalSandboxScene()
 	}
 
 	// 通道一：优先使用编辑器烘焙 / 策划配置的 DataAsset
-	UCWSceneDefinitionDataAsset* Definition = LoadObject<UCWSceneDefinitionDataAsset>(
-		nullptr, TEXT("/Game/SceneDefs/DA_MinimalSandbox.DA_MinimalSandbox"));
+	UCWSceneDefinitionDataAsset* Definition = UCWProjectSettings::Get()
+		? UCWProjectSettings::Get()->ResolveMinimalSandboxDefinition()
+		: nullptr;
 
 	// 通道二：资产缺失时回退读取 Content/SceneDefs/*.json（纯命令行 / CI 可复现）
 	if (!Definition)

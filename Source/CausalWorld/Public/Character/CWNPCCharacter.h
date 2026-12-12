@@ -286,6 +286,17 @@ public:
 
 	/** @brief 获取非战斗状态下的沉浸生活待机动画 (守卫展示哨兵站姿 MM_Standing_Idle_3，平民返回 nullptr 由 ABP_Unarmed 呈现自然呼吸 MM_Idle) */
 	/**
+	 * @brief 应用 NPC 视觉档案（骨骼网格 / 白盒占位几何）——由 BeginPlay 自动调用
+	 *
+	 * 走 UCWProjectSettings::NPCVisualProfile -> DT_NPCVisualProfiles，按 VisualArchetype 解析。
+	 */
+	void ApplyProjectVisualProfile();
+
+	/** @brief 视觉原型 ID（对应 DT_NPCVisualProfiles 行名；留空/未命中时回落 Default 行） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|Visual")
+	FName VisualArchetype = FName(TEXT("HumanoidManny"));
+
+	/**
 	 * @brief 应用 L1/L2 配置层的角色基础动作集（动画蓝图 / 连招蒙太奇 / 死亡 / 受击 / 默认招式）
 	 *
 	 * 由 BeginPlay 自动调用；只填充"当前为空"的槽位，蓝图显式覆盖的值优先。

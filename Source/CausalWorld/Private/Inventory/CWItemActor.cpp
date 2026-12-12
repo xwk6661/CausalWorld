@@ -17,14 +17,8 @@ ACWItemActor::ACWItemActor()
 	MeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeshComponent"));
 	RootComponent = MeshComponent;
 
-	// 加载引擎内置原型网格体
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMeshFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMeshFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	if (CubeMeshFinder.Succeeded())
-	{
-		MeshComponent->SetStaticMesh(CubeMeshFinder.Object);
-	}
+	// 白盒原型网格由 ApplyStyle()/BeginPlay 从 UCWProjectSettings（Data|Whitebox）注入，
+	// 构造期不再同步加载任何网格资产。
 
 	MeshComponent->SetWorldScale3D(FVector(0.35f, 0.35f, 0.35f));
 	MeshComponent->SetCollisionObjectType(ECC_WorldDynamic);
@@ -57,13 +51,15 @@ void ACWItemActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// 容灾检查：若静态网格体缺失则动态加载兜底资产
+	// 容灾检查：若静态网格体缺失则由配置层白盒网格兜底
 	if (MeshComponent && !MeshComponent->GetStaticMesh())
 	{
-		UStaticMesh* FallbackMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-		if (FallbackMesh)
+		if (const UCWProjectSettings* Cfg = UCWProjectSettings::Get())
 		{
-			MeshComponent->SetStaticMesh(FallbackMesh);
+			if (UStaticMesh* FallbackMesh = Cfg->ResolveWhiteboxMesh(ECWWhiteboxShape::Cube))
+			{
+				MeshComponent->SetStaticMesh(FallbackMesh);
+			}
 		}
 	}
 

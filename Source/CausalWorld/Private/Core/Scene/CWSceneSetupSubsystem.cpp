@@ -1,6 +1,7 @@
 ﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Core/Scene/CWSceneSetupSubsystem.h"
+#include "Core/CWProjectSettings.h"
 #include "Core/Scene/CWTownSceneBuilder.h"
 #include "Core/Scene/CWArenaSceneBuilder.h"
 #include "Core/Scene/CWSceneDefinitionDataAsset.h"
@@ -314,7 +315,8 @@ bool UCWSceneSetupSubsystem::SetupFromDefinition(ACWGameModeBase* GM, const UCWS
 	}
 	if (!bHasFloor)
 	{
-		if (UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+		const UCWProjectSettings* MeshCfg = UCWProjectSettings::Get();
+		if (UStaticMesh* CubeMesh = MeshCfg ? MeshCfg->ResolveWhiteboxMesh(ECWWhiteboxShape::Cube) : nullptr)
 		{
 			AStaticMeshActor* Floor = World->SpawnActor<AStaticMeshActor>(Definition->GroundCenter, FRotator::ZeroRotator);
 			if (Floor && Floor->GetStaticMeshComponent())

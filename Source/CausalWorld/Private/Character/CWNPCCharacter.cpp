@@ -3,6 +3,8 @@
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacterAnimSetDataAsset.h"
 #include "Core/CWProjectSettings.h"
+#include "Character/CWGestureLibraryDataAsset.h"
+#include "Character/CWNPCVisualProfileDataAsset.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWSpatialRegistrySubsystem.h"
 #include "Character/CWNPCPerceptionComponent.h"
@@ -28,7 +30,6 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
-#include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Interaction/CWSmartObjectComponent.h"
@@ -76,21 +77,12 @@ ACWNPCCharacter::ACWNPCCharacter()
 	AvatarMesh->SetRelativeScale3D(FVector(0.85f, 0.85f, 1.92f));
 	AvatarMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(
-		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (CylinderFinder.Succeeded())
-	{
-		AvatarMesh->SetStaticMesh(CylinderFinder.Object);
-	}
+	// 白盒圆柱网格由 BeginPlay -> ApplyProjectVisualProfile() 从配置层注入
 
 	// 3. 白盒近战武器网格 (MeleeWeaponMesh)
 	MeleeWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeleeWeaponMesh"));
 	MeleeWeaponMesh->SetupAttachment(AvatarMesh);
 	MeleeWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (CylinderFinder.Succeeded())
-	{
-		MeleeWeaponMesh->SetStaticMesh(CylinderFinder.Object);
-	}
 	MeleeWeaponMesh->SetRelativeLocation(FVector(20.f, 32.f, -10.f));
 	MeleeWeaponMesh->SetRelativeRotation(FRotator(35.f, 15.f, -10.f));
 	MeleeWeaponMesh->SetRelativeScale3D(FVector(0.14f, 0.14f, 1.05f));
@@ -123,29 +115,65 @@ ACWNPCCharacter::ACWNPCCharacter()
 	MemoryComponent = CreateDefaultSubobject<UCWNPCMemoryComponent>(TEXT("MemoryComponent"));
 	PlannerComponent = CreateDefaultSubobject<UCWNPCPlannerComponent>(TEXT("PlannerComponent"));
 
-	// 7. 官方 Manny 骨骼与动画管线（与玩家统一，告别白盒圆柱站桩/挥砍）
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMeshFinder(
-		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
-
-	if (MannyMeshFinder.Succeeded())
-	{
-		GetMesh()->SetSkeletalMeshAsset(MannyMeshFinder.Object);
-		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
-		GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
-		GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		GetMesh()->SetCollisionObjectType(ECC_Pawn);
-		GetMesh()->SetCollisionResponseToAllChannels(ECR_Ignore);
-		GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-		GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-		// 动画蓝图类由 ApplyProjectAnimSet() 从动作集注入（构造期不再同步加载）
-		bUseSkeletalAnimation = true;
-	}
+	// 7. 骨骼网格由 BeginPlay -> ApplyProjectVisualProfile() 依据 NPCVisualProfile 视觉档案注入
+	//    （构造期零 ConstructorHelpers、零同步加载）
 
 	// 8. 骨骼网格体挂接的真实武器网格组件 (与玩家同款)
 	EquippedWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EquippedWeaponMesh"));
 	EquippedWeaponMesh->SetupAttachment(GetMesh(), FName(TEXT("hand_r")));
 	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+}
+
+void ACWNPCCharacter::ApplyProjectVisualProfile()
+{
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	if (!Settings)
+	{
+		return;
+	}
+
+	// 1) 白盒占位圆柱（原先在构造函数硬编码 /Engine/BasicShapes/Cylinder）
+	if (UStaticMesh* CylinderMesh = Settings->ResolveWhiteboxMesh(ECWWhiteboxShape::Cylinder))
+	{
+		if (AvatarMesh && !AvatarMesh->GetStaticMesh())
+		{
+			AvatarMesh->SetStaticMesh(CylinderMesh);
+		}
+		if (MeleeWeaponMesh && !MeleeWeaponMesh->GetStaticMesh())
+		{
+			MeleeWeaponMesh->SetStaticMesh(CylinderMesh);
+		}
+	}
+
+	// 2) 骨骼网格：按 VisualArchetype 查视觉档案（未配置时保留白盒占位）
+	const UCWNPCVisualProfileDataAsset* Registry = Settings->ResolveNPCVisualProfile();
+	const FCWNPCVisualProfileRow* Profile = Registry ? Registry->FindProfile(VisualArchetype) : nullptr;
+	if (!Profile || !Profile->bUseSkeletalMesh || Profile->SkeletalMesh.IsNull())
+	{
+		return;
+	}
+
+	USkeletalMesh* LoadedMesh = Profile->SkeletalMesh.LoadSynchronous();
+	if (!LoadedMesh || !GetMesh() || GetMesh()->GetSkeletalMeshAsset() == LoadedMesh)
+	{
+		return;
+	}
+
+	GetMesh()->SetSkeletalMeshAsset(LoadedMesh);
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	GetMesh()->SetCollisionObjectType(ECC_Pawn);
+	GetMesh()->SetCollisionResponseToAllChannels(ECR_Ignore);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	bUseSkeletalAnimation = true;
+
+	if (UnarmedAnimBPClass && !GetMesh()->GetAnimInstance())
+	{
+		GetMesh()->SetAnimInstanceClass(UnarmedAnimBPClass);
+	}
 }
 
 void ACWNPCCharacter::ApplyProjectAnimSet()
@@ -199,8 +227,9 @@ void ACWNPCCharacter::BeginPlay()
 	Super::BeginPlay();
 	InitialSpawnLocation = GetActorLocation();
 
-	// 0. 应用角色基础动作集（动画蓝图 / 连招蒙太奇 / 死亡 / 受击 / 默认招式）
+	// 0. 应用角色基础动作集（动画蓝图 / 连招蒙太奇 / 死亡 / 受击 / 默认招式）与视觉档案（骨骼网格）
 	ApplyProjectAnimSet();
+	ApplyProjectVisualProfile();
 
 	// 组件指针自愈：防止蓝图 CDO 序列化残留导致 NPC 战斗组件指针为空
 	if (!CombatComponent)
@@ -425,13 +454,11 @@ void ACWNPCCharacter::ApplyVisualRolePieces()
 		SkelMat->SetVectorParameterValue(TEXT("Tint"), AvatarBaseColor);
 		SkelMat->SetVectorParameterValue(TEXT("BaseColor"), AvatarBaseColor);
 	}
-	UStaticMesh* CubeAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UStaticMesh* CylAsset = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	UMaterialInterface* BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (!BaseColorMat)
-	{
-		BaseColorMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol"));
-	}
+	// 白盒网格与基材统一由 UCWProjectSettings 下发（Data|Whitebox）
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	UStaticMesh* CubeAsset = Settings ? Settings->ResolveWhiteboxMesh(ECWWhiteboxShape::Cube) : nullptr;
+	UStaticMesh* CylAsset = Settings ? Settings->ResolveWhiteboxMesh(ECWWhiteboxShape::Cylinder) : nullptr;
+	UMaterialInterface* BaseColorMat = Settings ? Settings->ResolveWhiteboxBaseMaterial() : nullptr;
 	for (const FCWContentVisualRolePiece& Piece : VisualRolePieces)
 	{
 		const FName Socket = Piece.SocketName.IsNone() ? FName(TEXT("spine_03")) : Piece.SocketName;
@@ -794,7 +821,8 @@ void ACWNPCCharacter::UpdateLocomotionAnimInstance()
 	TSubclassOf<UAnimInstance> TargetClass = UnarmedAnimBPClass;
 	if (!TargetClass)
 	{
-		TargetClass = LoadClass<UAnimInstance>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"));
+		// 动画蓝图类由 CharacterAnimSet 注入；缺失时保持当前蓝图不动（不再硬编码 LoadClass）
+		return;
 	}
 
 	if (TargetClass && TargetClass != CurrentAppliedAnimBPClass)
@@ -813,80 +841,38 @@ bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate, bool bUpper
 		return false;
 	}
 
-	FString AnimPath;
+	// 手势资产由 L2 数据层提供（DA_GestureLibrary -> DT_Gestures），
+	// 覆盖原 14 路 `NameStr.Contains(...)` 硬编码路径；关键词顺序由数据行 Priority 复刻。
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	const UCWGestureLibraryDataAsset* Library = Settings ? Settings->ResolveGestureLibrary() : nullptr;
 	const FString NameStr = GestureName.ToString().ToLower();
-	bool bDefaultFullBody = false;
-	if (NameStr.Contains(TEXT("talk")))
+	const FCWGestureRow* Row = Library ? Library->FindForLegacyName(NameStr) : nullptr;
+	if (!Row)
 	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Talking.MM_Talking");
-	}
-	else if (NameStr.Contains(TEXT("nod")) || NameStr.Contains(TEXT("agree")) || NameStr.Contains(TEXT("yes")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Head_Nod_Yes.MM_Head_Nod_Yes");
-	}
-	else if (NameStr.Contains(TEXT("dismiss")) || NameStr.Contains(TEXT("reject")) || NameStr.Contains(TEXT("refuse")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Dismissing_Gesture.MM_Dismissing_Gesture");
-	}
-	else if (NameStr.Contains(TEXT("point")) || NameStr.Contains(TEXT("gate")) || NameStr.Contains(TEXT("pass")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Pointing_Gesture.MM_Pointing_Gesture");
-	}
-	else if (NameStr.Contains(TEXT("pain")) || NameStr.Contains(TEXT("panic")) || NameStr.Contains(TEXT("scared")) || NameStr.Contains(TEXT("threaten")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Pain_Gesture.MM_Pain_Gesture");
-	}
-	else if (NameStr.Contains(TEXT("bow")) || NameStr.Contains(TEXT("formal")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Quick_Formal_Bow.MM_Quick_Formal_Bow");
-	}
-	else if (NameStr.Contains(TEXT("work")) || NameStr.Contains(TEXT("device")) || NameStr.Contains(TEXT("brew")) || NameStr.Contains(TEXT("craft")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Working_On_Device.MM_Working_On_Device");
-		bDefaultFullBody = true;
-	}
-	else if (NameStr.Contains(TEXT("kneel")) || NameStr.Contains(TEXT("inspect")) || NameStr.Contains(TEXT("examine")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Kneeling_Inspecting.MM_Kneeling_Inspecting");
-		bDefaultFullBody = true;
-	}
-	else if (NameStr.Contains(TEXT("pray")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Praying.MM_Praying");
-		bDefaultFullBody = true;
-	}
-	else if (NameStr.Contains(TEXT("think")) || NameStr.Contains(TEXT("study")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Thinking.MM_Thinking");
-	}
-	else if (NameStr.Contains(TEXT("look")) || NameStr.Contains(TEXT("search")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Looking_Around.MM_Looking_Around");
-	}
-	else if (NameStr.Contains(TEXT("argu")) || NameStr.Contains(TEXT("warn")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Standing_Arguing.MM_Standing_Arguing");
-	}
-	else if (NameStr.Contains(TEXT("place")) || NameStr.Contains(TEXT("tend")) || NameStr.Contains(TEXT("warm")))
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Tender_Placement.MM_Tender_Placement");
-		bDefaultFullBody = true;
-	}
-	else
-	{
-		AnimPath = TEXT("/Game/Combat/Animations/Gestures/MM_Talking.MM_Talking");
+		static bool bWarnedMissingGestureLibrary = false;
+		if (!bWarnedMissingGestureLibrary)
+		{
+			bWarnedMissingGestureLibrary = true;
+			UE_LOG(LogCW, Warning,
+				TEXT("[NPC Gesture] 未配置 GestureLibrary（Project Settings -> Game -> CausalWorld），手势播放将全部失败。"));
+		}
+		return false;
 	}
 
-	if (UAnimSequence* AnimSeq = LoadObject<UAnimSequence>(nullptr, *AnimPath))
+	UAnimSequence* AnimSeq = Row->Anim.LoadSynchronous();
+	if (!AnimSeq)
 	{
-		const FName TargetSlot = (bUpperBodyOnly && !bDefaultFullBody) ? FName(TEXT("UpperBody")) : FName(TEXT("DefaultSlot"));
-		GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
-			AnimSeq, TargetSlot, 0.15f, 0.20f, PlayRate);
-		UE_LOG(LogCW, Log, TEXT("[NPC Gesture] %s 播放动作 %s (Slot=%s, Rate=%.2f)"),
-			*NPCID.ToString(), *AnimPath, *TargetSlot.ToString(), PlayRate);
-		return true;
+		return false;
 	}
-	return false;
+
+	const FName TargetSlot = (bUpperBodyOnly && !Row->bFullBodyByDefault)
+		? FName(TEXT("UpperBody"))
+		: FName(TEXT("DefaultSlot"));
+	GetMesh()->GetAnimInstance()->PlaySlotAnimationAsDynamicMontage(
+		AnimSeq, TargetSlot, 0.15f, 0.20f, PlayRate);
+	UE_LOG(LogCW, Log, TEXT("[NPC Gesture] %s 播放动作 %s (Slot=%s, Rate=%.2f)"),
+		*NPCID.ToString(), *AnimSeq->GetName(), *TargetSlot.ToString(), PlayRate);
+	return true;
 }
 
 UAnimSequenceBase* ACWNPCCharacter::GetPeacefulIdleAnimation() const

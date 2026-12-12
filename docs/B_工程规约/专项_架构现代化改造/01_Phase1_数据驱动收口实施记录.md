@@ -220,9 +220,61 @@ AliasRowCount        = 63
 
 ---
 
-## 八、批次 C / D 待办（方案 §3.3 剩余项）
+## 八、批次 C1：NPC 视觉档案 / 手势库 / 场景装配收口（2026-12-12，路径门归零）
 
-| 批次 | 范围 | 关键交付物 | 预估门禁收益 |
+### 8.1 交付物
+
+| # | 交付物 | 位置 |
+| :--- | :--- | :--- |
+| 1 | `FCWNPCVisualProfileRow` + `UCWNPCVisualProfileDataAsset`（按 `VisualArchetype` 取骨骼网格） | `Public|Private/Character/CWNPCVisualProfileDataAsset.*` |
+| 2 | `FCWGestureRow` + `UCWGestureLibraryDataAsset`（关键词 + Priority 复刻 14 路 if/else，含 `GestureTag` 供 Phase 2） | `Public|Private/Character/CWGestureLibraryDataAsset.*` |
+| 3 | `ApplyProjectVisualProfile()`：NPC 骨骼网格由档案注入，白盒圆柱/材质走 `Data|Whitebox` | `CWNPCCharacter.cpp` |
+| 4 | `PlayGesture` 改为手势库查询；`CWInteractableActor` 勘验鞠躬改查 `Anim.Gesture.Bow` | 同上 / `CWInteractableActor.cpp` |
+| 5 | 场景装配与表现类收口：`DefaultNPCClass` / `SecondaryWeaponAsset` / `HitCameraShakeClass` / `MinimalSandboxDefinition` | `UCWProjectSettings` + ini |
+| 6 | 生成脚本与验收探针 | `Scripts/migrate_character_tables.py` / `CWCharacterProbeLibrary` / `verify_character_tables.py` |
+
+### 8.2 验收证据
+
+**手势等价性**（对照改造前 if/else 链复刻，覆盖全部关键词 + 大小写混排 + 未知输入）：
+
+```
+IsGestureLibraryReady = True    GetGestureRowCount = 14
+手势用例 = 38，不一致 = 0
+HumanoidManny / Default / UnknownArchetype -> SKM_Manny_Simple（与改造前一致）
+结论 = PASS
+```
+
+**竞技场实机装配**（`-game /Game/Maps/L_CombatArena -nullrhi`）：
+
+```
+[CombatArena] 角斗场类魂高阶战斗对手就绪: BP_CWNPCCharacter_C_0
+[StartupProbe] 玩家控制器=已创建 受控 Pawn=BP_CWCharacter_C_0
+[StartupProbe] 战斗组件=有效 武器=DA_MannyCombat 轻击招式=3 段 重击蒙太奇=AM_ChargedAttack
+```
+
+**配置槽位实测**（`unreal.get_default_object(unreal.CWProjectSettings)`）：`default_npc_class` / `secondary_weapon_asset` / `hit_camera_shake_class` / `gesture_library` / `npc_visual_profile` / `character_anim_set` / `interactable_visual_registry` / `item_visual_registry` / `ui_kit_registry` 全部解析成功。
+
+### 8.3 门禁：硬编码资产路径归零
+
+| 门 | B2 后 | C1 后 | 说明 |
 | :--- | :--- | :--- | :--- |
-| C | 战斗/移动数值、NPC 视觉档案、文案 StringTable | `UCWCombatTuningDataAsset` / `UCWLocomotionConfigDataAsset` / `UCWNPCVisualProfileDataAsset` + `ST_CausalWorld_UI` | 路径门 38 → 0（NPC 27 处是大头） |
-| D | 动画 Phase 2 前置 | `UCWGestureLibraryDataAsset` + `UCWGestureComponent`（替换 `PlayGesture` 14 路分支）、`ALI_CWLocomotion` + 4 个 Linked Layer | 手势路径清零，蒙太奇 Hack 退场 |
+| [4] 硬编码资产路径 | 38 | **0** ✅ | 方案 §9.1 目标达成 |
+| [5] 同步资产加载 | 24 | **2** | 剩余 2 处均为**数据驱动动态路径**：`SceneSetupSubsystem` 读 `SceneDefinition->FloorMaterialPath`、`UIKitSubsystem` 按素材 ID 计算包路径懒加载纹理，非硬编码 |
+| [6] Runtime 编辑器资产改造 | 0 | 0 | 保持 |
+| [7] 立即模式绘制 | 578 | 578 | Phase 3 目标 |
+
+### 8.4 收口说明
+
+- **白盒几何统一入口**：`Data|Whitebox`（Cube/Cylinder/Plane/Sphere + 基材）现在是全仓唯一来源，`CWItemActor` / `CWInteractableActor` / `CWNPCCharacter` / `CWTownSceneBuilder` / `CWSceneSetupSubsystem` 全部经 `ResolveWhiteboxMesh()` 取值。
+- **场景定义仍走 JSON**：`Content/SceneDefs/` 下只有 `MinimalSandbox.json`（无 DA），故 `MinimalSandboxDefinition` 槽位保持留空、由 `LoadFromJsonFile` 回退——这是既有双通道设计，未改动。
+- **未做（明确划归后续）**：`ST_CausalWorld_UI` 文案 StringTable（1412 处 `TEXT()`，需按 HUD/系统提示/错误文案分批迁移）；`UCWCombatTuningDataAsset` 数值化需先把"蓝图覆盖优先级"定死，否则会静默改写 NPC 数值手感，留待 Phase 4 与 Enhanced Input 一并处理。
+
+---
+
+## 九、批次 D 待办（Phase 2 动画前置）
+
+| 项 | 关键交付物 | 说明 |
+| :--- | :--- | :--- |
+| D1 | `UCWGestureComponent` + 按 `GestureTag` 精确播放 | `DT_Gestures` 已备 `GestureTag` 列，替换关键词兼容层 |
+| D2 | `ALI_CWLocomotion` + 4 个 Linked Layer，`LinkAnimClassLayers` 取代 `SetAnimInstanceClass` | 保留状态机上下文与 Inertialization |
+| D3 | 移除 `UpdateWeaponIdleAnimation` 动态蒙太奇循环 Hack | 改由状态机 `bIsInCombatStance` 分支驱动 |

@@ -49,13 +49,15 @@
 #include "Misc/App.h"
 
 #include "Core/Scene/CWTownSceneBuilder.h"
+#include "Core/CWProjectSettings.h"
 
 static UMaterialInstanceDynamic* CreatePropMaterial(UObject* Outer, const FLinearColor& Color, float Roughness = 0.7f, float Metallic = 0.0f)
 {
-	UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	const UCWProjectSettings* Cfg = UCWProjectSettings::Get();
+	UMaterialInterface* BaseMat = Cfg ? Cfg->ResolveWhiteboxBaseMaterial() : nullptr;
 	if (!BaseMat)
 	{
-		BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol"));
+		BaseMat = UMaterial::GetDefaultMaterial(MD_Surface);
 	}
 	if (!BaseMat)
 	{
@@ -115,8 +117,9 @@ static void SpawnThematicProp(UWorld* World, const FVector& Location, const FRot
 		return;
 	}
 
-	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UStaticMesh* CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	const UCWProjectSettings* MeshCfg = UCWProjectSettings::Get();
+	UStaticMesh* CubeMesh = MeshCfg ? MeshCfg->ResolveWhiteboxMesh(ECWWhiteboxShape::Cube) : nullptr;
+	UStaticMesh* CylinderMesh = MeshCfg ? MeshCfg->ResolveWhiteboxMesh(ECWWhiteboxShape::Cylinder) : nullptr;
 
 	auto AddMeshPart = [&](UStaticMesh* InMesh, const FVector& RelLoc, const FRotator& RelRot, const FVector& RelScale, const FLinearColor& Color, float Roughness = 0.7f, float Metallic = 0.0f)
 	{
