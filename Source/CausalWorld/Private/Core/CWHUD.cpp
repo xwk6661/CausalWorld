@@ -12,6 +12,8 @@
 #include "UI/CWCharacterSheetWidget.h"
 #include "UI/CWCausalTelemetryWidget.h"
 #include "UI/CWUIKitSubsystem.h"
+#include "UI/CWUIManagerSubsystem.h"
+#include "UI/CWHUDRootWidget.h"
 #include "Engine/Texture2D.h"
 #include "HAL/IConsoleManager.h"
 #include "Character/CWCharacter.h"
@@ -494,6 +496,18 @@ int32 ACWHUD::DrawWrappedText(
 	return LineCount;
 }
 
+void ACWHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 无头/暂停/模态场景下 DrawHUD 可能不派发，UMG 常驻层在 BeginPlay 先建立，
+	// 保证 cw.UI.ProbeUMG 等诊断命令随时可读。
+	if (UCWUIManagerSubsystem* UIManager = UCWUIManagerSubsystem::Get(this))
+	{
+		UIManager->EnsureHUDWidget(this);
+	}
+}
+
 void ACWHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -509,6 +523,23 @@ void ACWHUD::DrawHUD()
 	const float CenterY = ScreenHeight * 0.5f;
 	const float UIScale = CWUITheme::ComputeUIScale(ScreenWidth, ScreenHeight);
 
+	UCWUIManagerSubsystem* UIManager = UCWUIManagerSubsystem::Get(this);
+	UCWHUDRootWidget* UMGRoot = UIManager ? UIManager->EnsureHUDWidget(this) : nullptr;
+	const bool bUMGActive = UIManager && UIManager->IsUMGEnabled() && UMGRoot != nullptr;
+	const bool bQuestLogUMGActive = bUMGActive && UIManager->IsQuestLogUMGEnabled();
+	bDialogueUMGActive = bUMGActive && bIsDialogueActive && UIManager->IsDialogueUMGEnabled();
+	bLootingUMGActive = bUMGActive && bIsLootingActive && UIManager->IsLootingUMGEnabled();
+	bPickpocketUMGActive = bUMGActive && bIsPickpocketActive && UIManager->IsLootingUMGEnabled();
+	bPauseUMGActive = bUMGActive && bIsPauseMenuActive && UIManager->IsPauseUMGEnabled();
+	bInventoryUMGActive = bUMGActive && bIsInventoryActive && UIManager->IsInventoryUMGEnabled();
+	bDocumentUMGActive = bUMGActive && bIsReadingDocument && UIManager->IsInventoryUMGEnabled();
+	bCharacterSheetUMGActive =
+		bUMGActive && bIsCharacterSheetActive && UIManager->IsCharacterSheetUMGEnabled();
+	if (bUMGActive)
+	{
+		UIManager->RefreshHUD(this, IsAnyModalOpen());
+	}
+
 	APlayerController* PC = GetOwningPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	const float CameraYaw = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraRotation().Yaw : 0.0f;
@@ -516,280 +547,346 @@ void ACWHUD::DrawHUD()
 
 	if (bIsPauseMenuActive)
 	{
-		float MouseX = 0.f, MouseY = 0.f;
-		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		if (!bPauseUMGActive)
 		{
-			const FVector2D MousePos(MouseX, MouseY);
+			float MouseX = 0.f, MouseY = 0.f;
+			if (PC && PC->GetMousePosition(MouseX, MouseY))
+			{
+				const FVector2D MousePos(MouseX, MouseY);
+
+				if (PauseSubMenuMode == ECWPauseSubMenuMode::Main)
+				{
+					HoveredPauseMenuItem = -1;
+					for (int32 i = 0; i < PauseMenuButtonRects.Num(); ++i)
+					{
+						if (PauseMenuButtonRects[i].bIsValid && PauseMenuButtonRects[i].IsInside(MousePos))
+						{
+							HoveredPauseMenuItem = i;
+							break;
+						}
+					}
+				}
+				else if (PauseSubMenuMode == ECWPauseSubMenuMode::SaveGameBrowser)
+				{
+					bSaveCreateNewHovered = SaveCreateNewButtonRect.bIsValid && SaveCreateNewButtonRect.IsInside(MousePos);
+					bSaveBackToMenuHovered = SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos);
+					HoveredSaveSlotIndex = -1;
+					for (int32 i = 0; i < SaveSlotRowRects.Num(); ++i)
+					{
+						if (SaveSlotRowRects[i].bIsValid && SaveSlotRowRects[i].IsInside(MousePos))
+						{
+							HoveredSaveSlotIndex = i;
+							break;
+						}
+					}
+				}
+				else if (PauseSubMenuMode == ECWPauseSubMenuMode::LoadGameBrowser)
+				{
+					bSaveBackToMenuHovered = SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos);
+					HoveredSaveSlotIndex = -1;
+					HoveredSaveAction = -1;
+					for (int32 i = 0; i < CachedSaveSlots.Num(); ++i)
+					{
+						if (SaveSlotActionLoadRects.IsValidIndex(i) && SaveSlotActionLoadRects[i].bIsValid && SaveSlotActionLoadRects[i].IsInside(MousePos))
+						{
+							HoveredSaveSlotIndex = i;
+							HoveredSaveAction = 0; // Load
+							break;
+						}
+						if (SaveSlotActionDeleteRects.IsValidIndex(i) && SaveSlotActionDeleteRects[i].bIsValid && SaveSlotActionDeleteRects[i].IsInside(MousePos))
+						{
+							HoveredSaveSlotIndex = i;
+							HoveredSaveAction = 1; // Delete
+							break;
+						}
+						if (SaveSlotRowRects.IsValidIndex(i) && SaveSlotRowRects[i].bIsValid && SaveSlotRowRects[i].IsInside(MousePos))
+						{
+							HoveredSaveSlotIndex = i;
+							HoveredSaveAction = 0; // Default click row = Load
+							break;
+						}
+					}
+				}
+			}
 
 			if (PauseSubMenuMode == ECWPauseSubMenuMode::Main)
 			{
-				HoveredPauseMenuItem = -1;
-				for (int32 i = 0; i < PauseMenuButtonRects.Num(); ++i)
-				{
-					if (PauseMenuButtonRects[i].bIsValid && PauseMenuButtonRects[i].IsInside(MousePos))
-					{
-						HoveredPauseMenuItem = i;
-						break;
-					}
-				}
+				DrawPauseMenuModal(ScreenWidth, ScreenHeight);
 			}
 			else if (PauseSubMenuMode == ECWPauseSubMenuMode::SaveGameBrowser)
 			{
-				bSaveCreateNewHovered = SaveCreateNewButtonRect.bIsValid && SaveCreateNewButtonRect.IsInside(MousePos);
-				bSaveBackToMenuHovered = SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos);
-				HoveredSaveSlotIndex = -1;
-				for (int32 i = 0; i < SaveSlotRowRects.Num(); ++i)
-				{
-					if (SaveSlotRowRects[i].bIsValid && SaveSlotRowRects[i].IsInside(MousePos))
-					{
-						HoveredSaveSlotIndex = i;
-						break;
-					}
-				}
+				DrawSaveGameBrowserModal(ScreenWidth, ScreenHeight);
 			}
 			else if (PauseSubMenuMode == ECWPauseSubMenuMode::LoadGameBrowser)
 			{
-				bSaveBackToMenuHovered = SaveBackToMenuButtonRect.bIsValid && SaveBackToMenuButtonRect.IsInside(MousePos);
-				HoveredSaveSlotIndex = -1;
-				HoveredSaveAction = -1;
-				for (int32 i = 0; i < CachedSaveSlots.Num(); ++i)
-				{
-					if (SaveSlotActionLoadRects.IsValidIndex(i) && SaveSlotActionLoadRects[i].bIsValid && SaveSlotActionLoadRects[i].IsInside(MousePos))
-					{
-						HoveredSaveSlotIndex = i;
-						HoveredSaveAction = 0; // Load
-						break;
-					}
-					if (SaveSlotActionDeleteRects.IsValidIndex(i) && SaveSlotActionDeleteRects[i].bIsValid && SaveSlotActionDeleteRects[i].IsInside(MousePos))
-					{
-						HoveredSaveSlotIndex = i;
-						HoveredSaveAction = 1; // Delete
-						break;
-					}
-					if (SaveSlotRowRects.IsValidIndex(i) && SaveSlotRowRects[i].bIsValid && SaveSlotRowRects[i].IsInside(MousePos))
-					{
-						HoveredSaveSlotIndex = i;
-						HoveredSaveAction = 0; // Default click row = Load
-						break;
-					}
-				}
+				DrawLoadGameBrowserModal(ScreenWidth, ScreenHeight);
 			}
-		}
-
-		if (PauseSubMenuMode == ECWPauseSubMenuMode::Main)
-		{
-			DrawPauseMenuModal(ScreenWidth, ScreenHeight);
-		}
-		else if (PauseSubMenuMode == ECWPauseSubMenuMode::SaveGameBrowser)
-		{
-			DrawSaveGameBrowserModal(ScreenWidth, ScreenHeight);
-		}
-		else if (PauseSubMenuMode == ECWPauseSubMenuMode::LoadGameBrowser)
-		{
-			DrawLoadGameBrowserModal(ScreenWidth, ScreenHeight);
 		}
 	}
 	else if (bIsReadingDocument)
 	{
-		float MouseX = 0.f, MouseY = 0.f;
-		bDocumentCloseHovered = false;
-		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		if (!bDocumentUMGActive)
 		{
-			const FVector2D MousePos(MouseX, MouseY);
-			bDocumentCloseHovered = DocumentCloseButtonRect.bIsValid && DocumentCloseButtonRect.IsInside(MousePos);
+			float MouseX = 0.f, MouseY = 0.f;
+			bDocumentCloseHovered = false;
+			if (PC && PC->GetMousePosition(MouseX, MouseY))
+			{
+				const FVector2D MousePos(MouseX, MouseY);
+				bDocumentCloseHovered = DocumentCloseButtonRect.bIsValid && DocumentCloseButtonRect.IsInside(MousePos);
+			}
+			DrawDocumentReaderModal(ScreenWidth, ScreenHeight);
 		}
-		DrawDocumentReaderModal(ScreenWidth, ScreenHeight);
 	}
 	else if (bIsLootingActive)
 	{
-		// Update Looting Hover State
-		float MouseX = 0.f, MouseY = 0.f;
-		HoveredLootItemIndex = -1;
-		bLootTakeAllHovered = false;
-		bLootCloseHovered = false;
-
-		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		if (!bLootingUMGActive)
 		{
-			const FVector2D MousePos(MouseX, MouseY);
-			bLootTakeAllHovered = LootTakeAllButtonRect.bIsValid && LootTakeAllButtonRect.IsInside(MousePos);
-			bLootCloseHovered = LootCloseButtonRect.bIsValid && LootCloseButtonRect.IsInside(MousePos);
+			// Update Looting Hover State
+			float MouseX = 0.f, MouseY = 0.f;
+			HoveredLootItemIndex = -1;
+			bLootTakeAllHovered = false;
+			bLootCloseHovered = false;
 
-			for (int32 i = 0; i < LootItemButtonRects.Num(); ++i)
+			if (PC && PC->GetMousePosition(MouseX, MouseY))
 			{
-				if (LootItemButtonRects[i].bIsValid && LootItemButtonRects[i].IsInside(MousePos))
+				const FVector2D MousePos(MouseX, MouseY);
+				bLootTakeAllHovered = LootTakeAllButtonRect.bIsValid && LootTakeAllButtonRect.IsInside(MousePos);
+				bLootCloseHovered = LootCloseButtonRect.bIsValid && LootCloseButtonRect.IsInside(MousePos);
+
+				for (int32 i = 0; i < LootItemButtonRects.Num(); ++i)
 				{
-					HoveredLootItemIndex = i;
-					break;
+					if (LootItemButtonRects[i].bIsValid && LootItemButtonRects[i].IsInside(MousePos))
+					{
+						HoveredLootItemIndex = i;
+						break;
+					}
 				}
 			}
-		}
 
-		DrawLootingModal(ScreenWidth, ScreenHeight);
+			DrawLootingModal(ScreenWidth, ScreenHeight);
+		}
 	}
 	else if (bIsPickpocketActive)
 	{
-		// Update Pickpocketing Hover State
-		float MouseX = 0.f, MouseY = 0.f;
-		HoveredStealItemIndex = -1;
-		bPickpocketCloseHovered = false;
-
-		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		if (!bPickpocketUMGActive)
 		{
-			const FVector2D MousePos(MouseX, MouseY);
-			bPickpocketCloseHovered = PickpocketCloseButtonRect.bIsValid && PickpocketCloseButtonRect.IsInside(MousePos);
+			// Update Pickpocketing Hover State
+			float MouseX = 0.f, MouseY = 0.f;
+			HoveredStealItemIndex = -1;
+			bPickpocketCloseHovered = false;
 
-			for (int32 i = 0; i < PickpocketStealButtonRects.Num(); ++i)
+			if (PC && PC->GetMousePosition(MouseX, MouseY))
 			{
-				if (PickpocketStealButtonRects[i].bIsValid && PickpocketStealButtonRects[i].IsInside(MousePos))
+				const FVector2D MousePos(MouseX, MouseY);
+				bPickpocketCloseHovered = PickpocketCloseButtonRect.bIsValid && PickpocketCloseButtonRect.IsInside(MousePos);
+
+				for (int32 i = 0; i < PickpocketStealButtonRects.Num(); ++i)
 				{
-					HoveredStealItemIndex = i;
-					break;
+					if (PickpocketStealButtonRects[i].bIsValid && PickpocketStealButtonRects[i].IsInside(MousePos))
+					{
+						HoveredStealItemIndex = i;
+						break;
+					}
 				}
 			}
-		}
 
-		DrawPickpocketingModal(ScreenWidth, ScreenHeight);
+			DrawPickpocketingModal(ScreenWidth, ScreenHeight);
+		}
 	}
 	else if (bIsDialogueActive)
 	{
-		// Update mouse hover states
-		float MouseX = 0.f, MouseY = 0.f;
-		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		if (!bDialogueUMGActive)
 		{
-			const FVector2D MousePos(MouseX, MouseY);
-			HoveredOptionIndex = -1;
-			for (int32 i = 0; i < DynamicOptionRects.Num(); ++i)
+			// Update mouse hover states
+			float MouseX = 0.f, MouseY = 0.f;
+			if (PC && PC->GetMousePosition(MouseX, MouseY))
 			{
-				if (DynamicOptionRects[i].bIsValid && DynamicOptionRects[i].IsInside(MousePos))
+				const FVector2D MousePos(MouseX, MouseY);
+				HoveredOptionIndex = -1;
+				for (int32 i = 0; i < DynamicOptionRects.Num(); ++i)
 				{
-					HoveredOptionIndex = i + 1;
-					break;
-				}
-			}
-			if (HoveredOptionIndex == -1)
-			{
-				for (int32 i = 0; i < 3; ++i)
-				{
-					if (OptionRects[i].bIsValid && OptionRects[i].IsInside(MousePos))
+					if (DynamicOptionRects[i].bIsValid && DynamicOptionRects[i].IsInside(MousePos))
 					{
 						HoveredOptionIndex = i + 1;
 						break;
 					}
 				}
+				if (HoveredOptionIndex == -1)
+				{
+					for (int32 i = 0; i < 3; ++i)
+					{
+						if (OptionRects[i].bIsValid && OptionRects[i].IsInside(MousePos))
+						{
+							HoveredOptionIndex = i + 1;
+							break;
+						}
+					}
+				}
+				bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
 			}
-			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
-		}
 
-		// Draw Dialogue Modal ONLY
-		DrawDialogueNegotiationModal(ScreenWidth, ScreenHeight);
+			// Draw Dialogue Modal ONLY
+			DrawDialogueNegotiationModal(ScreenWidth, ScreenHeight);
+		}
 	}
 	else if (bIsCharacterSheetActive)
 	{
-		float MouseX = 0.f, MouseY = 0.f;
-		bCloseButtonHovered = false;
-		HoveredStatPlusName = NAME_None;
-		HoveredSkillPlusName = NAME_None;
-
-		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		if (!bCharacterSheetUMGActive)
 		{
-			const FVector2D MousePos(MouseX, MouseY);
-			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
-			for (const auto& Pair : StatPlusButtonRects)
-			{
-				if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
-				{
-					HoveredStatPlusName = Pair.Key;
-					break;
-				}
-			}
-			for (const auto& Pair : SkillPlusButtonRects)
-			{
-				if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
-				{
-					HoveredSkillPlusName = Pair.Key;
-					break;
-				}
-			}
-		}
+			float MouseX = 0.f, MouseY = 0.f;
+			bCloseButtonHovered = false;
+			HoveredStatPlusName = NAME_None;
+			HoveredSkillPlusName = NAME_None;
 
-		DrawCharacterSheetModal(ScreenWidth, ScreenHeight);
+			if (PC && PC->GetMousePosition(MouseX, MouseY))
+			{
+				const FVector2D MousePos(MouseX, MouseY);
+				bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
+				for (const auto& Pair : StatPlusButtonRects)
+				{
+					if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
+					{
+						HoveredStatPlusName = Pair.Key;
+						break;
+					}
+				}
+				for (const auto& Pair : SkillPlusButtonRects)
+				{
+					if (Pair.Value.bIsValid && Pair.Value.IsInside(MousePos))
+					{
+						HoveredSkillPlusName = Pair.Key;
+						break;
+					}
+				}
+			}
+
+			DrawCharacterSheetModal(ScreenWidth, ScreenHeight);
+		}
 	}
 	else if (bIsInventoryActive)
 	{
-		// Update close button hover and item grid / inspector buttons hover
-		float MouseX = 0.f, MouseY = 0.f;
-		bCloseButtonHovered = false;
-		HoveredDropItemIndex = -1;
-		HoveredUseItemIndex = -1;
-		HoveredInventorySlotIndex = -1;
-
-		if (PC && PC->GetMousePosition(MouseX, MouseY))
+		if (!bInventoryUMGActive)
 		{
-			const FVector2D MousePos(MouseX, MouseY);
-			bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
+			// Update close button hover and item grid / inspector buttons hover
+			float MouseX = 0.f, MouseY = 0.f;
+			bCloseButtonHovered = false;
+			HoveredDropItemIndex = -1;
+			HoveredUseItemIndex = -1;
+			HoveredInventorySlotIndex = -1;
 
-			for (int32 i = 0; i < InventorySlotRects.Num(); ++i)
+			if (PC && PC->GetMousePosition(MouseX, MouseY))
 			{
-				if (InventorySlotRects[i].bIsValid && InventorySlotRects[i].IsInside(MousePos))
+				const FVector2D MousePos(MouseX, MouseY);
+				bCloseButtonHovered = CloseButtonRect.bIsValid && CloseButtonRect.IsInside(MousePos);
+
+				for (int32 i = 0; i < InventorySlotRects.Num(); ++i)
 				{
-					HoveredInventorySlotIndex = i;
-					break;
+					if (InventorySlotRects[i].bIsValid && InventorySlotRects[i].IsInside(MousePos))
+					{
+						HoveredInventorySlotIndex = i;
+						break;
+					}
+				}
+
+				if (InventoryInspectorUseRect.bIsValid && InventoryInspectorUseRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
+				{
+					HoveredUseItemIndex = InventoryInspectorSlotIndex;
+				}
+				if (InventoryInspectorDropRect.bIsValid && InventoryInspectorDropRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
+				{
+					HoveredDropItemIndex = InventoryInspectorSlotIndex;
 				}
 			}
 
-			if (InventoryInspectorUseRect.bIsValid && InventoryInspectorUseRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
-			{
-				HoveredUseItemIndex = InventoryInspectorSlotIndex;
-			}
-			if (InventoryInspectorDropRect.bIsValid && InventoryInspectorDropRect.IsInside(MousePos) && InventoryInspectorSlotIndex != INDEX_NONE)
-			{
-				HoveredDropItemIndex = InventoryInspectorSlotIndex;
-			}
+			// Draw Commercial RPG Inventory Grid + Inspector
+			DrawCharacterInventoryModal(ScreenWidth, ScreenHeight);
 		}
-
-		// Draw Commercial RPG Inventory Grid + Inspector
-		DrawCharacterInventoryModal(ScreenWidth, ScreenHeight);
 	}
 	else if (bIsQuestLogActive)
 	{
-		// Draw the full causal quest graph (J): lifecycle, epoch and every objective state
-		UCWHUDQuestLogOverlay::DrawQuestLogPanel(this, ScreenWidth, ScreenHeight);
+		if (!bQuestLogUMGActive)
+		{
+			// Draw the full causal quest graph (J): lifecycle, epoch and every objective state
+			UCWHUDQuestLogOverlay::DrawQuestLogPanel(this, ScreenWidth, ScreenHeight);
+		}
 	}
 	else
 	{
-		// 1. Compass Bar
-		DrawCompassBar(CenterX, CompassTopOffset * UIScale, CameraYaw, PawnLoc);
-
-		// Draw Crosshair
-		DrawCrosshair(CenterX, CenterY);
-
-		// Draw Stealth Reticle (if in stealth)
-		DrawStealthReticle(CenterX, CenterY);
-
-		// Draw Interaction Prompts
-		DrawInteractionPrompt(CenterX, CenterY);
-
-		// Draw Controls Guide (Bottom-Left) - Toggleable, default OFF for clean immersion
-		if (bShowControlsHelp)
+		if (!bUMGActive)
 		{
-			DrawControlsHelp(ScreenWidth, ScreenHeight);
+			// 1. Compass Bar
+			DrawCompassBar(CenterX, CompassTopOffset * UIScale, CameraYaw, PawnLoc);
+
+			// Draw Crosshair
+			DrawCrosshair(CenterX, CenterY);
+
+			// Draw Stealth Reticle (if in stealth)
+			DrawStealthReticle(CenterX, CenterY);
+
+			// Draw Interaction Prompts
+			DrawInteractionPrompt(CenterX, CenterY);
+
+			// Draw Controls Guide (Bottom-Left) - Toggleable, default OFF for clean immersion
+			if (bShowControlsHelp)
+			{
+				DrawControlsHelp(ScreenWidth, ScreenHeight);
+			}
+
+			// Draw Top-Right Situation Briefing Widget
+			DrawSituationWidget(ScreenWidth, ScreenHeight);
+
+			// Draw Combat HUD (HP, AP, Hit Feedback & Floating Numbers)
+			DrawCombatHUD(ScreenWidth, ScreenHeight);
 		}
-
-		// Draw Top-Right Situation Briefing Widget
-		DrawSituationWidget(ScreenWidth, ScreenHeight);
-
-		// Draw Combat HUD (HP, AP, Hit Feedback & Floating Numbers)
-		DrawCombatHUD(ScreenWidth, ScreenHeight);
 	}
 
 	// Always overlay notifications at top center
-	DrawNotifications(CenterX, (CompassTopOffset + CompassHeight + 16.0f) * UIScale);
+	if (!bUMGActive)
+	{
+		DrawNotifications(CenterX, (CompassTopOffset + CompassHeight + 16.0f) * UIScale);
+	}
+}
+
+void ACWHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UCWUIManagerSubsystem* UIManager = UCWUIManagerSubsystem::Get(this))
+	{
+		UIManager->ReleaseHUDWidget();
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 void ACWHUD::HandleMouseClick()
 {
 	APlayerController* PC = GetOwningPlayerController();
 	if (!PC)
+	{
+		return;
+	}
+
+	// UMG 对话按钮已接管命中与点击；避免同一次左键在 Slate 与 Canvas 命中表各执行一次。
+	if (bIsDialogueActive && bDialogueUMGActive)
+	{
+		return;
+	}
+
+	if ((bIsLootingActive && bLootingUMGActive) || (bIsPickpocketActive && bPickpocketUMGActive))
+	{
+		return;
+	}
+
+	if (bIsPauseMenuActive && bPauseUMGActive)
+	{
+		return;
+	}
+
+	if ((bIsInventoryActive && bInventoryUMGActive) ||
+		(bIsReadingDocument && bDocumentUMGActive))
+	{
+		return;
+	}
+
+	if (bIsCharacterSheetActive && bCharacterSheetUMGActive)
 	{
 		return;
 	}

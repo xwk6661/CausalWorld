@@ -149,6 +149,12 @@ void UCWHUDLootingOverlay::CloseLooting(ACWHUD* HUD)
 	}
 }
 
+bool UCWHUDLootingOverlay::GetLootingTargetInfo(ACWHUD* HUD, FName& OutContainerID,
+	FString& OutHeaderTitle, FString& OutEmptyMsg, bool& bOutIsInteractable)
+{
+	return ResolveLootingTarget(HUD, OutContainerID, OutHeaderTitle, OutEmptyMsg, bOutIsInteractable);
+}
+
 
 void UCWHUDLootingOverlay::LootItem(ACWHUD* HUD, int32 ItemIndex)
 {

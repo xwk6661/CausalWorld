@@ -655,6 +655,21 @@ void UCWHUDDialogueOverlay::ExecuteChannelOption(ACWHUD* HUD, int32 OptionIndex)
 	}
 }
 
+void UCWHUDDialogueOverlay::GetOrderedExecutableChoices(
+	UCWDialogueSession* Session,
+	TArray<FCWDialogueChoice>& OutChoices,
+	TArray<int32>& OutSessionIndices,
+	TArray<int32>& OutTiers,
+	TArray<bool>& OutVisitedTopics)
+{
+	BuildOrderedExecutableChoices(Session, OutChoices, OutSessionIndices, OutTiers, OutVisitedTopics);
+}
+
+void UCWHUDDialogueOverlay::RefreshSceneDialogueOptions(ACWHUD* HUD)
+{
+	RebuildSceneInteractableOptions(HUD);
+}
+
 
 void UCWHUDDialogueOverlay::DrawDialogueNegotiationModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight)
 {

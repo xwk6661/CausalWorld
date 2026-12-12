@@ -129,11 +129,14 @@ class CAUSALWORLD_API ACWHUD : public AHUD
 	friend class UCWHUDCharacterSheetOverlay;
 	friend class UCWHUDLootingOverlay;
 	friend class UCWHUDPauseOverlay;
+	friend class UCWHUDRootWidget;
 
 public:
 	ACWHUD();
 
+	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// ==========================================
 	// 顶部罗盘参数配置
@@ -166,6 +169,34 @@ public:
 	/** @brief 对话模态窗口是否激活 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	bool bIsDialogueActive = false;
+
+	/** @brief 当前帧对话面板是否由 UMG 接管（HUD::DrawHUD 每帧刷新） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	bool bDialogueUMGActive = false;
+
+	/** @brief 当前帧搜刮面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Looting")
+	bool bLootingUMGActive = false;
+
+	/** @brief 当前帧扒窃面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Pickpocket")
+	bool bPickpocketUMGActive = false;
+
+	/** @brief 当前帧暂停/存档/读档面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|PauseMenu")
+	bool bPauseUMGActive = false;
+
+	/** @brief 当前帧背包面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Inventory")
+	bool bInventoryUMGActive = false;
+
+	/** @brief 当前帧文书阅读面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Inventory")
+	bool bDocumentUMGActive = false;
+
+	/** @brief 当前帧角色档案面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|CharacterSheet")
+	bool bCharacterSheetUMGActive = false;
 
 	/** @brief 最近一次 UI 关闭的时间戳（用于 250ms 防抖动） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")

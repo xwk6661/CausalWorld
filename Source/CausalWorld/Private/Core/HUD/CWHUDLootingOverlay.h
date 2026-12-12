@@ -23,6 +23,10 @@ public:
 	static void LootAllItems(ACWHUD* HUD);
 	static void DrawLootingModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 
+	/** @brief 供 UMG 渲染层复用的搜刮目标解析（标题/空态/容器 ID）。 */
+	static bool GetLootingTargetInfo(ACWHUD* HUD, FName& OutContainerID, FString& OutHeaderTitle,
+		FString& OutEmptyMsg, bool& bOutIsInteractable);
+
 	/** @brief 活体双向顺手牵羊 / 潜行栽赃弹窗 */
 	static void OpenPickpocketing(ACWHUD* HUD, ACWNPCCharacter* InNPC);
 	static void ClosePickpocketing(ACWHUD* HUD);
