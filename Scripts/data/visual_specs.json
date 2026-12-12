@@ -1,0 +1,1759 @@
+{
+  "note": "由 Scripts/extract_visual_specs.py 从改造前 C++ 抽取；Phase 1 批次 B2 的 DataTable 真源。",
+  "source_rev": "working-tree",
+  "interactables": {
+    "Chest": {
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            25.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.7,
+            1.05,
+            0.5
+          ],
+          "color": [
+            0.22,
+            0.12,
+            0.06,
+            1.0
+          ],
+          "rough": 0.7,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LidOrRoof",
+          "member": "VisualLidOrRoofMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            52.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.74,
+            1.1,
+            0.14
+          ],
+          "color": [
+            0.26,
+            0.15,
+            0.08,
+            1.0
+          ],
+          "rough": 0.65,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LeftPost",
+          "member": "VisualLeftPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            -38.0,
+            25.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.72,
+            0.08,
+            0.52
+          ],
+          "color": [
+            0.75,
+            0.58,
+            0.2,
+            1.0
+          ],
+          "rough": 0.35,
+          "metal": 0.85,
+          "worldScale": false
+        },
+        {
+          "slot": "RightPost",
+          "member": "VisualRightPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            38.0,
+            25.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.72,
+            0.08,
+            0.52
+          ],
+          "color": [
+            0.75,
+            0.58,
+            0.2,
+            1.0
+          ],
+          "rough": 0.35,
+          "metal": 0.85,
+          "worldScale": false
+        },
+        {
+          "slot": "TrimOrLock",
+          "member": "VisualTrimOrLock",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            37.0,
+            0.0,
+            32.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.08,
+            0.18,
+            0.24
+          ],
+          "color": [
+            0.92,
+            0.76,
+            0.2,
+            1.0
+          ],
+          "rough": 0.25,
+          "metal": 0.95,
+          "worldScale": false
+        },
+        {
+          "slot": "DetailPlacard",
+          "member": "VisualDetailPlacard",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "GateDoor",
+          "member": "GateDoorMesh",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    },
+    "NoticeBoard": {
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            145.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.1,
+            1.7,
+            1.15
+          ],
+          "color": [
+            0.38,
+            0.26,
+            0.15,
+            1.0
+          ],
+          "rough": 0.7,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LidOrRoof",
+          "member": "VisualLidOrRoofMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            208.0
+          ],
+          "rot": [
+            18.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            1.95,
+            0.08
+          ],
+          "color": [
+            0.18,
+            0.14,
+            0.12,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LeftPost",
+          "member": "VisualLeftPostOrPillar",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            0.0,
+            -80.0,
+            110.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.16,
+            0.16,
+            2.2
+          ],
+          "color": [
+            0.24,
+            0.15,
+            0.08,
+            1.0
+          ],
+          "rough": 0.8,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "RightPost",
+          "member": "VisualRightPostOrPillar",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            0.0,
+            80.0,
+            110.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.16,
+            0.16,
+            2.2
+          ],
+          "color": [
+            0.24,
+            0.15,
+            0.08,
+            1.0
+          ],
+          "rough": 0.8,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "TrimOrLock",
+          "member": "VisualTrimOrLock",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            7.0,
+            0.0,
+            145.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.02,
+            1.15,
+            0.85
+          ],
+          "color": [
+            0.92,
+            0.88,
+            0.76,
+            1.0
+          ],
+          "rough": 0.95,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "DetailPlacard",
+          "member": "VisualDetailPlacard",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            9.0,
+            38.0,
+            118.0
+          ],
+          "rot": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.12,
+            0.12,
+            0.03
+          ],
+          "color": [
+            0.85,
+            0.12,
+            0.12,
+            1.0
+          ],
+          "rough": 0.35,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "GateDoor",
+          "member": "GateDoorMesh",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    },
+    "Gate": {
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": false,
+          "loc": [
+            0.0,
+            0.0,
+            180.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.3,
+            3.6,
+            3.5
+          ],
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LidOrRoof",
+          "member": "VisualLidOrRoofMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            435.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            4.8,
+            0.7
+          ],
+          "color": [
+            0.3,
+            0.3,
+            0.32,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LeftPost",
+          "member": "VisualLeftPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            -220.0,
+            210.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.9,
+            0.9,
+            4.2
+          ],
+          "color": [
+            0.34,
+            0.34,
+            0.36,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "RightPost",
+          "member": "VisualRightPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            220.0,
+            210.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.9,
+            0.9,
+            4.2
+          ],
+          "color": [
+            0.34,
+            0.34,
+            0.36,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "TrimOrLock",
+          "member": "VisualTrimOrLock",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            14.0,
+            0.0,
+            180.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.12,
+            3.2,
+            0.22
+          ],
+          "color": [
+            0.1,
+            0.1,
+            0.12,
+            1.0
+          ],
+          "rough": 0.4,
+          "metal": 0.85,
+          "worldScale": false
+        },
+        {
+          "slot": "DetailPlacard",
+          "member": "VisualDetailPlacard",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            -90.0,
+            180.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            1.65,
+            3.4
+          ],
+          "color": [
+            0.16,
+            0.12,
+            0.08,
+            1.0
+          ],
+          "rough": 0.65,
+          "metal": 0.1,
+          "worldScale": false
+        },
+        {
+          "slot": "GateDoor",
+          "member": "GateDoorMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            90.0,
+            180.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            1.65,
+            3.4
+          ],
+          "color": [
+            0.16,
+            0.12,
+            0.08,
+            1.0
+          ],
+          "rough": 0.65,
+          "metal": 0.1,
+          "worldScale": false
+        }
+      ]
+    },
+    "Fireplace": {
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            45.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.05,
+            1.75,
+            0.9
+          ],
+          "color": [
+            0.22,
+            0.21,
+            0.22,
+            1.0
+          ],
+          "rough": 0.88,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LidOrRoof",
+          "member": "VisualLidOrRoofMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            -6.0,
+            0.0,
+            275.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.9,
+            1.95,
+            1.25
+          ],
+          "color": [
+            0.24,
+            0.23,
+            0.24,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LeftPost",
+          "member": "VisualLeftPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            -82.0,
+            115.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            0.32,
+            2.3
+          ],
+          "color": [
+            0.26,
+            0.25,
+            0.26,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "RightPost",
+          "member": "VisualRightPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            82.0,
+            115.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            0.32,
+            2.3
+          ],
+          "color": [
+            0.26,
+            0.25,
+            0.26,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "TrimOrLock",
+          "member": "VisualTrimOrLock",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            32.0,
+            0.0,
+            34.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.68,
+            0.9,
+            0.28
+          ],
+          "color": [
+            1.0,
+            0.32,
+            0.04,
+            1.0
+          ],
+          "rough": 0.2,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "DetailPlacard",
+          "member": "VisualDetailPlacard",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "GateDoor",
+          "member": "GateDoorMesh",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    },
+    "Corpse": {
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            12.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.5,
+            0.56,
+            0.24
+          ],
+          "color": [
+            0.18,
+            0.14,
+            0.15,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LidOrRoof",
+          "member": "VisualLidOrRoofMesh",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            88.0,
+            0.0,
+            14.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            90.0
+          ],
+          "scale": [
+            0.25,
+            0.25,
+            0.24
+          ],
+          "color": [
+            0.75,
+            0.64,
+            0.56,
+            1.0
+          ],
+          "rough": 0.7,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LeftPost",
+          "member": "VisualLeftPostOrPillar",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "RightPost",
+          "member": "VisualRightPostOrPillar",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "TrimOrLock",
+          "member": "VisualTrimOrLock",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            -5.0,
+            36.0,
+            10.0
+          ],
+          "rot": [
+            0.0,
+            18.0,
+            0.0
+          ],
+          "scale": [
+            0.32,
+            0.22,
+            0.16
+          ],
+          "color": [
+            0.42,
+            0.24,
+            0.1,
+            1.0
+          ],
+          "rough": 0.72,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "DetailPlacard",
+          "member": "VisualDetailPlacard",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            25.0,
+            0.0,
+            1.5
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.25,
+            0.95,
+            0.02
+          ],
+          "color": [
+            0.45,
+            0.06,
+            0.06,
+            1.0
+          ],
+          "rough": 0.45,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "GateDoor",
+          "member": "GateDoorMesh",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    },
+    "WoodDoor": {
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": false,
+          "loc": [
+            0.0,
+            0.0,
+            118.0
+          ],
+          "rot": null,
+          "scale": [
+            0.22,
+            1.5,
+            2.32
+          ],
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LidOrRoof",
+          "member": "VisualLidOrRoofMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            245.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.32,
+            1.84,
+            0.22
+          ],
+          "color": [
+            0.26,
+            0.25,
+            0.26,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LeftPost",
+          "member": "VisualLeftPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            -82.0,
+            120.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.28,
+            0.18,
+            2.4
+          ],
+          "color": [
+            0.28,
+            0.27,
+            0.28,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "RightPost",
+          "member": "VisualRightPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            82.0,
+            120.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.28,
+            0.18,
+            2.4
+          ],
+          "color": [
+            0.28,
+            0.27,
+            0.28,
+            1.0
+          ],
+          "rough": 0.85,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "TrimOrLock",
+          "member": "VisualTrimOrLock",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            9.0,
+            52.0,
+            108.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.06,
+            0.12,
+            0.14
+          ],
+          "color": [
+            0.88,
+            0.72,
+            0.22,
+            1.0
+          ],
+          "rough": 0.3,
+          "metal": 0.9,
+          "worldScale": false
+        },
+        {
+          "slot": "DetailPlacard",
+          "member": "VisualDetailPlacard",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "GateDoor",
+          "member": "GateDoorMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            118.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.12,
+            1.44,
+            2.32
+          ],
+          "color": [
+            0.3,
+            0.19,
+            0.1,
+            1.0
+          ],
+          "rough": 0.72,
+          "metal": 0.05,
+          "worldScale": false
+        }
+      ]
+    },
+    "VentHatch": {
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": false,
+          "loc": [
+            0.0,
+            0.0,
+            54.0
+          ],
+          "rot": null,
+          "scale": [
+            0.22,
+            1.2,
+            1.06
+          ],
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LidOrRoof",
+          "member": "VisualLidOrRoofMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            114.0
+          ],
+          "rot": null,
+          "scale": [
+            0.28,
+            1.44,
+            0.14
+          ],
+          "color": [
+            0.22,
+            0.23,
+            0.24,
+            1.0
+          ],
+          "rough": 0.88,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "LeftPost",
+          "member": "VisualLeftPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            -64.0,
+            55.0
+          ],
+          "rot": null,
+          "scale": [
+            0.26,
+            0.14,
+            1.1
+          ],
+          "color": [
+            0.22,
+            0.23,
+            0.24,
+            1.0
+          ],
+          "rough": 0.88,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "RightPost",
+          "member": "VisualRightPostOrPillar",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            64.0,
+            55.0
+          ],
+          "rot": null,
+          "scale": [
+            0.26,
+            0.14,
+            1.1
+          ],
+          "color": [
+            0.22,
+            0.23,
+            0.24,
+            1.0
+          ],
+          "rough": 0.88,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "TrimOrLock",
+          "member": "VisualTrimOrLock",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "DetailPlacard",
+          "member": "VisualDetailPlacard",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "GateDoor",
+          "member": "GateDoorMesh",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            54.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.08,
+            1.16,
+            1.06
+          ],
+          "color": [
+            0.15,
+            0.16,
+            0.18,
+            1.0
+          ],
+          "rough": 0.4,
+          "metal": 0.85,
+          "worldScale": false
+        }
+      ]
+    }
+  },
+  "items": {
+    "Candlestick": {
+      "keywords": [
+        "Candlestick"
+      ],
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cylinder",
+          "visible": null,
+          "loc": null,
+          "rot": null,
+          "scale": [
+            0.2,
+            0.2,
+            0.05
+          ],
+          "color": [
+            0.88,
+            0.9,
+            0.95,
+            1.0
+          ],
+          "rough": 0.18,
+          "metal": 0.95,
+          "worldScale": true
+        },
+        {
+          "slot": "Sub1",
+          "member": "SubMeshComponent1",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            12.0
+          ],
+          "rot": null,
+          "scale": [
+            0.06,
+            0.06,
+            0.22
+          ],
+          "color": [
+            0.88,
+            0.9,
+            0.95,
+            1.0
+          ],
+          "rough": 0.18,
+          "metal": 0.95,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub2",
+          "member": "SubMeshComponent2",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            26.0
+          ],
+          "rot": null,
+          "scale": [
+            0.05,
+            0.05,
+            0.1
+          ],
+          "color": [
+            0.96,
+            0.95,
+            0.9,
+            1.0
+          ],
+          "rough": 0.9,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub3",
+          "member": "SubMeshComponent3",
+          "shape": "Sphere",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            33.0
+          ],
+          "rot": null,
+          "scale": [
+            0.04,
+            0.04,
+            0.06
+          ],
+          "color": [
+            1.0,
+            0.65,
+            0.15,
+            1.0
+          ],
+          "rough": 0.1,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    },
+    "Dagger": {
+      "keywords": [
+        "Dagger"
+      ],
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": null,
+          "loc": null,
+          "rot": null,
+          "scale": [
+            0.04,
+            0.1,
+            0.26
+          ],
+          "color": [
+            0.7,
+            0.48,
+            0.22,
+            1.0
+          ],
+          "rough": 0.3,
+          "metal": 0.9,
+          "worldScale": true
+        },
+        {
+          "slot": "Sub1",
+          "member": "SubMeshComponent1",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rot": null,
+          "scale": [
+            0.06,
+            0.22,
+            0.05
+          ],
+          "color": [
+            0.8,
+            0.65,
+            0.25,
+            1.0
+          ],
+          "rough": 0.25,
+          "metal": 0.95,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub2",
+          "member": "SubMeshComponent2",
+          "shape": "Cylinder",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            -8.0
+          ],
+          "rot": null,
+          "scale": [
+            0.05,
+            0.05,
+            0.14
+          ],
+          "color": [
+            0.2,
+            0.12,
+            0.08,
+            1.0
+          ],
+          "rough": 0.8,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub3",
+          "member": "SubMeshComponent3",
+          "shape": "Sphere",
+          "visible": true,
+          "loc": [
+            0.0,
+            0.0,
+            -16.0
+          ],
+          "rot": null,
+          "scale": [
+            0.07,
+            0.07,
+            0.07
+          ],
+          "color": [
+            0.8,
+            0.65,
+            0.25,
+            1.0
+          ],
+          "rough": 0.25,
+          "metal": 0.95,
+          "worldScale": false
+        }
+      ]
+    },
+    "Axe": {
+      "keywords": [
+        "Axe"
+      ],
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cylinder",
+          "visible": null,
+          "loc": null,
+          "rot": null,
+          "scale": [
+            0.05,
+            0.05,
+            0.5
+          ],
+          "color": [
+            0.35,
+            0.22,
+            0.12,
+            1.0
+          ],
+          "rough": 0.75,
+          "metal": 0.0,
+          "worldScale": true
+        },
+        {
+          "slot": "Sub1",
+          "member": "SubMeshComponent1",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            8.0,
+            0.0,
+            20.0
+          ],
+          "rot": null,
+          "scale": [
+            0.18,
+            0.06,
+            0.18
+          ],
+          "color": [
+            0.28,
+            0.28,
+            0.3,
+            1.0
+          ],
+          "rough": 0.35,
+          "metal": 0.85,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub2",
+          "member": "SubMeshComponent2",
+          "shape": "Cube",
+          "visible": true,
+          "loc": [
+            16.0,
+            0.0,
+            20.0
+          ],
+          "rot": null,
+          "scale": [
+            0.04,
+            0.03,
+            0.22
+          ],
+          "color": [
+            0.75,
+            0.75,
+            0.78,
+            1.0
+          ],
+          "rough": 0.2,
+          "metal": 0.95,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub3",
+          "member": "SubMeshComponent3",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    },
+    "Permit": {
+      "keywords": [
+        "Permit",
+        "Contract",
+        "Ledger"
+      ],
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": null,
+          "loc": null,
+          "rot": null,
+          "scale": [
+            0.35,
+            0.35,
+            0.35
+          ],
+          "color": [
+            0.2,
+            0.75,
+            1.0,
+            1.0
+          ],
+          "rough": 0.5,
+          "metal": 0.1,
+          "worldScale": true,
+          "colorStolen": [
+            0.95,
+            0.15,
+            0.15,
+            1.0
+          ]
+        },
+        {
+          "slot": "Sub1",
+          "member": "SubMeshComponent1",
+          "shape": "Cylinder",
+          "visible": false,
+          "loc": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rot": [
+            0.0,
+            0.0,
+            90.0
+          ],
+          "scale": [
+            0.09,
+            0.09,
+            0.06
+          ],
+          "color": [
+            0.85,
+            0.12,
+            0.12,
+            1.0
+          ],
+          "rough": 0.3,
+          "metal": 0.0,
+          "worldScale": true
+        },
+        {
+          "slot": "Sub2",
+          "member": "SubMeshComponent2",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub3",
+          "member": "SubMeshComponent3",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    },
+    "Default": {
+      "keywords": [
+        "Default"
+      ],
+      "parts": [
+        {
+          "slot": "Body",
+          "member": "MeshComponent",
+          "shape": "Cube",
+          "visible": null,
+          "loc": null,
+          "rot": null,
+          "scale": [
+            0.35,
+            0.35,
+            0.35
+          ],
+          "color": [
+            0.2,
+            0.75,
+            1.0,
+            1.0
+          ],
+          "rough": 0.5,
+          "metal": 0.1,
+          "worldScale": true,
+          "colorStolen": [
+            0.95,
+            0.15,
+            0.15,
+            1.0
+          ]
+        },
+        {
+          "slot": "Sub1",
+          "member": "SubMeshComponent1",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub2",
+          "member": "SubMeshComponent2",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        },
+        {
+          "slot": "Sub3",
+          "member": "SubMeshComponent3",
+          "shape": "",
+          "visible": false,
+          "loc": null,
+          "rot": null,
+          "scale": null,
+          "color": null,
+          "rough": 0.6,
+          "metal": 0.0,
+          "worldScale": false
+        }
+      ]
+    }
+  }
+}

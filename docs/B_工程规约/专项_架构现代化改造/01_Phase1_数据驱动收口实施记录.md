@@ -163,10 +163,66 @@ AliasRowCount        = 63
 
 ---
 
-## 七、批次 B2 / C / D 待办（方案 §3.3 剩余项）
+## 七、批次 B2：交互物 / 道具外观数据化（2026-12-12，已验收）
+
+### 7.1 解决什么问题
+
+`CWInteractableVisualLibrary::ApplyVisualStyling`（7 路 `switch` / 49 个部件）与
+`ACWItemActor::ApplyStyle`（按 `ItemIdStr.Contains("Candlestick"/"Dagger"/...)` 硬分支 / 5 类档案 20 个部件）
+把网格、位移、旋转、缩放、颜色、粗糙度、金属度全部写死在 C++ 里。替换任意一个宝箱外观都要改代码重编译。
+
+### 7.2 交付物
+
+| # | 交付物 | 位置 |
+| :--- | :--- | :--- |
+| 1 | `FCWVisualPartSpec`（部件规格：槽位 / 白盒几何 / 正式网格覆盖 / 可见性 / 位移旋转缩放 / 颜色 / 粗糙度金属度） | `Public/Core/CWVisualStylingTypes.h` |
+| 2 | `FCWInteractableVisualRow` / `FCWItemVisualRow`（含 `MatchKeywords` 与 `Priority`） | 同上 |
+| 3 | `UCWInteractableVisualDataAsset` / `UCWItemVisualDataAsset` | `Public|Private/Interaction|Inventory/…` |
+| 4 | 多部件应用逻辑（槽位 → 组件，逐项按数据行是否声明来决定是否写入） | `CWInteractableVisualLibrary.cpp` / `CWItemActor.cpp` |
+| 5 | 材质基材统一走 `UCWProjectSettings::WhiteboxBaseMaterial` | 两处 `Create*Material` |
+| 6 | 真源抽取器 + 表生成器 + 三段验收脚本 + 编辑器探针 | `Scripts/extract_visual_specs.py` / `migrate_visual_tables.py` / `verify_visual_tables.py` / `CWVisualProbeLibrary` |
+
+### 7.3 关键设计
+
+- **机械抽取而非手抄**：`extract_visual_specs.py` 解析改造前的 C++（支持 `--git <rev>` 从历史提交抽取），
+  产出 `Scripts/data/visual_specs.json`（7 类 × 49 部件 + 5 档案 × 20 部件）。数值来自代码本身，杜绝手抄漂移。
+- **三态写入语义**：每个部件独立声明「是否写网格 / 是否写可见性 / 是否写位移 / 是否写旋转 / 是否写缩放 / 是否写材质」，
+  严格对应旧代码"该部件是否真的调用过这个 Set 函数"。**这不是过度设计**——见 §7.5 的事故。
+- **未登记类型 = 不施加外观**：等价于旧 `switch` 的 `default: break;`（如 `ECWInteractableType::Generic`）；
+  只有"整张表都取不到"时才降级为通用占位体并告警一次。
+- **关键词档案**：道具侧 `MatchKeywords + Priority` 复刻旧 `if/else if` 链；`Default` 行无关键词，作为兜底最后判定。
+
+### 7.4 验收证据（无截图）
+
+| 校验 | 内容 | 结果 |
+| :--- | :--- | :--- |
+| A 真源一致性 | `git show 7d80201` 重新抽取 vs 仓库 JSON | **PASS**（逐字节一致） |
+| B 落盘一致性 | 走 `ini → DA → DT → 探针` 读回 69 个部件，比对槽位/几何/位移/旋转/缩放/颜色/粗糙度/金属度 | **69 部件，0 不一致** |
+| B3 关键词解析 | `Item_RustyDagger→Dagger`、`Item_CaravanLedger→Permit`、`Item_MysteryPebble→Default` 等 6 例 | 全对 |
+| C 注册表就绪 | `DA_InteractableVisuals` 7 行、`DA_ItemVisuals` 5 行，均为 ready | PASS |
+| 无头回归 | 8 套（tes_features/step2/step3/wp05/wp06/wp07/wp09/wp10） | 全 PASS，`[VisualStyling]` 兜底告警 **0** |
+
+| 门 | B1 后 | B2 后 |
+| :--- | :--- | :--- |
+| [4] 硬编码资产路径 | 47 | **38** |
+| [5] 同步资产加载 | 33 | **24** |
+
+### 7.5 事故与教训（重要）
+
+首轮改完后 `tes_features` 的 **Suite 6 稳定 FAIL**（"400cm forward trace failed to acquire item"）。
+根因：我把"位移/旋转/缩放"合并成一个 `bApplyTransform` 开关，于是给道具 `Body`（同时是 **RootComponent**）
+也调用了 `SetRelativeLocation(0,0,0)` —— 对根组件而言这等于把 Actor **传送到世界原点**，
+测试道具从 Z=1000 掉到 Z=0，射线自然打空。
+
+修法：拆成 `bApplyLocation` / `bApplyRotation` / `bApplyScale` 三个独立开关，只在该部件原代码确实调用过对应
+`Set` 函数时才写入。教训：**外观等价性必须精确到"是否调用了这个函数"，而不是"最终值看起来一样"**；
+根组件上的相对变换等价于 Actor 变换，是白盒装配里最容易踩的隐式语义。
+
+---
+
+## 八、批次 C / D 待办（方案 §3.3 剩余项）
 
 | 批次 | 范围 | 关键交付物 | 预估门禁收益 |
 | :--- | :--- | :--- | :--- |
-| B2 | 道具与交互物外观 | `UCWItemVisualDataAsset` / `UCWInteractableVisualDataAsset` + `DT_ItemVisuals` / `DT_InteractableVisuals`；改造 `CWItemActor::ApplyStyle`、`CWInteractableVisualLibrary::ApplyVisualStyling` | 路径门 47 → ~30；需 8 机位截图核验 |
-| C | 战斗/移动数值、NPC 视觉档案、文案 StringTable | `UCWCombatTuningDataAsset` / `UCWLocomotionConfigDataAsset` / `UCWNPCVisualProfileDataAsset` + `ST_CausalWorld_UI` | 路径门 → 0；数值可在编辑器调 |
+| C | 战斗/移动数值、NPC 视觉档案、文案 StringTable | `UCWCombatTuningDataAsset` / `UCWLocomotionConfigDataAsset` / `UCWNPCVisualProfileDataAsset` + `ST_CausalWorld_UI` | 路径门 38 → 0（NPC 27 处是大头） |
 | D | 动画 Phase 2 前置 | `UCWGestureLibraryDataAsset` + `UCWGestureComponent`（替换 `PlayGesture` 14 路分支）、`ALI_CWLocomotion` + 4 个 Linked Layer | 手势路径清零，蒙太奇 Hack 退场 |

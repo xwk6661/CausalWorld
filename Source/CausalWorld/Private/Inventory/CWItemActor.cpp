@@ -1,11 +1,14 @@
 ﻿// Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Inventory/CWItemActor.h"
+#include "Inventory/CWItemVisualDataAsset.h"
+#include "Core/CWVisualStylingTypes.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
 #include "Core/CWLog.h"
+#include "Core/CWProjectSettings.h"
 
 ACWItemActor::ACWItemActor()
 {
@@ -100,11 +103,10 @@ void ACWItemActor::BeginPlay()
 
 static UMaterialInstanceDynamic* CreateItemMaterial(UObject* Outer, const FLinearColor& Color, float Roughness = 0.5f, float Metallic = 0.0f)
 {
-	UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (!BaseMat)
-	{
-		BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Environments/Materials/M_FlatCol.M_FlatCol"));
-	}
+	// 基材统一由 UCWProjectSettings::WhiteboxBaseMaterial 下发（ini 配 /Engine/BasicShapes/BasicShapeMaterial），
+	// 取不到时回退引擎默认表面材质；C++ 不再出现任何 /Game/、/Engine/ 资产路径。
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	UMaterialInterface* BaseMat = Settings ? Settings->ResolveWhiteboxBaseMaterial() : nullptr;
 	if (!BaseMat)
 	{
 		BaseMat = UMaterial::GetDefaultMaterial(MD_Surface);
@@ -113,6 +115,7 @@ static UMaterialInstanceDynamic* CreateItemMaterial(UObject* Outer, const FLinea
 	{
 		return nullptr;
 	}
+
 	UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseMat, Outer);
 	if (DynMat)
 	{
@@ -132,132 +135,98 @@ void ACWItemActor::ApplyStyle()
 	}
 	bHasAppliedStyle = true;
 
-	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UStaticMesh* CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-
+	// 外观规格由 L2 数据层提供（DA_ItemVisuals -> DT_ItemVisuals，按物品 ID 子串匹配视觉档案）。
+	// 覆盖原 `if (ItemIdStr.Contains("Candlestick"/"Dagger"/"Axe"/...))` 硬分支与 16 个部件的硬编码数值。
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	const UCWItemVisualDataAsset* Registry = Settings ? Settings->ResolveItemVisual() : nullptr;
 	const FString ItemIdStr = ItemUniqueId.ToString();
 
-	if (ItemIdStr.Contains(TEXT("Candlestick")))
+	const FCWItemVisualRow* Row = Registry ? Registry->FindProfileForItemId(ItemIdStr) : nullptr;
+	if (!Row && Registry)
 	{
-		// 1. 领主纯银烛台：圆形底盘 + 细长烛台杆 + 白蜡烛 + 烛光火焰
-		if (CylinderMesh) MeshComponent->SetStaticMesh(CylinderMesh);
-		MeshComponent->SetWorldScale3D(FVector(0.20f, 0.20f, 0.05f));
-		MeshComponent->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.88f, 0.90f, 0.95f), 0.18f, 0.95f));
-
-		if (SubMeshComponent1)
-		{
-			if (CylinderMesh) SubMeshComponent1->SetStaticMesh(CylinderMesh);
-			SubMeshComponent1->SetVisibility(true);
-			SubMeshComponent1->SetRelativeLocation(FVector(0.f, 0.f, 12.f));
-			SubMeshComponent1->SetRelativeScale3D(FVector(0.06f, 0.06f, 0.22f));
-			SubMeshComponent1->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.88f, 0.90f, 0.95f), 0.18f, 0.95f));
-		}
-		if (SubMeshComponent2)
-		{
-			if (CylinderMesh) SubMeshComponent2->SetStaticMesh(CylinderMesh);
-			SubMeshComponent2->SetVisibility(true);
-			SubMeshComponent2->SetRelativeLocation(FVector(0.f, 0.f, 26.f));
-			SubMeshComponent2->SetRelativeScale3D(FVector(0.05f, 0.05f, 0.10f));
-			SubMeshComponent2->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.96f, 0.95f, 0.90f), 0.9f, 0.0f));
-		}
-		if (SubMeshComponent3)
-		{
-			if (SphereMesh) SubMeshComponent3->SetStaticMesh(SphereMesh);
-			SubMeshComponent3->SetVisibility(true);
-			SubMeshComponent3->SetRelativeLocation(FVector(0.f, 0.f, 33.f));
-			SubMeshComponent3->SetRelativeScale3D(FVector(0.04f, 0.04f, 0.06f));
-			SubMeshComponent3->SetMaterial(0, CreateItemMaterial(this, FLinearColor(1.0f, 0.65f, 0.15f), 0.1f, 0.0f));
-		}
+		Row = Registry->FindDefaultProfile();
 	}
-	else if (ItemIdStr.Contains(TEXT("Dagger")))
+
+	if (Row && Row->Parts.Num() > 0)
 	{
-		// 2. 青铜短剑：青铜剑刃 + 护手 + 皮革柄 + 剑首
-		if (CubeMesh) MeshComponent->SetStaticMesh(CubeMesh);
-		MeshComponent->SetWorldScale3D(FVector(0.04f, 0.10f, 0.26f));
-		MeshComponent->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.70f, 0.48f, 0.22f), 0.3f, 0.9f));
+		for (const FCWVisualPartSpec& Part : Row->Parts)
+		{
+			UStaticMeshComponent* Comp = nullptr;
+			if (Part.PartSlot == TEXT("Body"))       { Comp = MeshComponent; }
+			else if (Part.PartSlot == TEXT("Sub1"))  { Comp = SubMeshComponent1; }
+			else if (Part.PartSlot == TEXT("Sub2"))  { Comp = SubMeshComponent2; }
+			else if (Part.PartSlot == TEXT("Sub3"))  { Comp = SubMeshComponent3; }
+			if (!Comp)
+			{
+				continue;
+			}
 
-		if (SubMeshComponent1)
-		{
-			if (CubeMesh) SubMeshComponent1->SetStaticMesh(CubeMesh);
-			SubMeshComponent1->SetVisibility(true);
-			SubMeshComponent1->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
-			SubMeshComponent1->SetRelativeScale3D(FVector(0.06f, 0.22f, 0.05f));
-			SubMeshComponent1->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.80f, 0.65f, 0.25f), 0.25f, 0.95f));
+			if (Part.bApplyMesh)
+			{
+				if (!Part.MeshOverride.IsNull())
+				{
+					if (UStaticMesh* Override = Part.MeshOverride.LoadSynchronous())
+					{
+						Comp->SetStaticMesh(Override);
+					}
+				}
+				else if (Settings)
+				{
+					if (UStaticMesh* ShapeMesh = Settings->ResolveWhiteboxMesh(Part.Shape))
+					{
+						Comp->SetStaticMesh(ShapeMesh);
+					}
+				}
+			}
+
+			if (Part.bApplyVisibility)
+			{
+				Comp->SetVisibility(Part.bVisible);
+			}
+
+			if (Part.bApplyLocation)
+			{
+				Comp->SetRelativeLocation(Part.Location);
+			}
+			if (Part.bApplyRotation)
+			{
+				Comp->SetRelativeRotation(Part.Rotation);
+			}
+			if (Part.bApplyScale)
+			{
+				if (Part.bWorldScale)
+				{
+					Comp->SetWorldScale3D(Part.Scale);
+				}
+				else
+				{
+					Comp->SetRelativeScale3D(Part.Scale);
+				}
+			}
+
+			if (Part.bApplyMaterial)
+			{
+				const FLinearColor MatColor = (Part.bHasStolenColor && bIsStolen) ? Part.StolenColor : Part.Color;
+				Comp->SetMaterial(0, CreateItemMaterial(this, MatColor, Part.Roughness, Part.Metallic));
+			}
 		}
-		if (SubMeshComponent2)
-		{
-			if (CylinderMesh) SubMeshComponent2->SetStaticMesh(CylinderMesh);
-			SubMeshComponent2->SetVisibility(true);
-			SubMeshComponent2->SetRelativeLocation(FVector(0.f, 0.f, -8.f));
-			SubMeshComponent2->SetRelativeScale3D(FVector(0.05f, 0.05f, 0.14f));
-			SubMeshComponent2->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.20f, 0.12f, 0.08f), 0.8f, 0.0f));
-		}
-		if (SubMeshComponent3)
-		{
-			if (SphereMesh) SubMeshComponent3->SetStaticMesh(SphereMesh);
-			SubMeshComponent3->SetVisibility(true);
-			SubMeshComponent3->SetRelativeLocation(FVector(0.f, 0.f, -16.f));
-			SubMeshComponent3->SetRelativeScale3D(FVector(0.07f, 0.07f, 0.07f));
-			SubMeshComponent3->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.80f, 0.65f, 0.25f), 0.25f, 0.95f));
-		}
+		return;
 	}
-	else if (ItemIdStr.Contains(TEXT("Axe")))
+
+	// 无损降级：未配置数据资产 / 档案为空时，复刻原"通用物品外观"分支（立方体 + 赃物红/普通蓝）
+	UE_LOG(LogCW, Warning,
+		TEXT("[VisualStyling] 道具 %s 未命中外观档案（DA_ItemVisuals / DT_ItemVisuals），改用通用占位外观。"),
+		*ItemIdStr);
+	if (UStaticMesh* CubeMesh = Settings ? Settings->ResolveWhiteboxMesh(ECWWhiteboxShape::Cube) : nullptr)
 	{
-		// 3. 伐木斧：长木柄 + 铁斧头 + 锋刃
-		if (CylinderMesh) MeshComponent->SetStaticMesh(CylinderMesh);
-		MeshComponent->SetWorldScale3D(FVector(0.05f, 0.05f, 0.50f));
-		MeshComponent->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.35f, 0.22f, 0.12f), 0.75f, 0.0f));
-
-		if (SubMeshComponent1)
-		{
-			if (CubeMesh) SubMeshComponent1->SetStaticMesh(CubeMesh);
-			SubMeshComponent1->SetVisibility(true);
-			SubMeshComponent1->SetRelativeLocation(FVector(8.f, 0.f, 20.f));
-			SubMeshComponent1->SetRelativeScale3D(FVector(0.18f, 0.06f, 0.18f));
-			SubMeshComponent1->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.28f, 0.28f, 0.30f), 0.35f, 0.85f));
-		}
-		if (SubMeshComponent2)
-		{
-			if (CubeMesh) SubMeshComponent2->SetStaticMesh(CubeMesh);
-			SubMeshComponent2->SetVisibility(true);
-			SubMeshComponent2->SetRelativeLocation(FVector(16.f, 0.f, 20.f));
-			SubMeshComponent2->SetRelativeScale3D(FVector(0.04f, 0.03f, 0.22f));
-			SubMeshComponent2->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.75f, 0.75f, 0.78f), 0.2f, 0.95f));
-		}
-		if (SubMeshComponent3) SubMeshComponent3->SetVisibility(false);
+		MeshComponent->SetStaticMesh(CubeMesh);
 	}
-	else if (ItemIdStr.Contains(TEXT("Permit")) || ItemIdStr.Contains(TEXT("Contract")) || ItemIdStr.Contains(TEXT("Ledger")))
-	{
-		// 4. 文书/公堂手谕：泛黄卷轴 + 火漆印封
-		if (CylinderMesh) MeshComponent->SetStaticMesh(CylinderMesh);
-		MeshComponent->SetWorldScale3D(FVector(0.08f, 0.08f, 0.30f));
-		MeshComponent->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.92f, 0.88f, 0.76f), 0.9f, 0.0f));
-
-		if (SubMeshComponent1)
-		{
-			if (CylinderMesh) SubMeshComponent1->SetStaticMesh(CylinderMesh);
-			SubMeshComponent1->SetVisibility(true);
-			SubMeshComponent1->SetRelativeLocation(FVector::ZeroVector);
-			SubMeshComponent1->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
-			SubMeshComponent1->SetWorldScale3D(FVector(0.09f, 0.09f, 0.06f));
-			SubMeshComponent1->SetMaterial(0, CreateItemMaterial(this, FLinearColor(0.85f, 0.12f, 0.12f), 0.3f, 0.0f));
-		}
-		if (SubMeshComponent2) SubMeshComponent2->SetVisibility(false);
-		if (SubMeshComponent3) SubMeshComponent3->SetVisibility(false);
-	}
-	else
-	{
-		// 默认通用物品外观 (标准原型立方体)
-		if (CubeMesh) MeshComponent->SetStaticMesh(CubeMesh);
-		MeshComponent->SetWorldScale3D(FVector(0.35f, 0.35f, 0.35f));
-
-		FLinearColor Color = bIsStolen ? FLinearColor(0.95f, 0.15f, 0.15f) : FLinearColor(0.2f, 0.75f, 1.0f);
-		MeshComponent->SetMaterial(0, CreateItemMaterial(this, Color, 0.5f, 0.1f));
-		if (SubMeshComponent1) SubMeshComponent1->SetVisibility(false);
-		if (SubMeshComponent2) SubMeshComponent2->SetVisibility(false);
-		if (SubMeshComponent3) SubMeshComponent3->SetVisibility(false);
-	}
+	MeshComponent->SetWorldScale3D(FVector(0.35f, 0.35f, 0.35f));
+	const FLinearColor FallbackColor = bIsStolen ? FLinearColor(0.95f, 0.15f, 0.15f) : FLinearColor(0.2f, 0.75f, 1.0f);
+	MeshComponent->SetMaterial(0, CreateItemMaterial(this, FallbackColor, 0.5f, 0.1f));
+	if (SubMeshComponent1) { SubMeshComponent1->SetVisibility(false); }
+	if (SubMeshComponent2) { SubMeshComponent2->SetVisibility(false); }
+	if (SubMeshComponent3) { SubMeshComponent3->SetVisibility(false); }
 }
 
 void ACWItemActor::Tick(float DeltaSeconds)

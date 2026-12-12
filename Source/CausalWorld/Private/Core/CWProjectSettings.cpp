@@ -4,6 +4,8 @@
 #include "Core/CWLog.h"
 #include "Character/CWCharacterAnimSetDataAsset.h"
 #include "UI/CWUIKitRegistryDataAsset.h"
+#include "Interaction/CWInteractableVisualDataAsset.h"
+#include "Inventory/CWItemVisualDataAsset.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/HUD.h"
@@ -193,4 +195,34 @@ FString UCWProjectSettings::GetUIKitRootPackagePath() const
 	// 未配置时返回空串：素材解析会自然失败并回退到 Canvas 程序绘制（无损降级），
 	// 避免在 C++ 里再写一份资产包路径默认值。
 	return Root;
+}
+
+const UCWInteractableVisualDataAsset* UCWProjectSettings::ResolveInteractableVisual() const
+{
+	if (InteractableVisualRegistry.IsNull())
+	{
+		return nullptr;
+	}
+	if (const UCWInteractableVisualDataAsset* Loaded = InteractableVisualRegistry.LoadSynchronous())
+	{
+		return Loaded;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] InteractableVisualRegistry=%s 加载失败，交互物将使用通用占位外观。"),
+		*InteractableVisualRegistry.ToString());
+	return nullptr;
+}
+
+const UCWItemVisualDataAsset* UCWProjectSettings::ResolveItemVisual() const
+{
+	if (ItemVisualRegistry.IsNull())
+	{
+		return nullptr;
+	}
+	if (const UCWItemVisualDataAsset* Loaded = ItemVisualRegistry.LoadSynchronous())
+	{
+		return Loaded;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] ItemVisualRegistry=%s 加载失败，道具将使用通用占位外观。"),
+		*ItemVisualRegistry.ToString());
+	return nullptr;
 }

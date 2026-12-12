@@ -14,6 +14,8 @@ class UStaticMesh;
 class UStringTable;
 class UCWCharacterAnimSetDataAsset;
 class UCWUIKitRegistryDataAsset;
+class UCWInteractableVisualDataAsset;
+class UCWItemVisualDataAsset;
 
 /** @brief 白盒占位几何类型（替代散落在各处的 `/Engine/BasicShapes/*` 硬编码路径） */
 UENUM(BlueprintType)
@@ -73,13 +75,13 @@ public:
 	// L2 数据资产层（Phase 1 落地，当前仅注册槽位，消费方以空指针安全兜底）
 	// ------------------------------------------------------------------
 
-	/** @brief 交互物视觉注册表（Phase 1：UCWInteractableVisualDataAsset / DT_InteractableVisuals） */
+	/** @brief 交互物视觉注册表（DA_InteractableVisuals → DT_InteractableVisuals） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Visuals")
-	TSoftObjectPtr<UDataAsset> InteractableVisualRegistry;
+	TSoftObjectPtr<UCWInteractableVisualDataAsset> InteractableVisualRegistry;
 
-	/** @brief 道具视觉注册表（Phase 1：UCWItemVisualDataAsset / DT_ItemVisuals） */
+	/** @brief 道具视觉注册表（DA_ItemVisuals → DT_ItemVisuals） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Visuals")
-	TSoftObjectPtr<UDataAsset> ItemVisualRegistry;
+	TSoftObjectPtr<UCWItemVisualDataAsset> ItemVisualRegistry;
 
 	/** @brief NPC 视觉档案表（Phase 1：UCWNPCVisualProfileDataAsset） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Visuals")
@@ -185,6 +187,12 @@ public:
 
 	/** @brief 解析 UI 素材语义注册表（未配置/加载失败返回 nullptr，调用方退回内置兜底） */
 	const UCWUIKitRegistryDataAsset* ResolveUIKitRegistry() const;
+
+	/** @brief 解析交互物视觉注册表（未配置/加载失败返回 nullptr → 极简通用占位） */
+	const UCWInteractableVisualDataAsset* ResolveInteractableVisual() const;
+
+	/** @brief 解析道具视觉注册表（未配置/加载失败返回 nullptr → 极简通用占位） */
+	const UCWItemVisualDataAsset* ResolveItemVisual() const;
 
 	/** @brief 取 2D 素材包根路径（保证非空，末尾无斜杠） */
 	FString GetUIKitRootPackagePath() const;
