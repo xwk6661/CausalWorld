@@ -21,7 +21,6 @@ public:
 	static void CloseLooting(ACWHUD* HUD);
 	static void LootItem(ACWHUD* HUD, int32 ItemIndex);
 	static void LootAllItems(ACWHUD* HUD);
-	static void DrawLootingModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 
 	/** @brief 供 UMG 渲染层复用的搜刮目标解析（标题/空态/容器 ID）。 */
 	static bool GetLootingTargetInfo(ACWHUD* HUD, FName& OutContainerID, FString& OutHeaderTitle,
@@ -32,5 +31,4 @@ public:
 	static void ClosePickpocketing(ACWHUD* HUD);
 	static void StealItem(ACWHUD* HUD, int32 ItemIndex);
 	static void PlantItem(ACWHUD* HUD, int32 PlayerInvIndex);
-	static void DrawPickpocketingModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 };

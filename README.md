@@ -2,7 +2,7 @@
 
 > **项目定位**：基于 **Unreal Engine 5.6 C++** 的**v4.1 R2 动态任务网络驱动的开放世界网状叙事框架**——以 `UCWQuestWebSubsystem`（组内 AND / 组间 OR 封闭谓词图谱）为核心中枢，结合**数据驱动世界内容包**（`MirehavenAbbey.json` / `BlackRiverTrade.json`）、**双核硬隔离异步 LLM 管线**（管线 A 任务分支推演 `UCWQuestArbiterService` + 管线 B 零上帝视角社交策略 `UCWNPCStrategyService`）与四维确定性门禁（D1 时序 / D2 物理真值 / D3 硬约束与值级认识论锚定 `REJECT_EPISTEMIC_UNANCHORED` / D4 可达性编译）、**三层记忆 + 确定性 HTN 与有界计划栈**及 **空间分区与距离 Tick 降频**。
 >
-> **工程基准**：UE 5.6 C++ ／ Windows PC Standalone ／ 单机。**规模**：`105 .h + 97 .cpp + 3 .cs`（共 205 文件，63,706 行，其中非空 55,756 行）。
+> **工程基准**：UE 5.6 C++ ／ Windows PC Standalone ／ 单机（含独立 `CausalWorldEditor` 编辑器模块）。**规模**：`125 .h + 124 .cpp + 4 .cs + 1 .inl`（共 254 文件，73,551 行，其中非空 64,602 行）。
 >
 > **定位边界（重要）**：**未实装**网络同步层（0 行 `Replication`/`RPC`），**无**自建音频资产，仍无独立打包产物 / CI（通过 `-nullrhi` 无头回归 + 探针脚本验收）。详见 [八、明确没做什么](#八明确没做什么)。
 
@@ -146,7 +146,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 | :--- | :--- | :--- |
 | D7 | 打包产物与 CI | 当前验收以无头回归 + 探针实机脚本为准，尚无自动化 CI 打包流水线 |
 | D8 | 音频资产 | 保持无自有音频资产定位（0 `.wav`/`.cue`） |
-| — | 轻量 Canvas 对话 HUD | `CWHUDDialogueOverlay` 继续使用轻量级 Canvas（按 R2 裁定不迁全量 UMG） |
+| — | 全量 UMG 化与 Canvas 清零 | Phase 3 UMG 常驻 HUD 与全模态已收口（`UCWHUDRootWidget` 按界面域拆分），旧 Canvas 立即模式绘制已清零（架构护栏第 7 门 578 → 0） |
 
 ---
 

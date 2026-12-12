@@ -429,9 +429,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|CharacterSheet")
 	void CloseCharacterSheet();
 
-	/** @brief 绘制独立商业化 RPG 角色档案模态界面 */
-	void DrawCharacterSheetModal(float ScreenWidth, float ScreenHeight);
-
 	/** @brief 获取角色属性面板是否开启 */
 	UFUNCTION(BlueprintPure, Category = "CW|CharacterSheet")
 	bool IsCharacterSheetOpen() const { return bIsCharacterSheetActive; }
@@ -639,21 +636,6 @@ public:
 		UFont* InFont = nullptr);
 
 private:
-	void DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc);
-	void DrawCrosshair(float CenterX, float CenterY);
-	void DrawInteractionPrompt(float CenterX, float CenterY);
-	void DrawControlsHelp(float ScreenWidth, float ScreenHeight);
-	void DrawSituationWidget(float ScreenWidth, float ScreenHeight);
-	void DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight);
-	void DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight);
-	void DrawLootingModal(float ScreenWidth, float ScreenHeight);
-	void DrawPauseMenuModal(float ScreenWidth, float ScreenHeight);
-	void DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight);
-	void DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight);
-	void DrawPickpocketingModal(float ScreenWidth, float ScreenHeight);
-	void DrawStealthReticle(float CenterX, float CenterY);
-	void DrawCombatHUD(float ScreenWidth, float ScreenHeight);
-	void DrawNotifications(float CenterX, float TopY);
 
 	float HitMarkerTimer = 0.0f;
 	TArray<FCWFloatingDamage> ActiveFloatingDamages;
@@ -733,7 +715,6 @@ private:
 	FBox2D DocumentCloseButtonRect;
 	bool bDocumentCloseHovered = false;
 
-	void DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight);
 
 	// 搜刮交互命中包围盒
 	TArray<FBox2D> LootItemButtonRects;
