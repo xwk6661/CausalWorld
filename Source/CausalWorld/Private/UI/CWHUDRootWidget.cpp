@@ -207,7 +207,8 @@ UCanvasPanelSlot* UCWHUDRootWidget::AddToCanvas(UWidget* Child, const FAnchors& 
 	return AddToPanel(HUDLayer, Child, Anchors, Alignment, Position, Size, bAutoSize);
 }
 
-bool UCWHUDRootWidget::ApplyTextureOrTint(UImage* Image, FName AssetId, const FLinearColor& FallbackTint, bool bNineSlice)
+bool UCWHUDRootWidget::ApplyTextureOrTint(UImage* Image, FName AssetId, const FLinearColor& FallbackTint,
+	bool bNineSlice, float MaxCornerPx)
 {
 	if (!Image)
 	{
@@ -226,36 +227,19 @@ bool UCWHUDRootWidget::ApplyTextureOrTint(UImage* Image, FName AssetId, const FL
 		FSlateBrush Brush;
 		Brush.SetResourceObject(WhiteTexture);
 		Brush.DrawAs = ESlateBrushDrawType::Image;
+		Brush.ImageType = ESlateBrushImageType::FullColor;
 		Brush.ImageSize = FVector2D(1.0f, 1.0f);
 		Brush.TintColor = FSlateColor(FallbackTint);
 		Image->SetBrush(Brush);
 		return false;
 	}
 
-	const float TexW = static_cast<float>(FMath::Max(1, Texture->GetSizeX()));
-	const float TexH = static_cast<float>(FMath::Max(1, Texture->GetSizeY()));
-
-	FSlateBrush Brush;
-	Brush.SetResourceObject(Texture);
-	Brush.ImageSize = FVector2D(TexW, TexH);
-	Brush.TintColor = FSlateColor(CWUITheme::SpriteNormal);
-
-	FVector4 Margins;
-	if (bNineSlice && Kit && Kit->GetNineSlice(AssetId, Margins))
-	{
-		Brush.DrawAs = ESlateBrushDrawType::Box;
-		Brush.Margin = FMargin(Margins.X / TexW, Margins.Y / TexH, Margins.Z / TexW, Margins.W / TexH);
-	}
-	else
-	{
-		Brush.DrawAs = ESlateBrushDrawType::Image;
-	}
-	Image->SetBrush(Brush);
+	Image->SetBrush(MakeAssetBrush(AssetId, FallbackTint, bNineSlice, CWUITheme::SpriteNormal, MaxCornerPx));
 	return true;
 }
 
 FSlateBrush UCWHUDRootWidget::MakeAssetBrush(FName AssetId, const FLinearColor& FallbackTint,
-	bool bNineSlice, const FLinearColor& AssetTint) const
+	bool bNineSlice, const FLinearColor& AssetTint, float MaxCornerPx) const
 {
 	FSlateBrush Brush;
 	UTexture2D* Texture = nullptr;
@@ -269,6 +253,7 @@ FSlateBrush UCWHUDRootWidget::MakeAssetBrush(FName AssetId, const FLinearColor& 
 	{
 		Brush.SetResourceObject(WhiteTexture);
 		Brush.DrawAs = ESlateBrushDrawType::Image;
+		Brush.ImageType = ESlateBrushImageType::FullColor;
 		Brush.ImageSize = FVector2D(1.0f, 1.0f);
 		Brush.TintColor = FSlateColor(FallbackTint);
 		return Brush;
@@ -277,6 +262,9 @@ FSlateBrush UCWHUDRootWidget::MakeAssetBrush(FName AssetId, const FLinearColor& 
 	const float TexW = static_cast<float>(FMath::Max(1, Texture->GetSizeX()));
 	const float TexH = static_cast<float>(FMath::Max(1, Texture->GetSizeY()));
 	Brush.SetResourceObject(Texture);
+	Brush.ImageType = ESlateBrushImageType::FullColor;
+	Brush.Tiling = ESlateBrushTileType::NoTile;
+	Brush.Mirroring = ESlateBrushMirrorType::NoMirror;
 	Brush.ImageSize = FVector2D(TexW, TexH);
 	Brush.TintColor = FSlateColor(AssetTint);
 
@@ -284,7 +272,18 @@ FSlateBrush UCWHUDRootWidget::MakeAssetBrush(FName AssetId, const FLinearColor& 
 	if (bNineSlice && Kit && Kit->GetNineSlice(AssetId, Margins))
 	{
 		Brush.DrawAs = ESlateBrushDrawType::Box;
-		Brush.Margin = FMargin(Margins.X / TexW, Margins.Y / TexH, Margins.Z / TexW, Margins.W / TexH);
+		const float UvL = FMath::Clamp(Margins.X / TexW, 0.0f, 0.45f);
+		const float UvT = FMath::Clamp(Margins.Y / TexH, 0.0f, 0.45f);
+		const float UvR = FMath::Clamp(Margins.Z / TexW, 0.0f, 0.45f);
+		const float UvB = FMath::Clamp(Margins.W / TexH, 0.0f, 0.45f);
+		Brush.Margin = FMargin(UvL, UvT, UvR, UvB);
+
+		const float MaxMarginSrc = FMath::Max(FMath::Max(Margins.X, Margins.Z), FMath::Max(Margins.Y, Margins.W));
+		if (MaxCornerPx > 0.0f && MaxMarginSrc > MaxCornerPx)
+		{
+			const float CornerScale = MaxCornerPx / MaxMarginSrc;
+			Brush.ImageSize = FVector2D(FMath::Max(1.0f, TexW * CornerScale), FMath::Max(1.0f, TexH * CornerScale));
+		}
 	}
 	else
 	{
@@ -298,17 +297,18 @@ UButton* UCWHUDRootWidget::MakeButton(const TCHAR* Name, FName NormalAssetId, FN
 	const FLinearColor& NormalAssetTint, const FLinearColor& HoverAssetTint)
 {
 	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
+	const float CornerCap = bNineSlice ? CWUITheme::BtnMaxCornerPx : 0.0f;
 	FButtonStyle Style;
-	Style.SetNormal(MakeAssetBrush(NormalAssetId, FallbackNormal, bNineSlice, NormalAssetTint));
-	Style.SetHovered(MakeAssetBrush(HoverAssetId, FallbackHovered, bNineSlice, HoverAssetTint));
-	Style.SetPressed(MakeAssetBrush(HoverAssetId, FallbackHovered, bNineSlice, HoverAssetTint));
-	Style.SetDisabled(MakeAssetBrush(NormalAssetId, FallbackNormal, bNineSlice, NormalAssetTint));
+	Style.SetNormal(MakeAssetBrush(NormalAssetId, FallbackNormal, bNineSlice, NormalAssetTint, CornerCap));
+	Style.SetHovered(MakeAssetBrush(HoverAssetId, FallbackHovered, bNineSlice, HoverAssetTint, CornerCap));
+	Style.SetPressed(MakeAssetBrush(HoverAssetId, FallbackHovered, bNineSlice, HoverAssetTint, CornerCap));
+	Style.SetDisabled(MakeAssetBrush(NormalAssetId, FallbackNormal, bNineSlice, NormalAssetTint, CornerCap));
 	Style.SetNormalPadding(FMargin(0.0f));
 	Style.SetPressedPadding(FMargin(0.0f));
 	Button->SetStyle(Style);
 	Button->SetClickMethod(EButtonClickMethod::MouseDown);
 	Button->SetBackgroundColor(FLinearColor::White);
-	Button->SetVisibility(ESlateVisibility::Collapsed);
+	Button->SetVisibility(ESlateVisibility::Visible);
 	return Button;
 }
 
@@ -507,8 +507,8 @@ void UCWHUDRootWidget::BuildQuestLog()
 			Obj.Text = MakeText(*FString::Printf(TEXT("QuestLogObjText_%d_%d"), RowIndex, ObjIndex),
 				12, CWUITheme::TextPrimary);
 			Obj.Text->SetClipping(EWidgetClipping::ClipToBounds);
-			AddToPanel(Row.Canvas, Obj.Text, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-				FVector2D(0.0f, 0.0f), FVector2D(46.0f, 0.0f), FVector2D(-58.0f, 18.0f));
+			AddToPanel(Row.Canvas, Obj.Text, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+				FVector2D(0.0f, 0.0f), FVector2D(46.0f, 0.0f), FVector2D(400.0f, 18.0f));
 			Row.Objectives.Add(Obj);
 		}
 
@@ -706,8 +706,8 @@ void UCWHUDRootWidget::BuildDialogue()
 			16, FLinearColor(0.95f, 0.96f, 0.98f));
 		Choice.ChoiceText->SetClipping(EWidgetClipping::ClipToBounds);
 		Choice.ChoiceText->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
-		AddToPanel(Choice.ContentCanvas, Choice.ChoiceText, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-			FVector2D(0.0f, 0.0f), FVector2D(54.0f, 9.0f), FVector2D(-200.0f, 26.0f));
+		AddToPanel(Choice.ContentCanvas, Choice.ChoiceText, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+			FVector2D(0.0f, 0.0f), FVector2D(54.0f, 9.0f), FVector2D(560.0f, 26.0f));
 
 		Choice.TagPill = MakeBorder(*FString::Printf(TEXT("DialogueChoiceTagPill_%d"), ChoiceIndex),
 			CWUITheme::ObsidianPanelBg, FMargin(8.0f, 2.0f));
@@ -800,15 +800,17 @@ void UCWHUDRootWidget::BuildDialogue()
 
 		Row.Speaker = MakeText(*FString::Printf(TEXT("DialogueHistorySpeaker_%d"), RowIndex), 11,
 			FLinearColor(0.55f, 0.85f, 0.98f));
+		Row.Speaker->SetClipping(EWidgetClipping::ClipToBounds);
+		Row.Speaker->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 		AddToPanel(Row.Root, Row.Speaker, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
-			FVector2D(0.0f, 0.0f), FVector2D(16.0f, 0.0f), FVector2D(110.0f, 20.0f));
+			FVector2D(0.0f, 0.0f), FVector2D(16.0f, 0.0f), FVector2D(148.0f, 20.0f));
 
 		Row.Line = MakeText(*FString::Printf(TEXT("DialogueHistoryLine_%d"), RowIndex), 12,
 			FLinearColor(0.88f, 0.91f, 0.96f));
 		Row.Line->SetAutoWrapText(true);
 		Row.Line->SetClipping(EWidgetClipping::ClipToBounds);
 		AddToPanel(Row.Root, Row.Line, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-			FVector2D(0.0f, 0.0f), FVector2D(128.0f, 0.0f), FVector2D(-148.0f, 40.0f));
+			FVector2D(0.0f, 0.0f), FVector2D(168.0f, 0.0f), FVector2D(20.0f, 40.0f));
 
 		Row.Divider = MakeImage(*FString::Printf(TEXT("DialogueHistoryDivider_%d"), RowIndex),
 			FLinearColor(0.22f, 0.26f, 0.34f, 0.6f));
@@ -1214,8 +1216,8 @@ void UCWHUDRootWidget::BuildPauseMenu()
 		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 35.0f), FVector2D(180.0f, 30.0f));
 
 	PauseSummary = MakeText(TEXT("PauseSummary"), 12, CWUITheme::TextSecondary);
-	AddToPanel(PausePanel, PauseSummary, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-		FVector2D(0.0f, 0.0f), FVector2D(42.0f, 90.0f), FVector2D(-84.0f, 22.0f));
+	AddToPanel(PausePanel, PauseSummary, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+		FVector2D(0.0f, 0.0f), FVector2D(42.0f, 90.0f), FVector2D(384.0f, 22.0f));
 
 	const TCHAR* ButtonLabels[] = {
 		TEXT("继续游戏"),
@@ -1265,8 +1267,8 @@ void UCWHUDRootWidget::BuildPauseMenu()
 	PauseFooter = MakeText(TEXT("PauseFooter"), 11, CWUITheme::TextSecondary);
 	PauseFooter->SetText(FText::FromString(TEXT("按 [Esc] 返回游戏")));
 	PauseFooter->SetJustification(ETextJustify::Center);
-	AddToPanel(PausePanel, PauseFooter, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 540.0f), FVector2D(0.0f, 20.0f));
+	AddToPanel(PausePanel, PauseFooter, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+		FVector2D(0.0f, 0.0f), FVector2D(42.0f, 540.0f), FVector2D(384.0f, 20.0f));
 }
 
 void UCWHUDRootWidget::BuildSaveBrowser()
@@ -1325,8 +1327,8 @@ void UCWHUDRootWidget::BuildSaveBrowser()
 	SaveSubtitle = MakeText(TEXT("SaveSubtitle"), 10, CWUITheme::TextMuted);
 	SaveSubtitle->SetText(FText::FromString(TEXT("选择存档槽位覆盖，或新建存档")));
 	SaveSubtitle->SetJustification(ETextJustify::Right);
-	AddToPanel(SavePanel, SaveSubtitle, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-		FVector2D(0.0f, 0.0f), FVector2D(-80.0f, 44.0f), FVector2D(360.0f, 20.0f));
+	AddToPanel(SavePanel, SaveSubtitle, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+		FVector2D(0.0f, 0.0f), FVector2D(280.0f, 44.0f), FVector2D(360.0f, 20.0f));
 
 	SaveNewButton = MakeButton(TEXT("SaveNewButton"),
 		TEXT("UI_Btn_PrimaryNormal"), TEXT("UI_Btn_PrimaryHover"),
@@ -1407,8 +1409,8 @@ void UCWHUDRootWidget::BuildSaveBrowser()
 	SaveEmpty->SetText(FText::FromString(TEXT("暂无存档记录，点击上方【+ 建立新存档槽位】创建")));
 	SaveEmpty->SetVisibility(ESlateVisibility::Collapsed);
 	SaveEmpty->SetJustification(ETextJustify::Center);
-	AddToPanel(SavePanel, SaveEmpty, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 160.0f), FVector2D(0.0f, 24.0f));
+	AddToPanel(SavePanel, SaveEmpty, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+		FVector2D(0.0f, 0.0f), FVector2D(40.0f, 160.0f), FVector2D(640.0f, 24.0f));
 
 	SaveBackButton = MakeButton(TEXT("SaveBackButton"),
 		TEXT("UI_Btn_PrimaryNormal"), TEXT("UI_Btn_PrimaryHover"),
@@ -1477,8 +1479,8 @@ void UCWHUDRootWidget::BuildLoadBrowser()
 	LoadSubtitle = MakeText(TEXT("LoadSubtitle"), 10, CWUITheme::TextMuted);
 	LoadSubtitle->SetText(FText::FromString(TEXT("选择存档槽位读取或删除")));
 	LoadSubtitle->SetJustification(ETextJustify::Right);
-	AddToPanel(LoadPanel, LoadSubtitle, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-		FVector2D(0.0f, 0.0f), FVector2D(-80.0f, 44.0f), FVector2D(360.0f, 20.0f));
+	AddToPanel(LoadPanel, LoadSubtitle, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+		FVector2D(0.0f, 0.0f), FVector2D(280.0f, 44.0f), FVector2D(360.0f, 20.0f));
 
 	LoadRows.Reserve(6);
 	for (int32 RowIndex = 0; RowIndex < 6; ++RowIndex)
@@ -1569,8 +1571,8 @@ void UCWHUDRootWidget::BuildLoadBrowser()
 	LoadEmpty->SetText(FText::FromString(TEXT("未找到任何存档文件，请先在游戏中或暂停菜单中保存")));
 	LoadEmpty->SetVisibility(ESlateVisibility::Collapsed);
 	LoadEmpty->SetJustification(ETextJustify::Center);
-	AddToPanel(LoadPanel, LoadEmpty, FAnchors(0.0f, 0.0f, 1.0f, 0.0f),
-		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 160.0f), FVector2D(0.0f, 24.0f));
+	AddToPanel(LoadPanel, LoadEmpty, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
+		FVector2D(0.0f, 0.0f), FVector2D(40.0f, 160.0f), FVector2D(640.0f, 24.0f));
 
 	LoadBackButton = MakeButton(TEXT("LoadBackButton"),
 		TEXT("UI_Btn_PrimaryNormal"), TEXT("UI_Btn_PrimaryHover"),

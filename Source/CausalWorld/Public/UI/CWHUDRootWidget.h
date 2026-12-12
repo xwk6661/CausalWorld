@@ -471,9 +471,10 @@ private:
 		const FVector2D& Position, const FVector2D& Size, bool bAutoSize = false);
 	UCanvasPanelSlot* AddToPanel(UCanvasPanel* Parent, UWidget* Child, const FAnchors& Anchors,
 		const FVector2D& Alignment, const FVector2D& Position, const FVector2D& Size, bool bAutoSize = false);
-	bool ApplyTextureOrTint(UImage* Image, FName AssetId, const FLinearColor& FallbackTint, bool bNineSlice = false);
+	bool ApplyTextureOrTint(UImage* Image, FName AssetId, const FLinearColor& FallbackTint, bool bNineSlice = false,
+		float MaxCornerPx = 0.0f);
 	FSlateBrush MakeAssetBrush(FName AssetId, const FLinearColor& FallbackTint, bool bNineSlice = false,
-		const FLinearColor& AssetTint = FLinearColor::White) const;
+		const FLinearColor& AssetTint = FLinearColor::White, float MaxCornerPx = 0.0f) const;
 	UButton* MakeButton(const TCHAR* Name, FName NormalAssetId, FName HoverAssetId,
 		const FLinearColor& FallbackNormal, const FLinearColor& FallbackHovered, bool bNineSlice = false,
 		const FLinearColor& NormalAssetTint = FLinearColor::White,
