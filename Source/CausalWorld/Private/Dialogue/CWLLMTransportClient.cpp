@@ -4,7 +4,10 @@
 #include "Core/CWLog.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Async/Async.h"
+#include "HAL/CriticalSection.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/ScopeLock.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -21,12 +24,26 @@ void UCWLLMTransportClient::WriteInteractionTrace(const FString& Entry)
 	const FString TraceLogFilePath = FPaths::ProjectSavedDir() / TEXT("Logs/AI_Interactions.log");
 	const FString Timestamp = FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S"));
 	const FString Block = FString::Printf(TEXT("[%s] %s\n"), *Timestamp, *Entry);
-	FFileHelper::SaveStringToFile(
-		Block,
-		*TraceLogFilePath,
-		FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
-		&IFileManager::Get(),
-		FILEWRITE_Append);
+
+	auto WriteBlockToDisk = [TraceLogFilePath, Block]()
+	{
+		static FCriticalSection TraceLogMutex;
+		FScopeLock Lock(&TraceLogMutex);
+		FFileHelper::SaveStringToFile(
+			Block,
+			*TraceLogFilePath,
+			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+			&IFileManager::Get(),
+			FILEWRITE_Append);
+	};
+
+	if (IsEngineExitRequested() || !GIsRunning)
+	{
+		WriteBlockToDisk();
+		return;
+	}
+
+	Async(EAsyncExecution::ThreadPool, MoveTemp(WriteBlockToDisk));
 }
 
 void UCWLLMTransportClient::EnsureConfigLoaded(bool bForceReload)
