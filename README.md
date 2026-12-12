@@ -169,7 +169,7 @@ Run_Minimal_Sandbox.bat      :: L_MinimalSandbox 数据驱动最小接入示例
 写在这里，免得被误读或被面试官当作漏洞突袭：
 
 * **无网络同步层**：0 行 `Replication` / RPC。单写者核在设计上不依赖渲染，但**未做**任何 DS 下沉验证。
-* **无后台工作线程**：0 处 `AsyncTask` / `FRunnable` / `ParallelFor`。异步性来自 `IHttpRequest` 自身的后台 I/O 线程，回调与 JSON 解析均在 GameThread。**不宣称"推理跑在 TaskGraph"**。
+* **无后台推理工作线程**：AI 异步性来自 `IHttpRequest` 后台 I/O 线程，回调、JSON 解析与状态写入均严格在 GameThread（仅 `AI_Interactions.log` 追踪落盘使用独立串行后台队列并在退出前同步刷盘）。**不宣称"推理跑在 TaskGraph"**。
 * **无因果推断**：项目名中的"因果"指事件因果链（事件流 + 事实库 + 信念切片），**不含**因果图、do-calculus、反事实查询。
 * **美术仅限 2D 层**：《黑河商路》2D 素材（16 张 2D 合图 → 184 件切图：149 件 UI + 35 张无缝材质）已切图、导入并接入画布 HUD 与 35 个白盒材质实例
   （见 [06_2D素材切图与HUD接入](docs/B_工程规约/专项_黑河商路扩容实施/06_2D素材切图与HUD接入.md)）；**3D 仍为白盒 + 官方 Manny 素体**，
