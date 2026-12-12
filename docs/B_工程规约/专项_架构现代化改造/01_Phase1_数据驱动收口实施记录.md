@@ -106,10 +106,67 @@
 
 ---
 
-## 五、批次 B / C 待办（方案 §3.3 剩余项）
+---
+
+## 六、批次 B1：UI 素材语义注册表（2026-12-12，已验收）
+
+### 6.1 解决什么问题
+
+`CWUIKitMap.h`（185 行）是典型的"伪零硬编码"：内容包核心词表虽已 `HARDCODE_ZERO_OK`，但 UI 映射层仍按
+**派系 ID / 单字徽章 / 中文标题子串 / 中文区域名子串** 硬编码 asset id。新增任意内容包（新派系、新区域、新文书）
+都必须改这个头文件并重编译。同时 `UCWUIKitSubsystem::MakePackagePath` 里写死了素材包根路径。
+
+### 6.2 交付物
+
+| # | 交付物 | 位置 |
+| :--- | :--- | :--- |
+| 1 | `FCWUIKitAliasRow`（Domain / Key / AssetId / Priority） | `Public/UI/CWUIKitRegistryDataAsset.h` |
+| 2 | `UCWUIKitRegistryDataAsset`（AliasTable + AssetTable 槽位，精确/关键词两种解析） | 同上 + `Private/UI/CWUIKitRegistryDataAsset.cpp` |
+| 3 | `CWUIKitMap` 全量改为注册表查询（16 个函数签名不变，8 个 Overlay 零改动） | `Public/UI/CWUIKitMap.h` + 新增 `Private/UI/CWUIKitMap.cpp` |
+| 4 | 素材包根路径配置化 `UIKitRootPackagePath`（默认在 ini） | `UCWProjectSettings` |
+| 5 | 别名表真源与迁移脚本 | `Scripts/data/uikit_aliases.csv`（63 行）+ `Scripts/migrate_uikit_registry.py` |
+| 6 | 语义等价性验收探针与脚本 | `CausalWorldEditor/CWUIKitProbeLibrary` + `Scripts/verify_uikit_registry.py` |
+
+### 6.3 设计要点
+
+- **语义域**：`Faction` / `FactionBadgeChar` / `Emotion` / `ParchmentItem` / `ParchmentTitle` / `ParchmentNotice` / `Landmark` / `Attribute` / `Skill` / `Vital`。
+- **关键词匹配有优先级**：`ParchmentTitle`、`Landmark` 域按 `Priority` 升序做子串命中，**完全复刻**旧 `if/else` 链的判定顺序（如"哨卡"先于"LordCheckpoint"、"药"先于"码头"），这是等价性验收能 0 差异的关键。
+- **命名约定保留**：`Portrait_<NPCID>`、`UI_Quest_<QuestID>`、`ItemId 即 IconId`、`POIID 即 IconId` 这类**纯公式**仍走代码；凡公式生成前先查表，允许美术用一行数据覆盖特例。
+- **无损降级**：注册表缺失 / 表为空 / 未命中 → 返回改造前的同一兜底常量（`UI_Fac_Neutral`、`Doc_BoardDecree`、`UI_Save_SouthFerry`、`UI_Emo_Calm`）。
+
+### 6.4 验收证据（无需截图）
+
+`Scripts/verify_uikit_registry.py` 在无头编辑器中把**改造前的硬编码逻辑**复刻为期望值，
+逐条与运行时探针（ini → `DA_UIKitRegistry` → `DT_UIKitAliases` → C++ 查询）比对：
+
+```
+IsUIKitRegistryReady = True
+AliasRowCount        = 63
+检查用例数 = 68           （含全部键、默认分支与未知输入）
+不一致数   = 0
+结论 = PASS
+```
+
+| 门 | 批次 A 后 | 批次 B1 后 |
+| :--- | :--- | :--- |
+| [4] 硬编码资产路径 | 48 | **47** |
+| [5] 同步资产加载 | 33 | 33 |
+| 无头回归 | 8 套 PASS | 8 套 PASS（tes_features/step2/step3/wp05/wp06/wp07/wp09/wp10） |
+
+> 门禁只降 1 是因为 `CWUIKitMap.h` 里的 asset id 本来就不是包路径字面量（这正是"伪零硬编码"的含义：**审计脚本量不出来，但架构上是债**）。本批次真正的收益是"新增内容包零 C++ 改动"，由 63 行数据表承载。
+
+### 6.5 后续（批次 B2）
+
+`UCWItemVisualDataAsset` / `UCWInteractableVisualDataAsset`（对应 `CWItemActor::ApplyStyle` 与
+`CWInteractableVisualLibrary::ApplyVisualStyling` 的 13 处硬编码几何/颜色）——这一批会动**实体外观**，
+必须配合 `Run_BlackRiver_Probe.bat` 的 8 机位截图做视觉核验（本机无头无法出图）。
+
+---
+
+## 七、批次 B2 / C / D 待办（方案 §3.3 剩余项）
 
 | 批次 | 范围 | 关键交付物 | 预估门禁收益 |
 | :--- | :--- | :--- | :--- |
-| B | 道具与交互物视觉、UIKit 注册表 | `UCWItemVisualDataAsset` / `UCWInteractableVisualDataAsset` / `UCWUIKitRegistryDataAsset` + `DT_*` 与迁移脚本；`CWItemActor::ApplyStyle`、`CWInteractableVisualLibrary::ApplyVisualStyling`、`CWUIKitMap.h`、`CWUIKitSubsystem` 路径模板 | 路径门 48 → ~30；并清掉"伪零硬编码"语义映射 |
+| B2 | 道具与交互物外观 | `UCWItemVisualDataAsset` / `UCWInteractableVisualDataAsset` + `DT_ItemVisuals` / `DT_InteractableVisuals`；改造 `CWItemActor::ApplyStyle`、`CWInteractableVisualLibrary::ApplyVisualStyling` | 路径门 47 → ~30；需 8 机位截图核验 |
 | C | 战斗/移动数值、NPC 视觉档案、文案 StringTable | `UCWCombatTuningDataAsset` / `UCWLocomotionConfigDataAsset` / `UCWNPCVisualProfileDataAsset` + `ST_CausalWorld_UI` | 路径门 → 0；数值可在编辑器调 |
 | D | 动画 Phase 2 前置 | `UCWGestureLibraryDataAsset` + `UCWGestureComponent`（替换 `PlayGesture` 14 路分支）、`ALI_CWLocomotion` + 4 个 Linked Layer | 手势路径清零，蒙太奇 Hack 退场 |

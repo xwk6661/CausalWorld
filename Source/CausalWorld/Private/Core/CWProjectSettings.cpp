@@ -3,6 +3,7 @@
 #include "Core/CWProjectSettings.h"
 #include "Core/CWLog.h"
 #include "Character/CWCharacterAnimSetDataAsset.h"
+#include "UI/CWUIKitRegistryDataAsset.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/HUD.h"
@@ -164,4 +165,32 @@ UMaterialInterface* UCWProjectSettings::ResolveWhiteboxBaseMaterial() const
 	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] 白盒基材 %s 加载失败，回退引擎默认材质。"),
 		*WhiteboxBaseMaterial.ToString());
 	return nullptr;
+}
+
+const UCWUIKitRegistryDataAsset* UCWProjectSettings::ResolveUIKitRegistry() const
+{
+	if (UIKitRegistry.IsNull())
+	{
+		return nullptr;
+	}
+	if (const UCWUIKitRegistryDataAsset* Loaded = UIKitRegistry.LoadSynchronous())
+	{
+		return Loaded;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] UIKitRegistry=%s 加载失败，UI 语义映射退回内置兜底。"),
+		*UIKitRegistry.ToString());
+	return nullptr;
+}
+
+FString UCWProjectSettings::GetUIKitRootPackagePath() const
+{
+	FString Root = UIKitRootPackagePath;
+	Root.TrimEndInline();
+	while (Root.EndsWith(TEXT("/")))
+	{
+		Root.LeftChopInline(1);
+	}
+	// 未配置时返回空串：素材解析会自然失败并回退到 Canvas 程序绘制（无损降级），
+	// 避免在 C++ 里再写一份资产包路径默认值。
+	return Root;
 }

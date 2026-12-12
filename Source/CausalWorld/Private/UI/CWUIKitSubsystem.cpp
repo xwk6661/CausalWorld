@@ -7,6 +7,7 @@
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
 #include "UI/CWUITheme.h"
+#include "Core/CWProjectSettings.h"
 
 namespace CWUIKitCVars
 {
@@ -84,7 +85,11 @@ bool UCWUIKitSubsystem::Knows(FName AssetId) const
 
 FString UCWUIKitSubsystem::MakePackagePath(FName AssetId, FName Folder)
 {
-	return FString::Printf(TEXT("/Game/UI/BlackRiver/%s/%s"), *Folder.ToString(), *AssetId.ToString());
+	// 素材包根路径由 UCWProjectSettings::UIKitRootPackagePath 提供（默认 /Game/UI/BlackRiver），
+	// 迁包 / 多内容包并存时只改配置，不再改 C++。
+	// UCWProjectSettings::Get() 返回 CDO，永远非空
+	const FString Root = UCWProjectSettings::Get()->GetUIKitRootPackagePath();
+	return FString::Printf(TEXT("%s/%s/%s"), *Root, *Folder.ToString(), *AssetId.ToString());
 }
 
 UTexture2D* UCWUIKitSubsystem::Resolve(FName AssetId)

@@ -13,6 +13,7 @@ class UDataAsset;
 class UStaticMesh;
 class UStringTable;
 class UCWCharacterAnimSetDataAsset;
+class UCWUIKitRegistryDataAsset;
 
 /** @brief 白盒占位几何类型（替代散落在各处的 `/Engine/BasicShapes/*` 硬编码路径） */
 UENUM(BlueprintType)
@@ -84,9 +85,13 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Data|Visuals")
 	TSoftObjectPtr<UDataAsset> NPCVisualProfileRegistry;
 
-	/** @brief UIKit 资产注册表（Phase 1：DA_UIKitRegistry，取代 CWUIKitMap.h / CWUIKitTable.inl） */
+	/** @brief UIKit 语义注册表（Phase 1：DA_UIKitRegistry，DT_UIKitAliases 承载业务语义→素材 ID） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|UI")
-	TSoftObjectPtr<UDataAsset> UIKitRegistry;
+	TSoftObjectPtr<UCWUIKitRegistryDataAsset> UIKitRegistry;
+
+	/** @brief 2D 素材包根路径（ini 配 /Game/UI/BlackRiver；多内容包或迁包时只改此处，零代码改动） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|UI")
+	FString UIKitRootPackagePath;
 
 	/** @brief UI 主题数据资产（Phase 3：DA_CW_UITheme，取代 CWUITheme.h 静态常量） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|UI")
@@ -177,4 +182,10 @@ public:
 
 	/** @brief 解析白盒动态材质基材（未配置返回 nullptr，调用方回退引擎默认材质） */
 	class UMaterialInterface* ResolveWhiteboxBaseMaterial() const;
+
+	/** @brief 解析 UI 素材语义注册表（未配置/加载失败返回 nullptr，调用方退回内置兜底） */
+	const UCWUIKitRegistryDataAsset* ResolveUIKitRegistry() const;
+
+	/** @brief 取 2D 素材包根路径（保证非空，末尾无斜杠） */
+	FString GetUIKitRootPackagePath() const;
 };

@@ -3,7 +3,7 @@
   "generated_at": "2026-12-12",
   "gates": {
     "hardcoded_asset_paths": {
-      "count": 48,
+      "count": 47,
       "target": 0,
       "phase": "P1"
     },
