@@ -22,7 +22,4 @@ public:
 	static void OpenLoadGameBrowser(ACWHUD* HUD);
 	static void BackToPauseMainMenu(ACWHUD* HUD);
 	static void RefreshSaveSlotList(ACWHUD* HUD);
-	static void DrawPauseMenuModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
-	static void DrawSaveGameBrowserModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
-	static void DrawLoadGameBrowserModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 };

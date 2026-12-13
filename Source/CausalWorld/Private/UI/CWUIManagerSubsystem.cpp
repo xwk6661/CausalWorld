@@ -21,53 +21,53 @@
 
 namespace CWUMGCVars
 {
-	/** @brief -1 = 跟随 Project Settings；0 = 强制 Canvas；1 = 强制 UMG */
+	/** @brief -1 = 跟随 Project Settings；0 = 隐藏 UMG（调试用）；1 = 强制 UMG */
 	static TAutoConsoleVariable<int32> CVarUseUMG(
 		TEXT("cw.UI.UMG"),
 		-1,
-		TEXT("CausalWorld UMG 常驻 HUD 开关。-1=跟随 Project Settings（默认），0=强制 Canvas 回退，1=强制 UMG。"),
+		TEXT("CausalWorld UMG 常驻 HUD 开关。-1=跟随 Project Settings（默认），0=隐藏 UMG（调试用，旧 Canvas 渲染已退场），1=强制 UMG。"),
 		ECVF_Default);
 
 	/** @brief -1 = 跟随全局 UMG；0 = 任务日志强制 Canvas；1 = 任务日志强制 UMG */
 	static TAutoConsoleVariable<int32> CVarUseUMGQuestLog(
 		TEXT("cw.UI.UMG.QuestLog"),
 		-1,
-		TEXT("CausalWorld 任务日志 UMG 开关。-1=跟随全局（默认），0=强制 Canvas，1=强制 UMG。"),
+		TEXT("CausalWorld 任务日志 UMG 开关。-1=跟随全局（默认），0=隐藏该面板 UMG（调试用），1=强制 UMG。"),
 		ECVF_Default);
 
 	/** @brief -1 = 跟随全局 UMG；0 = 对话/交涉强制 Canvas；1 = 对话/交涉强制 UMG */
 	static TAutoConsoleVariable<int32> CVarUseUMGDialogue(
 		TEXT("cw.UI.UMG.Dialogue"),
 		-1,
-		TEXT("CausalWorld 对话/交涉 UMG 开关。-1=跟随全局（默认），0=强制 Canvas，1=强制 UMG。"),
+		TEXT("CausalWorld 对话/交涉 UMG 开关。-1=跟随全局（默认），0=隐藏该面板 UMG（调试用），1=强制 UMG。"),
 		ECVF_Default);
 
 	/** @brief -1 = 跟随全局 UMG；0 = 搜刮/扒窃强制 Canvas；1 = 强制 UMG */
 	static TAutoConsoleVariable<int32> CVarUseUMGLooting(
 		TEXT("cw.UI.UMG.Looting"),
 		-1,
-		TEXT("CausalWorld 搜刮/扒窃 UMG 开关。-1=跟随全局（默认），0=强制 Canvas，1=强制 UMG。"),
+		TEXT("CausalWorld 搜刮/扒窃 UMG 开关。-1=跟随全局（默认），0=隐藏该面板 UMG（调试用），1=强制 UMG。"),
 		ECVF_Default);
 
 	/** @brief -1 = 跟随全局 UMG；0 = 暂停/存档/读档强制 Canvas；1 = 强制 UMG */
 	static TAutoConsoleVariable<int32> CVarUseUMGPause(
 		TEXT("cw.UI.UMG.Pause"),
 		-1,
-		TEXT("CausalWorld 暂停/存档/读档 UMG 开关。-1=跟随全局（默认），0=强制 Canvas，1=强制 UMG。"),
+		TEXT("CausalWorld 暂停/存档/读档 UMG 开关。-1=跟随全局（默认），0=隐藏该面板 UMG（调试用），1=强制 UMG。"),
 		ECVF_Default);
 
 	/** @brief -1 = 跟随全局 UMG；0 = 背包/文书强制 Canvas；1 = 强制 UMG */
 	static TAutoConsoleVariable<int32> CVarUseUMGInventory(
 		TEXT("cw.UI.UMG.Inventory"),
 		-1,
-		TEXT("CausalWorld 背包/文书 UMG 开关。-1=跟随全局（默认），0=强制 Canvas，1=强制 UMG。"),
+		TEXT("CausalWorld 背包/文书 UMG 开关。-1=跟随全局（默认），0=隐藏该面板 UMG（调试用），1=强制 UMG。"),
 		ECVF_Default);
 
 	/** @brief -1 = 跟随全局 UMG；0 = 角色档案强制 Canvas；1 = 强制 UMG */
 	static TAutoConsoleVariable<int32> CVarUseUMGCharacterSheet(
 		TEXT("cw.UI.UMG.CharacterSheet"),
 		-1,
-		TEXT("CausalWorld 角色档案 UMG 开关。-1=跟随全局（默认），0=强制 Canvas，1=强制 UMG。"),
+		TEXT("CausalWorld 角色档案 UMG 开关。-1=跟随全局（默认），0=隐藏该面板 UMG（调试用），1=强制 UMG。"),
 		ECVF_Default);
 }
 
@@ -176,7 +176,7 @@ UCWHUDRootWidget* UCWUIManagerSubsystem::EnsureHUDWidget(ACWHUD* HUD)
 {
 	if (!IsUMGEnabled())
 	{
-		// 运行时 cw.UI.UMG 0 立即撤下已挂载的 UMG 层，避免与 Canvas 双画。
+		// 运行时 cw.UI.UMG 0 立即撤下已挂载的 UMG 层，用于调试隔离测试（旧 Canvas 绘制已退场）。
 		ReleaseHUDWidget();
 		return nullptr;
 	}

@@ -1,5 +1,15 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+/**
+ * @file CWActionValidator.cpp
+ * @brief 物理交互合法性与盗窃目击判定实现（UCWActionValidator 领域拆分：物理规则层）
+ *
+ * 职责边界：
+ * - ValidateMoveItem：校验容器转移前置条件（世界状态有效、数量为正、非自转移、源容器余量充足）；
+ * - CheckTheft：校验所有权归属与现场目击条件，产出盗窃犯罪通报；
+ * - 管线 B 认知门禁与管线 A 四维任务门禁分别独立位于 CWActionValidatorCognitive.cpp 与 CWActionValidatorQuest.cpp。
+ */
+
 #include "Interaction/CWActionValidator.h"
 #include "Simulation/CWWorldState.h"
 

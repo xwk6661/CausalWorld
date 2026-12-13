@@ -184,7 +184,7 @@ public:
 
 	/** @brief UMG 界面灰度开关（Phase 3：0=沿用 Canvas HUD，1=使用 UMG 层级；逐面板验证后切换） */
 	UPROPERTY(config, EditAnywhere, Category = "Switches|Runtime")
-	bool bUseUMGUI = false;
+	bool bUseUMGUI = true;
 
 	/** @brief 可选：在 UE 编辑器中创建的 UCWHUDRootWidget 蓝图子类（如 WBP_CWHUDRoot），用于可视化替换贴图、调整九宫格边距与主题参数；留空时使用原生 C++ 类 */
 	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")

@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "AI/CWAICombatTactics.h"
 #include "AI/CWAIController.h"
 #include "AI/CWNPCCognitiveComponent.h"
 #include "AI/CWNPCPlannerComponent.h"
@@ -25,7 +26,6 @@
 
 // NPC 类魂战术战斗驱动、状态触发器、Beat 0 沉思遮掩与 Two-Beat 抵达结算
 
-#include "AI/CWAICombatTactics.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWSpatialRegistrySubsystem.h"
 

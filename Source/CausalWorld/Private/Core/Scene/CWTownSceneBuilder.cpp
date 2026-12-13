@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "Core/Scene/CWTownSceneBuilder.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Combat/CWCombatComponent.h"
@@ -48,7 +49,6 @@
 #include "Misc/Paths.h"
 #include "Misc/App.h"
 
-#include "Core/Scene/CWTownSceneBuilder.h"
 #include "Core/CWProjectSettings.h"
 
 static UMaterialInstanceDynamic* CreatePropMaterial(UObject* Outer, const FLinearColor& Color, float Roughness = 0.7f, float Metallic = 0.0f)

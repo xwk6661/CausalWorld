@@ -23,7 +23,6 @@ public:
 	static void CloseDialogue(ACWHUD* HUD);
 	static void ScrollDialogueOptions(ACWHUD* HUD, int32 Delta);
 	static void ExecuteChannelOption(ACWHUD* HUD, int32 OptionIndex);
-	static void DrawDialogueNegotiationModal(ACWHUD* HUD, float ScreenWidth, float ScreenHeight);
 
 	/** @brief 供 UMG 渲染层复用的统一选项排序（与 Canvas 路径同源）。 */
 	static void GetOrderedExecutableChoices(
