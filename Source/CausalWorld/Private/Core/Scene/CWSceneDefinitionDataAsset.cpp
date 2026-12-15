@@ -390,7 +390,7 @@ namespace CWSceneDefJson
 		{
 			for (const auto& P : (*PromptObj)->Values)
 			{
-				Def->LLMSystemPrompts.Add(P.Key, P.Value.IsValid() ? P.Value->AsString() : FString());
+				Def->LLMSystemPrompts.Emplace(P.Key, P.Value.IsValid() ? P.Value->AsString() : FString());
 			}
 		}
 

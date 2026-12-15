@@ -8,7 +8,7 @@ public class CausalWorldTarget : TargetRules
 	public CausalWorldTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Game;
-		DefaultBuildSettings = BuildSettingsVersion.V5;
+		DefaultBuildSettings = BuildSettingsVersion.V8;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
 		bUseAdaptiveUnityBuild = false;
 		bUseUnityBuild = true;

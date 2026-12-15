@@ -9,13 +9,13 @@ setlocal EnableExtensions
 set "FOUND="
 
 for %%R in (
-    "D:\UnrealEngine\UE_5.6"
-    "F:\UnrealEngine\UE_5.6"
-    "E:\UnrealEngine\UE_5.6"
-    "E:\UE_5.6"
-    "C:\UnrealEngine\UE_5.6"
-    "D:\Program Files\Epic Games\UE_5.6"
-    "C:\Program Files\Epic Games\UE_5.6"
+    "D:\UnrealEngine\UE_5.9"
+    "F:\UnrealEngine\UE_5.9"
+    "E:\UnrealEngine\UE_5.9"
+    "E:\UE_5.9"
+    "C:\UnrealEngine\UE_5.9"
+    "D:\Program Files\Epic Games\UE_5.9"
+    "C:\Program Files\Epic Games\UE_5.9"
 ) do (
     if not defined FOUND if exist "%%~R\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" set "FOUND=%%~R"
 )
@@ -33,5 +33,5 @@ if not defined FOUND (
 
 endlocal & set "UE_ENGINE_ROOT=%FOUND%"
 if defined UE_ENGINE_ROOT exit /b 0
-echo [ERROR] 未能自动定位 UE 5.6。请设置环境变量 UE_ENGINE_ROOT 指向引擎根目录。
+echo [ERROR] 未能自动定位 UE 5.9。请设置环境变量 UE_ENGINE_ROOT 指向引擎根目录。
 exit /b 1
