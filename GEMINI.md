@@ -22,6 +22,7 @@
 4. **分支与提交纪律**：
    - 本仓库采用「国内腾讯工蜂（UGit）主开发 + GitHub 云端同步协作」双端架构。
    - **禁止直接推送到 `master`**；所有 AI 改动必须落在 `ai/*`、`gemini/*` 或 `antigravity/*` 分支并通过 Pull Request 审核。
+   - 未部署 SCF Webhook 时，推完工蜂后需手动触发 GitHub Actions `Sync TGit and GitHub`（`direction=tgit_to_github`）；完整流程见 [12_Git双端同步与手动发布](docs/B_工程规约/12_Git双端同步与手动发布.md)。
 
 ## 3. 云端可用的只读校验命令
 GitHub Actions Linux Runner 无法运行 Unreal Editor 或 `.bat` 实机脚本，修改源码、JSON 或 Python 工具后可运行以下离线校验：

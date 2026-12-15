@@ -2,7 +2,7 @@
 
 > **文档性质**：《黑盐修道院：雾锁驿站》（`L_MirehavenAbbey`）的关卡部署、三区拓扑与 NPC 角色卡、两拍演出制与防软锁矩阵；**7-Slot / Stage 2 / OfferTray 相关章节已随 v4.1 R2 WP-04 删除，仅作历史契约溯源**。
 > **适用对象**：UE5 客户端主程、关卡策划、系统策划、内容配置与 QA 自动化工程师。
-> **工程基准**：UE 5.6 C++ / Windows PC Standalone。
+> **工程基准**：UE 5.9 C++ / Windows PC Standalone。
 >
 > **⚠️ 阅读前必看（2026-12-07 v4.1 R2 现状校正）**：
 > * **现行主链路**：玩家按 `E` → `UCWDialogueSession::GetAvailableChoices()`（`bUseDynamicContextMode = true`）实时生成 2~4 个语境选项 → 高显著性事件 → **管线 B `UCWNPCStrategyService::RequestCognitivePlanAsync`**（原 `UCWCognitiveScheduler` 已删除，其冷却/承诺期/Single-Flight 语义由新服务承接）→ **四维门禁（D1 时序 / D2 物理真值 / D3 硬约束与值级锚定 / D4 可达性编译）** → 行为树 + `UCWTwoBeatExecutionService` 两拍演出 + 预烘焙 `GreetingBrief`（0ms 读缓存）+ `CWDialogueRuleDB.csv` 规则库。
@@ -42,7 +42,7 @@
 - [第六章：门禁后置受控台词工程与两拍短祈使装配](#第六章门禁后置受控台词工程与两拍短祈使装配)
   - [6.1 管线位置：严格消费 `FCWPostGateVerdict` 与 Beat-2 事件回执](#61-管线位置严格消费-fcwpostgateverdict-与-beat-2-事件回执)
   - [6.2 三级查表体系与 4 条反疲劳动态裁剪规则](#62-三级查表体系与-4-条反疲劳动态裁剪规则)
-  - [6.3 UE 5.6 数据结构与三张静态 DataTable Schema](#63-ue-56-数据结构与三张静态-datatable-schema)
+- [6.3 UE 5.9 数据结构与三张静态 DataTable Schema](#63-ue-59-数据结构与三张静态-datatable-schema)
   - [6.4 离线批量生产流程与 Python CI Linter 强校验](#64-离线批量生产流程与-python-ci-linter-强校验)
 - [第七章：能力落地清单与回归验收用例](#第七章能力落地清单与回归验收用例)
   - [7.1 Step 2 已完成改造清单与 Step 3 遗留项](#71-step-2-已完成改造清单与-step-3-遗留项)
@@ -358,7 +358,7 @@ sequenceDiagram
   4. **规则 4（Ring Buffer 防复读）**：每个 NPC 按 `RowID` 维护近 3 次历史抽样队列，避开连击重复。
 - **L3 绝对兜底**：缺行时返回 NPC 默认安全拒答句。
 
-## 6.3 UE 5.6 数据结构与三张静态 DataTable Schema
+## 6.3 UE 5.9 数据结构与三张静态 DataTable Schema
 
 ```cpp
 USTRUCT(BlueprintType)

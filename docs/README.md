@@ -9,11 +9,11 @@
 
 自 v3.0 重构起，仓库内存在"现行主链路 / 遗留仍在线 / 未实装"三种状态。**任何文档描述某能力时，必须能对应到下表某一栏**，否则视为过期表述。
 
-| 状态 | 含义 | 判定方式 | 当前条目（2026-12-09 黑河终版优化校准） |
+| 状态 | 含义 | 判定方式 | 当前条目（2026-12-15 双端同步与工程口径校准） |
 | :--- | :--- | :--- | :--- |
 | **现行** | 玩家实际体验走这条路径，且有回归覆盖 | 主链路调用 + 对应 Benchmark 断言 | `UCWQuestWebSubsystem` 动态任务网络、双内容包（`MirehavenAbbey.json` / `BlackRiverTrade.json`）、双核管线 A `UCWQuestArbiterService` + B `UCWNPCStrategyService`、四维门禁与值级锚定、三层记忆、确定性 HTN、`UCWSpatialRegistrySubsystem`、动态语境选项 + 两拍演出、单写者与 `EventLog` 环形窗、`F8` 遥测、`L_BlackRiverTrade` 五区域静态关卡（中央台地三面环河、石砌堤岸与码头/吊桥/门楼、人字坡屋顶统一、三类乔木与草丛/蕨类/灌木分层，约 5531 静态构件）与 8 机位探针及屋顶/布局/地表三项审计、多跳知识传播（Withhold/Distort）、动态交易条款闭环 |
 | **遗留在线** | 代码仍编译、仍有入口或测试覆盖，但不是主链路 | 全局搜索符号仍命中非 Benchmark 调用点 | **已清零**：7-Slot `[T][M][E][F][R][A][X]`、Stage 2 后置润色、`UCWOfferTrayWidget`、`.dialogue` 分支树、`Mirehaven_Topics.csv` 话题卡、`UCWDeclarativeQuestSubsystem`、`UCWCognitiveScheduler` 均已删除（`Source/` 内 0 处实际引用，仅 `CWNPCStrategyService.h` 保留一行"接管自"注释） |
-| **未实装** | 文档曾提及但代码中不存在 | 全局搜索为 0 命中 | 网络复制 / RPC、`AsyncTask` 后台推理线程、打包产物与 CI、音频资产 |
+| **未实装** | 文档曾提及但代码中不存在 | 全局搜索为 0 命中 | 网络复制 / RPC、`AsyncTask` 后台推理线程、打包产物与构建 CI（现有 GitHub Actions 仅做 Git 同步）、音频资产 |
 
 > **减法裁定已于 2026-12-07 全部执行完毕**（[01 看板 §5.5](B_工程规约/01_研发状态与交接看板.md) 为裁定结果登记表，不再是待裁定清单）。因此 `04` / `05` 两份文档中涉及 7-Slot、Stage 2、`.dialogue`、话题卡的章节已转为**历史契约记录**，现行内容配置口径以 `09` / `10` / `11` 为准。
 
@@ -47,6 +47,7 @@ Agent 或接手工程师在修改代码、配置资产、编译测试前 **MUST*
 | **09** | [09_世界内容包Schema](B_工程规约/09_世界内容包Schema.md) | v4.1 R2 世界内容包 JSON Schema（`SchemaVersion=2`、`DefaultPackages`、工位、领地规则、HTN 方法表、`QuestFrames`） | 设计或校验 `Content/ContentPacks/*.json` 时 |
 | **10** | [10_封闭谓词与三层记忆Schema](B_工程规约/10_封闭谓词与三层记忆Schema.md) | `ECWPredicateOp`、`FCWPredicateGroup`（组内 AND/组间 OR）、有界 `EventLog`、三层记忆与相关性检索 | 实现或校验谓词求值、世界账本与记忆组件时 |
 | **11** | [11_动态任务提案协议](B_工程规约/11_动态任务提案协议.md) | 双核 LLM JSON 提案协议、四维门禁裁决码、值级锚定（`REJECT_EPISTEMIC_UNANCHORED`）与会话预算档位 | 实现或测试管线 A/B 与四维门禁时 |
+| **12** | [12_Git双端同步与手动发布](B_工程规约/12_Git双端同步与手动发布.md) | 工蜂 `origin` + GitHub `github` 双远端拓扑、Actions 手动触发、方向参数、SHA 校验与故障排查 | 推完工蜂后同步 GitHub，或排查双端分叉时 |
 
 ### 专项规约（按需读取）
 
