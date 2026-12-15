@@ -13,6 +13,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPoiseChanged, float, CurrentPois
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPrecisionHitLanded, const FCWPrecisionHitResult&, HitResult);
 
 class UCWWeaponDataAsset;
+class UCWCharacterAnimSetDataAsset;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponEquippedSignature, UCWWeaponDataAsset*, WeaponData);
 
 /**
@@ -294,6 +295,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	TArray<FCWAttackData> LightAttackCombo;
 
+	/**
+	 * @brief 应用角色基础动作集（闪避/格挡/受击/连招与重击蒙太奇）
+	 *
+	 * 由宿主 ACWCharacter / ACWNPCCharacter 在 BeginPlay 一次性调用；
+	 * 只填充当前为空的槽位，蓝图显式指定的动作优先。
+	 */
+	void ApplyAnimSetDefaults(const UCWCharacterAnimSetDataAsset* AnimSet);
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Config")
 	FCWAttackData HeavyAttack;
 
@@ -460,10 +469,6 @@ private:
 
 	bool ExecuteAttack(const FCWAttackData& AttackData);
 
-#if WITH_EDITOR
-public:
-	/** 修复并将 Mixamo 步行动画与蹲伏动画注入到 Sword、GreatSword、Crouch 对应的 BlendSpace 资源中并保存到磁盘 */
-	UFUNCTION(BlueprintCallable, Category = "Combat|Animation")
-	static bool FixupLocomotionBlendSpaces();
-#endif
+	// 注：原 `#if WITH_EDITOR` 的 FixupLocomotionBlendSpaces() 已迁入 CausalWorldEditor 模块，
+	// 由 cw.FixupBlendSpaces / UCWEditorAnimationTools::FixupLocomotionBlendSpaces() 提供。
 };

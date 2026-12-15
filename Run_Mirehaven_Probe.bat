@@ -6,15 +6,8 @@ echo   CausalWorld [Step 2] 黑盐修道院多机位视觉校准探针
 echo   抓取玩家视角 / 高空俯视 / 侧向全景 / 三分区道具 / 筹码盘与栽赃 UI
 echo ================================================================
 
-if not defined UE_ENGINE_ROOT (
-    if exist "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    ) else if exist "F:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
-    ) else (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    )
-)
+call "%~dp0Scripts\ResolveEngineRoot.bat"
+if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"

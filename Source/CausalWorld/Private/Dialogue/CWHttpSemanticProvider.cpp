@@ -182,7 +182,7 @@ FGuid UCWHttpSemanticProvider::RequestCognitivePlanAsync(
 
 	const FString SysPrompt = BuildCognitiveSystemPrompt();
 	const FString UserPrompt = BuildCognitiveUserPrompt(Snapshot);
-	const float EffectiveTimeout = (TimeoutSecOverride > 0.1f) ? FMath::Clamp(TimeoutSecOverride, 3.5f, 5.0f) : 4.0f;
+	const float EffectiveTimeout = (TimeoutSecOverride > 0.1f) ? FMath::Clamp(TimeoutSecOverride, 3.5f, 10.0f) : 6.0f;
 	const int32 EffectiveTokens = 320;
 	Client->bDisableThinking = true;
 

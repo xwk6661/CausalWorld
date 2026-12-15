@@ -1,5 +1,6 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
+#include "Combat/CWCombatTraceSolver.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWWeaponDataAsset.h"
 #include "Combat/CWTargetingComponent.h"
@@ -29,7 +30,7 @@
 
 // 战斗命中判定、骨骼扫掠、顿帧弹反与伤害提交
 
-#include "Combat/CWCombatTraceSolver.h"
+#include "Core/CWProjectSettings.h"
 
 bool UCWCombatTraceSolver::ExecuteAttack(UCWCombatComponent* Combat, const FCWAttackData& AttackData)
 {
@@ -361,8 +362,17 @@ void UCWCombatTraceSolver::ProcessPrecisionHit(UCWCombatComponent* Combat, const
 		{
 			if (APlayerController* PC = Cast<APlayerController>(AttackerPawn->GetController()))
 			{
-				static UClass* ShakeClass = StaticLoadClass(UCameraShakeBase::StaticClass(), nullptr,
-					TEXT("/Game/Core/Camera/BP_CameraShake_Hit_Enemy.BP_CameraShake_Hit_Enemy_C"));
+				// 镜头震动类由配置层下发（Project Settings -> Game -> CausalWorld -> HitCameraShakeClass）
+				static UClass* ShakeClass = nullptr;
+				static bool bResolved = false;
+				if (!bResolved)
+				{
+					bResolved = true;
+					if (const UCWProjectSettings* Cfg = UCWProjectSettings::Get())
+					{
+						ShakeClass = Cfg->ResolveHitCameraShake().Get();
+					}
+				}
 				if (ShakeClass)
 				{
 					PC->ClientStartCameraShake(ShakeClass, 1.0f);

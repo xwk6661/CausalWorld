@@ -40,6 +40,9 @@ public:
 	/** @brief 刷新潜行感知警戒状态 */
 	void UpdateStealthState(float DeltaTime);
 
+	/** @brief 是否已就"动画蓝图未配置"告警过一次（避免每帧刷日志） */
+	bool bWarnedMissingAnimBP = false;
+
 	/** @brief 根据背包负重与 SPECIAL 力量刷新最大移动速度与跳跃禁用状态 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Gameplay")
 	void UpdateMovementConstraints();

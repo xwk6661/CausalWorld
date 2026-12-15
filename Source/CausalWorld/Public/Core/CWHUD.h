@@ -13,6 +13,7 @@
 
 class ACWNPCCharacter;
 class ACWInteractableActor;
+class UTexture2D;
 class UCWInventoryWidget;
 class UCWCharacterSheetWidget;
 class UCWCausalTelemetryWidget;
@@ -128,11 +129,14 @@ class CAUSALWORLD_API ACWHUD : public AHUD
 	friend class UCWHUDCharacterSheetOverlay;
 	friend class UCWHUDLootingOverlay;
 	friend class UCWHUDPauseOverlay;
+	friend class UCWHUDRootWidget;
 
 public:
 	ACWHUD();
 
+	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// ==========================================
 	// 顶部罗盘参数配置
@@ -165,6 +169,34 @@ public:
 	/** @brief 对话模态窗口是否激活 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
 	bool bIsDialogueActive = false;
+
+	/** @brief 当前帧对话面板是否由 UMG 接管（HUD::DrawHUD 每帧刷新） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
+	bool bDialogueUMGActive = false;
+
+	/** @brief 当前帧搜刮面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Looting")
+	bool bLootingUMGActive = false;
+
+	/** @brief 当前帧扒窃面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Pickpocket")
+	bool bPickpocketUMGActive = false;
+
+	/** @brief 当前帧暂停/存档/读档面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|PauseMenu")
+	bool bPauseUMGActive = false;
+
+	/** @brief 当前帧背包面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Inventory")
+	bool bInventoryUMGActive = false;
+
+	/** @brief 当前帧文书阅读面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Inventory")
+	bool bDocumentUMGActive = false;
+
+	/** @brief 当前帧角色档案面板是否由 UMG 接管 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|CharacterSheet")
+	bool bCharacterSheetUMGActive = false;
 
 	/** @brief 最近一次 UI 关闭的时间戳（用于 250ms 防抖动） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Dialogue")
@@ -210,6 +242,10 @@ public:
 	/** @brief 独立角色属性面板是否激活 (快捷键 K) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|CharacterSheet")
 	bool bIsCharacterSheetActive = false;
+
+	/** @brief 完整因果任务图谱是否激活 (快捷键 J) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Journal")
+	bool bIsQuestLogActive = false;
 
 	/** @brief 现代化 UMG 背包控件类 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CW|UI")
@@ -266,6 +302,52 @@ public:
 		float CameraYaw,
 		float TargetYaw,
 		float& OutScreenX);
+
+	// ==========================================
+	// 2D 素材接入（CWUIKit）：全部返回 bool，false 表示未接入/未导入 → 调用方走原占位绘制
+	// ==========================================
+
+	/** @brief 取素材纹理（懒加载 + 缓存，缺失返回 nullptr） */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	UTexture2D* UIKitTexture(FName AssetId);
+
+	/** @brief 素材是否可用（纹理已导入且全局开关打开） */
+	UFUNCTION(BlueprintPure, Category = "CW|UIKit")
+	bool HasUIKitTexture(FName AssetId);
+
+	/** @brief 拉伸绘制一张素材（整图，非九宫格） */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	bool DrawUIKitTexture(FName AssetId, float X, float Y, float W, float H,
+		const FLinearColor& Tint = FLinearColor::White, float Rotation = 0.0f);
+
+	/** @brief 九宫格拉伸绘制（面板/框体/槽位/条形件；MaxCornerPx>0 时限制角块最大视觉像素） */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	bool DrawUIKitBrush(FName AssetId, float X, float Y, float W, float H,
+		const FLinearColor& Tint = FLinearColor::White, float MaxCornerPx = 0.0f);
+
+	/** @brief 动态测宽胶囊标签（自动按 GetTextSize 计算宽度并右对齐，杜绝文字溢出） */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	void DrawUIKitTagPill(const FString& Label, const FLinearColor& TextColor,
+		float RightX, float CenterY, float Height = 24.0f, float Scale = 0.86f, float MinWidth = 72.0f);
+
+	/** @brief 等比缩放居中绘制（图标/头像/纹章：不拉伸变形） */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	bool DrawUIKitIcon(FName AssetId, float X, float Y, float W, float H,
+		const FLinearColor& Tint = FLinearColor::White);
+
+	/** @brief 状态条成对绘制（底槽九宫格 + 填充条着色）；任一素材缺失返回 false */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	bool DrawUIKitBar(FName TrackId, FName FillId, float X, float Y, float W, float H,
+		float Percent, const FLinearColor& FillTint);
+
+	/** @brief 方形图标快捷入口 */
+	UFUNCTION(BlueprintCallable, Category = "CW|UIKit")
+	bool DrawUIKitIconSize(FName AssetId, float X, float Y, float Size,
+		const FLinearColor& Tint = FLinearColor::White);
+
+	/** @brief 本次运行已成功解析的素材数量（诊断/日志用） */
+	UFUNCTION(BlueprintPure, Category = "CW|UIKit")
+	int32 GetUIKitLoadedCount() const;
 
 	/** @brief 打开与指定 NPC 的对话窗口（暂停游戏并呼出鼠标指针） */
 	UFUNCTION(BlueprintCallable, Category = "CW|Dialogue")
@@ -347,12 +429,25 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CW|CharacterSheet")
 	void CloseCharacterSheet();
 
-	/** @brief 绘制独立商业化 RPG 角色档案模态界面 */
-	void DrawCharacterSheetModal(float ScreenWidth, float ScreenHeight);
-
 	/** @brief 获取角色属性面板是否开启 */
 	UFUNCTION(BlueprintPure, Category = "CW|CharacterSheet")
 	bool IsCharacterSheetOpen() const { return bIsCharacterSheetActive; }
+
+	/** @brief 切换完整因果任务图谱面板 (J) */
+	UFUNCTION(BlueprintCallable, Category = "CW|Journal")
+	void ToggleQuestLog();
+
+	/** @brief 打开完整因果任务图谱面板 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Journal")
+	void OpenQuestLog();
+
+	/** @brief 关闭完整因果任务图谱面板 */
+	UFUNCTION(BlueprintCallable, Category = "CW|Journal")
+	void CloseQuestLog();
+
+	/** @brief 获取完整因果任务图谱是否开启 */
+	UFUNCTION(BlueprintPure, Category = "CW|Journal")
+	bool IsQuestLogOpen() const { return bIsQuestLogActive; }
 
 	/** @brief 获取文书阅读界面是否开启 */
 	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
@@ -488,7 +583,7 @@ public:
 
 	/** @brief 判定是否开启了任意模态窗口（用于移动与输入阻断） */
 	UFUNCTION(BlueprintPure, Category = "CW|HUD")
-	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsCharacterSheetActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive || bIsReadingDocument; }
+	bool IsAnyModalOpen() const { return bIsDialogueActive || bIsInventoryActive || bIsCharacterSheetActive || bIsQuestLogActive || bIsLootingActive || bIsPauseMenuActive || bIsPickpocketActive || bIsReadingDocument; }
 
 	/** @brief 关闭所有模态界面状态，保障状态机单模态互斥 (P1-4) */
 	UFUNCTION(BlueprintCallable, Category = "CW|HUD")
@@ -518,32 +613,13 @@ public:
 	 * @brief 多行文本智能自动折行绘制辅助函数
 	 * @return 绘制的总行数
 	 */
-	int32 DrawWrappedText(
-		const FString& InText,
-		const FLinearColor& Color,
-		float StartX,
-		float StartY,
-		float MaxWidth,
-		float LineSpacing = 22.0f,
-		float Scale = 1.0f,
-		UFont* InFont = nullptr);
+	/** @brief 统一的亮/暗场景高可读文本、精准居中与右对齐绘制 */
+	void DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y,
+		float Scale = 1.0f, float ShadowOffset = 1.2f);
+	void DrawTextCentered(const FString& Text, const FLinearColor& Color,
+		float RectX, float RectY, float RectW, float RectH, float Scale = 1.0f, bool bShadow = true);
 
 private:
-	void DrawCompassBar(float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc);
-	void DrawCrosshair(float CenterX, float CenterY);
-	void DrawInteractionPrompt(float CenterX, float CenterY);
-	void DrawControlsHelp(float ScreenWidth, float ScreenHeight);
-	void DrawSituationWidget(float ScreenWidth, float ScreenHeight);
-	void DrawDialogueNegotiationModal(float ScreenWidth, float ScreenHeight);
-	void DrawCharacterInventoryModal(float ScreenWidth, float ScreenHeight);
-	void DrawLootingModal(float ScreenWidth, float ScreenHeight);
-	void DrawPauseMenuModal(float ScreenWidth, float ScreenHeight);
-	void DrawSaveGameBrowserModal(float ScreenWidth, float ScreenHeight);
-	void DrawLoadGameBrowserModal(float ScreenWidth, float ScreenHeight);
-	void DrawPickpocketingModal(float ScreenWidth, float ScreenHeight);
-	void DrawStealthReticle(float CenterX, float CenterY);
-	void DrawCombatHUD(float ScreenWidth, float ScreenHeight);
-	void DrawNotifications(float CenterX, float TopY);
 
 	float HitMarkerTimer = 0.0f;
 	TArray<FCWFloatingDamage> ActiveFloatingDamages;
@@ -616,36 +692,15 @@ private:
 	TMap<FName, FBox2D> SkillPlusButtonRects;
 	FName HoveredSkillPlusName = NAME_None;
 
-	// 书信文书阅读模态 (Document / Book Reader Modal)
+	// 书信文书阅读模态状态 (Document / Book Reader Modal)
 	bool bIsReadingDocument = false;
 	FText ActiveDocumentTitle;
 	FText ActiveDocumentBody;
-	FBox2D DocumentCloseButtonRect;
-	bool bDocumentCloseHovered = false;
 
-	void DrawDocumentReaderModal(float ScreenWidth, float ScreenHeight);
-
-	// 搜刮交互命中包围盒
-	TArray<FBox2D> LootItemButtonRects;
+	// 搜刮与暂停菜单当前选中/悬停索引（供 UMG 视图层高亮同步）
 	int32 HoveredLootItemIndex = -1;
-	FBox2D LootTakeAllButtonRect;
-	bool bLootTakeAllHovered = false;
-	FBox2D LootCloseButtonRect;
-	bool bLootCloseHovered = false;
-
-	// 暂停菜单交互命中包围盒
-	TArray<FBox2D> PauseMenuButtonRects;
 	int32 HoveredPauseMenuItem = -1;
 
-	// 存档与读档浏览器交互命中包围盒
+	// 存档与读档浏览器槽位缓存（由 UCWHUDPauseOverlay::RefreshSaveSlotList 填充）
 	TArray<FCWSaveSlotMetadata> CachedSaveSlots;
-	TArray<FBox2D> SaveSlotRowRects;
-	TArray<FBox2D> SaveSlotActionLoadRects;
-	TArray<FBox2D> SaveSlotActionDeleteRects;
-	FBox2D SaveCreateNewButtonRect;
-	bool bSaveCreateNewHovered = false;
-	FBox2D SaveBackToMenuButtonRect;
-	bool bSaveBackToMenuHovered = false;
-	int32 HoveredSaveSlotIndex = -1;
-	int32 HoveredSaveAction = -1;
 };

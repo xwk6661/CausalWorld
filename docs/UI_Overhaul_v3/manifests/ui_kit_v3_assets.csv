@@ -1,0 +1,49 @@
+﻿id,folder,file,size,nine_slice_px,nine_slice_uv,engine_path,sha256
+UI_Box_AlertRed,Chrome,Chrome/UI_Box_AlertRed.png,474x310,"[24, 16, 24, 16]","[0.0506, 0.0516, 0.0506, 0.0516]",/Game/UI/BlackRiver/Chrome/UI_Box_AlertRed,142f019a7ee8f456
+UI_Box_InfoCyan,Chrome,Chrome/UI_Box_InfoCyan.png,474x310,"[24, 16, 24, 16]","[0.0506, 0.0516, 0.0506, 0.0516]",/Game/UI/BlackRiver/Chrome/UI_Box_InfoCyan,d65bf19d684e72e1
+UI_Card_DialogueHover,Chrome,Chrome/UI_Card_DialogueHover.png,475x310,"[28, 16, 24, 16]","[0.0589, 0.0516, 0.0505, 0.0516]",/Game/UI/BlackRiver/Chrome/UI_Card_DialogueHover,0f4d4be39f42f20f
+UI_Card_DialogueNormal,Chrome,Chrome/UI_Card_DialogueNormal.png,474x310,"[24, 16, 24, 16]","[0.0506, 0.0516, 0.0506, 0.0516]",/Game/UI/BlackRiver/Chrome/UI_Card_DialogueNormal,c5664bf9c86a4e06
+UI_Divider_Gold,Chrome,Chrome/UI_Divider_Gold.png,650x61,"[16, 8, 16, 8]","[0.0246, 0.1311, 0.0246, 0.1311]",/Game/UI/BlackRiver/Chrome/UI_Divider_Gold,efc895f4f1f53005
+UI_Frame_Portrait,Chrome,Chrome/UI_Frame_Portrait.png,312x312,"[36, 36, 36, 36]","[0.1154, 0.1154, 0.1154, 0.1154]",/Game/UI/BlackRiver/Chrome/UI_Frame_Portrait,3138e71d4b304a53
+UI_Panel_DocFrame,Chrome,Chrome/UI_Panel_DocFrame.png,756x571,"[56, 56, 56, 56]","[0.0741, 0.0981, 0.0741, 0.0981]",/Game/UI/BlackRiver/Chrome/UI_Panel_DocFrame,87170d9671c63168
+UI_Panel_HeaderBanner,Chrome,Chrome/UI_Panel_HeaderBanner.png,768x211,"[28, 16, 28, 16]","[0.0365, 0.0758, 0.0365, 0.0758]",/Game/UI/BlackRiver/Chrome/UI_Panel_HeaderBanner,e42739f446fedf15
+UI_Panel_ModalBlue,Chrome,Chrome/UI_Panel_ModalBlue.png,768x574,"[36, 36, 36, 36]","[0.0469, 0.0627, 0.0469, 0.0627]",/Game/UI/BlackRiver/Chrome/UI_Panel_ModalBlue,cf4e8a5047c8d56e
+UI_Panel_ModalGold,Chrome,Chrome/UI_Panel_ModalGold.png,751x568,"[36, 36, 36, 36]","[0.0479, 0.0634, 0.0479, 0.0634]",/Game/UI/BlackRiver/Chrome/UI_Panel_ModalGold,12969fff24353757
+UI_Panel_SideCard,Chrome,Chrome/UI_Panel_SideCard.png,748x573,"[44, 24, 24, 24]","[0.0588, 0.0419, 0.0321, 0.0419]",/Game/UI/BlackRiver/Chrome/UI_Panel_SideCard,e07bf3023017b606
+UI_Panel_SubContainer,Chrome,Chrome/UI_Panel_SubContainer.png,750x568,"[24, 24, 24, 24]","[0.032, 0.0423, 0.032, 0.0423]",/Game/UI/BlackRiver/Chrome/UI_Panel_SubContainer,c8ad46c84d95939a
+UI_Row_ListCard,Chrome,Chrome/UI_Row_ListCard.png,475x310,"[24, 16, 24, 16]","[0.0505, 0.0516, 0.0505, 0.0516]",/Game/UI/BlackRiver/Chrome/UI_Row_ListCard,7baaf810797942e6
+UI_Slot_Empty,Chrome,Chrome/UI_Slot_Empty.png,311x312,,,/Game/UI/BlackRiver/Chrome/UI_Slot_Empty,0973c2e2e088bb88
+UI_Slot_Filled,Chrome,Chrome/UI_Slot_Filled.png,312x312,,,/Game/UI/BlackRiver/Chrome/UI_Slot_Filled,09ef0b996baa1ce4
+UI_Slot_Selected,Chrome,Chrome/UI_Slot_Selected.png,328x328,,,/Game/UI/BlackRiver/Chrome/UI_Slot_Selected,3a5b78c950122ea1
+CMP_PortraitFrame_256,Composites,Composites/CMP_PortraitFrame_256.png,256x256,,,/Game/UI/BlackRiver/Composites/CMP_PortraitFrame_256,d4428a020c922870
+CMP_Slot_Common,Composites,Composites/CMP_Slot_Common.png,312x312,,,/Game/UI/BlackRiver/Composites/CMP_Slot_Common,09ef0b996baa1ce4
+CMP_Slot_KeyItem,Composites,Composites/CMP_Slot_KeyItem.png,312x312,,,/Game/UI/BlackRiver/Composites/CMP_Slot_KeyItem,00a1433753c58275
+CMP_Slot_Rare,Composites,Composites/CMP_Slot_Rare.png,311x312,,,/Game/UI/BlackRiver/Composites/CMP_Slot_Rare,fd4cfaaf85bc5dac
+CMP_Slot_Uncommon,Composites,Composites/CMP_Slot_Uncommon.png,311x312,,,/Game/UI/BlackRiver/Composites/CMP_Slot_Uncommon,65f2ea24bc93e3bc
+UI_Badge_HotkeySquare,Controls,Controls/UI_Badge_HotkeySquare.png,126x126,"[16, 16, 16, 16]","[0.127, 0.127, 0.127, 0.127]",/Game/UI/BlackRiver/Controls/UI_Badge_HotkeySquare,28b80beb5feaafc8
+UI_Btn_ActionPositive,Controls,Controls/UI_Btn_ActionPositive.png,428x144,"[32, 16, 32, 16]","[0.0748, 0.1111, 0.0748, 0.1111]",/Game/UI/BlackRiver/Controls/UI_Btn_ActionPositive,5add11b93c36dbba
+UI_Btn_DangerHover,Controls,Controls/UI_Btn_DangerHover.png,430x146,"[32, 16, 32, 16]","[0.0744, 0.1096, 0.0744, 0.1096]",/Game/UI/BlackRiver/Controls/UI_Btn_DangerHover,8c5d771b2c6c3a38
+UI_Btn_DangerNormal,Controls,Controls/UI_Btn_DangerNormal.png,429x144,"[32, 16, 32, 16]","[0.0746, 0.1111, 0.0746, 0.1111]",/Game/UI/BlackRiver/Controls/UI_Btn_DangerNormal,a23f6293d8caa467
+UI_Btn_PrimaryHover,Controls,Controls/UI_Btn_PrimaryHover.png,429x146,"[32, 16, 32, 16]","[0.0746, 0.1096, 0.0746, 0.1096]",/Game/UI/BlackRiver/Controls/UI_Btn_PrimaryHover,a7bf7f998cb51b92
+UI_Btn_PrimaryNormal,Controls,Controls/UI_Btn_PrimaryNormal.png,429x144,"[32, 16, 32, 16]","[0.0746, 0.1111, 0.0746, 0.1111]",/Game/UI/BlackRiver/Controls/UI_Btn_PrimaryNormal,f65ed20546f9b75c
+UI_Pill_Tag,Controls,Controls/UI_Pill_Tag.png,216x81,"[22, 12, 22, 12]","[0.1019, 0.1481, 0.1019, 0.1481]",/Game/UI/BlackRiver/Controls/UI_Pill_Tag,d7eea2e6fce3b146
+UI_Scroll_ArrowDown,Controls,Controls/UI_Scroll_ArrowDown.png,127x127,,,/Game/UI/BlackRiver/Controls/UI_Scroll_ArrowDown,bb17af70714d93b0
+UI_Scroll_ArrowUp,Controls,Controls/UI_Scroll_ArrowUp.png,126x127,,,/Game/UI/BlackRiver/Controls/UI_Scroll_ArrowUp,b1b3b296770eccd0
+UI_Scroll_Thumb,Controls,Controls/UI_Scroll_Thumb.png,60x349,"[8, 14, 8, 14]","[0.1333, 0.0401, 0.1333, 0.0401]",/Game/UI/BlackRiver/Controls/UI_Scroll_Thumb,bf6710f1cc70ec07
+UI_Scroll_Track,Controls,Controls/UI_Scroll_Track.png,49x351,"[8, 14, 8, 14]","[0.1633, 0.0399, 0.1633, 0.0399]",/Game/UI/BlackRiver/Controls/UI_Scroll_Track,53a3f51e9f088ba0
+UI_Tab_FilterSelected,Controls,Controls/UI_Tab_FilterSelected.png,339x118,"[28, 14, 28, 14]","[0.0826, 0.1186, 0.0826, 0.1186]",/Game/UI/BlackRiver/Controls/UI_Tab_FilterSelected,0d819226c88b8907
+UI_Tab_NavActive,Controls,Controls/UI_Tab_NavActive.png,359x114,"[36, 16, 36, 16]","[0.1003, 0.1404, 0.1003, 0.1404]",/Game/UI/BlackRiver/Controls/UI_Tab_NavActive,9842759d1bcf3051
+UI_Tab_NavInactive,Controls,Controls/UI_Tab_NavInactive.png,359x112,"[36, 16, 36, 16]","[0.1003, 0.1429, 0.1003, 0.1429]",/Game/UI/BlackRiver/Controls/UI_Tab_NavInactive,d5202f8e7791146f
+UI_Bar_FillSegment,HUD,HUD/UI_Bar_FillSegment.png,1110x62,"[24, 0, 24, 0]","[0.0216, 0.0, 0.0216, 0.0]",/Game/UI/BlackRiver/HUD/UI_Bar_FillSegment,f039c57458dddb85
+UI_Bar_TrackFrame,HUD,HUD/UI_Bar_TrackFrame.png,1163x98,"[44, 16, 44, 16]","[0.0378, 0.1633, 0.0378, 0.1633]",/Game/UI/BlackRiver/HUD/UI_Bar_TrackFrame,b9f3e32524a07618
+UI_Compass_Pointer,HUD,HUD/UI_Compass_Pointer.png,83x64,,,/Game/UI/BlackRiver/HUD/UI_Compass_Pointer,db90caa09d2aa500
+UI_Compass_Track,HUD,HUD/UI_Compass_Track.png,746x105,"[48, 16, 48, 16]","[0.0643, 0.1524, 0.0643, 0.1524]",/Game/UI/BlackRiver/HUD/UI_Compass_Track,701d3a7e9e81ffde
+UI_Crosshair_Reticle,HUD,HUD/UI_Crosshair_Reticle.png,128x128,,,/Game/UI/BlackRiver/HUD/UI_Crosshair_Reticle,c51e496ef67612d1
+UI_Pip_SpecialEmpty,HUD,HUD/UI_Pip_SpecialEmpty.png,157x76,,,/Game/UI/BlackRiver/HUD/UI_Pip_SpecialEmpty,2021a9ae58c4a50e
+UI_Pip_SpecialFull,HUD,HUD/UI_Pip_SpecialFull.png,159x78,,,/Game/UI/BlackRiver/HUD/UI_Pip_SpecialFull,9ce7f0a841e23352
+UI_Prompt_DiamondAnchor,HUD,HUD/UI_Prompt_DiamondAnchor.png,119x120,,,/Game/UI/BlackRiver/HUD/UI_Prompt_DiamondAnchor,b62ae9d2b9e3407d
+UI_Prompt_FloatingBar,HUD,HUD/UI_Prompt_FloatingBar.png,747x115,"[44, 16, 44, 16]","[0.0589, 0.1391, 0.0589, 0.1391]",/Game/UI/BlackRiver/HUD/UI_Prompt_FloatingBar,a11d6cada31bc0a0
+UI_QuestObj_Active,HUD,HUD/UI_QuestObj_Active.png,126x128,,,/Game/UI/BlackRiver/HUD/UI_QuestObj_Active,15ed5325096a069b
+UI_QuestObj_Completed,HUD,HUD/UI_QuestObj_Completed.png,107x126,,,/Game/UI/BlackRiver/HUD/UI_QuestObj_Completed,70dcf967686f1603
+UI_QuestObj_Invalidated,HUD,HUD/UI_QuestObj_Invalidated.png,127x126,,,/Game/UI/BlackRiver/HUD/UI_QuestObj_Invalidated,d7502f9a20382f60
+UI_Toast_Notification,HUD,HUD/UI_Toast_Notification.png,730x145,"[44, 16, 44, 16]","[0.0603, 0.1103, 0.0603, 0.1103]",/Game/UI/BlackRiver/HUD/UI_Toast_Notification,37b215aa7b1474a1

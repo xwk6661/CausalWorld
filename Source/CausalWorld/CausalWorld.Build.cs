@@ -45,20 +45,16 @@ public class CausalWorld : ModuleRules
 			"JsonUtilities",
 			"Slate",
 			"SlateCore",
-			"UMG"
+			"UMG",
+			// L1 全局配置层（UCWProjectSettings : UDeveloperSettings）
+			"DeveloperSettings"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
 		});
 
-		if (Target.bBuildEditor)
-		{
-			PrivateDependencyModuleNames.AddRange(new string[] {
-				"UnrealEd",
-				"AnimGraph",
-				"AnimGraphRuntime",
-				"BlueprintGraph"
-			});
-		}
+		// 注意：本模块为纯 Runtime 模块，禁止依赖 UnrealEd / AnimGraph / AnimGraphRuntime / BlueprintGraph。
+		// 编辑器期资产修复工具已迁入独立模块 CausalWorldEditor（Type: Editor）。
+		// 架构门禁：Scripts/audit_scene_assets.py 的 [6] Runtime 编辑器资产改造门会拦截回退。
 	}
 }

@@ -1,0 +1,2099 @@
+{
+  "total": 149,
+  "mismatched": 0,
+  "expected": {
+    "lod_group": "TEXTUREGROUP_UI",
+    "compression_settings": "TC_EDITOR_ICON",
+    "srgb": true,
+    "never_stream": true,
+    "filter": "TF_BILINEAR"
+  },
+  "assets": [
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Agility",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Charisma",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Endurance",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Intelligence",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Luck",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Perception",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Attr_Strength",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Barter",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Lockpick",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Melee",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Observation",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Sleight",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Sneak",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Attributes/UI_Skill_Speech",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Box_AlertRed",
+      "size": [
+        474,
+        310
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Box_InfoCyan",
+      "size": [
+        474,
+        310
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Card_DialogueHover",
+      "size": [
+        475,
+        310
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Card_DialogueNormal",
+      "size": [
+        474,
+        310
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Divider_Gold",
+      "size": [
+        650,
+        61
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Frame_Portrait",
+      "size": [
+        312,
+        312
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Panel_DocFrame",
+      "size": [
+        756,
+        571
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Panel_HeaderBanner",
+      "size": [
+        768,
+        211
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Panel_ModalBlue",
+      "size": [
+        768,
+        574
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Panel_ModalGold",
+      "size": [
+        751,
+        568
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Panel_SideCard",
+      "size": [
+        748,
+        573
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Panel_SubContainer",
+      "size": [
+        750,
+        568
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Row_ListCard",
+      "size": [
+        475,
+        310
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Slot_Empty",
+      "size": [
+        311,
+        312
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Slot_Filled",
+      "size": [
+        312,
+        312
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Chrome/UI_Slot_Selected",
+      "size": [
+        328,
+        328
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Composites/CMP_PortraitFrame_256",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Composites/CMP_Slot_Common",
+      "size": [
+        312,
+        312
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Composites/CMP_Slot_KeyItem",
+      "size": [
+        312,
+        312
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Composites/CMP_Slot_Rare",
+      "size": [
+        311,
+        312
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Composites/CMP_Slot_Uncommon",
+      "size": [
+        311,
+        312
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Badge_HotkeySquare",
+      "size": [
+        126,
+        126
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Btn_ActionPositive",
+      "size": [
+        428,
+        144
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Btn_DangerHover",
+      "size": [
+        430,
+        146
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Btn_DangerNormal",
+      "size": [
+        429,
+        144
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Btn_PrimaryHover",
+      "size": [
+        429,
+        146
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Btn_PrimaryNormal",
+      "size": [
+        429,
+        144
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Pill_Tag",
+      "size": [
+        216,
+        81
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Scroll_ArrowDown",
+      "size": [
+        127,
+        127
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Scroll_ArrowUp",
+      "size": [
+        126,
+        127
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Scroll_Thumb",
+      "size": [
+        60,
+        349
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Scroll_Track",
+      "size": [
+        49,
+        351
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Tab_FilterSelected",
+      "size": [
+        339,
+        118
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Tab_NavActive",
+      "size": [
+        359,
+        114
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Controls/UI_Tab_NavInactive",
+      "size": [
+        359,
+        112
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Documents/Doc_BoardDecree",
+      "size": [
+        1024,
+        1024
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Documents/Doc_CaravanLedger",
+      "size": [
+        1024,
+        1024
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Documents/Doc_CaravanManifest",
+      "size": [
+        1024,
+        1024
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Documents/Doc_DockBribeNote",
+      "size": [
+        1024,
+        1024
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Alert",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Calm",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Cooperative",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Fearful",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Greed",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Panic",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Rage",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Emotions/UI_Emo_Suspicious",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Factions/UI_Compass_Rose",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Factions/UI_Fac_Caravan",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Factions/UI_Fac_Herbalist",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Factions/UI_Fac_Lordship",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Factions/UI_Fac_Neutral",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Factions/UI_Fac_RiverGuild",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Bar_FillSegment",
+      "size": [
+        1110,
+        62
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Bar_TrackFrame",
+      "size": [
+        1163,
+        98
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Compass_Pointer",
+      "size": [
+        83,
+        64
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Compass_Track",
+      "size": [
+        746,
+        105
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Crosshair_Reticle",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Pip_SpecialEmpty",
+      "size": [
+        157,
+        76
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Pip_SpecialFull",
+      "size": [
+        159,
+        78
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Prompt_DiamondAnchor",
+      "size": [
+        119,
+        120
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Prompt_FloatingBar",
+      "size": [
+        747,
+        115
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_QuestObj_Active",
+      "size": [
+        126,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_QuestObj_Completed",
+      "size": [
+        107,
+        126
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_QuestObj_Invalidated",
+      "size": [
+        127,
+        126
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/HUD/UI_Toast_Notification",
+      "size": [
+        730,
+        145
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_NO_MIPMAPS",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_BlackMarketHerbs",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_CaravanLedger",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_CaravanManifest",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_DockBribeNote",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_FeverRemedy",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_LockpickSet",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_PlayerCoins",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_SmuggleToken",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_SmuggledHerbs",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_TaxSealCopy",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/Item_TradeCharter",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Items/UI_Icon_EmptyPouch",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Landmarks/UI_Save_CaravanCamp",
+      "size": [
+        192,
+        192
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Landmarks/UI_Save_CrossroadMarket",
+      "size": [
+        192,
+        192
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Landmarks/UI_Save_HerbalistShed",
+      "size": [
+        192,
+        192
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Landmarks/UI_Save_LordCheckpoint",
+      "size": [
+        192,
+        192
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Landmarks/UI_Save_RiverDock",
+      "size": [
+        192,
+        192
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Landmarks/UI_Save_SouthFerry",
+      "size": [
+        192,
+        192
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Logo/UI_Logo_BlackRiver_Crest",
+      "size": [
+        1024,
+        1024
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Logo/UI_Logo_BlackRiver_Full",
+      "size": [
+        2048,
+        2048
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_FrameSlot",
+      "size": [
+        229,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_GridIcon",
+      "size": [
+        223,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_LegendCard",
+      "size": [
+        161,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_NorthArrow",
+      "size": [
+        222,
+        232
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_PlayerRing",
+      "size": [
+        218,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_RouteArrow",
+      "size": [
+        256,
+        121
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_TitleTab",
+      "size": [
+        256,
+        189
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_TitleUnderline",
+      "size": [
+        256,
+        98
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_ZoomIn",
+      "size": [
+        241,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Map/UI_Map_ZoomOut",
+      "size": [
+        256,
+        255
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/POI/POI_CaravanCamp",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/POI/POI_CrossroadMarket",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/POI/POI_HerbalistShed",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/POI/POI_LordCheckpoint",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/POI/POI_RiverBridge",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/POI/POI_RiverDock",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_ApprenticeLina",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_CaptainVance",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_CaravanGuard",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_CaravanPorter",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_ClerkHale",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_DockBossMaren",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_DockLookout",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_GuardBram",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_HerbalistSera",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_InnkeeperToma",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_MerchantOrin",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_NPC_SmugglerRolf",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Portraits/Portrait_Player",
+      "size": [
+        256,
+        256
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q1_TradeDispute",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q2_HerbShortage",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q3_SmugglerUndercurrent",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Quests/UI_Quest_Q4_BlackRiverUpheaval",
+      "size": [
+        96,
+        96
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Key_E",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_LockOn",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Notify",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Reputation",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Sight_Safe",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Sight_Warn",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Stealth_Caution",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Stealth_Detected",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Stealth_Hidden",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Stolen",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Vital_AP",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Vital_Carry",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Vital_HP",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Vital_Poise",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Vital_Stamina",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    },
+    {
+      "path": "/Game/UI/BlackRiver/Status/UI_Wanted_Bounty",
+      "size": [
+        128,
+        128
+      ],
+      "lod_group": "TEXTUREGROUP_UI",
+      "compression_settings": "TC_EDITOR_ICON",
+      "mip_gen_settings": "TMGS_SIMPLE_AVERAGE",
+      "srgb": true,
+      "never_stream": true,
+      "filter": "TF_BILINEAR",
+      "mismatch": []
+    }
+  ]
+}

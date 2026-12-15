@@ -46,8 +46,7 @@ if not defined TOOLBIN (
 set "PATH=%TOOLBIN%;%PATH%"
 echo [RepairLink] 工具链: %TOOLBIN%
 
-if not defined UE_ENGINE_ROOT if exist "D:\UnrealEngine\UE_5.6\Engine\Source" set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-if not defined UE_ENGINE_ROOT if exist "F:\UnrealEngine\UE_5.6\Engine\Source" set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
+call "%~dp0ResolveEngineRoot.bat"
 if not defined UE_ENGINE_ROOT (
     echo [RepairLink] 未能定位 UE_ENGINE_ROOT。
     exit /b 1

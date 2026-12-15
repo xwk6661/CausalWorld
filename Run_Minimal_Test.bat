@@ -7,15 +7,8 @@ echo   断言: JSON 解析 / 通用装配 / 动作白名单 / 上锁钥匙 /
 echo         空手拒绝 / 凭据放行 / 单写者原子性 / 认知隔离 / 数据注入
 echo ================================================================
 
-if not defined UE_ENGINE_ROOT (
-    if exist "D:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    ) else if exist "F:\UnrealEngine\UE_5.6\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" (
-        set "UE_ENGINE_ROOT=F:\UnrealEngine\UE_5.6"
-    ) else (
-        set "UE_ENGINE_ROOT=D:\UnrealEngine\UE_5.6"
-    )
-)
+call "%~dp0Scripts\ResolveEngineRoot.bat"
+if errorlevel 1 exit /b 1
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 

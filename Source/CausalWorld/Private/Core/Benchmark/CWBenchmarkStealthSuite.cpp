@@ -195,7 +195,7 @@ bool UCWBenchmarkStealthSuite::RunStealthAndPickpocketing(UCWBenchmarkRunner* Ru
 		FActorSpawnParameters PostureSpawnParams;
 		PostureSpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		ACWCharacter* PosturePlayer = World
-			? World->SpawnActor<ACWCharacter>(ACWCharacter::StaticClass(), FVector(0.f, 0.f, 150.f), FRotator::ZeroRotator, PostureSpawnParams)
+			? World->SpawnActor<ACWCharacter>(ACWCharacter::StaticClass(), FVector(0.f, 0.f, 20000.f), FRotator::ZeroRotator, PostureSpawnParams)
 			: nullptr;
 		if (!PosturePlayer)
 		{

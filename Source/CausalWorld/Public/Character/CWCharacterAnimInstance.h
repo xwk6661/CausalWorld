@@ -33,14 +33,7 @@ public:
 
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 
-#if WITH_EDITOR
-	/**
-	 * @brief 将 SK_Mannequin（注册 UpperBodyGroup/UpperBody 插槽）与 ABP_Unarmed 升级为：
-	 *   1) 站立 Locomotion <-> 蹲伏 BS_Crouch_Locomotion 同蓝图平滑过渡 (BlendListByBool)
-	 *   2) DefaultSlot -> PreUpperBody -> UpperBody 上身骨骼分层 (spine_01 LayeredBoneBlend)
-	 *   3) 蹲伏状态自动绕过站立腿部 ControlRig IK，保持脚底严密贴地
-	 */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "CW|Animation")
-	static bool UpgradeAnimBPsForLayeredCrouch();
-#endif
+	// 注：原 `#if WITH_EDITOR` 的 UpgradeAnimBPsForLayeredCrouch()（AnimGraph 程序化连线工具）
+	// 已迁入独立编辑器模块 CausalWorldEditor，见 UCWEditorAnimationTools::UpgradeLayeredCrouchAnimBPs()。
+	// Runtime 模块不再依赖 UnrealEd / AnimGraph / BlueprintGraph。
 };

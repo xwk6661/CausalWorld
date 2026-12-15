@@ -1,13 +1,14 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Interaction/CWInteractableActor.h"
+#include "Core/CWProjectSettings.h"
+#include "Character/CWGestureLibraryDataAsset.h"
 #include "Interaction/CWInteractableVisualLibrary.h"
 #include "Interaction/CWSmartObjectComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimInstance.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "UObject/ConstructorHelpers.h"
 #include "Character/CWCharacter.h"
 #include "Character/CWNPCCharacter.h"
 #include "Simulation/CWSpecialStatsComponent.h"
@@ -37,13 +38,7 @@ ACWInteractableActor::ACWInteractableActor()
 	MeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeshComponent"));
 	MeshComponent->SetupAttachment(RootComponent);
 
-	// 加载引擎原型网格体兜底
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (CubeFinder.Succeeded())
-	{
-		MeshComponent->SetStaticMesh(CubeFinder.Object);
-	}
+	// 白盒原型网格由 ApplyVisualStyling() / BeginPlay 从 UCWProjectSettings（Data|Whitebox）注入
 
 	MeshComponent->SetCollisionObjectType(ECC_WorldDynamic);
 	MeshComponent->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -58,50 +53,29 @@ ACWInteractableActor::ACWInteractableActor()
 	GateDoorMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	GateDoorMesh->SetCollisionResponseToAllChannels(ECR_Block);
 	GateDoorMesh->SetVisibility(false);
-	if (CubeFinder.Succeeded())
-	{
-		GateDoorMesh->SetStaticMesh(CubeFinder.Object);
-	}
+
 
 	VisualLidOrRoofMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualLidOrRoofMesh"));
 	VisualLidOrRoofMesh->SetupAttachment(RootComponent);
 	VisualLidOrRoofMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (CubeFinder.Succeeded())
-	{
-		VisualLidOrRoofMesh->SetStaticMesh(CubeFinder.Object);
-	}
+
 
 	VisualLeftPostOrPillar = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualLeftPostOrPillar"));
 	VisualLeftPostOrPillar->SetupAttachment(RootComponent);
 	VisualLeftPostOrPillar->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (CylinderFinder.Succeeded())
-	{
-		VisualLeftPostOrPillar->SetStaticMesh(CylinderFinder.Object);
-	}
+
 
 	VisualRightPostOrPillar = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualRightPostOrPillar"));
 	VisualRightPostOrPillar->SetupAttachment(RootComponent);
 	VisualRightPostOrPillar->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (CylinderFinder.Succeeded())
-	{
-		VisualRightPostOrPillar->SetStaticMesh(CylinderFinder.Object);
-	}
 
 	VisualTrimOrLock = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualTrimOrLock"));
 	VisualTrimOrLock->SetupAttachment(RootComponent);
 	VisualTrimOrLock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (CubeFinder.Succeeded())
-	{
-		VisualTrimOrLock->SetStaticMesh(CubeFinder.Object);
-	}
 
 	VisualDetailPlacard = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualDetailPlacard"));
 	VisualDetailPlacard->SetupAttachment(RootComponent);
 	VisualDetailPlacard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (CubeFinder.Succeeded())
-	{
-		VisualDetailPlacard->SetStaticMesh(CubeFinder.Object);
-	}
 
 	SmartObjectComponent = CreateDefaultSubobject<UCWSmartObjectComponent>(TEXT("SmartObjectComponent"));
 
@@ -143,6 +117,31 @@ void ACWInteractableActor::SetInteractableType(ECWInteractableType NewType)
 void ACWInteractableActor::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 构造期不再同步加载网格：按原默认形状意图，从配置层白盒几何补齐空缺槽位
+	if (const UCWProjectSettings* Cfg = UCWProjectSettings::Get())
+	{
+		if (UStaticMesh* Cube = Cfg->ResolveWhiteboxMesh(ECWWhiteboxShape::Cube))
+		{
+			for (UStaticMeshComponent* Comp : { MeshComponent, GateDoorMesh, VisualLidOrRoofMesh })
+			{
+				if (Comp && !Comp->GetStaticMesh())
+				{
+					Comp->SetStaticMesh(Cube);
+				}
+			}
+		}
+		if (UStaticMesh* Cyl = Cfg->ResolveWhiteboxMesh(ECWWhiteboxShape::Cylinder))
+		{
+			for (UStaticMeshComponent* Comp : { VisualLeftPostOrPillar, VisualRightPostOrPillar, VisualTrimOrLock, VisualDetailPlacard })
+			{
+				if (Comp && !Comp->GetStaticMesh())
+				{
+					Comp->SetStaticMesh(Cyl);
+				}
+			}
+		}
+	}
 
 	// 依据类别配置初始化外观与文字
 	switch (InteractableType)
@@ -581,9 +580,16 @@ bool ACWInteractableActor::ExecuteInvestigation(ACWCharacter* Interactor, FStrin
 	{
 		if (UAnimInstance* AnimInst = Interactor->GetMesh() ? Interactor->GetMesh()->GetAnimInstance() : nullptr)
 		{
-			if (UAnimSequence* InspectSeq = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Combat/Animations/Gestures/MM_Quick_Formal_Bow.MM_Quick_Formal_Bow")))
+			// 勘验鞠躬动作改为查手势库（Anim.Gesture.Bow），与 NPC 手势共用一份数据
+			if (const UCWProjectSettings* Cfg = UCWProjectSettings::Get())
 			{
-				AnimInst->PlaySlotAnimationAsDynamicMontage(InspectSeq, FName(TEXT("DefaultSlot")), 0.12f, 0.18f, 1.65f);
+				const UCWGestureLibraryDataAsset* Lib = Cfg->ResolveGestureLibrary();
+				const FCWGestureRow* BowRow = Lib ? Lib->FindByTag(FName(TEXT("Anim.Gesture.Bow"))) : nullptr;
+				UAnimSequence* InspectSeq = BowRow ? BowRow->Anim.LoadSynchronous() : nullptr;
+				if (InspectSeq)
+				{
+					AnimInst->PlaySlotAnimationAsDynamicMontage(InspectSeq, FName(TEXT("DefaultSlot")), 0.12f, 0.18f, 1.65f);
+				}
 			}
 		}
 	}
