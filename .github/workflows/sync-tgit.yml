@@ -1,0 +1,120 @@
+name: Sync TGit and GitHub
+
+on:
+  workflow_dispatch:
+    inputs:
+      direction:
+        description: "Sync direction (auto = fast-forward whichever side is ahead)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - tgit_to_github
+          - github_to_tgit
+  repository_dispatch:
+    types:
+      - sync-from-tgit
+  push:
+    branches:
+      - master
+      - "ai/**"
+      - "gemini/**"
+      - "antigravity/**"
+
+concurrency:
+  group: sync-tgit-github
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    # Event-driven only (no cron polling). Prevent bot loops and ignore branch deletions.
+    if: github.event_name != 'push' || (github.actor != 'github-actions[bot]' && github.event.deleted != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout GitHub repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Synchronize TGit and GitHub via SSH Deploy Key
+        env:
+          TGIT_SSH_KEY: ${{ secrets.TGIT_SSH_KEY }}
+          TGIT_REPO_URL: ${{ vars.TGIT_REPO_URL || 'git@git.code.tencent.com:xwk6661/CausalWorld.git' }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          TARGET_SHA: ${{ github.sha }}
+          INPUT_DIRECTION: ${{ inputs.direction || 'auto' }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${TGIT_SSH_KEY:-}" ]; then
+            echo "::error::Missing TGIT_SSH_KEY in GitHub Repository Secrets."
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          printf '%s\n' "$TGIT_SSH_KEY" > ~/.ssh/tgit_deploy_key
+          chmod 600 ~/.ssh/tgit_deploy_key
+          ssh-keyscan -H git.code.tencent.com >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tgit_deploy_key -o IdentitiesOnly=yes"
+
+          git remote add tgit "$TGIT_REPO_URL"
+          git fetch origin --prune --tags
+          git fetch tgit --prune --tags
+
+          # 1. Immediate reverse sync when GitHub receives a push on master or ai/** / gemini/** / antigravity/**
+          if [ "$EVENT_NAME" = "push" ]; then
+            TGIT_REMOTE_SHA=$(git rev-parse --verify "refs/remotes/tgit/$REF_NAME" 2>/dev/null || true)
+            if [ "$TGIT_REMOTE_SHA" = "$TARGET_SHA" ]; then
+              echo "TGit branch $REF_NAME is already at $TARGET_SHA."
+              exit 0
+            fi
+            echo "Pushing GitHub branch $REF_NAME ($TARGET_SHA) -> TGit..."
+            git push tgit "$TARGET_SHA:refs/heads/$REF_NAME"
+            if [ "$REF_NAME" = "master" ]; then
+              git push tgit --tags
+            fi
+            exit 0
+          fi
+
+          # 2. Event-triggered bidirectional fast-forward sync (on local push webhook or manual dispatch)
+          TGIT_MASTER=$(git rev-parse --verify refs/remotes/tgit/master)
+          GH_MASTER=$(git rev-parse --verify refs/remotes/origin/master)
+
+          if [ "$TGIT_MASTER" = "$GH_MASTER" ]; then
+            echo "master is already in sync at $GH_MASTER."
+          elif [ "$INPUT_DIRECTION" != "github_to_tgit" ] && git merge-base --is-ancestor "$GH_MASTER" "$TGIT_MASTER"; then
+            echo "TGit master ($TGIT_MASTER) is ahead of GitHub ($GH_MASTER). Fast-forwarding GitHub..."
+            git push origin "refs/remotes/tgit/master:refs/heads/master"
+            git push origin --tags
+          elif [ "$INPUT_DIRECTION" != "tgit_to_github" ] && git merge-base --is-ancestor "$TGIT_MASTER" "$GH_MASTER"; then
+            echo "GitHub master ($GH_MASTER) is ahead of TGit ($TGIT_MASTER). Fast-forwarding TGit..."
+            git push tgit "refs/remotes/origin/master:refs/heads/master"
+            git push tgit --tags
+          else
+            echo "::error::master branches have diverged (TGit=$TGIT_MASTER, GitHub=$GH_MASTER). Run 'git pull github master' locally, resolve/merge, and push to origin."
+            exit 1
+          fi
+
+          # 3. Also sync any GitHub ai/**, gemini/**, or antigravity/** branches back to TGit
+          while IFS= read -r full_ref; do
+            [ -z "$full_ref" ] && continue
+            branch="${full_ref#refs/remotes/origin/}"
+            gh_branch_sha=$(git rev-parse "$full_ref")
+            tgit_branch_sha=$(git rev-parse --verify "refs/remotes/tgit/$branch" 2>/dev/null || true)
+            if [ "$gh_branch_sha" = "$tgit_branch_sha" ]; then
+              continue
+            fi
+            if [ -z "$tgit_branch_sha" ] || git merge-base --is-ancestor "$tgit_branch_sha" "$gh_branch_sha"; then
+              echo "Syncing GitHub branch $branch -> TGit..."
+              git push tgit "$full_ref:refs/heads/$branch"
+            else
+              echo "::warning::Branch $branch diverged between GitHub and TGit; skipping automatic push."
+            fi
+          done < <(git for-each-ref --format='%(refname)' refs/remotes/origin/ai/ refs/remotes/origin/gemini/ refs/remotes/origin/antigravity/)
