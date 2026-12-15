@@ -34,7 +34,7 @@ jobs:
     # Event-driven only (no cron polling). Prevent bot loops and ignore branch deletions.
     if: github.event_name != 'push' || (github.actor != 'github-actions[bot]' && github.event.deleted != true)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
 
     steps:
       - name: Checkout GitHub repository
@@ -62,7 +62,7 @@ jobs:
           printf '%s\n' "$TGIT_SSH_KEY" > ~/.ssh/tgit_deploy_key
           chmod 600 ~/.ssh/tgit_deploy_key
           ssh-keyscan -t rsa -H git.code.tencent.com >> ~/.ssh/known_hosts
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tgit_deploy_key -o IdentitiesOnly=yes -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa"
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tgit_deploy_key -o IdentitiesOnly=yes -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 
           git remote add tgit "$TGIT_REPO_URL"
           git fetch origin --prune --tags
@@ -76,9 +76,9 @@ jobs:
               exit 0
             fi
             echo "Pushing GitHub branch $REF_NAME ($TARGET_SHA) -> TGit..."
-            git push tgit "$TARGET_SHA:refs/heads/$REF_NAME"
+            git push --progress tgit "$TARGET_SHA:refs/heads/$REF_NAME"
             if [ "$REF_NAME" = "master" ]; then
-              git push tgit --tags
+              git push --progress tgit --tags
             fi
             exit 0
           fi
@@ -95,8 +95,8 @@ jobs:
             git push origin --tags
           elif [ "$INPUT_DIRECTION" != "tgit_to_github" ] && git merge-base --is-ancestor "$TGIT_MASTER" "$GH_MASTER"; then
             echo "GitHub master ($GH_MASTER) is ahead of TGit ($TGIT_MASTER). Fast-forwarding TGit..."
-            git push tgit "refs/remotes/origin/master:refs/heads/master"
-            git push tgit --tags
+            git push --progress tgit "refs/remotes/origin/master:refs/heads/master"
+            git push --progress tgit --tags
           else
             echo "::error::master branches have diverged (TGit=$TGIT_MASTER, GitHub=$GH_MASTER). Run 'git pull github master' locally, resolve/merge, and push to origin."
             exit 1
@@ -113,7 +113,7 @@ jobs:
             fi
             if [ -z "$tgit_branch_sha" ] || git merge-base --is-ancestor "$tgit_branch_sha" "$gh_branch_sha"; then
               echo "Syncing GitHub branch $branch -> TGit..."
-              git push tgit "$full_ref:refs/heads/$branch"
+              git push --progress tgit "$full_ref:refs/heads/$branch"
             else
               echo "::warning::Branch $branch diverged between GitHub and TGit; skipping automatic push."
             fi
