@@ -15,11 +15,12 @@
     "Truth.MessengerCause": "AconitePoison",
     "Truth.CipherBox.Destroyed": "false",
     "Truth.Player.Exonerated": "false",
-    "Truth.Vent.Unlocked": "false"
+    "Truth.Vent.Unlocked": "false",
+    "Truth.Vael.InCellar": "false"
   },
   "ExposedWorldTruthKeys": [
-    "Truth.CipherBox.Destroyed",
-    "Truth.Vael.InCellar"
+    "Truth.Vael.InCellar",
+    "Truth.CipherBox.Destroyed"
   ],
   "PropagatableEventTags": [
     "Act.Crime",

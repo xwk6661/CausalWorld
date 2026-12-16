@@ -21,12 +21,12 @@ for %%R in (
 )
 
 if not defined FOUND (
-    for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.6" /v InstalledDirectory 2^>nul ^| findstr /I "InstalledDirectory"') do (
+    for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.9" /v InstalledDirectory 2^>nul ^| findstr /I "InstalledDirectory"') do (
         if not defined FOUND if exist "%%B\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" set "FOUND=%%B"
     )
 )
 if not defined FOUND (
-    for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\WOW6432Node\EpicGames\Unreal Engine\5.6" /v InstalledDirectory 2^>nul ^| findstr /I "InstalledDirectory"') do (
+    for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\WOW6432Node\EpicGames\Unreal Engine\5.9" /v InstalledDirectory 2^>nul ^| findstr /I "InstalledDirectory"') do (
         if not defined FOUND if exist "%%B\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" set "FOUND=%%B"
     )
 )

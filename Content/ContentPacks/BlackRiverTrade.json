@@ -3165,7 +3165,6 @@
       "bIsLocked": true,
       "RequiredKeyID": "Item_TradeCharter",
       "bAllowLockpickItem": false,
-      "bConsumeKey": false,
       "PropTags": [
         "Prop.ExitGate"
       ],

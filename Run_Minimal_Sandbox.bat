@@ -33,7 +33,7 @@ if exist "%ENGINE_EXE%" (
 
 if not exist "%LAUNCH_BIN%" (
     echo [ERROR] 未找到虚幻引擎: %LAUNCH_BIN%
-    pause
+    if "%~1"=="-pause" pause
     exit /b 1
 )
 
@@ -60,5 +60,5 @@ echo [启动中] 正在进入数据驱动最小示例 (/Game/Maps/L_MinimalSandb
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)
-    pause
+    if "%~1"=="-pause" pause
 )

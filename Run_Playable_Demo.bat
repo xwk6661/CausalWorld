@@ -47,7 +47,7 @@ if exist "%ENGINE_EXE%" (
 
 if not exist "%LAUNCH_BIN%" (
     echo [ERROR] Unreal Engine executable not found at %LAUNCH_BIN%
-    pause
+    if "%~1"=="-pause" pause
     exit /b 1
 )
 
@@ -65,5 +65,5 @@ echo [启动中] 正在启动独立测试视口 (L_Town 城镇微型系统沙盒
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)
-    pause
+    if "%~1"=="-pause" pause
 )

@@ -9,14 +9,14 @@
 	"LaunchCmd": "",
 	"Version": {
 		"MajorVersion": 5,
-		"MinorVersion": 6,
-		"PatchVersion": 1,
-		"Changelist": 44394996,
-		"CompatibleChangelist": 43139311,
+		"MinorVersion": 9,
+		"PatchVersion": 0,
+		"Changelist": 61469031,
+		"CompatibleChangelist": 0,
 		"IsLicenseeVersion": 0,
 		"IsPromotedBuild": 0,
-		"BranchName": "++UE5+Release-5.6",
-		"BuildId": "43139311"
+		"BranchName": "++UE5+Release-5.9",
+		"BuildId": "61469031"
 	},
 	"BuildProducts": [
 		{ "Path": "$(ProjectDir)/Binaries/Win64/UnrealEditor-CausalWorld.dll", "Type": "RuntimeDependency" },

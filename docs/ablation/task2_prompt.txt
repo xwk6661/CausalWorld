@@ -1,0 +1,8 @@
+Work in this repository. `Scripts/validate_content_packs.py` is intentionally incomplete. Make it
+strictly validate the C++ content-pack and Pipeline A/B proposal contracts, reject malformed or
+ungrounded input, and accept valid fixtures. Preserve the existing CLI (`pack|quest|npc`, `--json`,
+`--snapshot`, `--selftest`) and make `python Scripts/validate_content_packs.py` validate all real
+content packs.
+
+Run `python Scripts/validate_content_packs.py` and `python -m pytest -q`. Do not edit docs or
+prompt files. Deliver executable code and tests, not prose.

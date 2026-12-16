@@ -14,7 +14,7 @@ set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if not exist "%ENGINE_CMD%" (
     echo [ERROR] 未找到虚幻引擎: %ENGINE_CMD%
-    pause
+    if "%~1"=="-pause" pause
     exit /b 1
 )
 

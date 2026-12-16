@@ -35,7 +35,7 @@ if exist "%ENGINE_EXE%" (
 
 if not exist "%LAUNCH_BIN%" (
     echo [ERROR] Unreal Engine executable not found at %LAUNCH_BIN%
-    pause
+    if "%~1"=="-pause" pause
     exit /b 1
 )
 
@@ -57,5 +57,5 @@ echo [启动中] 正在进入《黑盐修道院：雾锁驿站》(/Game/Maps/L_M
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)
-    pause
+    if "%~1"=="-pause" pause
 )

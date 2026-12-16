@@ -42,7 +42,7 @@ set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if not exist "%ENGINE_CMD%" (
     echo [ERROR] UnrealEditor-Cmd.exe not found at %ENGINE_CMD%
-    pause
+    if "%~1"=="-pause" pause
     exit /b 1
 )
 
@@ -64,5 +64,5 @@ if exist "%ENGINE_EXE%" (
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)
-    pause
+    if "%~1"=="-pause" pause
 )

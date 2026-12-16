@@ -1,0 +1,45 @@
+﻿Path,OriginalBytes,CurrentActiveBytes,CurrentLines,Status,UsedByConditions,AuthorityAfterAudit
+.workbuddy/memory/2026-12-03.md,2374,0,0,archived_inactive,A,human context / blind-ablation candidate
+.workbuddy/memory/2026-12-10.md,2605,0,0,archived_inactive,A,human context / blind-ablation candidate
+.workbuddy/memory/2026-12-11.md,6625,0,0,archived_inactive,A,human context / blind-ablation candidate
+.workbuddy/memory/2026-12-12.md,22922,0,0,archived_inactive,A,human context / blind-ablation candidate
+AGENTS.md,,664,13,active_retained,ABC,Source/ + Tests/
+README.md,17471,728,23,active_pruned,AB,Source/ + Tests/
+docs/A_人类导读/客户端求职战略与面试指南.md,8478,0,0,archived_inactive,A,human context / blind-ablation candidate
+docs/A_人类导读/项目架构与技术路线.md,8234,0,0,archived_inactive,A,human context / blind-ablation candidate
+docs/B_工程规约/00_文档维护规约.md,6724,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/01_研发状态与交接看板.md,53610,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/02_环境构建与自动化测试规约.md,23824,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/03_C++源码架构与模块导读.md,77462,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/04_Step2_黑盐修道院与7Slot规约.md,64862,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/05_关卡内容与对话脚本配置指南.md,38022,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/06_类魂战斗与纯徒手配置指南.md,51912,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/07_UE5工程避坑手册.md,76216,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/08_最小接入示例.md,7957,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/09_世界内容包Schema.md,9263,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/10_封闭谓词与三层记忆Schema.md,7153,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/11_动态任务提案协议.md,8453,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/regression-archives/README.md,1395,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_动画与外包规约/YBot到Manny重定向指南.md,42470,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_动画与外包规约/动画资源委托与交接规约.md,14944,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_动画与外包规约/测试场景委托与交接规约.md,10049,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_动画与外包规约/骨骼动画重定向通用指南.md,33748,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_架构现代化改造/00_Phase0_工程基座实施记录.md,12635,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_架构现代化改造/01_Phase1_数据驱动收口实施记录.md,17904,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_架构现代化改造/02_Phase3_UMG化实施记录.md,34424,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_黑河商路扩容实施/00_实施总览与依赖路线.md,12994,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_黑河商路扩容实施/01_世界生态与空间关卡搭建指南.md,18878,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_黑河商路扩容实施/02_NPC派系与内容包数据配置规约.md,20079,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_黑河商路扩容实施/03_HTN任务网络与跨昼夜演化设计.md,20373,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_黑河商路扩容实施/04_引擎消费闭环与测试验收规约.md,11890,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_黑河商路扩容实施/06_2D素材切图与HUD接入.md,15194,0,0,archived_inactive,A,Source/ + Tests/
+docs/B_工程规约/专项_黑河商路扩容实施/README.md,8844,0,0,archived_inactive,A,Source/ + Tests/
+docs/README.md,11115,0,0,archived_inactive,-,Source/ + Tests/
+docs/UI_Overhaul_v3/01_修改清单与实现细节.md,8474,0,0,archived_inactive,-,human context / blind-ablation candidate
+docs/UI_Overhaul_v3/02_UI设计思路与参考来源.md,5264,0,0,archived_inactive,-,human context / blind-ablation candidate
+docs/UI_Overhaul_v3/03_原始素材清单与来源.md,5261,0,0,archived_inactive,-,human context / blind-ablation candidate
+docs/UI_Overhaul_v3/04_图标质量优化记录.md,5179,0,0,archived_inactive,-,human context / blind-ablation candidate
+docs/UI_Overhaul_v3/05_完整提示词.md,10688,0,0,archived_inactive,-,human context / blind-ablation candidate
+docs/UI_Overhaul_v3/06_技术说明与编辑器可调性评估.md,6936,0,0,archived_inactive,-,human context / blind-ablation candidate
+docs/UI_Overhaul_v3/07_回归验收清单与结果.md,5986,0,0,archived_inactive,-,human context / blind-ablation candidate
+docs/UI_Overhaul_v3/README.md,5029,0,0,archived_inactive,-,human context / blind-ablation candidate

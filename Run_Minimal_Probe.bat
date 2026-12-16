@@ -13,12 +13,12 @@ set "PROJECT_PATH=%~dp0CausalWorld.uproject"
 
 if not exist "%ENGINE_EXE%" (
     echo [ERROR] 未找到虚幻引擎: %ENGINE_EXE%
-    pause
+    if "%~1"=="-pause" pause
     exit /b 1
 )
 if not exist "%~dp0Content\Maps\L_MinimalSandbox.umap" (
     echo [ERROR] 缺少 L_MinimalSandbox.umap，请先运行 Run_Minimal_Sandbox.bat 自动烘焙。
-    pause
+    if "%~1"=="-pause" pause
     exit /b 1
 )
 
