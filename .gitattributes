@@ -1,3 +1,6 @@
 # Windows batch scripts must always have CRLF line endings
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# Archived context snapshots are byte-exact fixtures verified by manifest hashes
+docs/Z_历史归档/agent_context_2026-12-16/** -text

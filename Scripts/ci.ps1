@@ -2,15 +2,27 @@
 param()
 
 $ErrorActionPreference = "Stop"
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $ProjectRoot
 try {
-    python -m compileall -q Scripts Tests
-    python Scripts/validate_content_packs.py
-    python Scripts/validate_content_packs.py --selftest
-    python Scripts/audit_agent_context.py | Out-Null
-    python Scripts/audit_scene_assets.py --strict
-    python -m pytest -q Tests
+    $commands = @(
+        @("-m", "compileall", "-q", "Scripts", "Tests"),
+        @("Scripts/validate_content_packs.py"),
+        @("Scripts/validate_content_packs.py", "--selftest"),
+        @("Scripts/audit_agent_context.py"),
+        @("Scripts/audit_scene_assets.py", "--strict"),
+        @("-m", "pytest", "-q", "Tests")
+    )
+    foreach ($arguments in $commands) {
+        $display = "python " + ($arguments -join " ")
+        Write-Host ">> $display"
+        & python @arguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "Command failed with exit code $LASTEXITCODE`: $display"
+        }
+    }
 }
 finally {
     Pop-Location
