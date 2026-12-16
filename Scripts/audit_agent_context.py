@@ -15,6 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE_PREFIX = "docs/Z_历史归档/"
 OUTPUT = ROOT / "docs"
+# Pre-audit master commit holding the original context documents.
+ORIGINAL_BASELINE = "ffaf2b56e78263f58922f362e9f9fb0350ad0a78"
 
 
 def posix(path: Path) -> str:
@@ -58,13 +60,17 @@ def conditions(path: str) -> str:
 
 
 def original_text(path: str) -> str | None:
-    tracked = subprocess.run(
-        ["git", "show", f"HEAD:{path}"],
-        cwd=ROOT,
-        capture_output=True,
-    )
-    if tracked.returncode == 0:
-        raw = tracked.stdout
+    raw = None
+    for revision in (ORIGINAL_BASELINE, "HEAD"):
+        tracked = subprocess.run(
+            ["git", "show", f"{revision}:{path}"],
+            cwd=ROOT,
+            capture_output=True,
+        )
+        if tracked.returncode == 0:
+            raw = tracked.stdout
+            break
+    if raw is not None:
         for encoding in ("utf-8", "gb18030"):
             try:
                 text = raw.decode(encoding)
