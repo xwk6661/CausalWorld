@@ -327,6 +327,9 @@ struct CAUSALWORLD_API FCWContentAIPackageSpec
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|AI")
 	TMap<FName, int32> TraitUtilityModifiers;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|AI")
+	TArray<FString> IdleBarks;
 };
 
 /**

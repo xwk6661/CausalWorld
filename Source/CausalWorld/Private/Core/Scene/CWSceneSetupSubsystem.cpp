@@ -154,6 +154,13 @@ namespace CWSceneSetupHelper
 			{
 				Pkg.TraitUtilityModifiers.Add(FGameplayTag::RequestGameplayTag(Mod.Key, false), Mod.Value);
 			}
+			for (const FString& BarkStr : PkgSpec.IdleBarks)
+			{
+				if (!BarkStr.IsEmpty())
+				{
+					Pkg.IdleBarks.Add(FText::FromString(BarkStr));
+				}
+			}
 			if (BasePackages.Num() == 0) { BasePackages.Add(Pkg); }
 			else { ExtraDynamicPackages.Add(Pkg); }
 		}

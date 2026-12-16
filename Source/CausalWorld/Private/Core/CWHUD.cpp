@@ -448,6 +448,48 @@ void ACWHUD::ShowNotification(const FString& Message, FLinearColor Color, float 
 	UCWHUDCompassRenderer::ShowNotification(this, Message, Color, Duration);
 }
 
+void ACWHUD::ShowOverheadBark(
+	AActor* SpeakerActor,
+	const FString& SpeakerName,
+	const FString& Message,
+	FLinearColor AccentColor,
+	float Duration)
+{
+	if (!SpeakerActor || Message.IsEmpty())
+	{
+		return;
+	}
+
+	const float ClampedDuration = FMath::Clamp(Duration, 1.2f, 8.0f);
+	for (FCWOverheadBark& Existing : ActiveOverheadBarks)
+	{
+		if (Existing.SpeakerActor.Get() == SpeakerActor)
+		{
+			Existing.SpeakerName = SpeakerName;
+			Existing.Message = Message;
+			Existing.AccentColor = AccentColor;
+			Existing.RemainingTime = ClampedDuration;
+			Existing.TotalDuration = ClampedDuration;
+			return;
+		}
+	}
+
+	static constexpr int32 MaxOverheadBarks = 6;
+	if (ActiveOverheadBarks.Num() >= MaxOverheadBarks)
+	{
+		ActiveOverheadBarks.RemoveAt(0);
+	}
+
+	FCWOverheadBark Entry;
+	Entry.SpeakerActor = SpeakerActor;
+	Entry.SpeakerName = SpeakerName;
+	Entry.Message = Message;
+	Entry.AccentColor = AccentColor;
+	Entry.RemainingTime = ClampedDuration;
+	Entry.TotalDuration = ClampedDuration;
+	ActiveOverheadBarks.Add(MoveTemp(Entry));
+}
+
 void ACWHUD::OpenDialogue(ACWNPCCharacter* InNPC)
 {
 	UCWHUDDialogueOverlay::OpenDialogue(this, InNPC);

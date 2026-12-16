@@ -119,6 +119,7 @@ void UCWHUDRootWidget::EnsureProgrammaticWidgetTree()
 	BuildEnemyBar();
 	BuildLockOn();
 	BuildFloatingDamagePool();
+	BuildOverheadBarkPool();
 	BuildNotifications();
 	BuildControlsHelp();
 

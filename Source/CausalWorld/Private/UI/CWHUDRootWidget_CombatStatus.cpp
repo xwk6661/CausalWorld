@@ -243,6 +243,67 @@ void UCWHUDRootWidget::BuildFloatingDamagePool()
 		FloatingDamageTexts.Add(Text);
 	}
 }
+void UCWHUDRootWidget::BuildOverheadBarkPool()
+{
+	OverheadBarkWidgets.Reserve(6);
+	for (int32 i = 0; i < 6; ++i)
+	{
+		FOverheadBarkWidgets Entry;
+		Entry.Root = MakeBorder(*FString::Printf(TEXT("OverheadBarkBorder_%d"), i),
+			FLinearColor(0.03f, 0.036f, 0.052f, 0.92f), FMargin(0.0f));
+		AddToPanel(HUDLayer, Entry.Root, FAnchors(0.0f, 0.0f, 0.0f, 0.0f), FVector2D(0.5f, 1.0f),
+			FVector2D::ZeroVector, FVector2D::ZeroVector, true);
+
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+			*FString::Printf(TEXT("OverheadBarkRow_%d"), i));
+		Entry.Root->SetContent(Row);
+
+		Entry.StripBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
+			*FString::Printf(TEXT("OverheadBarkStripBox_%d"), i));
+		Entry.StripBox->SetWidthOverride(4.0f);
+		Entry.StripBox->SetMinDesiredHeight(34.0f);
+		Entry.Strip = MakeImage(*FString::Printf(TEXT("OverheadBarkStrip_%d"), i), CWUITheme::GoldTitle);
+		Entry.StripBox->SetContent(Entry.Strip);
+		if (UHorizontalBoxSlot* StripSlot = Row->AddChildToHorizontalBox(Entry.StripBox))
+		{
+			StripSlot->SetPadding(FMargin(8.0f, 6.0f, 0.0f, 6.0f));
+			StripSlot->SetVerticalAlignment(VAlign_Fill);
+		}
+
+		Entry.ContentBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
+			*FString::Printf(TEXT("OverheadBarkContentBox_%d"), i));
+		Entry.ContentBox->SetMaxDesiredWidth(270.0f);
+		UVerticalBox* TextCol = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(),
+			*FString::Printf(TEXT("OverheadBarkTextCol_%d"), i));
+		Entry.ContentBox->SetContent(TextCol);
+
+		Entry.SpeakerText = MakeText(*FString::Printf(TEXT("OverheadBarkSpeaker_%d"), i), 11, CWUITheme::GoldTitle);
+		if (UVerticalBoxSlot* SpSlot = TextCol->AddChildToVerticalBox(Entry.SpeakerText))
+		{
+			SpSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 2.0f));
+		}
+
+		Entry.BodyText = MakeText(*FString::Printf(TEXT("OverheadBarkBody_%d"), i), 13, CWUITheme::TextPrimary);
+		Entry.BodyText->SetAutoWrapText(true);
+		TextCol->AddChildToVerticalBox(Entry.BodyText);
+
+		if (UHorizontalBoxSlot* BodySlot = Row->AddChildToHorizontalBox(Entry.ContentBox))
+		{
+			BodySlot->SetPadding(FMargin(10.0f, 6.0f, 12.0f, 6.0f));
+			BodySlot->SetVerticalAlignment(VAlign_Center);
+		}
+
+		Entry.TailGlyph = MakeText(*FString::Printf(TEXT("OverheadBarkTail_%d"), i), 11, CWUITheme::GoldTitle);
+		Entry.TailGlyph->SetText(FText::FromString(TEXT("▼")));
+		AddToPanel(HUDLayer, Entry.TailGlyph, FAnchors(0.0f, 0.0f, 0.0f, 0.0f), FVector2D(0.5f, 0.5f),
+			FVector2D::ZeroVector, FVector2D::ZeroVector, true);
+
+		Entry.Root->SetVisibility(ESlateVisibility::Collapsed);
+		Entry.TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+		OverheadBarkWidgets.Add(Entry);
+	}
+}
+
 void UCWHUDRootWidget::BuildNotifications()
 {
 	UVerticalBox* VBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("NotificationVBox"));
@@ -811,6 +872,120 @@ void UCWHUDRootWidget::RefreshFloatingDamage(ACWHUD* HUD, float S, float DeltaSe
 		FloatingDamageTexts[i]->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
+void UCWHUDRootWidget::RefreshOverheadBarks(
+	ACWHUD* HUD, float ViewW, float ViewH, float S, float DeltaSeconds, bool bAdvanceLife)
+{
+	for (int32 i = HUD->ActiveOverheadBarks.Num() - 1; i >= 0; --i)
+	{
+		FCWOverheadBark& Bark = HUD->ActiveOverheadBarks[i];
+		if (bAdvanceLife)
+		{
+			Bark.RemainingTime -= DeltaSeconds;
+		}
+		if (Bark.RemainingTime <= 0.0f || !Bark.SpeakerActor.IsValid())
+		{
+			HUD->ActiveOverheadBarks.RemoveAt(i);
+		}
+	}
+
+	if (!bAdvanceLife)
+	{
+		for (FOverheadBarkWidgets& Entry : OverheadBarkWidgets)
+		{
+			Entry.Root->SetVisibility(ESlateVisibility::Collapsed);
+			Entry.TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		return;
+	}
+
+	APlayerController* PC = HUD->GetOwningPlayerController();
+	if (!PC)
+	{
+		return;
+	}
+
+	TArray<FVector2D> PlacedPositions;
+	int32 Used = 0;
+	for (int32 i = HUD->ActiveOverheadBarks.Num() - 1; i >= 0 && Used < OverheadBarkWidgets.Num(); --i)
+	{
+		const FCWOverheadBark& Bark = HUD->ActiveOverheadBarks[i];
+		AActor* Speaker = Bark.SpeakerActor.Get();
+		if (!Speaker)
+		{
+			continue;
+		}
+
+		FVector Anchor = Speaker->GetActorLocation() + FVector(0.0f, 0.0f, 130.0f);
+		if (const ACWNPCCharacter* NPC = Cast<ACWNPCCharacter>(Speaker))
+		{
+			// 略高于 [E] 交互提示锚点，避免与交互提示重叠
+			Anchor = NPC->GetOverheadPromptLocation() + FVector(0.0f, 0.0f, 38.0f);
+		}
+
+		FVector2D ScreenPos = FVector2D::ZeroVector;
+		if (!PC->ProjectWorldLocationToScreen(Anchor, ScreenPos, true))
+		{
+			continue;
+		}
+
+		// 屏幕外裁剪（留出小幅边距）
+		if (ScreenPos.X < -60.0f || ScreenPos.X > ViewW + 60.0f ||
+			ScreenPos.Y < 40.0f || ScreenPos.Y > ViewH + 40.0f)
+		{
+			continue;
+		}
+
+		float X = FMath::Clamp(ScreenPos.X, 160.0f * S, ViewW - 160.0f * S);
+		float Y = FMath::Clamp(ScreenPos.Y, 90.0f * S, ViewH - 60.0f * S);
+
+		// 简易防重叠：多人同屏发言时向上错位
+		for (const FVector2D& Prev : PlacedPositions)
+		{
+			if (FMath::Abs(X - Prev.X) < 220.0f * S && FMath::Abs(Y - Prev.Y) < 68.0f * S)
+			{
+				Y = FMath::Max(85.0f * S, Prev.Y - 72.0f * S);
+			}
+		}
+		PlacedPositions.Add(FVector2D(X, Y));
+
+		const float Elapsed = FMath::Max(0.0f, Bark.TotalDuration - Bark.RemainingTime);
+		const float FadeIn = FMath::Clamp(Elapsed / 0.18f, 0.0f, 1.0f);
+		const float FadeOut = FMath::Clamp(Bark.RemainingTime / 0.45f, 0.0f, 1.0f);
+		const float Alpha = FMath::Min(FadeIn, FadeOut);
+
+		FOverheadBarkWidgets& Entry = OverheadBarkWidgets[Used];
+		Entry.SpeakerText->SetText(FText::FromString(Bark.SpeakerName));
+		SetTextColor(Entry.SpeakerText, Bark.AccentColor);
+		SetFontSize(Entry.SpeakerText, 11.0f * S);
+
+		Entry.BodyText->SetText(FText::FromString(Bark.Message));
+		SetTextColor(Entry.BodyText, CWUITheme::TextPrimary);
+		SetFontSize(Entry.BodyText, 13.0f * S);
+
+		Entry.ContentBox->SetMaxDesiredWidth(FMath::Clamp(270.0f * S, 200.0f, ViewW * 0.34f));
+		Entry.StripBox->SetMinDesiredHeight(34.0f * S);
+		SetImageTint(Entry.Strip, Bark.AccentColor);
+
+		Entry.Root->SetRenderOpacity(Alpha);
+		Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		SetSlotPos(Entry.Root, FVector2D(X, Y - 10.0f * S));
+
+		SetTextColor(Entry.TailGlyph, Bark.AccentColor);
+		SetFontSize(Entry.TailGlyph, 11.0f * S);
+		Entry.TailGlyph->SetRenderOpacity(Alpha);
+		Entry.TailGlyph->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		SetSlotPos(Entry.TailGlyph, FVector2D(X, Y - 2.0f * S));
+
+		++Used;
+	}
+
+	for (int32 i = Used; i < OverheadBarkWidgets.Num(); ++i)
+	{
+		OverheadBarkWidgets[i].Root->SetVisibility(ESlateVisibility::Collapsed);
+		OverheadBarkWidgets[i].TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
 void UCWHUDRootWidget::RefreshNotifications(ACWHUD* HUD, float ViewW, float S, float DeltaSeconds)
 {
 	for (int32 i = HUD->ActiveNotifications.Num() - 1; i >= 0; --i)

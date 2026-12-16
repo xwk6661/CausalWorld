@@ -170,7 +170,8 @@ public:
 		FName NPCID,
 		const FString& ContextTag,
 		int32 RelationScore,
-		UPARAM(ref) FCWNPCDialogueState& InOutState);
+		UPARAM(ref) FCWNPCDialogueState& InOutState,
+		bool bAllowFallbackDefault = true);
 
 	/** @brief 从 Content/Narrative/DataTables/CWDialogueRuleDB.csv 加载扁平规则库 */
 	void LoadRuleDBFromCSV();

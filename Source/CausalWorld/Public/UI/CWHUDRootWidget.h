@@ -141,6 +141,7 @@ private:
 	void BuildEnemyBar();
 	void BuildLockOn();
 	void BuildFloatingDamagePool();
+	void BuildOverheadBarkPool();
 	void BuildNotifications();
 	void BuildControlsHelp();
 	void BuildPerceptionLegend();
@@ -164,6 +165,7 @@ private:
 	void RefreshEnemyBar(ACWHUD* HUD, float ViewW, float S);
 	void RefreshLockOn(ACWHUD* HUD, float S);
 	void RefreshFloatingDamage(ACWHUD* HUD, float S, float DeltaSeconds, bool bAdvanceLife);
+	void RefreshOverheadBarks(ACWHUD* HUD, float ViewW, float ViewH, float S, float DeltaSeconds, bool bAdvanceLife);
 	void RefreshNotifications(ACWHUD* HUD, float ViewW, float S, float DeltaSeconds);
 	void RefreshControlsHelp(ACWHUD* HUD, float ViewH, float S);
 
@@ -1006,6 +1008,18 @@ private:
 	TObjectPtr<UTextBlock> LockOnText = nullptr;
 
 	TArray<TObjectPtr<UTextBlock>> FloatingDamageTexts;
+
+	struct FOverheadBarkWidgets
+	{
+		TObjectPtr<UBorder> Root = nullptr;
+		TObjectPtr<USizeBox> StripBox = nullptr;
+		TObjectPtr<UImage> Strip = nullptr;
+		TObjectPtr<USizeBox> ContentBox = nullptr;
+		TObjectPtr<UTextBlock> SpeakerText = nullptr;
+		TObjectPtr<UTextBlock> BodyText = nullptr;
+		TObjectPtr<UTextBlock> TailGlyph = nullptr;
+	};
+	TArray<FOverheadBarkWidgets> OverheadBarkWidgets;
 
 	struct FNotificationWidgets
 	{

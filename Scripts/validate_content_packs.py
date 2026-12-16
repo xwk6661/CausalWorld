@@ -749,6 +749,7 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
         "WorkGestureOverride",
         "bLoopWorkGesture",
         "TraitUtilityModifiers",
+        "IdleBarks",
     }
     territory_allowed = {
         "ZoneID",
@@ -792,6 +793,17 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
         "Roughness",
         "Metallic",
     }
+    authority_role_tags = {"Role.Authority", "Role.Guard"}
+    raw_authority_tags = data.get("AuthorityRoleTags")
+    if isinstance(raw_authority_tags, list):
+        authority_role_tags.update(tag for tag in raw_authority_tags if isinstance(tag, str))
+    authority_factions = {
+        faction.get("FactionID")
+        for faction in data.get("Factions", [])
+        if isinstance(faction, dict)
+        and isinstance(faction.get("AuthorityCapabilityTags"), list)
+        and faction.get("AuthorityCapabilityTags")
+    }
     for index, npc in enumerate(_object_array(data, "NPCs", "ContentPack", report)):
         path = f"ContentPack.NPCs[{index}]"
         _check_keys(npc, npc_allowed, path, report)
@@ -813,6 +825,13 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
             "NegotiableGrants",
         ):
             _string_array(npc, key, path, report)
+        role_tags = npc.get("RoleTags") if isinstance(npc.get("RoleTags"), list) else []
+        capabilities = npc.get("Capabilities") if isinstance(npc.get("Capabilities"), list) else []
+        in_authority_context = faction in authority_factions or any(
+            tag in authority_role_tags for tag in role_tags if isinstance(tag, str)
+        )
+        if in_authority_context and "EnforceLaw" not in capabilities:
+            report.error(f"{path}.Capabilities", "authority NPCs must declare EnforceLaw")
         for target_index, target in enumerate(npc.get("ValidTargets") or []):
             if isinstance(target, str) and target not in ids.entities and target != "Player":
                 report.error(f"{path}.ValidTargets[{target_index}]", f"unknown entity {target!r}")
@@ -863,6 +882,14 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
             _expect(package, "WorkGestureOverride", str, package_path, report)
             _expect(package, "bLoopWorkGesture", bool, package_path, report)
             _int_map(package, "TraitUtilityModifiers", package_path, report)
+            idle_barks = _expect(package, "IdleBarks", list, package_path, report)
+            if idle_barks is not None:
+                for bark_index, bark_val in enumerate(idle_barks):
+                    if not isinstance(bark_val, str) or not bark_val.strip():
+                        report.error(
+                            f"{package_path}.IdleBarks[{bark_index}]",
+                            "expected non-empty string",
+                        )
 
         territory = _expect(npc, "TerritoryRule", dict, path, report)
         if territory is not None:

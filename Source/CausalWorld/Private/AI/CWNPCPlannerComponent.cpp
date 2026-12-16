@@ -523,28 +523,48 @@ bool UCWNPCPlannerComponent::DispatchCurrentStepLeaf(FCWHTNPlanFrame& TopFrame)
 		StepStr.Contains(TEXT("Arrest"), ESearchCase::IgnoreCase) || StepStr.Contains(TEXT("Seize"), ESearchCase::IgnoreCase))
 	{
 		LeafPkg.PackageType = ECWAIPackageType::GuardZone;
+		LeafPkg.WorkGestureOverride = (StepStr.Contains(TEXT("Arrest"), ESearchCase::IgnoreCase) || StepStr.Contains(TEXT("Seize"), ESearchCase::IgnoreCase))
+			? FName(TEXT("Standing_Arguing"))
+			: FName(TEXT("Looking_Around"));
+	}
+	else if (StepStr.Contains(TEXT("Confront"), ESearchCase::IgnoreCase))
+	{
+		LeafPkg.PackageType = ECWAIPackageType::GuardZone;
+		LeafPkg.WorkGestureOverride = FName(TEXT("Standing_Arguing"));
+	}
+	else if (StepStr.Contains(TEXT("Negotiate"), ESearchCase::IgnoreCase))
+	{
+		LeafPkg.PackageType = ECWAIPackageType::WorkStation;
+		LeafPkg.WorkGestureOverride = FName(TEXT("Talking"));
 	}
 	else if (StepStr.Contains(TEXT("Investigate"), ESearchCase::IgnoreCase) || StepStr.Contains(TEXT("Inspect"), ESearchCase::IgnoreCase))
 	{
 		LeafPkg.PackageType = ECWAIPackageType::Investigate;
+		LeafPkg.WorkGestureOverride = FName(TEXT("Kneeling_Inspecting"));
 	}
 	else if (StepStr.Contains(TEXT("Report"), ESearchCase::IgnoreCase))
 	{
 		LeafPkg.PackageType = ECWAIPackageType::ReportEvent;
+		LeafPkg.WorkGestureOverride = FName(TEXT("Talking"));
 	}
 	else if (StepStr.Contains(TEXT("Work"), ESearchCase::IgnoreCase) || StepStr.Contains(TEXT("Trade"), ESearchCase::IgnoreCase) || StepStr.Contains(TEXT("Deliver"), ESearchCase::IgnoreCase))
 	{
 		LeafPkg.PackageType = ECWAIPackageType::WorkStation;
+		LeafPkg.WorkGestureOverride = (StepStr.Contains(TEXT("Trade"), ESearchCase::IgnoreCase) || StepStr.Contains(TEXT("Deliver"), ESearchCase::IgnoreCase))
+			? FName(TEXT("Tender_Placement"))
+			: FName(TEXT("Working_On_Device"));
 	}
 	else if (StepStr.Contains(TEXT("Patrol"), ESearchCase::IgnoreCase) || StepStr.Contains(TEXT("Move"), ESearchCase::IgnoreCase))
 	{
 		LeafPkg.PackageType = ECWAIPackageType::Patrol;
 		LeafPkg.PatrolWaypoints.Add(LeafPkg.AnchorLocation);
+		LeafPkg.WorkGestureOverride = FName(TEXT("Looking_Around"));
 	}
 	else
 	{
 		LeafPkg.PackageType = ECWAIPackageType::Wander;
 		LeafPkg.WanderRadius = 150.0f;
+		LeafPkg.WorkGestureOverride = FName(TEXT("Thinking"));
 	}
 
 	LastDispatchedLeafPackageName = LeafPkg.PackageName;

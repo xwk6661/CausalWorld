@@ -92,8 +92,9 @@ bool UCWTwoBeatExecutionService::StartTwoBeatActionForNPC(
 	if (GM->TextAssembler)
 	{
 		const int32 Rel = GM->WorldState->GetRelation(ActingNPC->NPCID, FName(TEXT("Player")), 0);
+		// 仅当内容包显式配置了 Beat1_Inspect 规则时采用，禁止回落 R40 兜底台词短路下方默认指证台词
 		OutBeat1Dialogue = GM->TextAssembler->QueryContextualRuleLine(
-			ActingNPC->NPCID, TEXT("Beat1_Inspect"), Rel, ActingNPC->DialogueState);
+			ActingNPC->NPCID, TEXT("Beat1_Inspect"), Rel, ActingNPC->DialogueState, false);
 	}
 	if (OutBeat1Dialogue.IsEmpty())
 	{

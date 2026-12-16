@@ -254,6 +254,18 @@ namespace CWSceneDefJson
 				Pkg.WorkGestureOverride = FName(*ReadString(PObj, TEXT("WorkGestureOverride")));
 				Pkg.bLoopWorkGesture = ReadBool(PObj, TEXT("bLoopWorkGesture"), false);
 				ReadIntMap(PObj, TEXT("TraitUtilityModifiers"), Pkg.TraitUtilityModifiers);
+				const TArray<TSharedPtr<FJsonValue>>* BarkArr = nullptr;
+				if (PObj->TryGetArrayField(TEXT("IdleBarks"), BarkArr) && BarkArr)
+				{
+					for (const TSharedPtr<FJsonValue>& BVal : *BarkArr)
+					{
+						FString Line;
+						if (BVal.IsValid() && BVal->TryGetString(Line) && !Line.IsEmpty())
+						{
+							Pkg.IdleBarks.Add(MoveTemp(Line));
+						}
+					}
+				}
 				Spec.DefaultPackages.Add(Pkg);
 			}
 		}

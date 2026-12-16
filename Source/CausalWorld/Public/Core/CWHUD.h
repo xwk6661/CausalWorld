@@ -79,6 +79,40 @@ struct FCWCompassPOI
 };
 
 /**
+ * @struct FCWOverheadBark
+ * @brief NPC 实体头顶世界空间投影对白气泡数据结构
+ */
+USTRUCT(BlueprintType)
+struct FCWOverheadBark
+{
+	GENERATED_BODY()
+
+	/** @brief 发言 NPC Actor（弱引用，销毁后自动失效） */
+	UPROPERTY()
+	TWeakObjectPtr<AActor> SpeakerActor;
+
+	/** @brief 发言者显示名 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bark")
+	FString SpeakerName;
+
+	/** @brief 气泡台词正文 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bark")
+	FString Message;
+
+	/** @brief 气泡边框与强调条颜色（随警戒态变化） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bark")
+	FLinearColor AccentColor = FLinearColor(0.95f, 0.88f, 0.65f, 1.0f);
+
+	/** @brief 剩余显示时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bark")
+	float RemainingTime = 3.4f;
+
+	/** @brief 总显示时长（秒，用于平滑淡入淡出） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bark")
+	float TotalDuration = 3.4f;
+};
+
+/**
  * @struct FCWHUDNotification
  * @brief 屏幕中央横幅通知结构体
  */
@@ -608,6 +642,19 @@ public:
 	/** @brief 当前活跃的屏幕通知队列 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|HUD")
 	TArray<FCWHUDNotification> ActiveNotifications;
+
+	/** @brief 在 NPC 实体头顶弹出世界投影对白气泡（同说话人就地刷新，不占用屏幕顶部通知栏） */
+	UFUNCTION(BlueprintCallable, Category = "CW|HUD")
+	void ShowOverheadBark(
+		AActor* SpeakerActor,
+		const FString& SpeakerName,
+		const FString& Message,
+		FLinearColor AccentColor = FLinearColor(0.95f, 0.88f, 0.65f, 1.0f),
+		float Duration = 3.4f);
+
+	/** @brief 当前活跃的 NPC 头顶对白气泡队列 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|HUD")
+	TArray<FCWOverheadBark> ActiveOverheadBarks;
 
 	/**
 	 * @brief 多行文本智能自动折行绘制辅助函数

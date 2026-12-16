@@ -87,6 +87,14 @@ void UCWAIPackageExecutor::ExecutePatrolPackage(ACWAIController* AI, float Delta
 		AI->CurrentDwellTimer = 0.0f;
 		AI->CurrentDwellDuration = AI->CurrentPackage.GetRandomDwellTime();
 
+		if (!AI->bIsContemplating && !AI->bTwoBeatActive && AI->AlertLevel == ECWAlertLevel::Normal)
+		{
+			const FName PatrolGesture = !AI->CurrentPackage.WorkGestureOverride.IsNone()
+				? AI->CurrentPackage.WorkGestureOverride
+				: FName(FMath::RandBool() ? TEXT("Looking_Around") : TEXT("Thinking"));
+			NPC->PlayGesture(PatrolGesture, 0.90f, true);
+		}
+
 		if (AI->CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 60)
 		{
 			int32 BarkIdx = FMath::RandRange(0, AI->CurrentPackage.IdleBarks.Num() - 1);
@@ -133,6 +141,14 @@ void UCWAIPackageExecutor::ExecuteWanderPackage(ACWAIController* AI, float Delta
 		AI->bIsDwelling = true;
 		AI->CurrentDwellTimer = 0.0f;
 		AI->CurrentDwellDuration = AI->CurrentPackage.GetRandomDwellTime();
+
+		if (!AI->bIsContemplating && !AI->bTwoBeatActive && AI->AlertLevel == ECWAlertLevel::Normal && FMath::RandRange(0, 100) < 65)
+		{
+			const FName WanderGesture = !AI->CurrentPackage.WorkGestureOverride.IsNone()
+				? AI->CurrentPackage.WorkGestureOverride
+				: FName(FMath::RandBool() ? TEXT("Looking_Around") : TEXT("Thinking"));
+			NPC->PlayGesture(WanderGesture, 0.88f, true);
+		}
 
 		if (AI->CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 65)
 		{
@@ -191,7 +207,23 @@ void UCWAIPackageExecutor::ExecuteSentryPackage(ACWAIController* AI, float Delta
 				}
 				else if (NPC->RoleTags.Contains(FName(TEXT("Role.Outlaw"))))
 				{
-					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Pointing_Gesture") : TEXT("Dismissing_Gesture")), 0.82f);
+					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Looking_Around") : TEXT("Dismissing_Gesture")), 0.85f);
+				}
+				else if (NPC->RoleTags.Contains(FName(TEXT("Role.Authority"))))
+				{
+					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Looking_Around") : TEXT("Pointing_Gesture")), 0.86f);
+				}
+				else if (NPC->RoleTags.Contains(FName(TEXT("Role.Healer"))))
+				{
+					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Thinking") : TEXT("Tender_Placement")), 0.84f);
+				}
+				else if (NPC->RoleTags.Contains(FName(TEXT("Role.Official"))))
+				{
+					NPC->PlayGesture(FName(FMath::RandBool() ? TEXT("Thinking") : TEXT("Head_Nod_Yes")), 0.84f);
+				}
+				else
+				{
+					NPC->PlayGesture(FName(TEXT("Looking_Around")), 0.82f);
 				}
 			}
 			if (AI->CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 40)
@@ -818,6 +850,10 @@ void UCWAIPackageExecutor::ExecuteGuardZonePackage(ACWAIController* AI, float De
 		{
 			AI->SetAlertLevel(ECWAlertLevel::Suspicious);
 		}
+		const FName GuardGesture = !AI->CurrentPackage.WorkGestureOverride.IsNone()
+			? AI->CurrentPackage.WorkGestureOverride
+			: FName(TEXT("Looking_Around"));
+		NPC->PlayGesture(GuardGesture, 0.95f, true);
 	}
 
 	if (AI->CurrentPackage.bAutoCompleteAfterDwell)
@@ -827,6 +863,26 @@ void UCWAIPackageExecutor::ExecuteGuardZonePackage(ACWAIController* AI, float De
 		{
 			const FName DoneName = AI->CurrentPackage.PackageName;
 			AI->NotifyPackageFinished(DoneName, ECWPackageCompletionStatus::Succeeded);
+		}
+	}
+	else
+	{
+		AI->CurrentDwellTimer += DeltaTime;
+		if (AI->CurrentDwellTimer >= 6.0f)
+		{
+			AI->CurrentDwellTimer = 0.0f;
+			if (!AI->bIsContemplating && !AI->bTwoBeatActive && FMath::RandRange(0, 100) < 45)
+			{
+				const FName GuardGesture = !AI->CurrentPackage.WorkGestureOverride.IsNone()
+					? AI->CurrentPackage.WorkGestureOverride
+					: FName(TEXT("Looking_Around"));
+				NPC->PlayGesture(GuardGesture, 0.90f, true);
+			}
+			if (AI->CurrentPackage.IdleBarks.Num() > 0 && FMath::RandRange(0, 100) < 45)
+			{
+				const int32 BarkIdx = FMath::RandRange(0, AI->CurrentPackage.IdleBarks.Num() - 1);
+				AI->EmitBark(AI->CurrentPackage.IdleBarks[BarkIdx]);
+			}
 		}
 	}
 }
@@ -880,23 +936,25 @@ void UCWAIPackageExecutor::EmitBark(ACWAIController* AI, const FText& BarkText)
 				const float DistToPlayer = (PlayerPawn && NPC) ? FVector::Dist(PlayerPawn->GetActorLocation(), NPC->GetActorLocation()) : 99999.0f;
 				const float WorldTime = World->GetTimeSeconds();
 
-				// 仅当玩家处于可听近距范围 (750cm) 且非初始启动瞬间 (t > 2.0s) 时，在 HUD 弹出台词通知，避免开局多重横幅遮挡
-				if (DistToPlayer <= 750.0f && WorldTime > 2.0f)
+				// 在玩家可听可视范围内 (1400cm) 且非开局首帧瞬间 (t > 1.5s)，直接投射至 NPC 头顶气泡（不占用屏幕顶部通知栏）
+				if (NPC && DistToPlayer <= 1400.0f && WorldTime > 1.5f)
 				{
-					FLinearColor BarkColor = FLinearColor(0.9f, 0.9f, 0.9f);
+					FLinearColor BarkColor = FLinearColor(0.95f, 0.88f, 0.65f, 1.0f);
 					if (AI->AlertLevel == ECWAlertLevel::Hostile)
 					{
-						BarkColor = FLinearColor(1.0f, 0.3f, 0.2f);
+						BarkColor = FLinearColor(1.0f, 0.32f, 0.24f, 1.0f);
 					}
 					else if (AI->AlertLevel == ECWAlertLevel::Suspicious)
 					{
-						BarkColor = FLinearColor(1.0f, 0.85f, 0.25f);
+						BarkColor = FLinearColor(1.0f, 0.82f, 0.22f, 1.0f);
 					}
 
-					HUD->ShowNotification(
-						FString::Printf(TEXT("【%s】%s"), *NPCName, *BarkText.ToString()),
+					HUD->ShowOverheadBark(
+						NPC,
+						NPCName,
+						BarkText.ToString(),
 						BarkColor,
-						2.8f
+						3.4f
 					);
 				}
 			}

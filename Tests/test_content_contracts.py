@@ -83,6 +83,13 @@ def test_scene_definition_is_strictly_valid() -> None:
     assert contracts.validate_content_pack(data).errors == []
 
 
+def test_blackriver_clerk_hale_is_authority_without_inspect_verb() -> None:
+    pack = load_pack("BlackRiverTrade.json")
+    hale = next(npc for npc in pack["NPCs"] if npc["NPCID"] == "NPC_ClerkHale")
+    assert "EnforceLaw" in hale["Capabilities"]
+    assert "InspectTarget" not in hale["AllowedVerbs"]
+
+
 @pytest.mark.parametrize(
     "mutate, needle",
     [
@@ -115,6 +122,10 @@ def test_scene_definition_is_strictly_valid() -> None:
         (
             lambda p: p["NPCs"][0].__setitem__("NegotiableGrants", "Item_Test"),
             "NegotiableGrants: expected",
+        ),
+        (
+            lambda p: p["Factions"][0].__setitem__("AuthorityCapabilityTags", ["EnforceLaw"]),
+            "authority NPCs must declare EnforceLaw",
         ),
         (
             lambda p: p["NPCs"][0].__setitem__(

@@ -411,6 +411,7 @@ void UCWHUDRootWidget::RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
 	RefreshEnemyBar(HUD, ViewW, S);
 	RefreshLockOn(HUD, S);
 	RefreshFloatingDamage(HUD, S, DeltaSeconds, !bModalOpen);
+	RefreshOverheadBarks(HUD, ViewW, ViewH, S, DeltaSeconds, !bModalOpen);
 	RefreshNotifications(HUD, ViewW, S, DeltaSeconds);
 	RefreshControlsHelp(HUD, ViewH, S);
 	RefreshQuestLog(HUD, ViewW, ViewH, bQuestLogOpen, bQuestLogUMGActive, S);

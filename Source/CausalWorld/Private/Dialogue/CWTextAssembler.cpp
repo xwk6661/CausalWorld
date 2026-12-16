@@ -335,7 +335,8 @@ FString UCWTextAssembler::QueryContextualRuleLine(
 	FName NPCID,
 	const FString& ContextTag,
 	int32 RelationScore,
-	FCWNPCDialogueState& InOutState)
+	FCWNPCDialogueState& InOutState,
+	bool bAllowFallbackDefault)
 {
 	LoadRuleDBFromCSV();
 
@@ -372,7 +373,7 @@ FString UCWTextAssembler::QueryContextualRuleLine(
 				continue;
 			}
 			const bool bCondMatch = (Row.ConditionExpr == EffectiveTag) ||
-				(Row.ConditionExpr == TEXT("Fallback_Default")) ||
+				(bAllowFallbackDefault && Row.ConditionExpr == TEXT("Fallback_Default")) ||
 				(ContextTag.StartsWith(TEXT("Present_")) && Row.ConditionExpr == TEXT("Action_EvidenceReceived")) ||
 				(ContextTag.StartsWith(TEXT("Claim_")) && Row.ConditionExpr == TEXT("Action_ClaimReceived")) ||
 				(ContextTag.StartsWith(TEXT("Greeting_")) && Row.ConditionExpr == TEXT("Greeting_Default"));
@@ -412,5 +413,5 @@ FString UCWTextAssembler::QueryContextualRuleLine(
 			return Pool[Idx];
 		}
 	}
-	return TEXT("此刻局势微妙，容我再仔细考量。");
+	return bAllowFallbackDefault ? TEXT("此刻局势微妙，容我再仔细考量。") : FString();
 }

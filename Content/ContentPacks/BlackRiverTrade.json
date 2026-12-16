@@ -603,7 +603,13 @@
             2240,
             96
           ],
-          "AcceptanceRadius": 90
+          "AcceptanceRadius": 90,
+          "IdleBarks": [
+            "北岸吊桥戒严期间，无领主特许状一律不得过河。",
+            "商队货垛里到底藏了什么，本队长迟早要查个水落石出。",
+            "布拉姆，盯紧驿集方向的动静，别让走私犯钻了空子。"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         },
         {
           "PackageName": "Guard_NorthBridge",
@@ -614,7 +620,13 @@
             2450,
             96
           ],
-          "AcceptanceRadius": 110
+          "AcceptanceRadius": 110,
+          "IdleBarks": [
+            "北岸吊桥戒严期间，无领主特许状一律不得过河。",
+            "商队货垛里到底藏了什么，本队长迟早要查个水落石出。",
+            "布拉姆，盯紧驿集方向的动静，别让走私犯钻了空子。"
+          ],
+          "WorkGestureOverride": "Pointing_Gesture"
         }
       ],
       "TerritoryRule": {
@@ -779,6 +791,19 @@
             }
           ],
           "bOneShot": true
+        },
+        {
+          "AnchorID": "Anchor_Vance_AskBlockade",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "询问北岸吊桥为何戒严封锁",
+          "NPCLine": "黑河行商盟涉嫌私扣急需药材、绕关逃税。在查清他们的货箱与暗账之前，吊桥铁闸绝不轻开——除非你拿得出领主商路特许状，或者把实据交到我手上。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.VanceExplainedBlockade"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -927,7 +952,13 @@
             320,
             96
           ],
-          "AcceptanceRadius": 100
+          "AcceptanceRadius": 100,
+          "IdleBarks": [
+            "吊桥一封就是三天，再耗下去整批药材都要发霉了！",
+            "罗尔夫那小子跑哪儿去了？别给我惹出什么篓子……",
+            "领主哨卡分明是借着查税卡我们的脖子。"
+          ],
+          "WorkGestureOverride": "Thinking"
         },
         {
           "PackageName": "Work_Orin_CheckLedger",
@@ -946,7 +977,12 @@
           "DwellTimeMin": 5.0,
           "DwellTimeMax": 8.0,
           "WorkGestureOverride": "Kneeling_Inspecting",
-          "bLoopWorkGesture": true
+          "bLoopWorkGesture": true,
+          "IdleBarks": [
+            "吊桥一封就是三天，再耗下去整批药材都要发霉了！",
+            "罗尔夫那小子跑哪儿去了？别给我惹出什么篓子……",
+            "领主哨卡分明是借着查税卡我们的脖子。"
+          ]
         }
       ],
       "HTNMethods": [
@@ -1010,6 +1046,21 @@
               "StringValue": "Autonomous HTN Trade Run Completed"
             }
           ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Orin_AskCargo",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "询问商队滞留与货箱去向",
+          "NPCLine": "万斯硬说我们逃税，把整支商队扣在东岸营地。营地货箱里装的都是合规货——你要真有本事帮我打通北岸特许状，报酬绝不会亏待你。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.OrinExplainedCargo"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -1156,7 +1207,13 @@
             300,
             96
           ],
-          "AcceptanceRadius": 100
+          "AcceptanceRadius": 100,
+          "IdleBarks": [
+            "退热草药只剩半天用量了，下游病棚可等不起啊。",
+            "听说商队营地里押着一批清热草药，真希望能尽快放行……",
+            "莉娜，再去驿集打听打听有没有替用药材的消息。"
+          ],
+          "WorkGestureOverride": "Thinking"
         },
         {
           "PackageName": "Work_Sera_Brew",
@@ -1178,7 +1235,12 @@
           "bLoopWorkGesture": true,
           "TraitUtilityModifiers": {
             "Trait.Devout": 8
-          }
+          },
+          "IdleBarks": [
+            "退热草药只剩半天用量了，下游病棚可等不起啊。",
+            "听说商队营地里押着一批清热草药，真希望能尽快放行……",
+            "莉娜，再去驿集打听打听有没有替用药材的消息。"
+          ]
         }
       ],
       "HTNMethods": [
@@ -1232,6 +1294,21 @@
       },
       "NegotiableGrants": [
         "Item_FeverRemedy"
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Sera_AskShortage",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "打听河湾急症与草药短缺详情",
+          "NPCLine": "下游几户染了急热，配药台上的清热草药已经见底。我听说商队营地的封扣货箱里正压着一批清热草药，南岸渡帮手里似乎也有成色次些的替代货……拜托你，无论哪一条路，只要能把药送到，我立刻配出退热合剂。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.SeraExplainedShortage"
+            }
+          ],
+          "bOneShot": false
+        }
       ]
     },
     {
@@ -1379,7 +1456,13 @@
           "AcceptanceRadius": 120,
           "bUseScheduleWindow": true,
           "ScheduleStartHour": 6.0,
-          "ScheduleEndHour": 18.0
+          "ScheduleEndHour": 18.0,
+          "IdleBarks": [
+            "嘘……别往北岸哨卡那边看，巡兵正盯着呢。",
+            "官道堵死了，可黑水码头的夜船照常开。",
+            "奥林要是知道那本账册漏了风声，非扒了我的皮不可。"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         },
         {
           "PackageName": "Patrol_CampToDock",
@@ -1401,11 +1484,27 @@
               96
             ],
             [
+              1707,
+              -673,
+              96
+            ],
+            [
+              1153,
+              -1387,
+              96
+            ],
+            [
               600,
               -2100,
               96
             ]
-          ]
+          ],
+          "IdleBarks": [
+            "嘘……别往北岸哨卡那边看，巡兵正盯着呢。",
+            "官道堵死了，可黑水码头的夜船照常开。",
+            "奥林要是知道那本账册漏了风声，非扒了我的皮不可。"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         }
       ],
       "HTNMethods": [
@@ -1457,6 +1556,19 @@
             }
           ],
           "bOneShot": true
+        },
+        {
+          "AnchorID": "Anchor_Rolf_AskWaterRoute",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "私下打听绕开吊桥的渡河门道",
+          "NPCLine": "北岸铁闸看守得死，硬闯就是找死。南岸黑水码头有暗渡水门，只认渡帮铜牌——玛伦管着水门，我手里倒也有一块，不过得看你拿什么来换，或者帮我稳住营地那边的风声。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.RolfMentionedPier"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -1617,7 +1729,13 @@
             -2140,
             96
           ],
-          "AcceptanceRadius": 100
+          "AcceptanceRadius": 100,
+          "IdleBarks": [
+            "官道越紧，咱们黑水渡帮的生意就越红火。",
+            "克鲁，盯紧桥头和驿集，有官兵摸过来立刻报信。",
+            "谁想要水路铜牌或是替用药材，先拿得出真金白银再说。"
+          ],
+          "WorkGestureOverride": "Dismissing_Gesture"
         },
         {
           "PackageName": "Work_Maren_Smuggle",
@@ -1636,7 +1754,12 @@
           "DwellTimeMin": 6.0,
           "DwellTimeMax": 10.0,
           "WorkGestureOverride": "Working_On_Device",
-          "bLoopWorkGesture": true
+          "bLoopWorkGesture": true,
+          "IdleBarks": [
+            "官道越紧，咱们黑水渡帮的生意就越红火。",
+            "克鲁，盯紧桥头和驿集，有官兵摸过来立刻报信。",
+            "谁想要水路铜牌或是替用药材，先拿得出真金白银再说。"
+          ]
         }
       ],
       "TerritoryRule": {
@@ -1740,6 +1863,21 @@
       "NegotiableGrants": [
         "Item_SmuggleToken",
         "Item_BlackMarketHerbs"
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Maren_AskPierRules",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "询问暗渡水门与灰市药材的规矩",
+          "NPCLine": "想从南岸水门出河湾，要么花钱买我的渡帮铜牌，要么替黑水渡帮办件顺手的事。至于灰市那批清热草药嘛，价码给够，药和路条都能谈。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.MarenExplainedRules"
+            }
+          ],
+          "bOneShot": false
+        }
       ]
     },
     {
@@ -1888,10 +2026,26 @@
             ],
             [
               0,
+              1383,
+              96
+            ],
+            [
+              0,
+              867,
+              96
+            ],
+            [
+              0,
               350,
               96
             ]
-          ]
+          ],
+          "IdleBarks": [
+            "哨卡重地，闲杂人等少在桥头附近晃悠。",
+            "昨夜南岸水面好像有船灯闪过，得跟队长提一句。",
+            "奉万斯队长之命巡视驿集，发现违禁品一律扣押！"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         },
         {
           "PackageName": "Sentry_Bridgehead",
@@ -1905,7 +2059,13 @@
           "AcceptanceRadius": 100,
           "bUseScheduleWindow": true,
           "ScheduleStartHour": 20.0,
-          "ScheduleEndHour": 6.0
+          "ScheduleEndHour": 6.0,
+          "IdleBarks": [
+            "哨卡重地，闲杂人等少在桥头附近晃悠。",
+            "昨夜南岸水面好像有船灯闪过，得跟队长提一句。",
+            "奉万斯队长之命巡视驿集，发现违禁品一律扣押！"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         }
       ],
       "HTNMethods": [
@@ -1929,6 +2089,21 @@
             "Move_To_Leader",
             "Deliver_Report"
           ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Bram_AskPatrol",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "打听哨卡巡逻与四岸异动",
+          "NPCLine": "我负责北岸哨卡到中转驿集这一段。商队营地那边总飘出苦药味，南岸码头夜里灯火也没断过。你要是有真凭实据，直接去北岸找万斯队长汇报。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.BramMentionedLeads"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -2083,7 +2258,13 @@
           "SmartObjectSearchRadius": 500,
           "DwellTimeMin": 6.0,
           "DwellTimeMax": 9.0,
-          "bLoopWorkGesture": true
+          "bLoopWorkGesture": true,
+          "IdleBarks": [
+            "税关账目一堆，没批文别来烦我……",
+            "这枚副印可得收妥了，万一落在外人手里就糟了。",
+            "吊桥什么时候解封？那得看上面的意思，急也没用。"
+          ],
+          "WorkGestureOverride": "Working_On_Device"
         },
         {
           "PackageName": "Wander_Hale_Evening",
@@ -2097,7 +2278,13 @@
           "bUseScheduleWindow": true,
           "ScheduleStartHour": 18.0,
           "ScheduleEndHour": 23.0,
-          "WanderRadius": 420
+          "WanderRadius": 420,
+          "IdleBarks": [
+            "税关账目一堆，没批文别来烦我……",
+            "这枚副印可得收妥了，万一落在外人手里就糟了。",
+            "吊桥什么时候解封？那得看上面的意思，急也没用。"
+          ],
+          "WorkGestureOverride": "Thinking"
         }
       ],
       "HTNMethods": [
@@ -2151,6 +2338,19 @@
             }
           ],
           "bOneShot": true
+        },
+        {
+          "AnchorID": "Anchor_Hale_AskCharterProcess",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "询问办理领主商路特许状的手续",
+          "NPCLine": "正规特许状由万斯队长亲自掌管，眼下封锁期间概不签发。不过嘛……税关文书向来讲究通融，手头宽裕的话，私下倒也不是完全没有办法。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.HaleHintedBribe"
+            }
+          ],
+          "bOneShot": false
         }
       ],
       "ItemOrServiceCoinCost": {
@@ -2304,11 +2504,27 @@
               96
             ],
             [
+              1437,
+              240,
+              96
+            ],
+            [
+              893,
+              180,
+              96
+            ],
+            [
               350,
               120,
               96
             ]
-          ]
+          ],
+          "IdleBarks": [
+            "哎哟，这几箱封扣货沉得要命，闻着全是苦药味。",
+            "听说昨晚有人在营地外头鬼鬼祟祟的，可吓人了。",
+            "货单都在奥林执事手上，我就是个扛包的。"
+          ],
+          "WorkGestureOverride": "Thinking"
         },
         {
           "PackageName": "Sentry_CampNight",
@@ -2322,7 +2538,13 @@
           "AcceptanceRadius": 100,
           "bUseScheduleWindow": true,
           "ScheduleStartHour": 19.0,
-          "ScheduleEndHour": 7.0
+          "ScheduleEndHour": 7.0,
+          "IdleBarks": [
+            "哎哟，这几箱封扣货沉得要命，闻着全是苦药味。",
+            "听说昨晚有人在营地外头鬼鬼祟祟的，可吓人了。",
+            "货单都在奥林执事手上，我就是个扛包的。"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         }
       ],
       "HTNMethods": [
@@ -2346,6 +2568,21 @@
             "Move_To_Leader",
             "Deliver_Report"
           ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Porter_AskCrates",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "打听营地货箱与暗桩货台里装了什么",
+          "NPCLine": "嘘，小声点！最里头那只封扣货箱闻着全是苦草药味，奥林执事严令不准外人靠近；货台夹层里还压着一本黄皮账册，平时只有他和罗尔夫碰过。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.PorterTippedCargo"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -2504,7 +2741,13 @@
               390,
               96
             ]
-          ]
+          ],
+          "IdleBarks": [
+            "离商队货箱远点！手脚不干净的休怪我不客气。",
+            "守备队那帮人天天盯着营地，弟兄们都打起精神。",
+            "只要有我在，谁也别想顺走营地里一草一木。"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         }
       ],
       "TerritoryRule": {
@@ -2542,6 +2785,21 @@
           "SubTasks": [
             "Guard_CampCargo"
           ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Guard_AskCamp",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "询问营地戒备为何如此森严",
+          "NPCLine": "领主守备队虎视眈眈，外头还有摸黑顺货的贼。奥林执事发了话，谁敢未经允许翻动货箱和账台，格杀勿论——你最好老实退后。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.GarethWarned"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -2687,11 +2945,27 @@
               96
             ],
             [
+              -1407,
+              200,
+              96
+            ],
+            [
+              -863,
+              140,
+              96
+            ],
+            [
               -320,
               80,
               96
             ]
-          ]
+          ],
+          "IdleBarks": [
+            "驿集的药价涨得太离谱了，师父正发愁呢。",
+            "希望有人能帮药棚找回清热草药，病人撑不了多久了。",
+            "刚才路过营地，空气里飘着好浓的苦药草味……"
+          ],
+          "WorkGestureOverride": "Thinking"
         },
         {
           "PackageName": "Sentry_ShedNight",
@@ -2705,7 +2979,13 @@
           "AcceptanceRadius": 100,
           "bUseScheduleWindow": true,
           "ScheduleStartHour": 18.0,
-          "ScheduleEndHour": 7.0
+          "ScheduleEndHour": 7.0,
+          "IdleBarks": [
+            "驿集的药价涨得太离谱了，师父正发愁呢。",
+            "希望有人能帮药棚找回清热草药，病人撑不了多久了。",
+            "刚才路过营地，空气里飘着好浓的苦药草味……"
+          ],
+          "WorkGestureOverride": "Tender_Placement"
         }
       ],
       "HTNMethods": [
@@ -2729,6 +3009,21 @@
             "Move_To_Leader",
             "Deliver_Report"
           ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Lina_AskHerbs",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "询问哪里还能筹到退热草药",
+          "NPCLine": "我去驿集转了一圈，摊贩都说货被封在商队营地了。倒是听掌柜托马提了一嘴，南岸码头的渡帮好像私下囤着一批替代草药，只是要价狠得很。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.LinaTippedHerbs"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -2866,7 +3161,13 @@
           "AcceptanceRadius": 120,
           "bUseScheduleWindow": true,
           "ScheduleStartHour": 6.0,
-          "ScheduleEndHour": 20.0
+          "ScheduleEndHour": 20.0,
+          "IdleBarks": [
+            "风声不对劲，北岸巡兵今天多绕了两圈。",
+            "嘿，想走水路？先去南岸码头找玛伦老大谈规矩。",
+            "黑尔书吏昨晚又派人递话过来了……"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         },
         {
           "PackageName": "Patrol_SouthToDock",
@@ -2888,11 +3189,27 @@
               96
             ],
             [
+              453,
+              -1600,
+              96
+            ],
+            [
+              527,
+              -1850,
+              96
+            ],
+            [
               600,
               -2100,
               96
             ]
-          ]
+          ],
+          "IdleBarks": [
+            "风声不对劲，北岸巡兵今天多绕了两圈。",
+            "嘿，想走水路？先去南岸码头找玛伦老大谈规矩。",
+            "黑尔书吏昨晚又派人递话过来了……"
+          ],
+          "WorkGestureOverride": "Looking_Around"
         }
       ],
       "HTNMethods": [
@@ -2916,6 +3233,21 @@
             "Move_To_Leader",
             "Deliver_Report"
           ]
+        }
+      ],
+      "KeyAnchors": [
+        {
+          "AnchorID": "Anchor_Lookout_AskDock",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "打听南岸码头和税关书吏的风声",
+          "NPCLine": "码头酒桶后头压着一只上了暗锁的木箱，玛伦老大看得紧着呢。至于北岸那个税关书吏黑尔，嘿，没他点头，这吊桥哪能安安稳稳封三天？",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.LookoutTippedBribe"
+            }
+          ],
+          "bOneShot": false
         }
       ]
     },
@@ -3064,7 +3396,13 @@
           "SmartObjectSearchRadius": 400,
           "DwellTimeMin": 8.0,
           "DwellTimeMax": 12.0,
-          "bLoopWorkGesture": true
+          "bLoopWorkGesture": true,
+          "IdleBarks": [
+            "四岸过客都在这儿歇脚，什么风声瞒不过我这张桌子。",
+            "官道封着，私下里倒腾工具和消息的买卖倒多了起来。",
+            "客官要打听黑河的门道，或是缺套顺手的家伙什？"
+          ],
+          "WorkGestureOverride": "Talking"
         }
       ],
       "HTNMethods": [
@@ -3103,6 +3441,19 @@
             }
           ],
           "bOneShot": true
+        },
+        {
+          "AnchorID": "Anchor_Toma_AskTools",
+          "ConditionGroups": [],
+          "PlayerOptionLabel": "询问驿栈有没有开锁工具或暗门消息",
+          "NPCLine": "精钢开锁工具我这儿确实留了一套，三十枚银币就能拿走——撬营地锁箱和码头暗箱都顺手，不过北岸那扇包铁吊桥闸门可撬不开，那得靠官凭。",
+          "OnSelectPredicates": [
+            {
+              "Op": "GlobalFactPresent",
+              "TagOrKey": "Fact.BlackRiver.TomaTippedLockpick"
+            }
+          ],
+          "bOneShot": false
         }
       ],
       "ItemOrServiceCoinCost": {
@@ -3312,7 +3663,7 @@
             90,
             0
           ],
-          "GestureName": "Standing_Idle",
+          "GestureName": "Looking_Around",
           "bUseUpperBodySlot": true
         },
         {
@@ -3328,7 +3679,7 @@
             -90,
             0
           ],
-          "GestureName": "Standing_Idle",
+          "GestureName": "Thinking",
           "bUseUpperBodySlot": true
         }
       ]
@@ -3362,7 +3713,7 @@
             -90,
             0
           ],
-          "GestureName": "Working_On_Device",
+          "GestureName": "Tender_Placement",
           "bUseUpperBodySlot": false
         }
       ]
@@ -4447,6 +4798,96 @@
       "RuleKey": "TradeOrOffer",
       "SpeakerID": "NPC_InnkeeperToma",
       "Text": "「价钱好说，先把银币摆出来。」"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_CaptainVance",
+      "Text": "北岸吊桥依旧封锁，行商盟那批药材与税关账目一天查不清，桥闸就一天不开。||眼下四岸风声都紧，我既要防商队私运，也怀疑南岸水路有人暗度陈仓。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_MerchantOrin",
+      "Text": "货车困在营地整整三天了！领主哨卡死活不放行，再耗下去我这趟买卖就全砸手里了。||北岸卡着特许状，南岸渡帮又趁火打劫，咱们商队真是进退两难。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_HerbalistSera",
+      "Text": "药棚里的清热草药已经见底，下游急症还在蔓延，每拖一个时辰都有人撑不住。||驿集的药价翻了快一倍，现在只盼着能从商队或别处尽快筹到退热药材。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_SmugglerRolf",
+      "Text": "哨卡查得越来越严，营地里人人自危。我劝你说话小声些，别把巡兵招过来。||北岸走不通，南岸水门倒还留着条缝，就看你敢不敢跟渡帮打交道了。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_DockBossMaren",
+      "Text": "北岸吊桥封得越久，黑水码头的船价就涨得越高——这局势对我来说再顺心不过。||哨卡想抓我的把柄，商队想借我的水路，河湾这盘棋现在得听我的价码。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_GuardBram",
+      "Text": "奉命来回巡查北岸与驿集，暂未抓到现行，但营地和南岸码头都不太安分。||领主戒严令还在，没有特许状别往吊桥禁区里闯，免得吃苦头。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_ClerkHale",
+      "Text": "税关案头压了一堆商队申诉，可封锁令没撤，谁也别想从正经渠道拿到特许状。||吊桥何时解封？我只是个管印鉴和账册的书吏，上头不点头我也爱莫能助。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_CaravanPorter",
+      "Text": "车马停在营地动弹不得，大伙儿都憋着一肚子火，货箱还被护卫看得死紧。||我刚才去驿集跑腿，听人说药棚快断药了，可咱营地里偏偏压着一箱苦药草……"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_CaravanGuard",
+      "Text": "营地四周不太平，守备队总在附近晃悠，我一刻也不敢放松戒备。||封锁解除前，营地里外一律严防外人靠近货箱，没别的事就请离远点。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_ApprenticeLina",
+      "Text": "师父急得整夜没合眼，配药台上的存药连今晚都撑不过去了。||驿集那边物价飞涨，听说只有商队货箱和南岸渡帮手里还攥着清热草药。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_DockLookout",
+      "Text": "北岸巡兵今天多绕了两圈，南岸水面上的夜船也改了暗号，四岸都绷紧了弦。||想走暗渡水路得先过玛伦老大那一关，外人别在码头酒桶边乱翻。"
+    },
+    {
+      "RuleKey": "AskStatus",
+      "SpeakerID": "NPC_InnkeeperToma",
+      "Text": "四岸封锁之后，来驿栈打听消息的人比喝酒的还多——北岸查税、东岸压货、西岸缺药、南岸跑私船。||你要想破开黑河的僵局，光靠嘴皮子不行，得去各处翻出真凭实据。"
+    },
+    {
+      "RuleKey": "Greeting_Suspicious",
+      "SpeakerID": "",
+      "Text": "眼下黑河四岸戒严，你这般打听来打听去，究竟替哪一方办事？||河湾风声正紧，有实据就拿出来谈，别在这儿兜圈子。"
+    },
+    {
+      "RuleKey": "Greeting_Hostile",
+      "SpeakerID": "",
+      "Text": "你已经在黑河犯了众怒，立刻滚出我的视线！||还敢往我面前凑？看我今天不教训你！"
+    },
+    {
+      "RuleKey": "Action_ClaimReceived",
+      "SpeakerID": "",
+      "Text": "哦？这消息倒有意思，我会派人核实黑河两岸的动静。||空口无凭，但你提的这条线索我记下了。"
+    },
+    {
+      "RuleKey": "Action_EvidenceReceived",
+      "SpeakerID": "",
+      "Text": "把东西递过来我仔细验验，看看这凭据能值多少分量。||不错，这件物证确实能改写河湾眼下的局势。"
+    },
+    {
+      "RuleKey": "Trade_BuyLockpick",
+      "SpeakerID": "",
+      "Text": "银币点清了，这套精钢撬具拿好——在哨卡巡兵眼皮底下可别露出来。||一手交钱一手交货，撬营地锁箱或码头暗箱都够用了。"
+    },
+    {
+      "RuleKey": "Claim_LawTargetsRival",
+      "SpeakerID": "",
+      "Text": "什么？！北岸守备队真打算强抄我们的货？那就别怪我先下手为强！||好啊，万斯竟想拿我们开刀立威——弟兄们，抄家伙准备迎战！"
     }
   ],
   "LLMSystemPrompts": {
