@@ -370,6 +370,38 @@ struct CAUSALWORLD_API FCWContentTerritoryRuleSpec
 };
 
 /**
+ * @struct FCWContentInteractionEffect
+ * @brief 交互规则触发后提交给单写者的原子效果条目
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWContentInteractionEffect
+{
+	GENERATED_BODY()
+
+	/** 效果操作类型: TransferItem / RemoveItem / AddItem / AddGlobalFact / SetWorldTruth / SetNPCBelief / ModifyRelation / ModifyFactionReputation / SetEntityStateFlag / AddBounty / EmitEvent / OpenGate / SetZoneControl / SetZoneFlag / SetZoneAlertState */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
+	FName EffectType = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
+	FName SubjectID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
+	FName TargetID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
+	FName KeyOrItemID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
+	FString StringValue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
+	int32 IntValue = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
+	float FloatValue = 0.2f;
+};
+
+/**
  * @struct FCWContentHTNMethodSpec
  * @brief 数据驱动 HTN 复合任务方法表项
  */
@@ -392,6 +424,10 @@ struct CAUSALWORLD_API FCWContentHTNMethodSpec
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|HTN")
 	int32 BaseUtility = 10;
+
+	/** Phase 1 数据驱动回写：HTN 复合任务完成时提交给单写者的原子效果列表（替代 C++ 硬编码 switch） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|HTN")
+	TArray<FCWContentInteractionEffect> OnCompleteEffects;
 };
 
 /**
@@ -428,37 +464,7 @@ struct CAUSALWORLD_API FCWContentDialogueAnchorSpec
 	bool bOneShot = true;
 };
 
-/**
- * @struct FCWContentInteractionEffect
- * @brief 交互规则触发后提交给单写者的原子效果条目
- */
-USTRUCT(BlueprintType)
-struct CAUSALWORLD_API FCWContentInteractionEffect
-{
-	GENERATED_BODY()
 
-	/** 效果操作类型: TransferItem / RemoveItem / AddItem / AddGlobalFact / SetWorldTruth / SetNPCBelief / ModifyRelation / ModifyFactionReputation / SetEntityStateFlag / AddBounty / EmitEvent / OpenGate */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
-	FName EffectType = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
-	FName SubjectID = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
-	FName TargetID = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
-	FName KeyOrItemID = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
-	FString StringValue;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
-	int32 IntValue = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Rules")
-	float FloatValue = 0.2f;
-};
 
 /**
  * @struct FCWContentInteractionRule
@@ -625,6 +631,10 @@ struct CAUSALWORLD_API FCWContentQuestFrameSpec
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Quest")
 	TArray<FName> WatchedFacts;
+
+	/** Phase 2 防透题：按 NPCID 或 FactionID 索引的角色视角个人利害简述（替代面向玩家的 Obj.LogSummary） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Quest")
+	TMap<FName, FString> NPCStakeHints;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ContentPack|Quest")
 	TArray<FString> HardInvariants;

@@ -24,7 +24,11 @@ public:
 
 	/** @brief 单次认知请求最大输出 Token */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Semantic|HTTP")
-	int32 MaxTokens = 256;
+	int32 MaxTokens = 1536;
+
+	/** @brief 数据驱动认知规划器紧凑 JSON Prompt */
+	static FString BuildCognitiveSystemPrompt();
+	static FString BuildCognitiveUserPrompt(const FCWCognitiveSnapshot& Snapshot);
 
 	/** @brief 获取底层通用传输客户端 */
 	UFUNCTION(BlueprintPure, Category = "Semantic|HTTP")
@@ -46,10 +50,6 @@ public:
 	virtual void CancelAllRequests() override;
 
 private:
-	/** @brief 数据驱动认知规划器紧凑 JSON Prompt */
-	static FString BuildCognitiveSystemPrompt();
-	static FString BuildCognitiveUserPrompt(const FCWCognitiveSnapshot& Snapshot);
-
 	UPROPERTY(Transient)
 	TObjectPtr<UCWLLMTransportClient> TransportClient;
 };

@@ -28,6 +28,8 @@ class UCWTerritoryEscalationComponent;
 class UCWNPCCognitiveComponent;
 class UCWNPCMemoryComponent;
 class UCWNPCPlannerComponent;
+class AActor;
+struct FCWActionPresentationRow;
 
 /**
  * @enum ECWNPCBehaviorPackage
@@ -275,6 +277,12 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|NPC|Animation")
 	bool PlayGesture(FName GestureName, float PlayRate = 1.0f, bool bUpperBodyOnly = true);
+
+	/** @brief 按语义标签解析 L2 演出库；未命中或无可用动画时返回 false，由调用方回落轻量手势 */
+	UFUNCTION(BlueprintCallable, Category = "CW|NPC|Animation")
+	bool PlayActionPresentation(FName PresentationTag);
+	bool PlayActionPresentationToward(FName PresentationTag, AActor* FaceTarget);
+	bool ResolveActionPresentation(FName PresentationTag, FCWActionPresentationRow& OutRow) const;
 
 	/** @brief 获取是否阵亡 */
 	UFUNCTION(BlueprintPure, Category = "CW|Combat")

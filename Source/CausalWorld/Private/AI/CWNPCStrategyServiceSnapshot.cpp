@@ -11,6 +11,7 @@
  */
 
 #include "AI/CWNPCStrategyService.h"
+#include "AI/CWCognitiveActionCatalogDataAsset.h"
 #include "AI/CWQuestArbiterService.h"
 #include "AI/CWNPCPlannerComponent.h"
 #include "AI/CWNPCCognitiveComponent.h"
@@ -151,14 +152,18 @@ FCWCognitiveSnapshot UCWNPCStrategyService::BuildNPCSnapshot(const ACWNPCCharact
 				{
 					continue;
 				}
-				for (const FCWQuestObjectiveRecord& Obj : QState->Objectives)
+				// Phase 2 防透题：优先使用角色视角 NPCStakeHints，绝不把面向玩家的通关攻略 Obj.LogSummary 注入 NPC 脑内
+				if (const FString* DirectHint = QSpec.NPCStakeHints.Find(NPC->NPCID))
 				{
-					if (Obj.State == ECWQuestObjectiveState::Active && !Obj.LogSummary.IsEmpty())
+					Snapshot.VisibleQuestStakes.Add(FString::Printf(TEXT("%s: %s"), *QSpec.QuestID.ToString(), **DirectHint));
+				}
+				else
+				{
+					for (const FName& FacID : QSpec.InvolvedFactions)
 					{
-						Snapshot.VisibleQuestStakes.Add(FString::Printf(TEXT("%s: %s"),
-							*QSpec.QuestID.ToString(), *Obj.LogSummary.ToString()));
-						if (Snapshot.VisibleQuestStakes.Num() >= 4)
+						if (const FString* FacHint = QSpec.NPCStakeHints.Find(FacID))
 						{
+							Snapshot.VisibleQuestStakes.Add(FString::Printf(TEXT("%s: %s"), *QSpec.QuestID.ToString(), **FacHint));
 							break;
 						}
 					}
@@ -219,18 +224,50 @@ FCWCognitiveSnapshot UCWNPCStrategyService::BuildNPCSnapshot(const ACWNPCCharact
 		Snapshot.RecentEvents = Cog->GetRecentPerceivedEvents();
 	}
 
-	Snapshot.AllowedGoals.Add(ECWCognitiveGoal::MaintainRoutine);
-	Snapshot.AllowedGoals.Add(ECWCognitiveGoal::InspectTarget);
-	Snapshot.AllowedGoals.Add(ECWCognitiveGoal::ConfrontNPC);
-	Snapshot.AllowedGoals.Add(ECWCognitiveGoal::RevokeTrustAndAlert);
-	Snapshot.AllowedGoals.Add(ECWCognitiveGoal::EngageHostile);
-	if (!bIsAuthority)
+	if (const UCWContentRegistrySubsystem* GrantsReg = UCWContentRegistrySubsystem::Get(World))
 	{
-		Snapshot.AllowedGoals.Add(ECWCognitiveGoal::ReportToAuthority);
+		if (const FCWSceneNPCSpec* GrantsNPCSpec = GrantsReg->FindNPCSpec(NPC->NPCID))
+		{
+			Snapshot.NegotiableGrants = GrantsNPCSpec->NegotiableGrants;
+		}
 	}
-	else
+
+	if (WS)
 	{
-		Snapshot.AllowedGoals.Add(ECWCognitiveGoal::LockOrGuardZone);
+		if (const FCWItemStackContainer* Pocket = WS->FindContainer(NPC->GetPocketContainerID()))
+		{
+			for (const FCWItemStack& Stack : Pocket->Stacks)
+			{
+				if (!Stack.ItemID.IsNone() && Stack.Count > 0)
+				{
+					Snapshot.PocketItemCounts.FindOrAdd(Stack.ItemID) += Stack.Count;
+				}
+			}
+		}
+	}
+
+	// Phase 2 数据驱动动作目录过滤：按当前 NPC 的 Capabilities / PersonalityTags 动态裁剪合法动作
+	const TArray<FCWCognitiveActionDef> AllActions = UCWCognitiveActionCatalogDataAsset::ResolveAllActions();
+	for (const FCWCognitiveActionDef& Def : AllActions)
+	{
+		if (!UCWCognitiveActionCatalogDataAsset::DoesNPCSatisfyActionGates(Def, Snapshot.Capabilities, Snapshot.PersonalityTags))
+		{
+			continue;
+		}
+		Snapshot.AllowedActionIDs.AddUnique(Def.ActionID);
+		if (!Def.PromptSummary.IsEmpty())
+		{
+			Snapshot.AllowedActionDescriptions.Add(Def.ActionID, Def.PromptSummary);
+		}
+		if (Def.bAllowsDealProposal)
+		{
+			Snapshot.AllowedDealActionIDs.AddUnique(Def.ActionID);
+		}
+		ECWCognitiveGoal LegacyGoal = ECWCognitiveGoal::MaintainRoutine;
+		if (UCWNPCCognitiveComponent::ParseGoalFromString(Def.ActionID.ToString(), LegacyGoal))
+		{
+			Snapshot.AllowedGoals.AddUnique(LegacyGoal);
+		}
 	}
 
 	return Snapshot;

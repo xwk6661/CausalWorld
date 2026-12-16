@@ -113,6 +113,31 @@ def test_scene_definition_is_strictly_valid() -> None:
             "unknown entity",
         ),
         (
+            lambda p: p["NPCs"][0].__setitem__("NegotiableGrants", "Item_Test"),
+            "NegotiableGrants: expected",
+        ),
+        (
+            lambda p: p["NPCs"][0].__setitem__(
+                "HTNMethods",
+                [
+                    {
+                        "MethodID": "M_Test",
+                        "CompoundTaskID": "MaintainRoutine",
+                        "OnCompleteEffects": [{"EffectType": "AddGlobalFact", "Unexpected": True}],
+                    }
+                ],
+            ),
+            "unknown field",
+        ),
+        (
+            lambda p: p["QuestFrames"][0].__setitem__("NPCStakeHints", {"NPC_Missing": "Hint"}),
+            "unknown NPC or faction",
+        ),
+        (
+            lambda p: p["QuestFrames"][0].__setitem__("NPCStakeHints", {"NPC_Test": "  "}),
+            "must be non-empty",
+        ),
+        (
             lambda p: (
                 p["QuestFrames"][0]["Objectives"][0]["InteractionHooks"][0]["InvalidationPredicateGroups"][0][
                     "Predicates"

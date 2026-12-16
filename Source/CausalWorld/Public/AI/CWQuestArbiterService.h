@@ -126,6 +126,7 @@ private:
 	FCWQuestArbiterVerdict ProcessResponseInternal(
 		const FCWQuestArbiterEscalation& Escalation,
 		int64 CapturedSeqID,
+		int32 CapturedQuestEpoch,
 		bool bHttpOk,
 		int32 ElapsedMs,
 		const FString& RawJson,

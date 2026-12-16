@@ -17,6 +17,7 @@
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "AI/CWHTNTypes.h"
 #include "AI/CWNPCCognitiveComponent.h"
+#include "AI/CWCognitiveActionCatalogDataAsset.h"
 #include "Serialization/JsonSerializer.h"
 #include "Dom/JsonObject.h"
 
@@ -112,9 +113,26 @@ bool UCWActionValidator::ParseCognitiveProposalJson(const FString& RawJson, FCWC
 	}
 
 	FString GoalStr;
-	if (!RootObj->TryGetStringField(TEXT("goal"), GoalStr) || !UCWNPCCognitiveComponent::ParseGoalFromString(GoalStr, OutProposal.Goal))
+	if (!RootObj->TryGetStringField(TEXT("goal"), GoalStr) || GoalStr.TrimStartAndEnd().IsEmpty())
 	{
-		OutError = FString::Printf(TEXT("非法或缺失 goal 字段: %s"), *GoalStr);
+		OutError = TEXT("缺失 goal 字段");
+		return false;
+	}
+	GoalStr = GoalStr.TrimStartAndEnd();
+	OutProposal.ActionID = FName(*GoalStr);
+	FCWCognitiveActionDef ResolvedDef;
+	if (UCWNPCCognitiveComponent::ParseGoalFromString(GoalStr, OutProposal.Goal))
+	{
+		// 兼容旧 7 项枚举
+	}
+	else if (UCWCognitiveActionCatalogDataAsset::ResolveAction(OutProposal.ActionID, ResolvedDef))
+	{
+		// Phase 2 新增数据驱动动作（如 NegotiateBackroom / EvadeThreat / SpreadRumor）
+		OutProposal.Goal = ECWCognitiveGoal::ConfrontNPC;
+	}
+	else
+	{
+		OutError = FString::Printf(TEXT("非法 goal/action 字段（不在动作目录内）: %s"), *GoalStr);
 		return false;
 	}
 
@@ -220,6 +238,50 @@ bool UCWActionValidator::ParseCognitiveProposalJson(const FString& RawJson, FCWC
 	}
 
 	RootObj->TryGetStringField(TEXT("deal_terms"), OutProposal.DealProposalTerms);
+
+	// Phase 3: 解析结构化 deal_proposal（summary / npc_offers / player_gives）
+	const TSharedPtr<FJsonObject>* DealObj = nullptr;
+	if (RootObj->TryGetObjectField(TEXT("deal_proposal"), DealObj) && DealObj && (*DealObj).IsValid())
+	{
+		(*DealObj)->TryGetStringField(TEXT("summary"), OutProposal.DealProposal.Summary);
+		auto ParseDealEffectArray = [](const TSharedPtr<FJsonObject>& Parent, const TCHAR* FieldName, TArray<FCWContentInteractionEffect>& OutArr)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+			if (Parent->TryGetArrayField(FieldName, Arr) && Arr)
+			{
+				for (const TSharedPtr<FJsonValue>& V : *Arr)
+				{
+					const TSharedPtr<FJsonObject>* EObj = nullptr;
+					if (V.IsValid() && V->TryGetObject(EObj) && EObj && (*EObj).IsValid())
+					{
+						FCWContentInteractionEffect E;
+						FString TypeStr, KeyStr, TargetStr, ValStr;
+						(*EObj)->TryGetStringField(TEXT("EffectType"), TypeStr);
+						(*EObj)->TryGetStringField(TEXT("KeyOrItemID"), KeyStr);
+						(*EObj)->TryGetStringField(TEXT("TargetID"), TargetStr);
+						(*EObj)->TryGetStringField(TEXT("StringValue"), ValStr);
+						double IntNum = 1.0;
+						(*EObj)->TryGetNumberField(TEXT("IntValue"), IntNum);
+						E.EffectType = FName(*TypeStr);
+						E.KeyOrItemID = FName(*KeyStr);
+						E.TargetID = FName(*TargetStr);
+						E.StringValue = ValStr;
+						E.IntValue = FMath::Max(1, FMath::RoundToInt(IntNum));
+						if (!E.EffectType.IsNone())
+						{
+							OutArr.Add(E);
+						}
+					}
+				}
+			}
+		};
+		ParseDealEffectArray(*DealObj, TEXT("npc_offers"), OutProposal.DealProposal.NPCOffers);
+		ParseDealEffectArray(*DealObj, TEXT("player_gives"), OutProposal.DealProposal.PlayerGives);
+		if (OutProposal.DealProposalTerms.IsEmpty() && !OutProposal.DealProposal.Summary.IsEmpty())
+		{
+			OutProposal.DealProposalTerms = OutProposal.DealProposal.Summary;
+		}
+	}
 	return true;
 }
 
@@ -286,13 +348,49 @@ FCWCognitiveVerdict UCWActionValidator::ValidateCognitiveProposal(
 		}
 	}
 
-	// L1a: 白名单校验 - Goal 与 TargetID
-	if (Snapshot.AllowedGoals.Num() > 0 && !Snapshot.AllowedGoals.Contains(Proposal.Goal))
+	// L1a: 数据驱动动作白名单校验（优先校验 ActionID，兼容旧 AllowedGoals）
+	const FName EffectiveActionID = !Proposal.ActionID.IsNone()
+		? Proposal.ActionID
+		: FName(*UCWNPCCognitiveComponent::GoalToString(Proposal.Goal));
+	Proposal.ActionID = EffectiveActionID;
+
+	if (Snapshot.AllowedActionIDs.Num() > 0)
+	{
+		if (!Snapshot.AllowedActionIDs.Contains(EffectiveActionID))
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::WhitelistViolation;
+			Verdict.RejectDetail = FString::Printf(TEXT("ActionID %s 不在当前允许动作目录内"), *EffectiveActionID.ToString());
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+	}
+	else if (Snapshot.AllowedGoals.Num() > 0 && !Snapshot.AllowedGoals.Contains(Proposal.Goal))
 	{
 		Verdict.RejectReason = ECWCognitiveRejectReason::WhitelistViolation;
 		Verdict.RejectDetail = FString::Printf(TEXT("Goal %s 不在当前允许列表内"), *UCWNPCCognitiveComponent::GoalToString(Proposal.Goal));
 		Verdict.Proposal = Proposal;
 		return Verdict;
+	}
+
+	// 数据驱动动作权限前置门禁（取代分散的硬编码权限判断）
+	FCWCognitiveActionDef ActionDef;
+	const bool bActionDefResolved = UCWCognitiveActionCatalogDataAsset::ResolveAction(EffectiveActionID, ActionDef);
+	if (bActionDefResolved)
+	{
+		if (!UCWCognitiveActionCatalogDataAsset::DoesNPCSatisfyActionGates(ActionDef, Snapshot.Capabilities, Snapshot.PersonalityTags))
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+			Verdict.RejectDetail = FString::Printf(TEXT("%s 不满足动作 %s 的能力/角色门槛"), *Snapshot.NPCID.ToString(), *EffectiveActionID.ToString());
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+		if (ActionDef.TargetType == ECWActionTargetType::LivingNonSelf && Proposal.TargetID == Snapshot.NPCID)
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+			Verdict.RejectDetail = FString::Printf(TEXT("NPC 不可对自身执行 %s"), *EffectiveActionID.ToString());
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
 	}
 
 	if (Proposal.Goal != ECWCognitiveGoal::MaintainRoutine)
@@ -364,7 +462,10 @@ FCWCognitiveVerdict UCWActionValidator::ValidateCognitiveProposal(
 		return Verdict;
 	}
 
-	if (Proposal.Goal == ECWCognitiveGoal::EngageHostile)
+	const bool bRequiresHostileThreshold = bActionDefResolved
+		? ActionDef.bRequiresHostileThreshold
+		: Proposal.Goal == ECWCognitiveGoal::EngageHostile;
+	if (bRequiresHostileThreshold)
 	{
 		const int32 RelVal = State->GetRelation(Snapshot.NPCID, Proposal.TargetID, Snapshot.Relations.FindRef(Proposal.TargetID));
 		bool bWitnessedHeavyCrime = false;
@@ -383,6 +484,89 @@ FCWCognitiveVerdict UCWActionValidator::ValidateCognitiveProposal(
 			Verdict.RejectDetail = FString::Printf(TEXT("关系值 %d > -50 且无重罪直接目击，禁止 EngageHostile"), RelVal);
 			Verdict.Proposal = Proposal;
 			return Verdict;
+		}
+	}
+
+	// Phase 3 L2 硬门禁: 结构化交易权限白名单核验（严禁 NPC 凭空许诺越权物品/圣物）
+	if (Proposal.DealProposal.IsValidProposal())
+	{
+		if (!bActionDefResolved || !ActionDef.bAllowsDealProposal)
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+			Verdict.RejectDetail = FString::Printf(TEXT("动作 %s 不允许附带结构化交易提案"), *EffectiveActionID.ToString());
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+		if (Proposal.DealProposal.NPCOffers.Num() > 16 || Proposal.DealProposal.PlayerGives.Num() > 16)
+		{
+			Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+			Verdict.RejectDetail = TEXT("交易提案条款数量超过上限 16");
+			Verdict.Proposal = Proposal;
+			return Verdict;
+		}
+		const FName PocketID(*FString::Printf(TEXT("Pocket_%s"), *Snapshot.NPCID.ToString()));
+		for (const FCWContentInteractionEffect& Offer : Proposal.DealProposal.NPCOffers)
+		{
+			const bool bAllowedOfferOp =
+				Offer.EffectType == FName(TEXT("GiveItem")) ||
+				Offer.EffectType == FName(TEXT("AddItem")) ||
+				Offer.EffectType == FName(TEXT("TransferItem")) ||
+				Offer.EffectType == FName(TEXT("OpenGate")) ||
+				Offer.EffectType == FName(TEXT("AddGlobalFact"));
+			if (!bAllowedOfferOp)
+			{
+				Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+				Verdict.RejectDetail = FString::Printf(TEXT("交易提案含非法操作类型: %s"), *Offer.EffectType.ToString());
+				Verdict.Proposal = Proposal;
+				return Verdict;
+			}
+			if (Offer.IntValue < 1 || Offer.IntValue > 9999)
+			{
+				Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+				Verdict.RejectDetail = TEXT("交易交付数量必须在 [1, 9999] 内");
+				Verdict.Proposal = Proposal;
+				return Verdict;
+			}
+			const FName GrantKey = Offer.KeyOrItemID.IsNone() ? Offer.TargetID : Offer.KeyOrItemID;
+			if (GrantKey.IsNone())
+			{
+				Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+				Verdict.RejectDetail = TEXT("交易交付条款缺少标的标识");
+				Verdict.Proposal = Proposal;
+				return Verdict;
+			}
+			const bool bInGrants = Snapshot.NegotiableGrants.Contains(GrantKey);
+			const bool bItemOffer =
+				Offer.EffectType == FName(TEXT("GiveItem")) ||
+				Offer.EffectType == FName(TEXT("AddItem")) ||
+				Offer.EffectType == FName(TEXT("TransferItem"));
+			const bool bInPocket = bItemOffer && State->HasItem(PocketID, GrantKey, Offer.IntValue);
+			if (!bInGrants && !bInPocket)
+			{
+				Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+				Verdict.RejectDetail = FString::Printf(TEXT("%s 无权许诺未持有且不在 NegotiableGrants 内的标的: %s"),
+					*Snapshot.NPCID.ToString(), *GrantKey.ToString());
+				Verdict.Proposal = Proposal;
+				return Verdict;
+			}
+		}
+		for (const FCWContentInteractionEffect& Give : Proposal.DealProposal.PlayerGives)
+		{
+			const FName ItemID = Give.KeyOrItemID.IsNone() ? Give.TargetID : Give.KeyOrItemID;
+			if (Give.EffectType != FName(TEXT("RemoveItem")) || ItemID.IsNone())
+			{
+				Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+				Verdict.RejectDetail = FString::Printf(TEXT("player_gives 仅允许带物品标识的 RemoveItem，拒绝: %s"), *Give.EffectType.ToString());
+				Verdict.Proposal = Proposal;
+				return Verdict;
+			}
+			if (Give.IntValue < 1 || Give.IntValue > 9999)
+			{
+				Verdict.RejectReason = ECWCognitiveRejectReason::HardGateUnauthorized;
+				Verdict.RejectDetail = TEXT("玩家付款数量必须在 [1, 9999] 内");
+				Verdict.Proposal = Proposal;
+				return Verdict;
+			}
 		}
 	}
 
@@ -507,10 +691,15 @@ FCWCognitiveVerdict UCWActionValidator::ValidateCognitiveProposal(
 		if (SanitizeCognitiveLine(Proposal.DealProposalTerms, 64, CleanDeal))
 		{
 			Proposal.DealProposalTerms = CleanDeal;
+			if (Proposal.DealProposal.IsValidProposal())
+			{
+				Proposal.DealProposal.Summary = CleanDeal;
+			}
 		}
 		else
 		{
 			Proposal.DealProposalTerms.Empty();
+			Proposal.DealProposal = FCWDealProposal();
 			Verdict.bTextSanitizedFallback = true;
 		}
 	}

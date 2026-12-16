@@ -5,17 +5,22 @@
 #include "AI/CWNPCStrategyService.h"
 #include "AI/CWCognitiveTypes.h"
 #include "AI/CWNPCCognitiveComponent.h"
+#include "AI/CWAIController.h"
 #include "Blueprint/UserWidget.h"
+#include "Character/CWActionPresentationDataAsset.h"
 #include "Character/CWNPCCharacter.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Core/CWGameModeBase.h"
 #include "Core/CWLog.h"
 #include "Core/Scene/CWSceneSetupSubsystem.h"
 #include "Dialogue/CWDialogueSession.h"
+#include "Dialogue/CWHttpSemanticProvider.h"
+#include "Dialogue/CWLLMTransportClient.h"
 #include "Dialogue/CWTextAssembler.h"
 #include "EngineUtils.h"
 #include "GameplayTagContainer.h"
 #include "Interaction/CWActionValidator.h"
+#include "Interaction/CWWorldActionService.h"
 #include "Simulation/CWWorldClockSubsystem.h"
 #include "Simulation/CWWorldSimulation.h"
 #include "Simulation/CWWorldState.h"
@@ -270,6 +275,7 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		FCWCognitiveSnapshot NeraSnap = Scheduler->BuildNPCSnapshot(Nera, TEXT("CapabilityAudit"));
 		// 即使白名单被污染允许了 LockOrGuardZone，L2 职能门禁仍必须硬拒绝药师锁门
 		NeraSnap.AllowedGoals.AddUnique(ECWCognitiveGoal::LockOrGuardZone);
+		NeraSnap.AllowedActionIDs.AddUnique(FName(TEXT("LockOrGuardZone")));
 		const FString NeraLockJson = TEXT(
 			"{\"goal\":\"LockOrGuardZone\",\"target_id\":\"Gate_StudyDoor\",\"evidence_tag\":\"None\","
 			"\"belief_updates\":[],\"relation_deltas\":[],\"bark_line\":\"我要封锁整个修道院。\",\"greeting_brief\":\"任何人不得离开。\"}");
@@ -283,6 +289,7 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		// 关系 > -50 且无重罪目击禁止 EngageHostile
 		FCWCognitiveSnapshot DornSnap = Scheduler->BuildNPCSnapshot(Dorn, TEXT("HostileThresholdAudit"));
 		DornSnap.AllowedGoals.AddUnique(ECWCognitiveGoal::EngageHostile);
+		DornSnap.AllowedActionIDs.AddUnique(FName(TEXT("EngageHostile")));
 		const FString DornAttackJson = TEXT(
 			"{\"goal\":\"EngageHostile\",\"target_id\":\"Player\",\"evidence_tag\":\"None\","
 			"\"belief_updates\":[],\"relation_deltas\":[],\"bark_line\":\"去死吧！\",\"greeting_brief\":\"亮兵器吧！\"}");
@@ -534,6 +541,204 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		UE_LOG(LogCW, Display, TEXT("  [Suite D PASS] WP-02 有界EventLog / SeqID存档连续性 / NPC信念隔离 / 两拍回执Key对齐全部通过!"));
 	}
 
-	UE_LOG(LogCW, Display, TEXT(">>> [Step 3 Cognitive Refactor] Suites A + B + C + D 全部通过 (PASS)!"));
+	// =========================================================================
+	// Suite E (Handoff): 结构化交易动作门禁与单写者原子交割
+	// =========================================================================
+	{
+		ACWNPCCharacter* Hale = nullptr;
+		auto ResetBlackRiver = [&]() -> bool
+		{
+			if (!GM->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json")))
+			{
+				return false;
+			}
+			Scheduler->BindToWorldSimulation(Sim);
+			Hale = FindMirehavenNPC(World, FName(TEXT("NPC_ClerkHale")));
+			return Hale != nullptr;
+		};
+		auto MakeItemEffect = [](FName EffectType, FName ItemID, int32 Quantity)
+		{
+			FCWContentInteractionEffect Effect;
+			Effect.EffectType = EffectType;
+			Effect.KeyOrItemID = ItemID;
+			Effect.IntValue = Quantity;
+			return Effect;
+		};
+
+		if (!ResetBlackRiver())
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E FAIL] 无法装配黑河商路交易回归场景"));
+			return false;
+		}
+
+		const FCWCognitiveSnapshot HaleSnap = Scheduler->BuildNPCSnapshot(Hale, TEXT("HandoffDealGateAudit"));
+		const FName TaxSealCopy(TEXT("Item_TaxSealCopy"));
+		const int32* TaxSealCount = HaleSnap.PocketItemCounts.Find(TaxSealCopy);
+		const FString SystemPrompt = UCWHttpSemanticProvider::BuildCognitiveSystemPrompt();
+		const FString UserPrompt = UCWHttpSemanticProvider::BuildCognitiveUserPrompt(HaleSnap);
+		const FString KeyPrecedence = FString::Printf(
+			TEXT("%s|%s|%s"),
+			*UCWLLMTransportClient::SelectEffectiveApiKey(TEXT("project-env"), TEXT("project-config"), TEXT("openai-env")),
+			*UCWLLMTransportClient::SelectEffectiveApiKey(TEXT(""), TEXT("project-config"), TEXT("openai-env")),
+			*UCWLLMTransportClient::SelectEffectiveApiKey(TEXT(""), TEXT(""), TEXT("openai-env")));
+		if (!HaleSnap.AllowedDealActionIDs.Contains(FName(TEXT("NegotiateBackroom"))) ||
+			!TaxSealCount || *TaxSealCount != 1 ||
+			!SystemPrompt.Contains(TEXT("\"deal_proposal\"")) ||
+			!SystemPrompt.Contains(TEXT("\"npc_offers\"")) ||
+			!SystemPrompt.Contains(TEXT("\"player_gives\"")) ||
+			!UserPrompt.Contains(TEXT("\"AllowedDealActions\"")) ||
+			!UserPrompt.Contains(TEXT("NegotiateBackroom")) ||
+			!UserPrompt.Contains(TEXT("\"PocketItems\"")) ||
+			!UserPrompt.Contains(TEXT("Item_TaxSealCopy")) ||
+			KeyPrecedence != TEXT("project-env|project-config|openai-env"))
+		{
+			UE_LOG(LogCW, Error,
+				TEXT("[Suite E0 FAIL] 真实 LLM 快照/交易 Prompt 契约或 API Key 优先级不正确"));
+			return false;
+		}
+
+		const FString UnauthorizedOfferJson = TEXT(
+			"{\"goal\":\"NegotiateBackroom\",\"target_id\":\"Player\",\"evidence_tag\":\"None\","
+			"\"bark_line\":\"这笔买卖谈不成。\",\"greeting_brief\":\"你想拿什么来换？\","
+			"\"deal_proposal\":{\"summary\":\"以银币换取一封密信。\","
+			"\"npc_offers\":[{\"EffectType\":\"GiveItem\",\"KeyOrItemID\":\"Item_DockBribeNote\",\"IntValue\":1}],"
+			"\"player_gives\":[{\"EffectType\":\"RemoveItem\",\"KeyOrItemID\":\"Item_PlayerCoins\",\"IntValue\":10}]}}");
+		const FCWCognitiveVerdict UnauthorizedOfferVerdict =
+			UCWActionValidator::ValidateCognitiveProposal(WS, HaleSnap, UnauthorizedOfferJson);
+		if (UnauthorizedOfferVerdict.bApproved ||
+			UnauthorizedOfferVerdict.RejectReason != ECWCognitiveRejectReason::HardGateUnauthorized)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E1 FAIL] 未持有且未授权的交易标的未被拒绝 (%s)"),
+				*UnauthorizedOfferVerdict.RejectDetail);
+			return false;
+		}
+
+		const FString NonDealActionJson = TEXT(
+			"{\"goal\":\"ConfrontNPC\",\"target_id\":\"NPC_CaptainVance\",\"evidence_tag\":\"None\","
+			"\"bark_line\":\"把话说清楚。\",\"greeting_brief\":\"你最好给我一个解释。\","
+			"\"deal_proposal\":{\"summary\":\"交出特许状换取银币。\","
+			"\"npc_offers\":[{\"EffectType\":\"GiveItem\",\"KeyOrItemID\":\"Item_TradeCharter\",\"IntValue\":1}],"
+			"\"player_gives\":[{\"EffectType\":\"RemoveItem\",\"KeyOrItemID\":\"Item_PlayerCoins\",\"IntValue\":20}]}}");
+		const FCWCognitiveVerdict NonDealActionVerdict =
+			UCWActionValidator::ValidateCognitiveProposal(WS, HaleSnap, NonDealActionJson);
+		if (NonDealActionVerdict.bApproved ||
+			NonDealActionVerdict.RejectReason != ECWCognitiveRejectReason::HardGateUnauthorized)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E2 FAIL] 非交易动作携带 deal_proposal 未被拒绝 (%s)"),
+				*NonDealActionVerdict.RejectDetail);
+			return false;
+		}
+
+		const FString GrantedOfferJson = TEXT(
+			"{\"goal\":\"NegotiateBackroom\",\"target_id\":\"Player\",\"evidence_tag\":\"None\","
+			"\"bark_line\":\"银货两讫。\",\"greeting_brief\":\"这份文书可以谈。\","
+			"\"deal_proposal\":{\"summary\":\"以二十银币换取商路特许状。\","
+			"\"npc_offers\":[{\"EffectType\":\"GiveItem\",\"KeyOrItemID\":\"Item_TradeCharter\",\"IntValue\":1}],"
+			"\"player_gives\":[{\"EffectType\":\"RemoveItem\",\"KeyOrItemID\":\"Item_PlayerCoins\",\"IntValue\":20}]}}");
+		const FCWCognitiveVerdict GrantedOfferVerdict =
+			UCWActionValidator::ValidateCognitiveProposal(WS, HaleSnap, GrantedOfferJson);
+		if (!GrantedOfferVerdict.bApproved)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E3 FAIL] NegotiableGrants 授权交易被误拒 (%s)"),
+				*GrantedOfferVerdict.RejectDetail);
+			return false;
+		}
+
+		const FString PocketOfferJson = TEXT(
+			"{\"goal\":\"NegotiateBackroom\",\"target_id\":\"Player\",\"evidence_tag\":\"None\","
+			"\"bark_line\":\"银货两讫。\",\"greeting_brief\":\"我手里有件东西可以谈。\","
+			"\"deal_proposal\":{\"summary\":\"以密信换取书吏私藏的副印鉴。\","
+			"\"npc_offers\":[{\"EffectType\":\"GiveItem\",\"KeyOrItemID\":\"Item_TaxSealCopy\",\"IntValue\":1}],"
+			"\"player_gives\":[{\"EffectType\":\"RemoveItem\",\"KeyOrItemID\":\"Item_DockBribeNote\",\"IntValue\":1}]}}");
+		const FCWCognitiveVerdict PocketOfferVerdict =
+			UCWActionValidator::ValidateCognitiveProposal(WS, HaleSnap, PocketOfferJson);
+		if (!PocketOfferVerdict.bApproved)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E3b FAIL] 按契约生成的 NPC 口袋交易被误拒 (%s)"),
+				*PocketOfferVerdict.RejectDetail);
+			return false;
+		}
+
+		const FName PlayerInventory(TEXT("Player_Inventory"));
+		const FName DockBribeNote(TEXT("Item_DockBribeNote"));
+		const FName TradeCharter(TEXT("Item_TradeCharter"));
+
+		if (!ResetBlackRiver())
+		{
+			return false;
+		}
+		Sim->AddItemStack(PlayerInventory, FCWItemStack(DockBribeNote, 1, false, FName(TEXT("Player")), 0.1f, 100));
+		FCWDealProposal AtomicFailureProposal;
+		AtomicFailureProposal.Summary = TEXT("以密信和特许状换取副印鉴。");
+		AtomicFailureProposal.PlayerGives.Add(MakeItemEffect(FName(TEXT("RemoveItem")), DockBribeNote, 1));
+		AtomicFailureProposal.PlayerGives.Add(MakeItemEffect(FName(TEXT("RemoveItem")), TradeCharter, 1));
+		AtomicFailureProposal.NPCOffers.Add(MakeItemEffect(FName(TEXT("GiveItem")), TaxSealCopy, 1));
+		FString FailReason;
+		const bool bAtomicFailureExecuted =
+			UCWWorldActionService::ExecuteDealProposal(World, AtomicFailureProposal, Hale, FailReason);
+		if (bAtomicFailureExecuted ||
+			WS->GetItemCount(PlayerInventory, DockBribeNote) != 1 ||
+			WS->GetItemCount(Hale->GetPocketContainerID(), TaxSealCopy) != 1)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E4 FAIL] 交易付款不足时仍发生部分扣款或交付 (%s)"), *FailReason);
+			return false;
+		}
+
+		if (!ResetBlackRiver())
+		{
+			return false;
+		}
+		Sim->AddItemStack(PlayerInventory, FCWItemStack(DockBribeNote, 1, false, FName(TEXT("Player")), 0.1f, 100));
+		FCWDealProposal SwapProposal;
+		SwapProposal.Summary = TEXT("以密信换取商路特许状。");
+		SwapProposal.PlayerGives.Add(MakeItemEffect(FName(TEXT("RemoveItem")), DockBribeNote, 1));
+		SwapProposal.NPCOffers.Add(MakeItemEffect(FName(TEXT("GiveItem")), TradeCharter, 1));
+		if (!UCWWorldActionService::ExecuteDealProposal(World, SwapProposal, Hale, FailReason) ||
+			WS->GetItemCount(PlayerInventory, DockBribeNote) != 0 ||
+			WS->GetItemCount(PlayerInventory, TradeCharter) != 1)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E5 FAIL] 授权交易未完成密信与特许状交割 (%s)"), *FailReason);
+			return false;
+		}
+
+		if (!ResetBlackRiver())
+		{
+			return false;
+		}
+		Sim->AddItemStack(PlayerInventory, FCWItemStack(DockBribeNote, 1, false, FName(TEXT("Player")), 0.1f, 100));
+		const FName HalePocket = Hale->GetPocketContainerID();
+		if (!UCWWorldActionService::ExecuteDealProposal(World, PocketOfferVerdict.Proposal.DealProposal, Hale, FailReason) ||
+			WS->GetItemCount(PlayerInventory, TaxSealCopy) != 1 ||
+			WS->GetItemCount(HalePocket, TaxSealCopy) != 0)
+		{
+			UE_LOG(LogCW, Error, TEXT("[Suite E6 FAIL] NPC 口袋道具交付未同步扣除实际库存 (%s)"), *FailReason);
+			return false;
+		}
+
+		FCWActionPresentationRow HalePresentationRow;
+		const bool bResolvedPresentation =
+			Hale->ResolveActionPresentation(FName(TEXT("Pres.Social.WhisperDeal")), HalePresentationRow);
+		const FCWCognitiveSnapshot CommitSnap = Scheduler->BuildNPCSnapshot(Hale, TEXT("PresentationContractAudit"));
+		const FCWCognitiveVerdict CommittedDeal = Scheduler->SimulateAsyncProposalResponseForTest(
+			Hale->NPCID, FGuid::NewGuid(), CommitSnap.CognitiveEpoch, CommitSnap.SnapshotSeqID,
+			CommitSnap, GrantedOfferJson, false, 120);
+		ACWAIController* HaleAI = Hale->GetCWAIController();
+		if (!bResolvedPresentation || !CommittedDeal.bApproved || !HaleAI ||
+			HalePresentationRow.PreferredDistance <= 0.0f ||
+			HalePresentationRow.FallbackDuration <= 0.0f ||
+			!FMath::IsNearlyEqual(HaleAI->TwoBeatPreferredDistance, HalePresentationRow.PreferredDistance) ||
+			HaleAI->bTwoBeatFaceTarget != HalePresentationRow.bFaceTarget ||
+			!FMath::IsNearlyEqual(HaleAI->GetTwoBeatHoldRemaining(), HalePresentationRow.FallbackDuration))
+		{
+			UE_LOG(LogCW, Error,
+				TEXT("[Suite E7 FAIL] 动作演出行的停步距离/朝向/兜底时长未传入两拍运行时 (%s)"),
+				*CommittedDeal.RejectDetail);
+			return false;
+		}
+
+		UE_LOG(LogCW, Display, TEXT("  [Suite E PASS] 交易动作门禁 / 授权核验 / 原子失败 / 物品交换 / NPC 口袋扣减 / 演出时序参数全部通过!"));
+	}
+
+	UE_LOG(LogCW, Display, TEXT(">>> [Step 3 Cognitive Refactor] Suites A + B + C + D + E 全部通过 (PASS)!"));
 	return true;
 }

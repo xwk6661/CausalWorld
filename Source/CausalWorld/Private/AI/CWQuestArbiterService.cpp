@@ -31,7 +31,7 @@ namespace CWQuestArbiterDetail
 	constexpr int32 PenalizeRejectThreshold = 3;
 	constexpr int32 MaxInFlightConcurrent = 2;
 	constexpr int32 MaxCascadeDepthAllowed = 2;
-	constexpr int32 ArbiterMaxTokens = 768;
+	constexpr int32 ArbiterMaxTokens = 1536;
 	// [P0-1] 原 constexpr int32 SessionSoftBudget = 24 已退役：
 	// 统一由 UCWNPCStrategyService::GetSessionSoftBudgetCap(World) 动态口径
 	// (Max(24, 3 × 具身 NPCCount)) 提供，避免双管线闸门割裂。
@@ -281,7 +281,7 @@ bool UCWQuestArbiterService::DispatchEscalation(const FCWQuestArbiterEscalation&
 			*Escalation.QuestID.ToString(), *Escalation.TriggeringEvent.EventTag.ToString());
 		if (const FString* Replayed = RecordedReplayCache.Find(CacheKey))
 		{
-			ProcessResponseInternal(Escalation, CapturedSeqID, true, 1, *Replayed, 0, true);
+			ProcessResponseInternal(Escalation, CapturedSeqID, CapturedEpoch, true, 1, *Replayed, 0, true);
 			return true;
 		}
 	}
@@ -373,7 +373,8 @@ void UCWQuestArbiterService::LaunchAsyncArbiterRequest(
 				return;
 			}
 			WeakThis->ProcessResponseInternal(
-				ReqMeta.Escalation, ReqMeta.CapturedSeqID, bHttpOk, ElapsedMs, Content, ReqMeta.RetryCount, true);
+				ReqMeta.Escalation, ReqMeta.CapturedSeqID, ReqMeta.CapturedQuestEpoch,
+				bHttpOk, ElapsedMs, Content, ReqMeta.RetryCount, true);
 		});
 
 	FInFlightArbiterRequest Meta;
@@ -393,9 +394,12 @@ FCWQuestArbiterVerdict UCWQuestArbiterService::EvaluateProposalForTest(
 	bool bApplyApprovedOrFallback,
 	int32 SimulatedElapsedMs)
 {
+	const ACWGameModeBase* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	const FCWQuestRuntimeState* Runtime = (GM && GM->WorldState) ? GM->WorldState->FindQuestState(Escalation.QuestID) : nullptr;
 	return ProcessResponseInternal(
 		Escalation,
 		CapturedSeqID,
+		Runtime ? Runtime->QuestEpoch : 1,
 		!bSimulateNetworkOrTimeoutFailure,
 		SimulatedElapsedMs,
 		RawProposalJson,
@@ -406,6 +410,7 @@ FCWQuestArbiterVerdict UCWQuestArbiterService::EvaluateProposalForTest(
 FCWQuestArbiterVerdict UCWQuestArbiterService::ProcessResponseInternal(
 	const FCWQuestArbiterEscalation& Escalation,
 	int64 CapturedSeqID,
+	int32 CapturedQuestEpoch,
 	bool bHttpOk,
 	int32 ElapsedMs,
 	const FString& RawJson,
@@ -453,7 +458,8 @@ FCWQuestArbiterVerdict UCWQuestArbiterService::ProcessResponseInternal(
 		return Verdict;
 	}
 
-	Verdict = UCWActionValidator::ValidateQuestArbiterProposal(WS, QuestWeb, CapturedSeqID, RawJson, nullptr);
+	Verdict = UCWActionValidator::ValidateQuestArbiterProposal(
+		WS, QuestWeb, CapturedSeqID, RawJson, nullptr, CapturedQuestEpoch);
 	if (!Verdict.bApproved)
 	{
 		// Schema 解析错误计入网络/Schema 熔断器；D1-D4 语义门禁拒绝仅记入单任务纠错计数，不误伤全局熔断器

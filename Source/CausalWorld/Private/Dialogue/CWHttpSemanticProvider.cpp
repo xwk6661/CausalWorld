@@ -70,12 +70,21 @@ FString UCWHttpSemanticProvider::BuildCognitiveSystemPrompt()
 			"\"rumor_policy\":\"Truthful|Withhold|Distort|None\","
 			"\"motive_boosts\":{\"GuardZone\":15},"
 			"\"deal_terms\":\"<=64 chars optional social deal or empty\","
+			"\"deal_proposal\":{\"summary\":\"<=64 chars optional\","
+			"\"npc_offers\":[{\"EffectType\":\"GiveItem\",\"KeyOrItemID\":\"<ExactItemOrGrantID>\",\"IntValue\":1}],"
+			"\"player_gives\":[{\"EffectType\":\"RemoveItem\",\"KeyOrItemID\":\"<ExactItemID>\",\"IntValue\":1}]},"
 			"\"bark_line\":\"<=32 chars in-character Chinese\",\"greeting_brief\":\"<=50 chars in-character Chinese\"}\n"
 			"Rules:\n"
 			"1. Select goal ONLY from AllowedGoals and target_id ONLY from AllowedTargets (or None for MaintainRoutine).\n"
 			"2. Every belief_updates item MUST anchor to LocalBeliefs or MemoryEntryIDs; NEVER invent unanchored facts or world truth.\n"
 			"3. motive_boosts keys must be valid HTN compound tasks (SeizeCaravan|InvestigateZone|EscortEntity|GuardZone|TradeRun|ReportToAuthority|ArrestOrConfront).\n"
-			"4. bark_line<=32 chars, greeting_brief<=50 chars, deal_terms<=64 chars, zero internal IDs or meta words."),
+			"4. bark_line<=32 chars, greeting_brief<=50 chars, deal_terms<=64 chars, zero internal IDs or meta words.\n"
+			"5. Include deal_proposal ONLY when goal is in AllowedDealActions; otherwise omit it.\n"
+			"6. npc_offers may use GiveItem with an exact ID from PocketItems (IntValue must not exceed owned count) or NegotiableGrants. "
+			"OpenGate and AddGlobalFact may use only an exact ID from NegotiableGrants.\n"
+			"7. player_gives may use only RemoveItem with an exact existing item ID (coins use Item_PlayerCoins).\n"
+			"8. Never offer IDs outside PocketItems or NegotiableGrants. Each side has at most 16 entries, at least one side is non-empty, "
+			"and every IntValue is 1..9999. deal_proposal.summary<=64 chars."),
 		*RoleBrief);
 }
 
@@ -132,11 +141,54 @@ FString UCWHttpSemanticProvider::BuildCognitiveUserPrompt(const FCWCognitiveSnap
 	Root->SetObjectField(TEXT("Relations"), RelObj);
 
 	TArray<TSharedPtr<FJsonValue>> GoalArr;
-	for (ECWCognitiveGoal G : Snapshot.AllowedGoals)
+	if (Snapshot.AllowedActionIDs.Num() > 0)
 	{
-		GoalArr.Add(MakeShared<FJsonValueString>(UCWNPCCognitiveComponent::GoalToString(G)));
+		TSharedPtr<FJsonObject> DescObj = MakeShared<FJsonObject>();
+		for (const FName& AID : Snapshot.AllowedActionIDs)
+		{
+			GoalArr.Add(MakeShared<FJsonValueString>(AID.ToString()));
+			if (const FString* Desc = Snapshot.AllowedActionDescriptions.Find(AID))
+			{
+				DescObj->SetStringField(AID.ToString(), *Desc);
+			}
+		}
+		Root->SetObjectField(TEXT("AllowedActionDescriptions"), DescObj);
+	}
+	else
+	{
+		for (ECWCognitiveGoal G : Snapshot.AllowedGoals)
+		{
+			GoalArr.Add(MakeShared<FJsonValueString>(UCWNPCCognitiveComponent::GoalToString(G)));
+		}
 	}
 	Root->SetArrayField(TEXT("AllowedGoals"), GoalArr);
+
+	TArray<TSharedPtr<FJsonValue>> DealActionArr;
+	for (const FName& ActionID : Snapshot.AllowedDealActionIDs)
+	{
+		DealActionArr.Add(MakeShared<FJsonValueString>(ActionID.ToString()));
+	}
+	Root->SetArrayField(TEXT("AllowedDealActions"), DealActionArr);
+
+	TSharedRef<FJsonObject> PocketObj = MakeShared<FJsonObject>();
+	for (const TPair<FName, int32>& Pair : Snapshot.PocketItemCounts)
+	{
+		if (Pair.Value > 0)
+		{
+			PocketObj->SetNumberField(Pair.Key.ToString(), Pair.Value);
+		}
+	}
+	Root->SetObjectField(TEXT("PocketItems"), PocketObj);
+
+	if (Snapshot.NegotiableGrants.Num() > 0)
+	{
+		TArray<TSharedPtr<FJsonValue>> GrantsArr;
+		for (const FName& G : Snapshot.NegotiableGrants)
+		{
+			GrantsArr.Add(MakeShared<FJsonValueString>(G.ToString()));
+		}
+		Root->SetArrayField(TEXT("NegotiableGrants"), GrantsArr);
+	}
 
 	TArray<TSharedPtr<FJsonValue>> TargetArr;
 	for (const FName& T : Snapshot.AllowedTargets)
@@ -182,8 +234,9 @@ FGuid UCWHttpSemanticProvider::RequestCognitivePlanAsync(
 
 	const FString SysPrompt = BuildCognitiveSystemPrompt();
 	const FString UserPrompt = BuildCognitiveUserPrompt(Snapshot);
-	const float EffectiveTimeout = (TimeoutSecOverride > 0.1f) ? FMath::Clamp(TimeoutSecOverride, 3.5f, 10.0f) : 6.0f;
-	const int32 EffectiveTokens = 320;
+	const float RequestedTimeout = (TimeoutSecOverride > 0.1f) ? TimeoutSecOverride : Client->DefaultTimeoutSeconds;
+	const float EffectiveTimeout = FMath::Clamp(RequestedTimeout, 3.5f, 30.0f);
+	const int32 EffectiveTokens = FMath::Clamp(MaxTokens > 0 ? MaxTokens : 1536, 64, 4096);
 	Client->bDisableThinking = true;
 
 	return Client->SendChatCompletionAsync(

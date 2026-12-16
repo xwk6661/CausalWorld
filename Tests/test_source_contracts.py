@@ -87,7 +87,7 @@ def test_line_limits_match_cpp() -> None:
 def test_protocol_budget_constants_match_cpp() -> None:
     arbiter = source("Source/CausalWorld/Private/AI/CWQuestArbiterService.cpp")
     strategy = source("Source/CausalWorld/Private/AI/CWNPCStrategyServiceInternal.h")
-    assert "ArbiterMaxTokens = 768" in arbiter
+    assert "ArbiterMaxTokens = 1536" in arbiter
     assert "MaxInFlightConcurrent = 2" in arbiter
     assert "MaxInFlightConcurrent = 4" in strategy
     assert "BaseSessionSoftBudgetCap = 24" in strategy

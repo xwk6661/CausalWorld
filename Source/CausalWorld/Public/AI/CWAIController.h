@@ -417,6 +417,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
 	FVector TwoBeatDestination = FVector::ZeroVector;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
+	float TwoBeatPreferredDistance = 0.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|AI|TwoBeat")
+	bool bTwoBeatFaceTarget = true;
+
 	/** @brief 启动 Beat 0 沉吟（0.6s~0.8s 遮掩异步延迟） */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
 	void StartContemplation(float DurationSeconds = 0.7f);
@@ -427,7 +433,17 @@ public:
 
 	/** @brief 启动两拍行动：Beat 1 物理走向目标点，抵达后触发 Beat 2 真相结算 */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
-	void StartTwoBeatAction(ECWTwoBeatActionType InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds = 30.0f);
+	void StartTwoBeatAction(
+		ECWTwoBeatActionType InVerb,
+		FName InTargetID,
+		const FVector& InDestination,
+		float InHoldDurationSeconds = 30.0f,
+		FName InPresentationTag = NAME_None,
+		float InPreferredDistance = 0.0f,
+		bool bInFaceTarget = true);
+
+	FName GetTwoBeatPresentationTag() const { return TwoBeatPresentationTag; }
+	float GetTwoBeatHoldRemaining() const { return TwoBeatHoldRemaining; }
 
 	/** @brief 立即完成两拍行动抵达判定与 Beat-2 真相结算（用于无头验证或瞬时抵达边界） */
 	UFUNCTION(BlueprintCallable, Category = "CW|AI|TwoBeat")
@@ -548,6 +564,7 @@ private:
 	bool bTwoBeatArrived = false;
 	float TwoBeatHoldRemaining = 0.0f;
 	float TwoBeatElapsed = 0.0f;
+	FName TwoBeatPresentationTag = NAME_None;
 	float DistanceThrottleSyncTimer = 0.0f;
 
 	void TickTwoBeatAction(float DeltaTime);

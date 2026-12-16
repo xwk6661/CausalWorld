@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Core/CWGameplayTypes.h"
+#include "Core/CWContentPackTypes.h"
 #include "CWHTNTypes.generated.h"
 
 /**
@@ -130,6 +131,10 @@ struct CAUSALWORLD_API FCWHTNPlanFrame
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "HTN")
 	FString SuspendReason;
+
+	/** 数据驱动完成回写原子效果（从 FCWContentHTNMethodSpec::OnCompleteEffects 拷贝） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "HTN")
+	TArray<FCWContentInteractionEffect> OnCompleteEffects;
 
 	static ECWHTNCompoundTask ParseCompoundTask(FName TaskName)
 	{

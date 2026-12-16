@@ -31,7 +31,7 @@ public:
 	float DefaultTimeoutSeconds = 10.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
-	int32 DefaultMaxTokens = 768;
+	int32 DefaultMaxTokens = 1536;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LLM|Transport")
 	float DefaultTemperature = 0.2f;
@@ -48,6 +48,12 @@ public:
 	/** @brief 是否配置了可用的 API Key */
 	UFUNCTION(BlueprintPure, Category = "LLM|Transport")
 	bool HasConfiguredApiKey() const;
+
+	/** @brief 选择有效 API Key：项目专用环境变量 > 项目配置 > 通用 OPENAI_API_KEY */
+	static FString SelectEffectiveApiKey(
+		const FString& ProjectEnvKey,
+		const FString& ConfiguredKey,
+		const FString& OpenAiEnvKey);
 
 	/** @brief 当前未决传输请求数量 */
 	UFUNCTION(BlueprintPure, Category = "LLM|Transport")

@@ -910,9 +910,18 @@ void ACWAIController::StopContemplation()
 	UCWAICombatTactics::StopContemplation(this);
 }
 
-void ACWAIController::StartTwoBeatAction(ECWTwoBeatActionType InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
+void ACWAIController::StartTwoBeatAction(
+	ECWTwoBeatActionType InVerb,
+	FName InTargetID,
+	const FVector& InDestination,
+	float InHoldDurationSeconds,
+	FName InPresentationTag,
+	float InPreferredDistance,
+	bool bInFaceTarget)
 {
-	UCWAICombatTactics::StartTwoBeatAction(this, InVerb, InTargetID, InDestination, InHoldDurationSeconds);
+	UCWAICombatTactics::StartTwoBeatAction(
+		this, InVerb, InTargetID, InDestination, InHoldDurationSeconds, InPresentationTag,
+		InPreferredDistance, bInFaceTarget);
 }
 
 void ACWAIController::ForceCompleteTwoBeatArrival()

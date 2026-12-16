@@ -2,6 +2,7 @@
 
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWCharacterAnimSetDataAsset.h"
+#include "Character/CWActionPresentationDataAsset.h"
 #include "Core/CWProjectSettings.h"
 #include "Character/CWGestureLibraryDataAsset.h"
 #include "Character/CWNPCVisualProfileDataAsset.h"
@@ -873,6 +874,87 @@ bool ACWNPCCharacter::PlayGesture(FName GestureName, float PlayRate, bool bUpper
 	UE_LOG(LogCW, Log, TEXT("[NPC Gesture] %s 播放动作 %s (Slot=%s, Rate=%.2f)"),
 		*NPCID.ToString(), *AnimSeq->GetName(), *TargetSlot.ToString(), PlayRate);
 	return true;
+}
+
+bool ACWNPCCharacter::ResolveActionPresentation(FName PresentationTag, FCWActionPresentationRow& OutRow) const
+{
+	if (PresentationTag.IsNone() || bIsDead)
+	{
+		return false;
+	}
+
+	TArray<FName> TraitsOrArchetypes = RoleTags;
+	if (SpecialStats)
+	{
+		TArray<FGameplayTag> TraitTags;
+		SpecialStats->Traits.GetGameplayTagArray(TraitTags);
+		for (const FGameplayTag& Tag : TraitTags)
+		{
+			TraitsOrArchetypes.AddUnique(FName(*Tag.ToString()));
+		}
+	}
+
+	return UCWActionPresentationDataAsset::ResolvePresentation(PresentationTag, TraitsOrArchetypes, OutRow);
+}
+
+bool ACWNPCCharacter::PlayActionPresentation(FName PresentationTag)
+{
+	return PlayActionPresentationToward(PresentationTag, nullptr);
+}
+
+bool ACWNPCCharacter::PlayActionPresentationToward(FName PresentationTag, AActor* FaceTarget)
+{
+	if (PresentationTag.IsNone() || bIsDead || !GetMesh() || !GetMesh()->GetAnimInstance())
+	{
+		return false;
+	}
+
+	FCWActionPresentationRow Row;
+	if (!ResolveActionPresentation(PresentationTag, Row))
+	{
+		return false;
+	}
+
+	if (Row.bFaceTarget && FaceTarget)
+	{
+		const FVector ToTarget = FaceTarget->GetActorLocation() - GetActorLocation();
+		if (!ToTarget.IsNearlyZero())
+		{
+			FRotator Facing = GetActorRotation();
+			Facing.Yaw = ToTarget.Rotation().Yaw;
+			Facing.Pitch = 0.0f;
+			Facing.Roll = 0.0f;
+			SetActorRotation(Facing);
+		}
+	}
+
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (UAnimMontage* Montage = Row.StagingMontage.LoadSynchronous())
+	{
+		if (AnimInstance->Montage_Play(Montage, 1.0f) > 0.0f)
+		{
+			UE_LOG(LogCW, Log, TEXT("[NPC Presentation] %s 播放语义蒙太奇 %s (Tag=%s)"),
+				*NPCID.ToString(), *Montage->GetName(), *PresentationTag.ToString());
+			return true;
+		}
+	}
+
+	if (UAnimSequence* Sequence = Row.FallbackSequence.LoadSynchronous())
+	{
+		const FName TargetSlot = Row.bUseUpperBodySlot ? FName(TEXT("UpperBody")) : FName(TEXT("DefaultSlot"));
+		const float SequenceLength = Sequence->GetPlayLength();
+		const float PlayRate = SequenceLength > KINDA_SMALL_NUMBER
+			? FMath::Clamp(SequenceLength / FMath::Max(0.1f, Row.FallbackDuration), 0.1f, 4.0f)
+			: 1.0f;
+		if (AnimInstance->PlaySlotAnimationAsDynamicMontage(Sequence, TargetSlot, 0.15f, 0.20f, PlayRate, 1))
+		{
+			UE_LOG(LogCW, Log, TEXT("[NPC Presentation] %s 播放语义回退序列 %s (Tag=%s, Slot=%s, Rate=%.2f)"),
+				*NPCID.ToString(), *Sequence->GetName(), *PresentationTag.ToString(), *TargetSlot.ToString(), PlayRate);
+			return true;
+		}
+	}
+
+	return false;
 }
 
 UAnimSequenceBase* ACWNPCCharacter::GetPeacefulIdleAnimation() const

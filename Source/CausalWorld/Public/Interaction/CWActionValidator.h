@@ -105,5 +105,6 @@ public:
 		const UCWQuestWebSubsystem* QuestWeb,
 		int64 ExpectedSnapshotSeqID,
 		const FString& RawJsonOrEmpty,
-		const FCWQuestMutationBatch* PreParsedBatch = nullptr);
+		const FCWQuestMutationBatch* PreParsedBatch = nullptr,
+		int32 ExpectedQuestEpoch = 0);
 };

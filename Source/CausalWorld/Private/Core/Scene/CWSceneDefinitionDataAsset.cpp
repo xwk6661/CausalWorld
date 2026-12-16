@@ -274,6 +274,7 @@ namespace CWSceneDefJson
 		}
 
 		const TArray<TSharedPtr<FJsonValue>>* HTNArr = nullptr;
+		Spec.NegotiableGrants = ReadNameArray(Obj, TEXT("NegotiableGrants"));
 		if (Obj->TryGetArrayField(TEXT("HTNMethods"), HTNArr) && HTNArr)
 		{
 			for (const TSharedPtr<FJsonValue>& V : *HTNArr)
@@ -286,6 +287,24 @@ namespace CWSceneDefJson
 				M.PreconditionGroups = ReadPredicateGroups(HObj, TEXT("PreconditionGroups"));
 				M.SubTasks = ReadNameArray(HObj, TEXT("SubTasks"));
 				M.BaseUtility = ReadInt(HObj, TEXT("BaseUtility"), 10);
+				const TArray<TSharedPtr<FJsonValue>>* EffArr = nullptr;
+				if (HObj->TryGetArrayField(TEXT("OnCompleteEffects"), EffArr) && EffArr)
+				{
+					for (const TSharedPtr<FJsonValue>& EV : *EffArr)
+					{
+						const TSharedPtr<FJsonObject> EObj = EV.IsValid() ? EV->AsObject() : nullptr;
+						if (!EObj.IsValid()) { continue; }
+						FCWContentInteractionEffect E;
+						E.EffectType = FName(*ReadString(EObj, TEXT("EffectType")));
+						E.SubjectID = FName(*ReadString(EObj, TEXT("SubjectID")));
+						E.TargetID = FName(*ReadString(EObj, TEXT("TargetID")));
+						E.KeyOrItemID = FName(*ReadString(EObj, TEXT("KeyOrItemID")));
+						E.StringValue = ReadString(EObj, TEXT("StringValue"));
+						E.IntValue = ReadInt(EObj, TEXT("IntValue"), 1);
+						E.FloatValue = ReadFloat(EObj, TEXT("FloatValue"), 0.2f);
+						M.OnCompleteEffects.Add(E);
+					}
+				}
 				Spec.HTNMethods.Add(M);
 			}
 		}
@@ -597,6 +616,18 @@ namespace CWSceneDefJson
 				Q.KeyItemTags = ReadNameArray(QObj, TEXT("KeyItemTags"));
 				Q.KeyZones = ReadNameArray(QObj, TEXT("KeyZones"));
 				Q.WatchedFacts = ReadNameArray(QObj, TEXT("WatchedFacts"));
+				const TSharedPtr<FJsonObject>* HintsObj = nullptr;
+				if (QObj->TryGetObjectField(TEXT("NPCStakeHints"), HintsObj) && HintsObj && (*HintsObj).IsValid())
+				{
+					for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*HintsObj)->Values)
+					{
+						FString HintStr;
+						if (!Pair.Key.IsEmpty() && Pair.Value.IsValid() && Pair.Value->TryGetString(HintStr) && !HintStr.IsEmpty())
+						{
+							Q.NPCStakeHints.Add(FName(*Pair.Key), HintStr);
+						}
+					}
+				}
 				Q.HardInvariants = ReadStringArray(QObj, TEXT("HardInvariants"));
 				Q.ResolutionPredicateGroups = ReadPredicateGroups(QObj, TEXT("ResolutionPredicateGroups"));
 				const TArray<TSharedPtr<FJsonValue>>* OArr = nullptr;

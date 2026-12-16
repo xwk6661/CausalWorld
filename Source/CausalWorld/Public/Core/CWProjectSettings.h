@@ -18,6 +18,8 @@ class UCWHUDRootWidget;
 class UCWInteractableVisualDataAsset;
 class UCWItemVisualDataAsset;
 class UCWGestureLibraryDataAsset;
+class UCWCognitiveActionCatalogDataAsset;
+class UCWActionPresentationDataAsset;
 class UCWNPCVisualProfileDataAsset;
 class UCWWeaponDataAsset;
 class UCWSceneDefinitionDataAsset;
@@ -135,8 +137,16 @@ public:
 	TSoftObjectPtr<UCWCharacterAnimSetDataAsset> CharacterAnimSet;
 
 	/** @brief 手势库（DA_GestureLibrary → DT_Gestures） */
+	/** @brief 认知动作目录（Phase 2：DA_CognitiveActions -> DT_CognitiveActions） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|AI")
+	TSoftObjectPtr<UCWCognitiveActionCatalogDataAsset> CognitiveActionCatalog;
+
 	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
 	TSoftObjectPtr<UCWGestureLibraryDataAsset> GestureLibrary;
+
+	/** @brief 动作语义演出库（Phase 3：DA_ActionPresentations -> DT_ActionPresentations） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
+	TSoftObjectPtr<UCWActionPresentationDataAsset> ActionPresentationLibrary;
 
 	/** @brief NPC 视觉档案（DA_NPCVisualProfiles → DT_NPCVisualProfiles） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|Animation")
@@ -230,6 +240,12 @@ public:
 
 	/** @brief 解析手势库（未配置/加载失败返回 nullptr → 手势播放直接失败，不崩） */
 	const UCWGestureLibraryDataAsset* ResolveGestureLibrary() const;
+
+	/** @brief 解析认知动作目录（未配置时调用方自动回落内置 10 项动作目录） */
+	const UCWCognitiveActionCatalogDataAsset* ResolveCognitiveActionCatalog() const;
+
+	/** @brief 解析动作语义演出库（未配置时调用方自动回落现有 DT_Gestures） */
+	const UCWActionPresentationDataAsset* ResolveActionPresentationLibrary() const;
 
 	/** @brief 解析 NPC 视觉档案（未配置/加载失败返回 nullptr → 保留构造期白盒占位） */
 	const UCWNPCVisualProfileDataAsset* ResolveNPCVisualProfile() const;

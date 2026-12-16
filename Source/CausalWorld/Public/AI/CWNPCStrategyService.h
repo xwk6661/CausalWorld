@@ -21,7 +21,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCognitiveTelemetryUpdated, const 
  *
  * 接管并升级原 UCWCognitiveScheduler：
  * 1. 严格零 WorldTruth 边界：快照仅包含 NPC 画像、三层相关性记忆、局部关系与可见任务诉求 (VisibleQuestStakes)；
- * 2. 管线 B 参数边界：TimeoutSeconds = 4.0f (3.5~5s)、MaxTokens = 320、bDisableThinking = true、Per-NPC 8s 冷却、Single-Flight 与并发上限 <= 4；
+ * 2. 管线 B 参数边界：TimeoutSeconds 默认读取 LLM 配置（显式覆盖 3.5~30s）、MaxTokens = 1536、bDisableThinking = true、Per-NPC 8s 冷却、Single-Flight 与并发上限 <= 4；
  * 3. 会话软预算 (max(24, 3 * NPC数)) + 超限按优先级弃策降级至预烘焙缓存与确定性 HTN（禁止整局永久熔断）；
  * 4. 熔断器仅统计网络/Schema 失败；四维门禁拒绝计入 PerNPCCorrectionRejects（>=3 加重冷却，LiveLLM 支持至多 1 次纠偏重试）；
  * 5. 支持社会策略提交：封闭谓词局部信念更新、HTN 动机权重微调 (StrategyTaskBoosts)、流言传播策略 (Truthful/Withhold/Distort)、动态交易/结盟条款与 Two-Beat/HTN 协同。

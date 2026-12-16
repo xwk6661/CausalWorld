@@ -281,6 +281,39 @@ bool UCWBenchmarkQuestWebSuite::RunQuestWebSuite(UCWBenchmarkRunner* Runner)
 		}
 	}
 
+	// Case 8b: 时序令牌以引擎捕获值为准；模型改写 Epoch 不再伪造成真实漂移
+	{
+		const FName CanonicalQuest(TEXT("Q1_TradeDispute"));
+		const FCWQuestRuntimeState* CanonicalRuntime = WS->FindQuestState(CanonicalQuest);
+		const int32 CapturedEpoch = CanonicalRuntime ? CanonicalRuntime->QuestEpoch : 1;
+		const int64 CapturedSeq = WS->GetCurrentSeqID();
+		const int32 HallucinatedEpoch = CapturedEpoch + 7;
+		const FString CanonicalJson = FString::Printf(
+			TEXT("{\"SchemaVersion\":2,\"QuestID\":\"Q1_TradeDispute\",\"QuestEpoch\":%d,\"SnapshotSeqID\":%lld,"
+				"\"Actions\":[{\"ActionType\":\"AddDynamicObjective\",\"ObjectiveID\":\"Q1_Dyn_CanonicalEpoch\","
+				"\"LogSummary\":\"Canonical epoch branch\",\"JumpablePolicy\":\"Partial\","
+				"\"CompletionPredicateGroups\":[{\"Predicates\":[{\"Op\":\"GlobalFactPresent\",\"TagOrKey\":\"Fact.CanonicalEpoch.Ok\"}]}],"
+				"\"InvalidationPredicateGroups\":[],\"InteractionHooks\":[{\"HookID\":\"Hook_CanonicalEpoch\","
+				"\"QuestID\":\"Q1_TradeDispute\",\"TargetNPCOrPropID\":\"NPC_MerchantOrin\","
+				"\"PlayerOptionLabel\":\"Canonical epoch option\","
+				"\"OnSelectEffectPredicate\":{\"Op\":\"GlobalFactPresent\",\"TagOrKey\":\"Fact.CanonicalEpoch.Ok\",\"ExpectedValue\":\"true\"},"
+				"\"InvalidationPredicateGroups\":[{\"Predicates\":[{\"Op\":\"EntityDead\",\"SubjectID\":\"NPC_MerchantOrin\"}]}]}]}]}"),
+			HallucinatedEpoch, CapturedSeq);
+		const FCWQuestArbiterVerdict CanonicalVerdict =
+			UCWActionValidator::ValidateQuestArbiterProposal(WS, QuestWeb, CapturedSeq, CanonicalJson, nullptr, CapturedEpoch);
+		const FCWQuestArbiterVerdict TrueDriftVerdict =
+			UCWActionValidator::ValidateQuestArbiterProposal(WS, QuestWeb, CapturedSeq, CanonicalJson, nullptr, CapturedEpoch + 1);
+		if (!CanonicalVerdict.bApproved ||
+			TrueDriftVerdict.bApproved ||
+			TrueDriftVerdict.RejectReason != ECWCognitiveRejectReason::StaleEpochDropped)
+		{
+			UE_LOG(LogCW, Error,
+				TEXT("[WP05 FAIL Case 8b] 引擎 Epoch 规范化或真实漂移拒绝失效 (Canonical=%s Drift=%s)"),
+				*CanonicalVerdict.RejectDetail, *TrueDriftVerdict.RejectDetail);
+			return false;
+		}
+	}
+
 	// Case 9: RecordedReplay (Mode=2) 回放验证
 	CWBenchmarkWP05Detail::SetCognitiveModeConsole(2);
 	{

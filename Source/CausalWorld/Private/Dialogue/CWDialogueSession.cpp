@@ -1092,13 +1092,30 @@ bool UCWDialogueSession::ChooseOption(int32 OptionIndex)
 		const int32 AgreedCost = Choice.EffectiveCoinCost;
 		const FName PlayerInv(TEXT("Player_Inventory"));
 
-		if (AgreedCost > 0 &&
+		bool bDealSettled = true;
+		if (Cog && Cog->HasActiveDealProposal())
+		{
+			FString DealFailReason;
+			if (!UCWWorldActionService::ExecuteDealProposal(World, Cog->ActiveDealProposal, NPC, DealFailReason))
+			{
+				ReactionLine = DealFailReason.IsEmpty() ? TEXT("你手头缺约定的东西，这交易没法成。") : DealFailReason;
+				ReactionMood = ECWEmotion::Defensive;
+				bDealSettled = false;
+			}
+			else
+			{
+				Cog->ActiveDealProposal = FCWDealProposal();
+			}
+		}
+		else if (AgreedCost > 0 &&
 			!GM->WorldSimulation->RemoveItemStack(PlayerInv, FName(TEXT("Item_PlayerCoins")), AgreedCost))
 		{
 			ReactionLine = TEXT("银币不够，这条件没得谈。");
 			ReactionMood = ECWEmotion::Defensive;
+			bDealSettled = false;
 		}
-		else
+
+		if (bDealSettled)
 		{
 			FCWSemanticEntry DealFact;
 			DealFact.EntryID = FName(*FString::Printf(

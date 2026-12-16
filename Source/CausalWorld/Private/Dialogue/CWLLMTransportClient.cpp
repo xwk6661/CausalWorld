@@ -216,16 +216,26 @@ void UCWLLMTransportClient::EnsureConfigLoaded(bool bForceReload)
 
 FString UCWLLMTransportClient::ResolveEffectiveApiKey() const
 {
-	if (!ApiKeyOverride.IsEmpty())
+	return SelectEffectiveApiKey(
+		FPlatformMisc::GetEnvironmentVariable(TEXT("CW_LLM_API_KEY")),
+		ApiKeyOverride,
+		FPlatformMisc::GetEnvironmentVariable(TEXT("OPENAI_API_KEY")));
+}
+
+FString UCWLLMTransportClient::SelectEffectiveApiKey(
+	const FString& ProjectEnvKey,
+	const FString& ConfiguredKey,
+	const FString& OpenAiEnvKey)
+{
+	if (!ProjectEnvKey.IsEmpty())
 	{
-		return ApiKeyOverride;
+		return ProjectEnvKey;
 	}
-	FString Key = FPlatformMisc::GetEnvironmentVariable(TEXT("CW_LLM_API_KEY"));
-	if (!Key.IsEmpty())
+	if (!ConfiguredKey.IsEmpty())
 	{
-		return Key;
+		return ConfiguredKey;
 	}
-	return FPlatformMisc::GetEnvironmentVariable(TEXT("OPENAI_API_KEY"));
+	return OpenAiEnvKey;
 }
 
 bool UCWLLMTransportClient::HasConfiguredApiKey() const

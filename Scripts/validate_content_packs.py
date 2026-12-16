@@ -474,6 +474,25 @@ def validate_hook(hook: dict[str, Any], path: str, report: Report, ids: PackIds 
     )
 
 
+def validate_effect(effect: dict[str, Any], path: str, report: Report) -> None:
+    allowed = {
+        "EffectType",
+        "SubjectID",
+        "TargetID",
+        "KeyOrItemID",
+        "StringValue",
+        "IntValue",
+        "FloatValue",
+    }
+    _check_keys(effect, allowed, path, report)
+    if not _nonempty(effect.get("EffectType")):
+        report.error(f"{path}.EffectType", "must be non-empty")
+    for key in ("SubjectID", "TargetID", "KeyOrItemID", "StringValue"):
+        _expect(effect, key, str, path, report)
+    _expect(effect, "IntValue", int, path, report)
+    _expect(effect, "FloatValue", float, path, report)
+
+
 def validate_content_pack(data: dict[str, Any]) -> Report:
     report = Report()
     if not isinstance(data, dict):
@@ -710,6 +729,7 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
         "HTNMethods",
         "KeyAnchors",
         "VisualRolePieces",
+        "NegotiableGrants",
     }
     package_allowed = {
         "PackageName",
@@ -741,7 +761,14 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
         "RequiredInventoryPassItemID",
         "WarningGraceSeconds",
     }
-    htn_allowed = {"MethodID", "CompoundTaskID", "PreconditionGroups", "SubTasks", "BaseUtility"}
+    htn_allowed = {
+        "MethodID",
+        "CompoundTaskID",
+        "PreconditionGroups",
+        "SubTasks",
+        "BaseUtility",
+        "OnCompleteEffects",
+    }
     anchor_allowed = {
         "AnchorID",
         "ConditionGroups",
@@ -783,6 +810,7 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
             "ValidTargets",
             "AllowedIntents",
             "AcceptableChipTags",
+            "NegotiableGrants",
         ):
             _string_array(npc, key, path, report)
         for target_index, target in enumerate(npc.get("ValidTargets") or []):
@@ -871,6 +899,8 @@ def _validate_npcs(data: dict[str, Any], ids: PackIds, report: Report) -> None:
             )
             _string_array(method, "SubTasks", method_path, report)
             _expect(method, "BaseUtility", int, method_path, report)
+            for effect_index, effect in enumerate(_object_array(method, "OnCompleteEffects", method_path, report)):
+                validate_effect(effect, f"{method_path}.OnCompleteEffects[{effect_index}]", report)
 
         for anchor_index, anchor in enumerate(_object_array(npc, "KeyAnchors", path, report)):
             anchor_path = f"{path}.KeyAnchors[{anchor_index}]"
@@ -1025,7 +1055,6 @@ def _validate_rules(data: dict[str, Any], ids: PackIds, report: Report) -> None:
         "EmotionTag",
         "Effects",
     }
-    effect_allowed = {"EffectType", "SubjectID", "TargetID", "KeyOrItemID", "StringValue", "IntValue", "FloatValue"}
     for index, rule in enumerate(_object_array(data, "InteractionRules", "ContentPack", report)):
         path = f"ContentPack.InteractionRules[{index}]"
         _check_keys(rule, rule_allowed, path, report)
@@ -1055,13 +1084,7 @@ def _validate_rules(data: dict[str, Any], ids: PackIds, report: Report) -> None:
         _vector(rule, "NotificationColor", path, report, 4)
         for effect_index, effect in enumerate(_object_array(rule, "Effects", path, report)):
             effect_path = f"{path}.Effects[{effect_index}]"
-            _check_keys(effect, effect_allowed, effect_path, report)
-            if not _nonempty(effect.get("EffectType")):
-                report.error(f"{effect_path}.EffectType", "must be non-empty")
-            for key in ("SubjectID", "TargetID", "KeyOrItemID", "StringValue"):
-                _expect(effect, key, str, effect_path, report)
-            _expect(effect, "IntValue", int, effect_path, report)
-            _expect(effect, "FloatValue", float, effect_path, report)
+            validate_effect(effect, effect_path, report)
 
     dialogue_allowed = {
         "RuleKey",
@@ -1107,6 +1130,7 @@ def _validate_quests(data: dict[str, Any], ids: PackIds, report: Report) -> None
         "HardInvariants",
         "ResolutionPredicateGroups",
         "Objectives",
+        "NPCStakeHints",
     }
     objective_allowed = {
         "ObjectiveID",
@@ -1138,6 +1162,12 @@ def _validate_quests(data: dict[str, Any], ids: PackIds, report: Report) -> None
             if zone_id not in ids.zones:
                 report.error(f"{path}.KeyZones[{zone_index}]", f"unknown zone {zone_id!r}")
         _string_array(quest, "HardInvariants", path, report)
+        hints = _string_map(quest, "NPCStakeHints", path, report)
+        for key, value in hints.items():
+            if not _nonempty(value):
+                report.error(f"{path}.NPCStakeHints.{key}", "must be non-empty")
+            if key not in ids.npcs and key not in ids.factions:
+                report.error(f"{path}.NPCStakeHints.{key}", f"unknown NPC or faction {key!r}")
         validate_predicate_groups(
             quest.get("ResolutionPredicateGroups"),
             f"{path}.ResolutionPredicateGroups",

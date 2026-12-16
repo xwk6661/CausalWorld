@@ -5,6 +5,7 @@
 #include "AI/CWNPCMemoryComponent.h"
 #include "Character/CWNPCCharacter.h"
 #include "Core/CWGameModeBase.h"
+#include "Interaction/CWWorldActionService.h"
 #include "Core/CWLog.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWSpecialStatsComponent.h"
@@ -473,6 +474,7 @@ bool UCWNPCPlannerComponent::EvaluateAndPlan(bool bForceReplan)
 	NewFrame.TargetZoneID = BestTargetZone;
 	NewFrame.LinkedQuestID = BestQuest;
 	NewFrame.CurrentStepIndex = 0;
+	NewFrame.OnCompleteEffects = Chosen.OnCompleteEffects;
 
 	if (NewFrame.SubTasks.Num() == 0)
 	{
@@ -676,6 +678,23 @@ void UCWNPCPlannerComponent::EmitCompoundTaskOutcome(const FCWHTNPlanFrame& Comp
 	const UCWContentRegistrySubsystem* Registry = World ? World->GetSubsystem<UCWContentRegistrySubsystem>() : nullptr;
 	const FName FactionID = ResolveNPCFactionID(NPC, Registry);
 
+	// Phase 1 数据驱动回写优先：若方法配置了 OnCompleteEffects，统一交由 UCWWorldActionService 提交单写者
+	if (CompletedFrame.OnCompleteEffects.Num() > 0)
+	{
+		FString FailReason;
+		UCWWorldActionService::ExecuteInteractionEffects(
+			World,
+			CompletedFrame.OnCompleteEffects,
+			NPC,
+			CompletedFrame.TargetEntityID,
+			CompletedFrame.TargetZoneID,
+			FactionID,
+			0,
+			FailReason);
+		return;
+	}
+
+	// 历史兼容回退（未配置 OnCompleteEffects 的旧方法表项）
 	switch (CompletedFrame.CompoundTask)
 	{
 	case ECWHTNCompoundTask::SeizeCaravan:

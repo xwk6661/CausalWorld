@@ -637,6 +637,37 @@ struct FCWSemanticEntry
 // v4.1 R2 两拍通用动作原语、派系/区域账本、封闭谓词与动态任务网络账本类型
 // ==============================================================================
 
+/**
+ * @enum ECWBehaviorPrimitive
+ * @brief 底层正交行为执行原语（领域无关、零剧情词汇，供动作目录与两拍/行为包统一调度）
+ */
+UENUM(BlueprintType)
+enum class ECWBehaviorPrimitive : uint8
+{
+	HoldRoutine             UMETA(DisplayName = "HoldRoutine - 维持日常/工位"),
+	ApproachAndInspect      UMETA(DisplayName = "ApproachAndInspect - 走近并物理查验"),
+	ApproachAndEngageSocial UMETA(DisplayName = "ApproachAndEngageSocial - 走近并发起社交交涉"),
+	ApproachAndRelay        UMETA(DisplayName = "ApproachAndRelay - 走近第三方传递信念/报案"),
+	GuardOrLockZone         UMETA(DisplayName = "GuardOrLockZone - 接管并封锁区域"),
+	EvadeOrFlee             UMETA(DisplayName = "EvadeOrFlee - 回避或逃离威胁"),
+	EngageHostile           UMETA(DisplayName = "EngageHostile - 敌对交战")
+};
+
+/**
+ * @enum ECWActionTargetType
+ * @brief 认知动作目标类型约束（供动作目录 L1 白名单过滤与目标合法性校验）
+ */
+UENUM(BlueprintType)
+enum class ECWActionTargetType : uint8
+{
+	None          UMETA(DisplayName = "无目标"),
+	LivingNonSelf UMETA(DisplayName = "在场存活角色（非自身）"),
+	AuthorityNPC  UMETA(DisplayName = "在场权威角色（非自身）"),
+	Interactable  UMETA(DisplayName = "可交互物件/容器/尸体"),
+	Zone          UMETA(DisplayName = "场景区域"),
+	PlayerOnly    UMETA(DisplayName = "仅玩家")
+};
+
 /** 通用两拍动作执行原语（由原 ECWWorldVerb 演进） */
 UENUM(BlueprintType)
 enum class ECWTwoBeatActionType : uint8
@@ -649,7 +680,9 @@ enum class ECWTwoBeatActionType : uint8
 	ModifyRelation UMETA(DisplayName = "Action.ModifyRelation"),
 	EngageHostile  UMETA(DisplayName = "Action.EngageHostile"),
 	PerformService UMETA(DisplayName = "Action.PerformService"),
-	UpdateBelief   UMETA(DisplayName = "Action.UpdateBelief")
+	UpdateBelief   UMETA(DisplayName = "Action.UpdateBelief"),
+	EngageSocial   UMETA(DisplayName = "Action.EngageSocial"),
+	EvadeFlee      UMETA(DisplayName = "Action.EvadeFlee")
 };
 
 /**

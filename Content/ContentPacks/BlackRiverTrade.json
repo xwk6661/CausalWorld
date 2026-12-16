@@ -663,6 +663,19 @@
             "Patrol_To_Camp",
             "Guard_Camp",
             "Arrest_Orin"
+          ],
+          "OnCompleteEffects": [
+            {
+              "EffectType": "SetZoneControl",
+              "TargetID": "$TargetZone",
+              "KeyOrItemID": "$SelfFaction"
+            },
+            {
+              "EffectType": "SetEntityStateFlag",
+              "SubjectID": "$TargetEntity",
+              "KeyOrItemID": "Arrested",
+              "StringValue": "true"
+            }
           ]
         },
         {
@@ -726,6 +739,19 @@
           ],
           "SubTasks": [
             "Guard_LordCheckpoint"
+          ],
+          "OnCompleteEffects": [
+            {
+              "EffectType": "SetZoneFlag",
+              "TargetID": "$TargetZone",
+              "KeyOrItemID": "GateAccess",
+              "StringValue": "Locked"
+            },
+            {
+              "EffectType": "SetZoneAlertState",
+              "TargetID": "$TargetZone",
+              "KeyOrItemID": "Zone.Guarded"
+            }
           ]
         }
       ],
@@ -948,6 +974,14 @@
           "SubTasks": [
             "Move_To_Rolf",
             "Confront_Rolf"
+          ],
+          "OnCompleteEffects": [
+            {
+              "EffectType": "SetEntityStateFlag",
+              "SubjectID": "$TargetEntity",
+              "KeyOrItemID": "Confronted",
+              "StringValue": "true"
+            }
           ]
         },
         {
@@ -968,6 +1002,13 @@
           "SubTasks": [
             "Work_InventoryCargo",
             "Patrol_CampPerimeter"
+          ],
+          "OnCompleteEffects": [
+            {
+              "EffectType": "AddGlobalFact",
+              "KeyOrItemID": "Fact.HTN.TradeCompleted.{Self}",
+              "StringValue": "Autonomous HTN Trade Run Completed"
+            }
           ]
         }
       ]
@@ -1188,7 +1229,10 @@
       ],
       "ItemOrServiceCoinCost": {
         "Item_FeverRemedy": 50
-      }
+      },
+      "NegotiableGrants": [
+        "Item_FeverRemedy"
+      ]
     },
     {
       "NPCID": "NPC_SmugglerRolf",
@@ -1641,6 +1685,19 @@
           ],
           "SubTasks": [
             "Guard_SmugglerPier"
+          ],
+          "OnCompleteEffects": [
+            {
+              "EffectType": "SetZoneFlag",
+              "TargetID": "$TargetZone",
+              "KeyOrItemID": "GateAccess",
+              "StringValue": "Locked"
+            },
+            {
+              "EffectType": "SetZoneAlertState",
+              "TargetID": "$TargetZone",
+              "KeyOrItemID": "Zone.Guarded"
+            }
           ]
         },
         {
@@ -1667,12 +1724,23 @@
           "SubTasks": [
             "Work_SmuggleCargo",
             "Patrol_DockEdge"
+          ],
+          "OnCompleteEffects": [
+            {
+              "EffectType": "AddGlobalFact",
+              "KeyOrItemID": "Fact.HTN.TradeCompleted.{Self}",
+              "StringValue": "Autonomous HTN Trade Run Completed"
+            }
           ]
         }
       ],
       "ItemOrServiceCoinCost": {
         "Item_SmuggleToken": 40
-      }
+      },
+      "NegotiableGrants": [
+        "Item_SmuggleToken",
+        "Item_BlackMarketHerbs"
+      ]
     },
     {
       "NPCID": "NPC_GuardBram",
@@ -2087,7 +2155,11 @@
       ],
       "ItemOrServiceCoinCost": {
         "Item_TradeCharter": 50
-      }
+      },
+      "NegotiableGrants": [
+        "Item_TradeCharter",
+        "Gate_RiverBridge"
+      ]
     },
     {
       "NPCID": "NPC_CaravanPorter",
@@ -3035,7 +3107,10 @@
       ],
       "ItemOrServiceCoinCost": {
         "Item_LockpickSet": 30
-      }
+      },
+      "NegotiableGrants": [
+        "Item_LockpickSet"
+      ]
     }
   ],
   "Props": [
@@ -3663,7 +3738,13 @@
             }
           ]
         }
-      ]
+      ],
+      "NPCStakeHints": {
+        "NPC_CaptainVance": "必须查清商队是否夹带违禁货物，维护北岸哨卡秩序与领主权威。",
+        "NPC_MerchantOrin": "商队滞留北岸每天都在亏钱，必须尽快拿到通行特许状或摆脱搜查危机。",
+        "NPC_ClerkHale": "桥头封锁引发各方追查，必须保住税关职位并防止私下收钱的事败露。",
+        "NPC_SmugglerRolf": "东岸查得越来越紧，一旦账本露馅自己必须早留后路。"
+      }
     },
     {
       "QuestID": "Q2_HerbShortage",
@@ -3895,7 +3976,12 @@
             }
           ]
         }
-      ]
+      ],
+      "NPCStakeHints": {
+        "NPC_HerbalistSera": "病棚药材即将断供，急需从商队或任何可靠渠道补足草药。",
+        "NPC_ApprenticeLina": "师父急需救命草药，外面商队和码头都在传货源出了问题。",
+        "NPC_DockBossMaren": "药棚缺药正是南岸高价出手替代药材的好时机。"
+      }
     },
     {
       "QuestID": "Q3_SmugglerUndercurrent",
@@ -4180,7 +4266,12 @@
             }
           ]
         }
-      ]
+      ],
+      "NPCStakeHints": {
+        "NPC_DockBossMaren": "只要北岸维持封锁，南岸渡口就能持续套利，但绝不能让官府抓住把柄。",
+        "NPC_ClerkHale": "给南岸渡口行方便留下的字条和副印鉴绝对不能落入万斯队长手中。",
+        "NPC_CaptainVance": "河湾走私暗流涌动，怀疑北岸内部有人与南岸渡帮暗中勾结。"
+      }
     },
     {
       "QuestID": "Q4_BlackRiverUpheaval",
@@ -4278,7 +4369,12 @@
           "InvalidationPredicateGroups": [],
           "InteractionHooks": []
         }
-      ]
+      ],
+      "NPCStakeHints": {
+        "Faction.Lordship": "河湾局势动荡，必须迅速稳住哨卡与商路控制权。",
+        "Faction.Caravan": "各方关系破裂，商队首要目标是保全货物与人员脱身。",
+        "Faction.RiverGuild": "趁乱稳固南岸渡口利益，绝不向敌对势力低头。"
+      }
     }
   ],
   "DialogueRules": [

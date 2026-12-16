@@ -78,6 +78,20 @@ namespace CWBenchmarkWP08Detail
 		}
 	}
 
+	static void PumpStrategyInFlight(UCWNPCStrategyService* StrategySvc, double TimeoutSeconds)
+	{
+		if (!StrategySvc)
+		{
+			return;
+		}
+		const double Deadline = FPlatformTime::Seconds() + FMath::Max(1.0, TimeoutSeconds);
+		while (StrategySvc->GetInFlightRequestCount() > 0 && FPlatformTime::Seconds() < Deadline)
+		{
+			FHttpModule::Get().GetHttpManager().Tick(0.02f);
+			FPlatformProcess::SleepNoStats(0.01f);
+		}
+	}
+
 	static FCWQuestArbiterEscalation MakeEscalation(FName QuestID, FName EventKey, const TCHAR* EventTagStr, FName Instigator, FName Target)	{
 		FCWQuestArbiterEscalation Esc;
 		Esc.QuestID = QuestID;
@@ -462,6 +476,37 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 			}
 		}
 
+		ACWNPCCharacter* LiveStrategyTarget =
+			CWBenchmarkWP08Detail::FindNPC(World, FName(TEXT("NPC_HerbalistSera")));
+		const int32 StrategyTelemetryBefore = StrategySvc->GetTelemetryHistory().Num();
+		if (!LiveStrategyTarget ||
+			!StrategySvc->RequestReplanForNPC(LiveStrategyTarget, 1.0f, TEXT("ABGroupB_LiveStrategyProbe"), true))
+		{
+			UE_LOG(LogCW, Error, TEXT("[WP08 FAIL] 无法发起 Pipeline B 真实异步策略请求"));
+			CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
+			return false;
+		}
+		CWBenchmarkWP08Detail::PumpStrategyInFlight(StrategySvc, 45.0);
+		bool bLiveStrategyProcessed = false;
+		const TArray<FCWCognitiveTelemetryRecord>& StrategyHistory = StrategySvc->GetTelemetryHistory();
+		for (int32 i = StrategyTelemetryBefore; i < StrategyHistory.Num(); ++i)
+		{
+			const FCWCognitiveTelemetryRecord& Rec = StrategyHistory[i];
+			if (Rec.NPCID == LiveStrategyTarget->NPCID && !Rec.RawProposalJson.IsEmpty())
+			{
+				bLiveStrategyProcessed = true;
+				break;
+			}
+		}
+		if (!bLiveStrategyProcessed || StrategySvc->GetInFlightRequestCount() > 0)
+		{
+			UE_LOG(LogCW, Error,
+				TEXT("[WP08 FAIL] Pipeline B 真实响应未进入解析/门禁链路或仍在途 (InFlight=%d)"),
+				StrategySvc->GetInFlightRequestCount());
+			CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
+			return false;
+		}
+
 		for (const TPair<FName, FCWQuestRuntimeState>& Pair : BWS->GetQuestWebLedger())
 		{
 			++GroupB.PresetQuestsTracked;
@@ -496,6 +541,16 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 		}
 		if (GroupB_SalvageCount > 0)
 		{
+			for (const FCWQuestArbiterTelemetryRecord& Rec : Arbiter->GetTelemetryHistory())
+			{
+				UE_LOG(LogCW, Warning,
+					TEXT("[WP08][Telemetry] Quest=%s Code=%s Retry=%d Fallback=%s Summary=%s"),
+					*Rec.QuestID.ToString(),
+					*UCWNPCCognitiveComponent::RejectReasonToCode(Rec.VerdictCode),
+					Rec.RetryCount,
+					Rec.bUsedFallback ? TEXT("true") : TEXT("false"),
+					*Rec.Summary.Left(240));
+			}
 			UE_LOG(LogCW, Error,
 				TEXT("[WP08 FAIL] Group B 出现 %d 条 Salvage 兜底分支，LiveLLM 产出未全数通过 4D 门禁。"),
 				GroupB_SalvageCount);

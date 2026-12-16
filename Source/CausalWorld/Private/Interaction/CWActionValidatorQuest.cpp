@@ -627,7 +627,8 @@ FCWQuestArbiterVerdict UCWActionValidator::ValidateQuestArbiterProposal(
 	const UCWQuestWebSubsystem* QuestWeb,
 	int64 ExpectedSnapshotSeqID,
 	const FString& RawJsonOrEmpty,
-	const FCWQuestMutationBatch* PreParsedBatch)
+	const FCWQuestMutationBatch* PreParsedBatch,
+	int32 ExpectedQuestEpoch)
 {
 	FCWQuestArbiterVerdict Verdict;
 	Verdict.bApproved = false;
@@ -660,6 +661,11 @@ FCWQuestArbiterVerdict UCWActionValidator::ValidateQuestArbiterProposal(
 			Verdict.RejectDetail = ParseErr;
 			return Verdict;
 		}
+	}
+
+	if (ExpectedQuestEpoch > 0)
+	{
+		Batch.ExpectedQuestEpoch = ExpectedQuestEpoch;
 	}
 
 	Verdict.ParsedBatch = Batch;

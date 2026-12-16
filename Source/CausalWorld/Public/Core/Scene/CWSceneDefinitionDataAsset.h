@@ -114,6 +114,10 @@ struct CAUSALWORLD_API FCWSceneNPCSpec
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Scene|NPC|v2")
 	TArray<FCWContentHTNMethodSpec> HTNMethods;
 
+	/** Phase 3 动态交易权限白名单：该 NPC 职权范围内允许签发/抵押的物品或门禁 ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NPC")
+	TArray<FName> NegotiableGrants;
+
 	/** 初始对其他实体/玩家的关系矩阵种子 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Scene|NPC|v2")
 	TMap<FName, int32> InitialRelations;

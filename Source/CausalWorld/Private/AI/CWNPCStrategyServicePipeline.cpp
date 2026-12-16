@@ -11,12 +11,14 @@
  */
 
 #include "AI/CWNPCStrategyService.h"
+#include "AI/CWCognitiveActionCatalogDataAsset.h"
 #include "AI/CWQuestArbiterService.h"
 #include "AI/CWNPCPlannerComponent.h"
 #include "AI/CWNPCCognitiveComponent.h"
 #include "AI/CWNPCMemoryComponent.h"
 #include "AI/CWAIController.h"
 #include "AI/CWAIPackageTypes.h"
+#include "Character/CWActionPresentationDataAsset.h"
 #include "Character/CWNPCCharacter.h"
 #include "Character/CWNPCPerceptionComponent.h"
 #include "Core/CWGameModeBase.h"
@@ -24,6 +26,7 @@
 #include "Dialogue/CWSemanticProvider.h"
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWInteractableActor.h"
+#include "Interaction/CWTwoBeatExecutionService.h"
 #include "Simulation/CWCausalOntologyLibrary.h"
 #include "Simulation/CWContentRegistrySubsystem.h"
 #include "Simulation/CWSpecialStatsComponent.h"
@@ -42,8 +45,8 @@
 
 static TAutoConsoleVariable<float> CVarStrategyTimeoutSeconds(
 	TEXT("cw.Strategy.TimeoutSeconds"),
-	6.0f,
-	TEXT("Pipeline B (CWNPCStrategyService) 异步策略超时秒数 (3.5~5.0s)"),
+	0.0f,
+	TEXT("Pipeline B (CWNPCStrategyService) 异步策略超时秒数；0 使用 LLM 配置，显式值限制在 3.5~30.0s"),
 	ECVF_Default);
 
 bool UCWNPCStrategyService::RequestReplanForNPC(
@@ -193,7 +196,8 @@ bool UCWNPCStrategyService::LaunchAsyncStrategyRequest(
 	Cog->InFlightStartWorldTime = NowTime;
 	Cog->InFlightSnapshotSeqID = CapturedSeqID;
 
-	const float TimeoutSec = FMath::Clamp(CVarStrategyTimeoutSeconds.GetValueOnGameThread(), 3.5f, 10.0f);
+	const float TimeoutOverride = CVarStrategyTimeoutSeconds.GetValueOnGameThread();
+	const float TimeoutSec = (TimeoutOverride > 0.1f) ? FMath::Clamp(TimeoutOverride, 3.5f, 30.0f) : 0.0f;
 
 	TWeakObjectPtr<UCWNPCStrategyService> WeakThis(this);
 	TWeakObjectPtr<ACWNPCCharacter> WeakNPC(NPC);
@@ -501,7 +505,14 @@ void UCWNPCStrategyService::CommitApprovedVerdict(ACWNPCCharacter* NPC, const FC
 
 	const FCWCognitiveProposal& P = Verdict.Proposal;
 	const double NowTime = World->GetTimeSeconds();
-	const int32 NewPriority = UCWNPCCognitiveComponent::GetGoalPriority(P.Goal);
+	FCWCognitiveActionDef ResolvedActionDef;
+	const FName EffectiveActionID = !P.ActionID.IsNone()
+		? P.ActionID
+		: FName(*UCWNPCCognitiveComponent::GoalToString(P.Goal));
+	const bool bActionDefResolved = UCWCognitiveActionCatalogDataAsset::ResolveAction(EffectiveActionID, ResolvedActionDef);
+	const int32 NewPriority = bActionDefResolved
+		? ResolvedActionDef.Priority
+		: UCWNPCCognitiveComponent::GetGoalPriority(P.Goal);
 	const bool bCanSwitchPlan = (NowTime >= Cog->CommitmentUntilWorldTime) ||
 		(NewPriority > Cog->ActiveGoalPriority + CWNPCStrategyDetail::HysteresisMargin);
 
@@ -538,10 +549,8 @@ void UCWNPCStrategyService::CommitApprovedVerdict(ACWNPCCharacter* NPC, const FC
 
 	// 2. Pipeline B 社会策略状态同步 (RumorPolicy / DealTerms / HTN MotiveBoosts)
 	Cog->ActiveRumorStrategy = P.RumorStrategy;
-	if (!P.DealProposalTerms.IsEmpty())
-	{
-		Cog->ActiveDealTerms = P.DealProposalTerms;
-	}
+	Cog->ActiveDealTerms = P.DealProposalTerms;
+	Cog->ActiveDealProposal = P.DealProposalTerms.IsEmpty() ? FCWDealProposal() : P.DealProposal;
 	if (P.MotiveBoosts.Num() > 0)
 	{
 		if (UCWNPCPlannerComponent* Planner = NPC->GetPlannerComponent())
@@ -589,6 +598,73 @@ void UCWNPCStrategyService::CommitApprovedVerdict(ACWNPCCharacter* NPC, const FC
 	else
 	{
 		TargetActor = FindNPCByID(P.TargetID);
+	}
+
+	// Phase 2 按动作目录绑定的正交行为原语路由，旧枚举仅作为无目录时的兼容兜底
+	if (bActionDefResolved)
+	{
+		if (ResolvedActionDef.BehaviorPrimitive == ECWBehaviorPrimitive::ApproachAndEngageSocial)
+		{
+			FVector DestLoc = TargetActor ? TargetActor->GetActorLocation() : NPC->GetActorLocation();
+			FCWActionPresentationRow PresentationRow;
+			const bool bHasPresentation = NPC->ResolveActionPresentation(ResolvedActionDef.PresentationTag, PresentationRow);
+			const float PreferredDistance = bHasPresentation ? FMath::Max(0.0f, PresentationRow.PreferredDistance) : 0.0f;
+			const float HoldDuration = bHasPresentation ? FMath::Max(0.1f, PresentationRow.FallbackDuration) : 1.0f;
+			Cog->SetTwoBeatStage(ECWTwoBeatStage::Beat1Staging);
+			AI->StartTwoBeatAction(
+				ECWTwoBeatActionType::EngageSocial, P.TargetID, DestLoc, HoldDuration, ResolvedActionDef.PresentationTag,
+				PreferredDistance, bHasPresentation ? PresentationRow.bFaceTarget : true);
+			return;
+		}
+		if (ResolvedActionDef.BehaviorPrimitive == ECWBehaviorPrimitive::EvadeOrFlee)
+		{
+			NPC->PlayActionPresentationToward(ResolvedActionDef.PresentationTag, TargetActor);
+			FString IgnoredLine;
+			const bool bStarted = UCWTwoBeatExecutionService::StartTwoBeatActionForNPC(
+				World, NPC, ECWTwoBeatActionType::EvadeFlee, P.TargetID, IgnoredLine);
+			Cog->SetTwoBeatStage(bStarted ? ECWTwoBeatStage::Beat2Resolving : ECWTwoBeatStage::Idle);
+			return;
+		}
+		if (ResolvedActionDef.BehaviorPrimitive == ECWBehaviorPrimitive::ApproachAndRelay)
+		{
+			ACWNPCCharacter* RelayTarget = Cast<ACWNPCCharacter>(TargetActor);
+			if (!RelayTarget)
+			{
+				Cog->SetTwoBeatStage(ECWTwoBeatStage::Idle);
+				return;
+			}
+			NPC->PlayActionPresentationToward(ResolvedActionDef.PresentationTag, TargetActor);
+			AI->ReleaseActiveSmartObjectSlot();
+			FCWAIPackage RelayPkg;
+			RelayPkg.PackageName = FName(*FString::Printf(
+				TEXT("Cog_Relay_%s_%s"), *NPC->NPCID.ToString(), *EffectiveActionID.ToString()));
+			RelayPkg.PackageType = ECWAIPackageType::ReportEvent;
+			RelayPkg.Priority = ResolvedActionDef.Priority;
+			RelayPkg.MovementSpeed = 230.0f;
+			RelayPkg.TargetEntityID = RelayTarget->NPCID;
+			RelayPkg.AnchorLocation = RelayTarget->GetActorLocation();
+			if (!P.EvidenceTag.IsNone() && P.EvidenceTag != FName(TEXT("None")))
+			{
+				RelayPkg.ReportBeliefKey = P.EvidenceTag;
+				RelayPkg.ReportBeliefValue = TEXT("true");
+				if (const UCWWorldState* WorldState = GM->WorldState)
+				{
+					if (const FCWBeliefSlice* Slice = WorldState->FindNPCBeliefSlice(NPC->NPCID))
+					{
+						if (const FCWBeliefEntry* Entry = Slice->Entries.Find(P.EvidenceTag))
+						{
+							RelayPkg.ReportBeliefValue = Entry->Value;
+						}
+					}
+				}
+			}
+			RelayPkg.ActivationBark = FText::FromString(EffectiveActionID == FName(TEXT("ReportToAuthority"))
+				? FString::Printf(TEXT("我必须立刻向%s禀报这件事。"), *RelayTarget->DisplayName.ToString())
+				: FString::Printf(TEXT("我得赶紧把这件事透露给%s。"), *RelayTarget->DisplayName.ToString()));
+			AI->EnqueueDynamicPackage(RelayPkg);
+			Cog->SetTwoBeatStage(ECWTwoBeatStage::Beat2Resolving);
+			return;
+		}
 	}
 
 	if (P.Goal == ECWCognitiveGoal::EngageHostile && TargetActor)

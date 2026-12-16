@@ -14,6 +14,7 @@
 #include "Simulation/Quest/CWPreemptiveFactTracker.h"
 #include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "Dialogue/CWTextAssembler.h"
+#include "AI/CWCognitiveTypes.h"
 #include "Interaction/CWActionValidator.h"
 #include "Interaction/CWActionRuleSetDataAsset.h"
 #include "Interaction/CWInteractableActor.h"
@@ -589,68 +590,14 @@ bool UCWWorldActionService::HandleDialogueWorldEvent(UWorld* World,
 				return false;
 			}
 
-			for (const FCWContentInteractionEffect& Eff : Rule->Effects)
+			FString EffectFailReason;
+			if (!ExecuteInteractionEffects(
+				World, Rule->Effects, SourceNPC, Rule->TargetID, NAME_None, NAME_None, CoinCostOverride, EffectFailReason))
 			{
-				const FName EffectTarget = Eff.KeyOrItemID.IsNone() ? Eff.TargetID : Eff.KeyOrItemID;
-				if (Eff.EffectType == FName(TEXT("SetNPCBelief")))
-				{
-					GM->WorldSimulation->SetIsolatedNPCBelief(
-						Eff.SubjectID, Eff.KeyOrItemID,
-						Eff.StringValue.IsEmpty() ? TEXT("true") : Eff.StringValue,
-						1.0f, ECWBeliefSource::PlayerClaim, FName(TEXT("Player")));
-				}
-				else if (Eff.EffectType == FName(TEXT("SetWorldTruth")))
-				{
-					GM->WorldSimulation->SetWorldTruth(Eff.KeyOrItemID, Eff.StringValue.IsEmpty() ? TEXT("true") : Eff.StringValue);
-				}
-				else if (Eff.EffectType == FName(TEXT("AddGlobalFact")))
-				{
-					FCWSemanticEntry Fact;
-					Fact.EntryID = Eff.KeyOrItemID;
-					Fact.PayloadType = ECWPayloadType::WorldFact;
-					Fact.DisplayName = FText::FromString(Eff.StringValue);
-					GM->WorldSimulation->AddGlobalFact(Fact);
-				}
-				else if (Eff.EffectType == FName(TEXT("RemoveItem")))
-				{
-					int32 Quantity = FMath::Max(1, Eff.IntValue);
-					if (EffectTarget == FName(TEXT("Item_PlayerCoins")) && CoinCostOverride > 0)
-					{
-						Quantity = CoinCostOverride;
-					}
-					if (!GM->WorldSimulation->RemoveItemStack(PlayerInvID, EffectTarget, Quantity))
-					{
-						OutNotificationMsg = FString::Printf(TEXT("交割失败：随身物品不足以支付 %s。"), *EffectTarget.ToString());
-						OutNotificationColor = FLinearColor(1.0f, 0.4f, 0.2f);
-						return false;
-					}
-				}
-				else if (Eff.EffectType == FName(TEXT("GiveItem")) ||
-					Eff.EffectType == FName(TEXT("AddItem")) ||
-					Eff.EffectType == FName(TEXT("TransferItem")))
-				{
-					const int32 Qty = FMath::Max(1, Eff.IntValue);
-					GM->WorldSimulation->AddItemStack(PlayerInvID, FCWItemStack(EffectTarget, Qty, false, SourceNPC ? SourceNPC->NPCID : NAME_None, 0.2f, 25));
-				}
-				else if (Eff.EffectType == FName(TEXT("SetEntityStateFlag")))
-				{
-					GM->WorldSimulation->SetEntityStateFlag(
-						Eff.SubjectID.IsNone() && SourceNPC ? SourceNPC->NPCID : Eff.SubjectID,
-						EffectTarget,
-						Eff.StringValue.IsEmpty() ? TEXT("true") : Eff.StringValue);
-				}
-				else if (Eff.EffectType == FName(TEXT("AddBounty")))
-				{
-					GM->WorldSimulation->AddBounty(
-						Eff.SubjectID.IsNone() ? FName(TEXT("Player")) : Eff.SubjectID,
-						Eff.IntValue);
-				}
-				else if (Eff.EffectType == FName(TEXT("OpenGate")))
-				{
-					const FName GateID = EffectTarget.IsNone() ? Rule->TargetID : EffectTarget;
-					GM->WorldSimulation->SetWorldTruth(FName(*FString::Printf(TEXT("Truth.GateUnlocked.%s"), *GateID.ToString())), TEXT("true"));
-					GM->WorldSimulation->EmitEvent(FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false), SourceNPC ? SourceNPC->NPCID : FName(TEXT("Player")), GateID, TEXT("{\"Reason\":\"ContentRule\"}"));
-				}
+				OutNotificationMsg = EffectFailReason;
+				OutNotificationColor = FLinearColor(1.0f, 0.4f, 0.2f);
+				OutNotificationDuration = 4.0f;
+				return false;
 			}
 
 			if (SourceNPC && (Rule->FeedbackRuleKey == FName(TEXT("ExposeOrAccuse"))))
@@ -675,6 +622,324 @@ bool UCWWorldActionService::HandleDialogueWorldEvent(UWorld* World,
 	}
 
 	return false;
+}
+
+bool UCWWorldActionService::ExecuteInteractionEffects(
+	UWorld* World,
+	const TArray<FCWContentInteractionEffect>& Effects,
+	ACWNPCCharacter* SourceNPC,
+	FName DefaultTargetID,
+	FName DefaultZoneID,
+	FName DefaultFactionID,
+	int32 CoinCostOverride,
+	FString& OutFailReason)
+{
+	OutFailReason.Empty();
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	if (!GM || !GM->WorldSimulation || !GM->WorldState)
+	{
+		OutFailReason = TEXT("世界模拟服务未就绪。");
+		return false;
+	}
+
+	const FName PlayerInvID(TEXT("Player_Inventory"));
+	const FName SelfID = SourceNPC ? SourceNPC->NPCID : NAME_None;
+	auto ResolvePlaceholder = [&](FName Raw) -> FName
+	{
+		if (Raw == FName(TEXT("$Self"))) { return SelfID; }
+		if (Raw == FName(TEXT("$SelfFaction"))) { return DefaultFactionID; }
+		if (Raw == FName(TEXT("$TargetEntity"))) { return DefaultTargetID; }
+		if (Raw == FName(TEXT("$TargetZone"))) { return DefaultZoneID; }
+		return Raw;
+	};
+
+	TMap<FName, int32> PendingPlayerRemovals;
+	for (const FCWContentInteractionEffect& Eff : Effects)
+	{
+		if (Eff.EffectType != FName(TEXT("RemoveItem")))
+		{
+			continue;
+		}
+		const FName Target = ResolvePlaceholder(Eff.TargetID);
+		const FName KeyOrItem = ResolvePlaceholder(Eff.KeyOrItemID);
+		const FName EffectTarget = KeyOrItem.IsNone() ? Target : KeyOrItem;
+		if (EffectTarget.IsNone())
+		{
+			OutFailReason = TEXT("交割失败：RemoveItem 缺少物品标识。");
+			return false;
+		}
+		int32 Quantity = FMath::Max(1, Eff.IntValue);
+		if (EffectTarget == FName(TEXT("Item_PlayerCoins")) && CoinCostOverride > 0)
+		{
+			Quantity = CoinCostOverride;
+		}
+		PendingPlayerRemovals.FindOrAdd(EffectTarget) += Quantity;
+	}
+	for (const TPair<FName, int32>& Pending : PendingPlayerRemovals)
+	{
+		if (GM->WorldState->GetItemCount(PlayerInvID, Pending.Key) < Pending.Value)
+		{
+			OutFailReason = FString::Printf(TEXT("交割失败：随身物品不足以支付 %s。"), *Pending.Key.ToString());
+			return false;
+		}
+	}
+
+	for (const FCWContentInteractionEffect& Eff : Effects)
+	{
+		const FName Subject = ResolvePlaceholder(Eff.SubjectID);
+		const FName Target = ResolvePlaceholder(Eff.TargetID);
+		const FName KeyOrItem = ResolvePlaceholder(Eff.KeyOrItemID);
+		const FName EffectTarget = KeyOrItem.IsNone() ? Target : KeyOrItem;
+
+		if (Eff.EffectType == FName(TEXT("SetNPCBelief")))
+		{
+			GM->WorldSimulation->SetIsolatedNPCBelief(
+				Subject.IsNone() ? SelfID : Subject, KeyOrItem,
+				Eff.StringValue.IsEmpty() ? TEXT("true") : Eff.StringValue,
+				1.0f, ECWBeliefSource::PlayerClaim, FName(TEXT("Player")));
+		}
+		else if (Eff.EffectType == FName(TEXT("SetWorldTruth")))
+		{
+			GM->WorldSimulation->SetWorldTruth(KeyOrItem, Eff.StringValue.IsEmpty() ? TEXT("true") : Eff.StringValue);
+		}
+		else if (Eff.EffectType == FName(TEXT("AddGlobalFact")))
+		{
+			FString FactKeyStr = KeyOrItem.ToString();
+			if (FactKeyStr.Contains(TEXT("{Self}")) && !SelfID.IsNone())
+			{
+				FactKeyStr.ReplaceInline(TEXT("{Self}"), *SelfID.ToString());
+			}
+			FCWSemanticEntry Fact;
+			Fact.EntryID = FName(*FactKeyStr);
+			Fact.PayloadType = ECWPayloadType::WorldFact;
+			Fact.DisplayName = FText::FromString(Eff.StringValue);
+			GM->WorldSimulation->AddGlobalFact(Fact);
+		}
+		else if (Eff.EffectType == FName(TEXT("RemoveItem")))
+		{
+			int32 Quantity = FMath::Max(1, Eff.IntValue);
+			if (EffectTarget == FName(TEXT("Item_PlayerCoins")) && CoinCostOverride > 0)
+			{
+				Quantity = CoinCostOverride;
+			}
+			if (!GM->WorldSimulation->RemoveItemStack(PlayerInvID, EffectTarget, Quantity))
+			{
+				OutFailReason = FString::Printf(TEXT("交割失败：随身物品不足以支付 %s。"), *EffectTarget.ToString());
+				return false;
+			}
+		}
+		else if (Eff.EffectType == FName(TEXT("GiveItem")) ||
+			Eff.EffectType == FName(TEXT("AddItem")) ||
+			Eff.EffectType == FName(TEXT("TransferItem")))
+		{
+			const int32 Qty = FMath::Max(1, Eff.IntValue);
+			GM->WorldSimulation->AddItemStack(
+				PlayerInvID, FCWItemStack(EffectTarget, Qty, false, SelfID, 0.2f, 25));
+		}
+		else if (Eff.EffectType == FName(TEXT("SetEntityStateFlag")))
+		{
+			const FName EntityID = Subject.IsNone() ? SelfID : Subject;
+			if (!EntityID.IsNone())
+			{
+				GM->WorldSimulation->SetEntityStateFlag(
+					EntityID, EffectTarget,
+					Eff.StringValue.IsEmpty() ? TEXT("true") : Eff.StringValue);
+			}
+		}
+		else if (Eff.EffectType == FName(TEXT("SetZoneControl")))
+		{
+			const FName ZoneID = Target.IsNone() ? DefaultZoneID : Target;
+			const FName FactionID = KeyOrItem.IsNone() ? DefaultFactionID : KeyOrItem;
+			if (!ZoneID.IsNone() && !FactionID.IsNone())
+			{
+				GM->WorldSimulation->SetZoneControl(ZoneID, FactionID);
+			}
+		}
+		else if (Eff.EffectType == FName(TEXT("SetZoneFlag")))
+		{
+			const FName ZoneID = Target.IsNone() ? DefaultZoneID : Target;
+			if (!ZoneID.IsNone() && !KeyOrItem.IsNone())
+			{
+				GM->WorldSimulation->SetZoneFlag(ZoneID, KeyOrItem, Eff.StringValue);
+			}
+		}
+		else if (Eff.EffectType == FName(TEXT("SetZoneAlertState")))
+		{
+			const FName ZoneID = Target.IsNone() ? DefaultZoneID : Target;
+			if (!ZoneID.IsNone() && !KeyOrItem.IsNone())
+			{
+				GM->WorldSimulation->SetZoneAlertState(ZoneID, KeyOrItem);
+			}
+		}
+		else if (Eff.EffectType == FName(TEXT("ModifyRelation")))
+		{
+			const FName FromID = Subject.IsNone() ? SelfID : Subject;
+			const FName ToID = Target.IsNone() ? FName(TEXT("Player")) : Target;
+			if (!FromID.IsNone() && !ToID.IsNone())
+			{
+				GM->WorldSimulation->ModifyRelation(FromID, ToID, Eff.IntValue, false);
+			}
+		}
+		else if (Eff.EffectType == FName(TEXT("ModifyFactionReputation")))
+		{
+			const FName FactionID = KeyOrItem.IsNone() ? DefaultFactionID : KeyOrItem;
+			if (!FactionID.IsNone())
+			{
+				GM->WorldSimulation->ModifyFactionReputation(FactionID, Eff.IntValue);
+			}
+		}
+		else if (Eff.EffectType == FName(TEXT("AddBounty")))
+		{
+			GM->WorldSimulation->AddBounty(
+				Subject.IsNone() ? FName(TEXT("Player")) : Subject, Eff.IntValue);
+		}
+		else if (Eff.EffectType == FName(TEXT("OpenGate")))
+		{
+			const FName GateID = EffectTarget.IsNone() ? DefaultTargetID : EffectTarget;
+			if (!GateID.IsNone())
+			{
+				GM->WorldSimulation->SetWorldTruth(
+					FName(*FString::Printf(TEXT("Truth.GateUnlocked.%s"), *GateID.ToString())), TEXT("true"));
+				GM->WorldSimulation->EmitEvent(
+					FGameplayTag::RequestGameplayTag(FName(TEXT("Act.Gate.Open")), false),
+					SelfID.IsNone() ? FName(TEXT("Player")) : SelfID,
+					GateID, TEXT("{\"Reason\":\"ContentEffect\"}"));
+			}
+		}
+	}
+	return true;
+}
+
+bool UCWWorldActionService::ExecuteDealProposal(
+	UWorld* World,
+	const FCWDealProposal& Proposal,
+	ACWNPCCharacter* SourceNPC,
+	FString& OutFailReason)
+{
+	OutFailReason.Empty();
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	if (!GM || !GM->WorldSimulation || !GM->WorldState || !SourceNPC)
+	{
+		OutFailReason = TEXT("交易失败：世界模拟服务或交易对象未就绪。");
+		return false;
+	}
+	if (!Proposal.IsValidProposal())
+	{
+		OutFailReason = TEXT("交易失败：交易提案为空或缺少说明。");
+		return false;
+	}
+	if (Proposal.PlayerGives.Num() > 16 || Proposal.NPCOffers.Num() > 16)
+	{
+		OutFailReason = TEXT("交易失败：单次交易条款过多。");
+		return false;
+	}
+
+	const FName PlayerInvID(TEXT("Player_Inventory"));
+	const FName PocketID = SourceNPC->GetPocketContainerID();
+	if (PocketID.IsNone())
+	{
+		OutFailReason = TEXT("交易失败：对方没有可核验的物品口袋。");
+		return false;
+	}
+
+	TArray<FName> NegotiableGrants;
+	if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(World))
+	{
+		if (const FCWSceneNPCSpec* NPCSpec = Registry->FindNPCSpec(SourceNPC->NPCID))
+		{
+			NegotiableGrants = NPCSpec->NegotiableGrants;
+		}
+	}
+
+	TMap<FName, int32> RequiredPlayerItems;
+	for (const FCWContentInteractionEffect& Give : Proposal.PlayerGives)
+	{
+		const FName ItemID = Give.KeyOrItemID.IsNone() ? Give.TargetID : Give.KeyOrItemID;
+		if (Give.EffectType != FName(TEXT("RemoveItem")) || ItemID.IsNone())
+		{
+			OutFailReason = TEXT("交易失败：玩家付款条款仅允许带物品标识的 RemoveItem。");
+			return false;
+		}
+		RequiredPlayerItems.FindOrAdd(ItemID) += FMath::Max(1, Give.IntValue);
+	}
+	for (const TPair<FName, int32>& Required : RequiredPlayerItems)
+	{
+		if (GM->WorldState->GetItemCount(PlayerInvID, Required.Key) < Required.Value)
+		{
+			OutFailReason = FString::Printf(TEXT("交割失败：随身物品不足以支付 %s。"), *Required.Key.ToString());
+			return false;
+		}
+	}
+
+	TMap<FName, int32> RequiredPocketItems;
+	for (const FCWContentInteractionEffect& Offer : Proposal.NPCOffers)
+	{
+		const bool bItemOffer =
+			Offer.EffectType == FName(TEXT("GiveItem")) ||
+			Offer.EffectType == FName(TEXT("AddItem")) ||
+			Offer.EffectType == FName(TEXT("TransferItem"));
+		const bool bPrivilegeOffer =
+			Offer.EffectType == FName(TEXT("OpenGate")) ||
+			Offer.EffectType == FName(TEXT("AddGlobalFact"));
+		if (!bItemOffer && !bPrivilegeOffer)
+		{
+			OutFailReason = FString::Printf(TEXT("交易失败：对方交付条款含非法操作 %s。"), *Offer.EffectType.ToString());
+			return false;
+		}
+		const FName GrantKey = Offer.KeyOrItemID.IsNone() ? Offer.TargetID : Offer.KeyOrItemID;
+		if (GrantKey.IsNone())
+		{
+			OutFailReason = TEXT("交易失败：对方交付条款缺少标的标识。");
+			return false;
+		}
+		if (NegotiableGrants.Contains(GrantKey))
+		{
+			continue;
+		}
+		if (!bItemOffer || !GM->WorldState->HasItem(PocketID, GrantKey, FMath::Max(1, Offer.IntValue)))
+		{
+			OutFailReason = FString::Printf(TEXT("交易失败：%s 无权许诺未持有且未授权的标的 %s。"),
+				*SourceNPC->NPCID.ToString(), *GrantKey.ToString());
+			return false;
+		}
+		RequiredPocketItems.FindOrAdd(GrantKey) += FMath::Max(1, Offer.IntValue);
+	}
+	for (const TPair<FName, int32>& Required : RequiredPocketItems)
+	{
+		if (GM->WorldState->GetItemCount(PocketID, Required.Key) < Required.Value)
+		{
+			OutFailReason = FString::Printf(TEXT("交易失败：%s 的实际库存不足以交付 %s。"),
+				*SourceNPC->NPCID.ToString(), *Required.Key.ToString());
+			return false;
+		}
+	}
+
+	for (const TPair<FName, int32>& Required : RequiredPocketItems)
+	{
+		if (!GM->WorldSimulation->RemoveItemStack(PocketID, Required.Key, Required.Value))
+		{
+			OutFailReason = FString::Printf(TEXT("交易失败：无法从 %s 的口袋扣除 %s。"),
+				*SourceNPC->NPCID.ToString(), *Required.Key.ToString());
+			return false;
+		}
+	}
+
+	FString EffectFailReason;
+	const bool bPlayerPaid = ExecuteInteractionEffects(
+		World, Proposal.PlayerGives, SourceNPC, FName(TEXT("Player")), NAME_None, NAME_None, 0, EffectFailReason);
+	if (!bPlayerPaid)
+	{
+		OutFailReason = EffectFailReason.IsEmpty() ? TEXT("交易失败：玩家付款未完成。") : EffectFailReason;
+		return false;
+	}
+	const bool bOffersDelivered = ExecuteInteractionEffects(
+		World, Proposal.NPCOffers, SourceNPC, FName(TEXT("Player")), NAME_None, NAME_None, 0, EffectFailReason);
+	if (!bOffersDelivered)
+	{
+		OutFailReason = EffectFailReason.IsEmpty() ? TEXT("交易失败：对方交付未完成。") : EffectFailReason;
+		return false;
+	}
+	return true;
 }
 
 void UCWWorldActionService::RetractSceneBarriers(UWorld* World)

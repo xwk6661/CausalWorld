@@ -504,7 +504,9 @@ void UCWAIPackageExecutor::ExecuteReportEventPackage(ACWAIController* AI, float 
 		AI->bReportDelivered = true;
 		AI->CurrentDwellTimer = 0.0f;
 		NPC->PlayGesture(FName(TEXT("Talking")), 1.05f, true);
-		AI->EmitBark(FText::FromString(TEXT("出事了！刚有人在附近鬼鬼祟祟行窃闯入，快过去查看！")));
+		AI->EmitBark(AI->CurrentPackage.ActivationBark.IsEmpty()
+			? FText::FromString(TEXT("出事了！刚有人在附近鬼鬼祟祟行窃闯入，快过去查看！"))
+			: AI->CurrentPackage.ActivationBark);
 
 		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
 		{

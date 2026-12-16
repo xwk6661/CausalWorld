@@ -73,7 +73,20 @@ bool UCWTwoBeatExecutionService::StartTwoBeatActionForNPC(
 
 	if (ACWAIController* AI = ActingNPC->GetCWAIController())
 	{
-		AI->StartTwoBeatAction(ActionType, TargetID, DestLoc, 1.5f);
+		if (ActionType == ECWTwoBeatActionType::EvadeFlee)
+		{
+			AI->ReleaseActiveSmartObjectSlot();
+			FCWAIPackage FleePkg;
+			FleePkg.PackageName = FName(*FString::Printf(TEXT("Cog_EvadeFlee_%s"), *ActingNPC->NPCID.ToString()));
+			FleePkg.PackageType = ECWAIPackageType::Flee;
+			FleePkg.Priority = 90;
+			FleePkg.TargetEntityID = TargetID;
+			FleePkg.AnchorLocation = ActingNPC->GetActorLocation();
+			AI->EnqueueDynamicPackage(FleePkg);
+			OutBeat1Dialogue = TEXT("别过来……我不想惹麻烦！");
+			return true;
+		}
+		AI->StartTwoBeatAction(ActionType, TargetID, DestLoc, ActionType == ECWTwoBeatActionType::EngageSocial ? 1.0f : 1.5f);
 	}
 
 	if (GM->TextAssembler)
@@ -206,7 +219,21 @@ void UCWTwoBeatExecutionService::SettleTwoBeatAction(
 		GM->TextAssembler = NewObject<UCWTextAssembler>(GM);
 	}
 
-	if (ActionType == ECWTwoBeatActionType::InspectTarget)
+	if (ActionType == ECWTwoBeatActionType::EngageSocial)
+	{
+		// 独立社交交涉结算：优先播放动作目录驱动的语义演出，未配置时回落轻量社交手势
+		bool bPresentationPlayed = false;
+		if (const ACWAIController* AI = ActingNPC->GetCWAIController())
+		{
+			bPresentationPlayed = ActingNPC->PlayActionPresentation(AI->GetTwoBeatPresentationTag());
+		}
+		if (!bPresentationPlayed)
+		{
+			ActingNPC->PlayGesture(FName(TEXT("Talking")), 1.0f, true);
+		}
+		return;
+	}
+	else if (ActionType == ECWTwoBeatActionType::InspectTarget)
 	{
 		ACWNPCCharacter* TargetNPC = FindTwoBeatNPCByID(World, TargetID);
 		ActingNPC->PlayGesture(FName(TEXT("Bow")), 1.35f);

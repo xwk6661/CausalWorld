@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Simulation/CWWorldState.h"
+#include "Core/CWContentPackTypes.h"
 #include "CWCognitiveTypes.generated.h"
 
 /**
@@ -135,6 +136,33 @@ struct CAUSALWORLD_API FCWRelationDeltaProposal
 };
 
 /**
+ * @struct FCWDealProposal
+ * @brief Phase 3 结构化动态交易提案（须经 D2 权限白名单校验，待玩家确认后由单写者原子交割）
+ */
+USTRUCT(BlueprintType)
+struct CAUSALWORLD_API FCWDealProposal
+{
+	GENERATED_BODY()
+
+	/** 给玩家展示的交易简述（<= 40 字，经 L3 清洗） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Deal")
+	FString Summary;
+
+	/** NPC 承诺交付给玩家的原子效果（仅允许 GiveItem / AddItem / TransferItem / OpenGate / AddGlobalFact） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Deal")
+	TArray<FCWContentInteractionEffect> NPCOffers;
+
+	/** 玩家需支付给 NPC 的原子效果（仅允许 RemoveItem，含金币或物品） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Deal")
+	TArray<FCWContentInteractionEffect> PlayerGives;
+
+	bool IsValidProposal() const
+	{
+		return !Summary.IsEmpty() && (NPCOffers.Num() > 0 || PlayerGives.Num() > 0);
+	}
+};
+
+/**
  * @struct FCWCognitiveProposal
  * @brief LLM 认知规划器输出的结构化不可信提案 (Proposal != Execution)
  */
@@ -142,6 +170,10 @@ USTRUCT(BlueprintType)
 struct CAUSALWORLD_API FCWCognitiveProposal
 {
 	GENERATED_BODY()
+
+	/** Phase 2 数据驱动动作 ID（如 NegotiateBackroom / EvadeThreat / ConfrontNPC） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	FName ActionID = NAME_None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
 	ECWCognitiveGoal Goal = ECWCognitiveGoal::MaintainRoutine;
@@ -173,6 +205,10 @@ struct CAUSALWORLD_API FCWCognitiveProposal
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Strategy")
 	FString DealProposalTerms;
+
+	/** Phase 3 结构化双边交易提案（优先于纯文本 DealProposalTerms） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive|Strategy")
+	FCWDealProposal DealProposal;
 };
 
 /**
@@ -218,6 +254,26 @@ struct CAUSALWORLD_API FCWCognitiveSnapshot
 	/** 该 NPC 可感知到的相关任务诉求摘要（绝不含 WorldTruth / HardInvariants） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
 	TArray<FString> VisibleQuestStakes;
+
+	/** Phase 2 数据驱动合法动作 ID 列表（经能力/标签过滤后下发给 LLM） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TArray<FName> AllowedActionIDs;
+
+	/** Phase 2 合法动作对应的中文语义简述（供 Prompt 自动拼装） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TMap<FName, FString> AllowedActionDescriptions;
+
+	/** Phase 3 该 NPC 职权允许抵押/签发的标的 ID 白名单（供 D2 硬门禁核验） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TArray<FName> NegotiableGrants;
+
+	/** Phase 3 可附带结构化交易提案的合法动作 ID */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TArray<FName> AllowedDealActionIDs;
+
+	/** 该 NPC 自身口袋中的实际物品数量（仅局部库存认知，不含其他容器或 WorldTruth） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")
+	TMap<FName, int32> PocketItemCounts;
 
 	/** 该 NPC 对在场角色的关系值 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cognitive")

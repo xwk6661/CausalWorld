@@ -125,6 +125,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CW|Cognitive|Strategy")
 	FString ActiveDealTerms;
 
+	/** Phase 3 挂起的结构化动态交易提案（玩家确认后原子执行并清空） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cognitive|Strategy")
+	FCWDealProposal ActiveDealProposal;
+
+	bool HasActiveDealProposal() const { return ActiveDealProposal.IsValidProposal(); }
+
 private:
 	uint32 CognitiveEpoch = 1;
 

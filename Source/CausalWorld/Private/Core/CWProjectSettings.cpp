@@ -8,6 +8,8 @@
 #include "Interaction/CWInteractableVisualDataAsset.h"
 #include "Inventory/CWItemVisualDataAsset.h"
 #include "Character/CWGestureLibraryDataAsset.h"
+#include "AI/CWCognitiveActionCatalogDataAsset.h"
+#include "Character/CWActionPresentationDataAsset.h"
 #include "Character/CWNPCVisualProfileDataAsset.h"
 #include "Character/CWNPCCharacter.h"
 #include "Combat/CWWeaponDataAsset.h"
@@ -322,4 +324,22 @@ UCWSceneDefinitionDataAsset* UCWProjectSettings::ResolveMinimalSandboxDefinition
 		return nullptr;
 	}
 	return MinimalSandboxDefinition.LoadSynchronous();
+}
+
+const UCWCognitiveActionCatalogDataAsset* UCWProjectSettings::ResolveCognitiveActionCatalog() const
+{
+	if (CognitiveActionCatalog.IsNull())
+	{
+		return nullptr;
+	}
+	return CognitiveActionCatalog.LoadSynchronous();
+}
+
+const UCWActionPresentationDataAsset* UCWProjectSettings::ResolveActionPresentationLibrary() const
+{
+	if (ActionPresentationLibrary.IsNull())
+	{
+		return nullptr;
+	}
+	return ActionPresentationLibrary.LoadSynchronous();
 }

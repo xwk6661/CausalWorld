@@ -652,7 +652,15 @@ void UCWAICombatTactics::StopContemplation(ACWAIController* AI)
 	AI->ContemplationRemaining = 0.0f;
 }
 
-void UCWAICombatTactics::StartTwoBeatAction(ACWAIController* AI, ECWTwoBeatActionType InVerb, FName InTargetID, const FVector& InDestination, float InHoldDurationSeconds)
+void UCWAICombatTactics::StartTwoBeatAction(
+	ACWAIController* AI,
+	ECWTwoBeatActionType InVerb,
+	FName InTargetID,
+	const FVector& InDestination,
+	float InHoldDurationSeconds,
+	FName InPresentationTag,
+	float InPreferredDistance,
+	bool bInFaceTarget)
 {
 	if (!AI) { return; }
 	AI->bIsContemplating = false;
@@ -664,6 +672,9 @@ void UCWAICombatTactics::StartTwoBeatAction(ACWAIController* AI, ECWTwoBeatActio
 	AI->TwoBeatDestination = InDestination;
 	AI->TwoBeatHoldRemaining = InHoldDurationSeconds;
 	AI->TwoBeatElapsed = 0.0f;
+	AI->TwoBeatPresentationTag = InPresentationTag;
+	AI->TwoBeatPreferredDistance = InPreferredDistance;
+	AI->bTwoBeatFaceTarget = bInFaceTarget;
 
 	// Beat-1 结束交涉锁，让 NPC 真正迈步前往现场
 	AI->CurrentDialoguePartner.Reset();
@@ -702,6 +713,31 @@ void UCWAICombatTactics::ForceCompleteTwoBeatArrival(ACWAIController* AI)
 	AI->bTwoBeatArrived = true;
 	AI->StopMovement();
 
+	if (AI->bTwoBeatFaceTarget)
+	{
+		AActor* TargetActor = nullptr;
+		if (AI->TwoBeatTargetID == FName(TEXT("Player")))
+		{
+			TargetActor = UGameplayStatics::GetPlayerPawn(AI->GetWorld(), 0);
+		}
+		else if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(AI->GetWorld()))
+		{
+			TargetActor = Spatial->FindNPCByID(AI->TwoBeatTargetID, true);
+		}
+		if (TargetActor)
+		{
+			const FVector ToTarget = TargetActor->GetActorLocation() - NPC->GetActorLocation();
+			if (!ToTarget.IsNearlyZero())
+			{
+				FRotator Facing = NPC->GetActorRotation();
+				Facing.Yaw = ToTarget.Rotation().Yaw;
+				Facing.Pitch = 0.0f;
+				Facing.Roll = 0.0f;
+				NPC->SetActorRotation(Facing);
+			}
+		}
+	}
+
 	if (UWorld* World = AI->GetWorld())
 	{
 		if (ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
@@ -715,11 +751,13 @@ void UCWAICombatTactics::ForceCompleteTwoBeatArrival(ACWAIController* AI)
 
 	// InspectTarget 与 EngageHostile 在抵达触发 Beat 2 后即完成两拍生命周期；
 	// DispatchMove 进入现场驻留计时，待计时归零后返回原位。
-	if (AI->TwoBeatVerb != ECWTwoBeatActionType::DispatchMove)
+	if (AI->TwoBeatVerb != ECWTwoBeatActionType::DispatchMove &&
+		AI->TwoBeatVerb != ECWTwoBeatActionType::EngageSocial)
 	{
 		AI->bTwoBeatActive = false;
 		AI->TwoBeatVerb = ECWTwoBeatActionType::None;
 		AI->TwoBeatTargetID = NAME_None;
+		AI->TwoBeatPresentationTag = NAME_None;
 	}
 }
 
@@ -736,21 +774,31 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 	AI->TwoBeatElapsed += DeltaTime;
 
 	// 若目标是动态 NPC，经由空间注册表 O(1) 实时追踪其最新位置
-	if (AI->TwoBeatVerb == ECWTwoBeatActionType::InspectTarget || AI->TwoBeatVerb == ECWTwoBeatActionType::EngageHostile)
+	if (AI->TwoBeatVerb == ECWTwoBeatActionType::InspectTarget ||
+		AI->TwoBeatVerb == ECWTwoBeatActionType::EngageHostile ||
+		AI->TwoBeatVerb == ECWTwoBeatActionType::EngageSocial)
 	{
-		if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(AI->GetWorld()))
+		AActor* TargetActor = nullptr;
+		if (AI->TwoBeatTargetID == FName(TEXT("Player")))
 		{
-			if (ACWNPCCharacter* OtherNPC = Spatial->FindNPCByID(AI->TwoBeatTargetID, true))
-			{
-				AI->TwoBeatDestination = OtherNPC->GetActorLocation();
-			}
+			TargetActor = UGameplayStatics::GetPlayerPawn(AI->GetWorld(), 0);
+		}
+		else if (const UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(AI->GetWorld()))
+		{
+			TargetActor = Spatial->FindNPCByID(AI->TwoBeatTargetID, true);
+		}
+		if (TargetActor)
+		{
+			AI->TwoBeatDestination = TargetActor->GetActorLocation();
 		}
 	}
 
 	if (!AI->bTwoBeatArrived)
 	{
 		const float Dist2D = FVector::Dist2D(NPC->GetActorLocation(), AI->TwoBeatDestination);
-		if (Dist2D <= 200.0f)
+		const float ArrivalDistance = (AI->TwoBeatVerb == ECWTwoBeatActionType::EngageSocial &&
+			AI->TwoBeatPreferredDistance > 0.0f) ? AI->TwoBeatPreferredDistance : 200.0f;
+		if (Dist2D <= ArrivalDistance)
 		{
 			AI->ForceCompleteTwoBeatArrival();
 			return;
@@ -802,7 +850,12 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 			{
 				NPC->SetActorRotation(FMath::RInterpTo(NPC->GetActorRotation(), ToDest.Rotation(), DeltaTime, 8.0f));
 			}
-			AI->DriveMovementTowards(SteerDest, bHasValidNavPath ? 150.0f : 90.0f, 1.0f, bHasValidNavPath);
+			const bool bHasPresentationStop =
+				AI->TwoBeatVerb == ECWTwoBeatActionType::EngageSocial && AI->TwoBeatPreferredDistance > 0.0f;
+			const float StopTolerance = bHasPresentationStop
+				? FMath::Max(10.0f, AI->TwoBeatPreferredDistance - 35.0f)
+				: (bHasValidNavPath ? 150.0f : 90.0f);
+			AI->DriveMovementTowards(SteerDest, StopTolerance, 1.0f, bHasValidNavPath);
 		}
 		return;
 	}
@@ -834,6 +887,19 @@ void UCWAICombatTactics::TickTwoBeatAction(ACWAIController* AI, float DeltaTime)
 				UCWContentRegistrySubsystem::ResolveMetadataString(
 					AI, FName(TEXT("Bark.TwoBeat.CellarLedgerDone")),
 					TEXT("(The cellar ledger is noted.)"))));
+			AI->EvaluateActivePackage();
+		}
+	}
+	else if (AI->TwoBeatVerb == ECWTwoBeatActionType::EngageSocial)
+	{
+		AI->TwoBeatHoldRemaining -= DeltaTime;
+		if (AI->TwoBeatHoldRemaining <= 0.0f)
+		{
+			AI->bTwoBeatActive = false;
+			AI->TwoBeatVerb = ECWTwoBeatActionType::None;
+			AI->TwoBeatTargetID = NAME_None;
+			AI->TwoBeatPresentationTag = NAME_None;
+			AI->TwoBeatPreferredDistance = 0.0f;
 			AI->EvaluateActivePackage();
 		}
 	}
