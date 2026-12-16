@@ -183,12 +183,13 @@ def main() -> int:
         original = old.get(path)
         original_bytes = int(original["Bytes"]) if original else None
         current_path = ROOT / path
-        current_bytes = current_path.stat().st_size if current_path.exists() else 0
-        current_lines = (
-            current_path.read_bytes().count(b"\n") + (1 if current_bytes else 0)
-            if current_path.exists()
-            else 0
-        )
+        if current_path.exists():
+            current_raw = current_path.read_bytes().replace(b"\r\n", b"\n")
+            current_bytes = len(current_raw)
+            current_lines = current_raw.count(b"\n") + (1 if current_raw else 0)
+        else:
+            current_bytes = 0
+            current_lines = 0
         status = "archived_inactive"
         if path in active:
             status = (
