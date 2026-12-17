@@ -30,6 +30,7 @@ class CAUSALWORLD_API UCWUIManagerSubsystem : public UWorldSubsystem
 
 public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
 
 	/** @brief 取当前世界的 UMG 管理器 */
@@ -78,6 +79,9 @@ public:
 
 	/** @brief 把当前 UMG 树/状态写入 Saved/umg_hud_probe.json（无头验收） */
 	void DumpProbe(ACWHUD* HUD, const FString& OptionalPath = FString()) const;
+
+	/** @brief Run Stage 2 hybrid Dialogue & Bark live probe */
+	static void RunStage2UIProbe(UWorld* World, bool bExitOnComplete);
 
 private:
 	/** @brief 控制台覆盖优先；未覆盖时读 Project Settings */

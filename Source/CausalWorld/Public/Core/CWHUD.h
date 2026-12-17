@@ -164,6 +164,8 @@ class CAUSALWORLD_API ACWHUD : public AHUD
 	friend class UCWHUDLootingOverlay;
 	friend class UCWHUDPauseOverlay;
 	friend class UCWHUDRootWidget;
+	friend class UCWDialogueWidget;
+	friend class UCWUIManagerSubsystem;
 
 public:
 	ACWHUD();

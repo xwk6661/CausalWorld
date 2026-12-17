@@ -39,6 +39,8 @@
 #include "UI/CWUIKitMap.h"
 #include "HAL/IConsoleManager.h"
 #include "UI/CWHUDRootWidgetInternal.h"
+#include "Core/CWProjectSettings.h"
+#include "UI/CWDialogueWidget.h"
 
 using namespace CWHUDRootWidgetInternal;
 
@@ -270,6 +272,27 @@ namespace CWDialogueUIHelper
 }
 void UCWHUDRootWidget::BuildDialogue()
 {
+	if (TSubclassOf<UCWDialogueWidget> DialogueWBPClass = UCWProjectSettings::Get()->ResolveDialogueWidgetClass())
+	{
+		CustomDialogueWidget = CreateWidget<UCWDialogueWidget>(this, DialogueWBPClass);
+		if (!CustomDialogueWidget)
+		{
+			CustomDialogueWidget = WidgetTree->ConstructWidget<UCWDialogueWidget>(
+				DialogueWBPClass, TEXT("WBP_CWDialoguePanel_Instance"));
+			if (CustomDialogueWidget)
+			{
+				CustomDialogueWidget->SetPlayerContext(GetPlayerContext());
+			}
+		}
+		if (CustomDialogueWidget)
+		{
+			CustomDialogueWidget->SetVisibility(ESlateVisibility::Collapsed);
+			AddToPanel(ModalLayer, CustomDialogueWidget, FAnchors(0.5f, 1.0f, 0.5f, 1.0f),
+				FVector2D(0.5f, 1.0f), FVector2D(0.0f, -16.0f), FVector2D(980.0f, 428.0f));
+			return;
+		}
+	}
+
 	auto AddFill = [this](UCanvasPanel* Parent, UWidget* Child)
 	{
 		if (!Parent || !Child)
@@ -578,7 +601,36 @@ void UCWHUDRootWidget::BuildDialogue()
 void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 	bool bOpen, bool bUMGActive, float S, float DeltaSeconds)
 {
-	if (!HUD || !DialoguePanel || !DialogueContentPanel)
+	if (!HUD)
+	{
+		return;
+	}
+
+	if (CustomDialogueWidget)
+	{
+		const bool bShow = bOpen && bUMGActive;
+		const float ModalW = FMath::Max(360.0f * S, FMath::Min(980.0f * S, ViewW - 72.0f * S));
+		const float ModalH = FMath::Max(240.0f * S, FMath::Min(428.0f * S, ViewH - 32.0f * S));
+		SetSlotPosSize(CustomDialogueWidget, FVector2D(0.0f, -16.0f * S), FVector2D(ModalW, ModalH));
+		CustomDialogueWidget->RefreshFromHUD(HUD, bShow, S, DeltaSeconds);
+
+		const FCWDialogueProbeSnapshot& Snap = CustomDialogueWidget->GetProbeSnapshot();
+		bLastDialogueVisible = Snap.bVisible;
+		bLastDialogueUMGActive = Snap.bVisible;
+		LastDialogueSpeaker = Snap.Speaker;
+		LastDialogueSubtitle = Snap.Subtitle;
+		LastDialogueBodyPreview = Snap.BodyPreview;
+		LastDialogueChoiceCount = Snap.ChoiceCount;
+		LastDialogueVisibleChoiceCount = Snap.VisibleChoiceCount;
+		LastDialogueHistoryCount = Snap.HistoryCount;
+		bLastDialogueSceneMode = Snap.bSceneMode;
+		bLastDialogueHistoryOpen = Snap.bHistoryOpen;
+		bLastDialogueTypewriterComplete = Snap.bTypewriterComplete;
+		LastDialogueScale = Snap.Scale;
+		return;
+	}
+
+	if (!DialoguePanel || !DialogueContentPanel)
 	{
 		return;
 	}

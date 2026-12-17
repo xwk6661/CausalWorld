@@ -5,6 +5,8 @@
 #include "Character/CWCharacterAnimSetDataAsset.h"
 #include "UI/CWUIKitRegistryDataAsset.h"
 #include "UI/CWHUDRootWidget.h"
+#include "UI/CWDialogueWidget.h"
+#include "UI/CWOverheadBarkWidget.h"
 #include "Interaction/CWInteractableVisualDataAsset.h"
 #include "Inventory/CWItemVisualDataAsset.h"
 #include "Character/CWGestureLibraryDataAsset.h"
@@ -300,6 +302,42 @@ TSubclassOf<UCWHUDRootWidget> UCWProjectSettings::ResolveHUDRootWidgetClass(TSub
 	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] HUDRootWidgetClass=%s 加载失败或非 UCWHUDRootWidget 子类，回退原生 C++ 类。"),
 		*HUDRootWidgetClass.ToString());
 	return Fallback;
+}
+
+TSubclassOf<UCWDialogueWidget> UCWProjectSettings::ResolveDialogueWidgetClass() const
+{
+	if (DialogueWidgetClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = DialogueWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWDialogueWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] DialogueWidgetClass=%s 加载失败或非 UCWDialogueWidget 子类，回退程序化对话树。"),
+		*DialogueWidgetClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWOverheadBarkWidget> UCWProjectSettings::ResolveOverheadBarkWidgetClass() const
+{
+	if (OverheadBarkWidgetClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = OverheadBarkWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWOverheadBarkWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] OverheadBarkWidgetClass=%s 加载失败或非 UCWOverheadBarkWidget 子类，回退程序化 Bark 池。"),
+		*OverheadBarkWidgetClass.ToString());
+	return nullptr;
 }
 
 TSubclassOf<ACWNPCCharacter> UCWProjectSettings::ResolveDefaultNPCClass(TSubclassOf<ACWNPCCharacter> Fallback) const

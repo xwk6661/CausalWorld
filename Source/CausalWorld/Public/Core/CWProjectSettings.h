@@ -15,6 +15,8 @@ class UStringTable;
 class UCWCharacterAnimSetDataAsset;
 class UCWUIKitRegistryDataAsset;
 class UCWHUDRootWidget;
+class UCWDialogueWidget;
+class UCWOverheadBarkWidget;
 class UCWInteractableVisualDataAsset;
 class UCWItemVisualDataAsset;
 class UCWGestureLibraryDataAsset;
@@ -208,6 +210,14 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
 	TSoftClassPtr<UCWHUDRootWidget> HUDRootWidgetClass;
 
+	/** @brief Stage 2 试点：对话面板蓝图子类（建议 WBP_CWDialoguePanel，继承 UCWDialogueWidget）；留空时回退旧程序化构建 */
+	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
+	TSoftClassPtr<UCWDialogueWidget> DialogueWidgetClass;
+
+	/** @brief Stage 2 试点：头顶 Bark 气泡蓝图子类（建议 WBP_CWOverheadBark，继承 UCWOverheadBarkWidget）；留空时回退旧程序化构建 */
+	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
+	TSoftClassPtr<UCWOverheadBarkWidget> OverheadBarkWidgetClass;
+
 	/** @brief Enhanced Input 灰度开关（Phase 4：0=旧式输入绑定，1=IMC/IA 资产驱动） */
 	UPROPERTY(config, EditAnywhere, Category = "Switches|Runtime")
 	bool bUseEnhancedInput = false;
@@ -224,6 +234,12 @@ public:
 
 	/** @brief 解析 UMG HUD 根控件类（优先使用项目设置中配置的蓝图子类，未配置或加载失败时回退 Fallback） */
 	TSubclassOf<UCWHUDRootWidget> ResolveHUDRootWidgetClass(TSubclassOf<UCWHUDRootWidget> Fallback) const;
+
+	/** @brief 解析对话面板 WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化构建） */
+	TSubclassOf<UCWDialogueWidget> ResolveDialogueWidgetClass() const;
+
+	/** @brief 解析头顶 Bark WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化构建） */
+	TSubclassOf<UCWOverheadBarkWidget> ResolveOverheadBarkWidgetClass() const;
 
 	/** @brief 同步解析任意数据资产槽位；空值返回 nullptr（不告警，允许功能未启用） */
 	UDataAsset* ResolveDataAsset(const TSoftObjectPtr<UDataAsset>& Slot, const TCHAR* SlotName) const;

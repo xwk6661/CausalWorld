@@ -44,6 +44,8 @@
 #include "Simulation/Quest/CWQuestWebSubsystem.h"
 #include "UI/CWUIKitMap.h"
 #include "UI/CWHUDRootWidgetInternal.h"
+#include "Core/CWProjectSettings.h"
+#include "UI/CWOverheadBarkWidget.h"
 
 using namespace CWHUDRootWidgetInternal;
 void UCWHUDRootWidget::BuildSituationCard()
@@ -248,6 +250,36 @@ void UCWHUDRootWidget::BuildFloatingDamagePool()
 }
 void UCWHUDRootWidget::BuildOverheadBarkPool()
 {
+	if (TSubclassOf<UCWOverheadBarkWidget> BarkWBPClass = UCWProjectSettings::Get()->ResolveOverheadBarkWidgetClass())
+	{
+		CustomOverheadBarkWidgets.Reserve(6);
+		for (int32 i = 0; i < 6; ++i)
+		{
+			UCWOverheadBarkWidget* BarkWidget = CreateWidget<UCWOverheadBarkWidget>(this, BarkWBPClass);
+			if (!BarkWidget)
+			{
+				BarkWidget = WidgetTree->ConstructWidget<UCWOverheadBarkWidget>(
+					BarkWBPClass, *FString::Printf(TEXT("WBP_CWOverheadBark_%d"), i));
+				if (BarkWidget)
+				{
+					BarkWidget->SetPlayerContext(GetPlayerContext());
+				}
+			}
+			if (!BarkWidget)
+			{
+				continue;
+			}
+			AddToPanel(HUDLayer, BarkWidget, FAnchors(0.0f, 0.0f, 0.0f, 0.0f), FVector2D(0.5f, 1.0f),
+				FVector2D::ZeroVector, FVector2D::ZeroVector, true);
+			BarkWidget->SetVisibility(ESlateVisibility::Collapsed);
+			CustomOverheadBarkWidgets.Add(BarkWidget);
+		}
+		if (CustomOverheadBarkWidgets.Num() > 0)
+		{
+			return;
+		}
+	}
+
 	OverheadBarkWidgets.Reserve(6);
 	for (int32 i = 0; i < 6; ++i)
 	{
@@ -891,12 +923,28 @@ void UCWHUDRootWidget::RefreshOverheadBarks(
 		}
 	}
 
+	const bool bUseCustomBarkWidgets = CustomOverheadBarkWidgets.Num() > 0;
+	const int32 PoolCapacity = bUseCustomBarkWidgets ? CustomOverheadBarkWidgets.Num() : OverheadBarkWidgets.Num();
+
 	if (!bAdvanceLife)
 	{
-		for (FOverheadBarkWidgets& Entry : OverheadBarkWidgets)
+		if (bUseCustomBarkWidgets)
 		{
-			Entry.Root->SetVisibility(ESlateVisibility::Collapsed);
-			Entry.TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+			for (TObjectPtr<UCWOverheadBarkWidget>& BarkWidget : CustomOverheadBarkWidgets)
+			{
+				if (BarkWidget)
+				{
+					BarkWidget->SetVisibility(ESlateVisibility::Collapsed);
+				}
+			}
+		}
+		else
+		{
+			for (FOverheadBarkWidgets& Entry : OverheadBarkWidgets)
+			{
+				Entry.Root->SetVisibility(ESlateVisibility::Collapsed);
+				Entry.TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+			}
 		}
 		return;
 	}
@@ -917,7 +965,7 @@ void UCWHUDRootWidget::RefreshOverheadBarks(
 
 	TArray<FVector2D> PlacedPositions;
 	int32 Used = 0;
-	for (int32 i = HUD->ActiveOverheadBarks.Num() - 1; i >= 0 && Used < OverheadBarkWidgets.Num(); --i)
+	for (int32 i = HUD->ActiveOverheadBarks.Num() - 1; i >= 0 && Used < PoolCapacity; --i)
 	{
 		const FCWOverheadBark& Bark = HUD->ActiveOverheadBarks[i];
 		AActor* Speaker = Bark.SpeakerActor.Get();
@@ -984,36 +1032,62 @@ void UCWHUDRootWidget::RefreshOverheadBarks(
 		const float FadeOut = FMath::Clamp(Bark.RemainingTime / 0.45f, 0.0f, 1.0f);
 		const float Alpha = FMath::Min(FadeIn, FadeOut);
 
-		FOverheadBarkWidgets& Entry = OverheadBarkWidgets[Used];
-		Entry.SpeakerText->SetText(FText::FromString(Bark.SpeakerName));
-		SetTextColor(Entry.SpeakerText, Bark.AccentColor);
-		SetFontSize(Entry.SpeakerText, 11.0f * S);
+		const float MaxBarkWidth = FMath::Clamp(270.0f * S, 200.0f, ViewW * 0.34f);
+		if (bUseCustomBarkWidgets)
+		{
+			if (UCWOverheadBarkWidget* BarkWidget = CustomOverheadBarkWidgets[Used])
+			{
+				BarkWidget->ApplyBarkData(Bark.SpeakerName, Bark.Message, Bark.AccentColor, Alpha, S, MaxBarkWidth);
+				BarkWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+				SetSlotPos(BarkWidget, FVector2D(X, Y - 2.0f * S));
+			}
+		}
+		else
+		{
+			FOverheadBarkWidgets& Entry = OverheadBarkWidgets[Used];
+			Entry.SpeakerText->SetText(FText::FromString(Bark.SpeakerName));
+			SetTextColor(Entry.SpeakerText, Bark.AccentColor);
+			SetFontSize(Entry.SpeakerText, 11.0f * S);
 
-		Entry.BodyText->SetText(FText::FromString(Bark.Message));
-		SetTextColor(Entry.BodyText, CWUITheme::TextPrimary);
-		SetFontSize(Entry.BodyText, 13.0f * S);
+			Entry.BodyText->SetText(FText::FromString(Bark.Message));
+			SetTextColor(Entry.BodyText, CWUITheme::TextPrimary);
+			SetFontSize(Entry.BodyText, 13.0f * S);
 
-		Entry.ContentBox->SetMaxDesiredWidth(FMath::Clamp(270.0f * S, 200.0f, ViewW * 0.34f));
-		Entry.StripBox->SetMinDesiredHeight(34.0f * S);
-		SetImageTint(Entry.Strip, Bark.AccentColor);
+			Entry.ContentBox->SetMaxDesiredWidth(MaxBarkWidth);
+			Entry.StripBox->SetMinDesiredHeight(34.0f * S);
+			SetImageTint(Entry.Strip, Bark.AccentColor);
 
-		Entry.Root->SetRenderOpacity(Alpha);
-		Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		SetSlotPos(Entry.Root, FVector2D(X, Y - 10.0f * S));
+			Entry.Root->SetRenderOpacity(Alpha);
+			Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			SetSlotPos(Entry.Root, FVector2D(X, Y - 10.0f * S));
 
-		SetTextColor(Entry.TailGlyph, Bark.AccentColor);
-		SetFontSize(Entry.TailGlyph, 11.0f * S);
-		Entry.TailGlyph->SetRenderOpacity(Alpha);
-		Entry.TailGlyph->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		SetSlotPos(Entry.TailGlyph, FVector2D(X, Y - 2.0f * S));
+			SetTextColor(Entry.TailGlyph, Bark.AccentColor);
+			SetFontSize(Entry.TailGlyph, 11.0f * S);
+			Entry.TailGlyph->SetRenderOpacity(Alpha);
+			Entry.TailGlyph->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			SetSlotPos(Entry.TailGlyph, FVector2D(X, Y - 2.0f * S));
+		}
 
 		++Used;
 	}
 
-	for (int32 i = Used; i < OverheadBarkWidgets.Num(); ++i)
+	if (bUseCustomBarkWidgets)
 	{
-		OverheadBarkWidgets[i].Root->SetVisibility(ESlateVisibility::Collapsed);
-		OverheadBarkWidgets[i].TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+		for (int32 i = Used; i < CustomOverheadBarkWidgets.Num(); ++i)
+		{
+			if (CustomOverheadBarkWidgets[i])
+			{
+				CustomOverheadBarkWidgets[i]->SetVisibility(ESlateVisibility::Collapsed);
+			}
+		}
+	}
+	else
+	{
+		for (int32 i = Used; i < OverheadBarkWidgets.Num(); ++i)
+		{
+			OverheadBarkWidgets[i].Root->SetVisibility(ESlateVisibility::Collapsed);
+			OverheadBarkWidgets[i].TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 }
 

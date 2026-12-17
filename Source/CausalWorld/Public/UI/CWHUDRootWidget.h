@@ -22,6 +22,8 @@ class UTextBlock;
 class UTexture2D;
 class UVerticalBox;
 class UWidget;
+class UCWDialogueWidget;
+class UCWOverheadBarkWidget;
 struct FSlateBrush;
 
 /**
@@ -572,7 +574,10 @@ private:
 	int32 LastQuestLogQuestCount = 0;
 	int32 LastQuestLogObjectiveCount = 0;
 
-	// ---- 对话 / 交涉模态（Phase 3 批次 B2）----
+	// ---- 对话 / 交涉模态（Phase 3 批次 B2；Stage 2 支持 WBP_CWDialoguePanel 混合壳优先接管）----
+	UPROPERTY(Transient)
+	TObjectPtr<UCWDialogueWidget> CustomDialogueWidget = nullptr;
+
 	TObjectPtr<UCanvasPanel> DialoguePanel = nullptr;
 	TObjectPtr<UImage> DialoguePanelBg = nullptr;
 	TObjectPtr<UImage> DialogueHeaderBg = nullptr;
@@ -1020,6 +1025,10 @@ private:
 		TObjectPtr<UTextBlock> TailGlyph = nullptr;
 	};
 	TArray<FOverheadBarkWidgets> OverheadBarkWidgets;
+
+	/** @brief Stage 2 试点：头顶 Bark 蓝图壳实例池（配置 OverheadBarkWidgetClass 后启用，否则回退 OverheadBarkWidgets） */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UCWOverheadBarkWidget>> CustomOverheadBarkWidgets;
 
 	struct FNotificationWidgets
 	{

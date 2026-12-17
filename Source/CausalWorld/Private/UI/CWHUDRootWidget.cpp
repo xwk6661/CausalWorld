@@ -22,6 +22,7 @@
 #include "Core/CWGameplayTypes.h"
 #include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
+#include "UI/CWOverheadBarkWidget.h"
 UCWHUDRootWidget::UCWHUDRootWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
@@ -414,6 +415,17 @@ void UCWHUDRootWidget::DumpProbeJson(const TSharedRef<FJsonObject>& Out) const
 	Out->SetStringField(TEXT("dialogue_speaker"), LastDialogueSpeaker);
 	Out->SetStringField(TEXT("dialogue_subtitle"), LastDialogueSubtitle);
 	Out->SetStringField(TEXT("dialogue_body_preview"), LastDialogueBodyPreview);
+	Out->SetBoolField(TEXT("dialogue_wbp_active"), CustomDialogueWidget != nullptr);
+	Out->SetNumberField(TEXT("overhead_bark_wbp_count"), CustomOverheadBarkWidgets.Num());
+	int32 VisibleOverheadBarkCount = 0;
+	for (const TObjectPtr<UCWOverheadBarkWidget>& BarkWidget : CustomOverheadBarkWidgets)
+	{
+		if (BarkWidget && BarkWidget->GetVisibility() != ESlateVisibility::Collapsed)
+		{
+			++VisibleOverheadBarkCount;
+		}
+	}
+	Out->SetNumberField(TEXT("visible_overhead_bark_count"), VisibleOverheadBarkCount);
 	Out->SetBoolField(TEXT("looting_visible"), bLastLootVisible);
 	Out->SetBoolField(TEXT("looting_umg_active"), bLastLootUMGActive);
 	Out->SetStringField(TEXT("looting_title"), LastLootTitle);
