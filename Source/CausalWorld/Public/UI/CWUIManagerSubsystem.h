@@ -83,6 +83,9 @@ public:
 	/** @brief Run Stage 2 hybrid Dialogue & Bark live probe */
 	static void RunStage2UIProbe(UWorld* World, bool bExitOnComplete);
 
+	/** @brief Run Stage 3 Enhanced Input full-keyplate live probe */
+	static void RunStage3InputProbe(UWorld* World, bool bExitOnComplete);
+
 private:
 	/** @brief 控制台覆盖优先；未覆盖时读 Project Settings */
 	static bool ResolveUMGEnabledSetting();

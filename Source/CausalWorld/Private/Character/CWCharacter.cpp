@@ -1,6 +1,13 @@
 // Copyright CausalWorld Project. All Rights Reserved.
 
 #include "Character/CWCharacter.h"
+#include "Character/CWInputConfigDataAsset.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputActionValue.h"
+#include "InputMappingContext.h"
+#include "Engine/LocalPlayer.h"
 #include "Character/CWLocomotionComponent.h"
 #include "Character/CWCharacterAnimSetDataAsset.h"
 #include "Core/CWProjectSettings.h"
@@ -318,6 +325,7 @@ void ACWCharacter::BeginPlay()
 		FInputModeGameOnly InputMode;
 		InputMode.SetConsumeCaptureMouseDown(false);
 		PC->SetInputMode(InputMode);
+		RegisterEnhancedInputMappingContext(PC);
 	}
 
 	// 自动骨骼模型适配：若挂载了真实角色模型 (如 Paladin)，自动隐藏白模圆柱体与外挂圆柱武器
@@ -450,6 +458,7 @@ void ACWCharacter::PossessedBy(AController* NewController)
 		FInputModeGameOnly InputMode;
 		InputMode.SetConsumeCaptureMouseDown(false);
 		PC->SetInputMode(InputMode);
+		RegisterEnhancedInputMappingContext(PC);
 	}
 }
 
@@ -464,9 +473,138 @@ void ACWCharacter::PostLoad()
 	}
 }
 
+void ACWCharacter::RegisterEnhancedInputMappingContext(APlayerController* PC)
+{
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	if (!PC || !Settings || !Settings->bUseEnhancedInput)
+	{
+		return;
+	}
+	const UCWInputConfigDataAsset* Config = Settings->ResolveInputConfig();
+	if (!Config || !Config->DefaultMappingContext)
+	{
+		return;
+	}
+	if (ULocalPlayer* LP = PC->GetLocalPlayer())
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+		{
+			InputSubsystem->RemoveMappingContext(Config->DefaultMappingContext);
+			InputSubsystem->AddMappingContext(Config->DefaultMappingContext, Config->DefaultMappingPriority);
+			UE_LOG(LogCW, Log, TEXT("[CWInput] Enhanced Input IMC registered: %s (Priority=%d)"),
+				*GetNameSafe(Config->DefaultMappingContext), Config->DefaultMappingPriority);
+		}
+	}
+}
+
+bool ACWCharacter::TryBindEnhancedInput(UInputComponent* PlayerInputComponent)
+{
+	const UCWProjectSettings* Settings = UCWProjectSettings::Get();
+	if (!Settings || !Settings->bUseEnhancedInput)
+	{
+		return false;
+	}
+	UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	const UCWInputConfigDataAsset* Config = Settings->ResolveInputConfig();
+	if (!EIC || !Config)
+	{
+		return false;
+	}
+
+	auto BindTriggered = [this, EIC](const UInputAction* Action, void (ACWCharacter::*Func)())
+	{
+		if (Action)
+		{
+			EIC->BindAction(Action, ETriggerEvent::Started, this, Func);
+		}
+	};
+
+	if (Config->IA_Move)
+	{
+		EIC->BindAction(Config->IA_Move, ETriggerEvent::Triggered, this, &ACWCharacter::HandleEnhancedMove);
+	}
+	if (Config->IA_Look)
+	{
+		EIC->BindAction(Config->IA_Look, ETriggerEvent::Triggered, this, &ACWCharacter::HandleEnhancedLook);
+	}
+
+	BindTriggered(Config->IA_ToggleStealth, &ACWCharacter::ToggleStealthMode);
+	BindTriggered(Config->IA_ToggleWalkRun, &ACWCharacter::ToggleWalkRun);
+	BindTriggered(Config->IA_SpeedDecrease, &ACWCharacter::OnSpeedDecreaseKey);
+	BindTriggered(Config->IA_SpeedIncrease, &ACWCharacter::OnSpeedIncreaseKey);
+
+	BindTriggered(Config->IA_Attack, &ACWCharacter::OnLeftClick);
+	BindTriggered(Config->IA_HeavyAttack, &ACWCharacter::OnHeavyAttack);
+	if (Config->IA_Block)
+	{
+		EIC->BindAction(Config->IA_Block, ETriggerEvent::Started, this, &ACWCharacter::OnStartBlock);
+		EIC->BindAction(Config->IA_Block, ETriggerEvent::Completed, this, &ACWCharacter::OnStopBlock);
+		EIC->BindAction(Config->IA_Block, ETriggerEvent::Canceled, this, &ACWCharacter::OnStopBlock);
+	}
+	BindTriggered(Config->IA_Parry, &ACWCharacter::OnParry);
+	BindTriggered(Config->IA_Dodge, &ACWCharacter::OnDodgeRoll);
+	BindTriggered(Config->IA_LockOn, &ACWCharacter::OnToggleLockOn);
+	BindTriggered(Config->IA_WeaponArt, &ACWCharacter::OnWeaponArt);
+	BindTriggered(Config->IA_SwapWeapon, &ACWCharacter::OnSwapWeapon);
+
+	BindTriggered(Config->IA_Interact, &ACWCharacter::OnInteract);
+	BindTriggered(Config->IA_DropItem, &ACWCharacter::OnDropItem);
+	BindTriggered(Config->IA_ToggleInventory, &ACWCharacter::OnToggleInventory);
+	BindTriggered(Config->IA_ToggleCharacterSheet, &ACWCharacter::OnToggleCharacterSheet);
+	BindTriggered(Config->IA_ToggleJournal, &ACWCharacter::OnToggleJournal);
+	BindTriggered(Config->IA_CloseMenu, &ACWCharacter::OnKeyEscape);
+	BindTriggered(Config->IA_DialogueChoice1, &ACWCharacter::OnKeyOne);
+	BindTriggered(Config->IA_DialogueChoice2, &ACWCharacter::OnKeyTwo);
+	BindTriggered(Config->IA_DialogueChoice3, &ACWCharacter::OnKeyThree);
+	BindTriggered(Config->IA_DialogueChoice4, &ACWCharacter::OnKeyFour);
+	BindTriggered(Config->IA_ScrollUp, &ACWCharacter::OnMouseScrollUp);
+	BindTriggered(Config->IA_ScrollDown, &ACWCharacter::OnMouseScrollDown);
+
+	BindTriggered(Config->IA_QuickSave, &ACWCharacter::QuickSaveGame);
+	BindTriggered(Config->IA_QuickLoad, &ACWCharacter::QuickLoadGame);
+	BindTriggered(Config->IA_ToggleTelemetry, &ACWCharacter::OnToggleCausalTelemetry);
+	BindTriggered(Config->IA_TogglePerceptionDebug, &ACWCharacter::OnTogglePerceptionDebug);
+	BindTriggered(Config->IA_ToggleCombatDebug, &ACWCharacter::OnToggleCombatDebug);
+	BindTriggered(Config->IA_ToggleSlomo, &ACWCharacter::OnToggleSlomo);
+
+	UE_LOG(LogCW, Log, TEXT("[CWInput] Enhanced Input bound via %s"), *GetNameSafe(Config));
+	return true;
+}
+
+void ACWCharacter::HandleEnhancedMove(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>();
+	if (!FMath::IsNearlyZero(Axis.Y))
+	{
+		MoveForward(Axis.Y);
+	}
+	if (!FMath::IsNearlyZero(Axis.X))
+	{
+		MoveRight(Axis.X);
+	}
+}
+
+void ACWCharacter::HandleEnhancedLook(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>();
+	if (!FMath::IsNearlyZero(Axis.X))
+	{
+		Turn(Axis.X);
+	}
+	if (!FMath::IsNearlyZero(Axis.Y))
+	{
+		LookUp(Axis.Y);
+	}
+}
+
 void ACWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	if (TryBindEnhancedInput(PlayerInputComponent))
+	{
+		return;
+	}
 
 	// 轴映射：WASD 移动与鼠标视口旋转
 	PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &ACWCharacter::MoveForward);

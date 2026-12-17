@@ -16,5 +16,5 @@ python -m pytest -q
 1. 云端/Linux 环境下严禁修改或生成 `*.uasset` / `*.umap` 等 Unreal 二进制资产。
 2. 严禁提交 API Key、Token 或本地私钥；本地 LLM 配置仅放在已忽略的 `Config/aiworld_llm.json`。
 3. 本地设备只保留唯一远端 `origin`（腾讯工蜂 `git.code.tencent.com`）。
-4. AI 改动走 `ai/*`、`gemini/*` 或 `antigravity/*` 分支并提 Pull Request，不直接推 `master`。
+4. 后续本地双机与 AI 协作改动直接在当前共享分支 / `master` 主干提交推进，不再新建 `ai/*`（如 `ai/cw-standardization-refactor`）、`gemini/*` 或 `antigravity/*` 独立分支。
 5. 双端同步由 `.github/workflows/sync-tgit.yml` 事件驱动；分叉时停机人工处理，禁止 `--force` 覆写 `master`。

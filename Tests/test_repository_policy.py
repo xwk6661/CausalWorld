@@ -164,6 +164,15 @@ def test_root_agent_file_is_minimal_and_has_no_code_duplication() -> None:
     assert "Content/ContentPacks" not in content
 
 
+def test_shared_branch_policy_forbids_ai_side_branches() -> None:
+    agents = text(ROOT / "AGENTS.md")
+    gemini = text(ROOT / "GEMINI.md")
+    assert "do not create `ai/*` side branches" in agents
+    assert "`master`" in agents
+    assert "AI 改动走 `ai/*`" not in gemini
+    assert "不再新建 `ai/*`" in gemini
+
+
 @requires_active_text
 def test_active_tree_has_only_executable_contract_pointers() -> None:
     engineering = sorted(

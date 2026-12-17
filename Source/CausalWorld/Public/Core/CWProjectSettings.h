@@ -17,6 +17,7 @@ class UCWUIKitRegistryDataAsset;
 class UCWHUDRootWidget;
 class UCWDialogueWidget;
 class UCWOverheadBarkWidget;
+class UCWInputConfigDataAsset;
 class UCWInteractableVisualDataAsset;
 class UCWItemVisualDataAsset;
 class UCWGestureLibraryDataAsset;
@@ -222,6 +223,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Switches|Runtime")
 	bool bUseEnhancedInput = false;
 
+	/** @brief Stage 3（P2）：Enhanced Input 统一映射资产（DA_CW_InputConfig）；仅在 bUseEnhancedInput=true 时生效 */
+	UPROPERTY(config, EditAnywhere, Category = "Data|Input")
+	TSoftObjectPtr<UCWInputConfigDataAsset> InputConfig;
+
 	// ------------------------------------------------------------------
 	// 空指针安全的解析入口（软引用 -> 硬引用，失败即回退原生类）
 	// ------------------------------------------------------------------
@@ -240,6 +245,9 @@ public:
 
 	/** @brief 解析头顶 Bark WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化构建） */
 	TSubclassOf<UCWOverheadBarkWidget> ResolveOverheadBarkWidgetClass() const;
+
+	/** @brief 解析 Enhanced Input 映射配置资产（未配置或加载失败返回 nullptr，调用方回退旧版输入） */
+	const UCWInputConfigDataAsset* ResolveInputConfig() const;
 
 	/** @brief 同步解析任意数据资产槽位；空值返回 nullptr（不告警，允许功能未启用） */
 	UDataAsset* ResolveDataAsset(const TSoftObjectPtr<UDataAsset>& Slot, const TCHAR* SlotName) const;

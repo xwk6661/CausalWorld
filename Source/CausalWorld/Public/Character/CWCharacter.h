@@ -18,6 +18,7 @@ class UCWCombatComponent;
 class UCWTargetingComponent;
 class UCWLocomotionComponent;
 class UCWWeaponDataAsset;
+struct FInputActionValue;
 
 /**
  * @class ACWCharacter
@@ -446,4 +447,10 @@ protected:
 	// 鼠标滚轮翻页（对话选项滚动等）
 	void OnMouseScrollUp();
 	void OnMouseScrollDown();
+
+	// Stage 3（P2）：Enhanced Input 通道辅助（仅在 bUseEnhancedInput=true 且 InputConfig 有效时激活）
+	void RegisterEnhancedInputMappingContext(APlayerController* PC);
+	bool TryBindEnhancedInput(UInputComponent* PlayerInputComponent);
+	void HandleEnhancedMove(const FInputActionValue& Value);
+	void HandleEnhancedLook(const FInputActionValue& Value);
 };

@@ -7,6 +7,7 @@
 #include "UI/CWHUDRootWidget.h"
 #include "UI/CWDialogueWidget.h"
 #include "UI/CWOverheadBarkWidget.h"
+#include "Character/CWInputConfigDataAsset.h"
 #include "Interaction/CWInteractableVisualDataAsset.h"
 #include "Inventory/CWItemVisualDataAsset.h"
 #include "Character/CWGestureLibraryDataAsset.h"
@@ -337,6 +338,21 @@ TSubclassOf<UCWOverheadBarkWidget> UCWProjectSettings::ResolveOverheadBarkWidget
 	}
 	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] OverheadBarkWidgetClass=%s 加载失败或非 UCWOverheadBarkWidget 子类，回退程序化 Bark 池。"),
 		*OverheadBarkWidgetClass.ToString());
+	return nullptr;
+}
+
+const UCWInputConfigDataAsset* UCWProjectSettings::ResolveInputConfig() const
+{
+	if (InputConfig.IsNull())
+	{
+		return nullptr;
+	}
+	if (const UCWInputConfigDataAsset* Loaded = InputConfig.LoadSynchronous())
+	{
+		return Loaded;
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] InputConfig=%s 加载失败，回退旧版输入绑定。"),
+		*InputConfig.ToString());
 	return nullptr;
 }
 
