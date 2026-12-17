@@ -91,6 +91,39 @@ def test_resolve_engine_root_uses_59_registry() -> None:
     assert "Unreal Engine\\5.6" not in content
 
 
+def test_device_isolation_and_batch_helper_policies() -> None:
+    for relative in ("Scripts/ResolveEngineRoot.bat", "Scripts/RepairLink.bat"):
+        path = ROOT / relative
+        raw = path.read_bytes()
+        assert b"\r\n" in raw, relative
+        assert raw.replace(b"\r\n", b"").find(b"\n") == -1, relative
+        text(path)
+
+    resolve_text = text(ROOT / "Scripts" / "ResolveEngineRoot.bat")
+    assert "Config\\device.local.json" in resolve_text
+    assert "Build.version" in resolve_text
+    assert "EngineAssociation" in resolve_text
+    assert "tokens=2 delims=:" not in resolve_text
+    assert "CFG_ROOT=%CFG_ROOT: =%" not in resolve_text
+    assert resolve_text.index("D:\\UnrealEngine\\UE_5.9") < resolve_text.index(
+        "F:\\UnrealEngine\\UE_5.9"
+    )
+
+    repair_text = text(ROOT / "Scripts" / "RepairLink.bat")
+    assert "8.0.300" not in repair_text
+    assert "ThirdParty\\DotNet\\*" in repair_text
+    assert "ToolchainRoot" in repair_text
+
+    example_path = ROOT / "Config" / "device.local.json.example"
+    assert example_path.exists()
+    example_data = json.loads(text(example_path))
+    assert "UE_ENGINE_ROOT" in example_data
+    assert "Config/device.local.json" in text(ROOT / ".gitignore").splitlines()
+
+    blackriver_bat = text(ROOT / "Run_BlackRiver_Trade.bat")
+    assert blackriver_bat.count("if errorlevel 1 (") >= 2
+
+
 def test_target_template_matches_59() -> None:
     template = json.loads(text(ROOT / "Scripts" / "CausalWorldEditor.target.template.json"))
     assert template["Version"]["MajorVersion"] == 5

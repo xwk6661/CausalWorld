@@ -22,7 +22,10 @@ echo   [~ 控制台] cw.SetHour 20 1  快进到黄昏   cw.AdvanceHours 6  跨�
 echo ================================================================
 
 call "%~dp0Scripts\ResolveEngineRoot.bat"
-if errorlevel 1 exit /b 1
+if errorlevel 1 (
+    if "%~1"=="-pause" pause
+    exit /b 1
+)
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
@@ -49,14 +52,21 @@ if "%ERRORLEVEL%"=="0" (
     if errorlevel 1 (
         echo [修复] 命中 UBT 导入库工艺缺陷，执行 RepairLink ...
         call "%~dp0Scripts\RepairLink.bat"
+        if errorlevel 1 (
+            echo [ERROR] 构建与链接修复失败，请查看上方编译输出。
+            if "%~1"=="-pause" pause
+            exit /b 1
+        )
     )
 )
 
 echo.
 echo [启动中] 正在进入《黑河商路：十字河湾》(/Game/Maps/L_BlackRiverTrade)...
 "%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/Maps/L_BlackRiverTrade" -game -windowed -ResX=1280 -ResY=720 -log
-if %ERRORLEVEL% NEQ 0 (
+set "LAUNCH_EXIT=%ERRORLEVEL%"
+if %LAUNCH_EXIT% NEQ 0 (
     echo.
-    echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)
+    echo [提示] 游戏运行异常退出 (ExitCode: %LAUNCH_EXIT%)
     if "%~1"=="-pause" pause
 )
+exit /b %LAUNCH_EXIT%
