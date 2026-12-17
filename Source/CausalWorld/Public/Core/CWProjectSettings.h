@@ -120,6 +120,14 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Data|UI")
 	FString UIKitRootPackagePath;
 
+	/** @brief 通用 UI 控件素材包根路径（Stage 1 拆分后指向 /Game/UI/Common；留空时全部回落 UIKitRootPackagePath） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|UI")
+	FString UIKitCommonPackagePath;
+
+	/** @brief 归属通用 UI 目录的子文件夹白名单（如 Chrome/Controls/Composites/Attributes/Emotions/HUD/Status） */
+	UPROPERTY(config, EditAnywhere, Category = "Data|UI")
+	TArray<FName> UIKitCommonFolders;
+
 	/** @brief UI 主题数据资产（Phase 3：DA_CW_UITheme，取代 CWUITheme.h 静态常量） */
 	UPROPERTY(config, EditAnywhere, Category = "Data|UI")
 	TSoftObjectPtr<UDataAsset> UITheme;
@@ -264,4 +272,7 @@ public:
 
 	/** @brief 取 2D 素材包根路径（保证非空，末尾无斜杠） */
 	FString GetUIKitRootPackagePath() const;
+
+	/** @brief 按素材子目录解析对应的 2D 素材包根路径（命中 UIKitCommonFolders 时返回 UIKitCommonPackagePath） */
+	FString GetUIKitPackageRootForFolder(FName Folder) const;
 };

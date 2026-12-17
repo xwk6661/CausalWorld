@@ -89,7 +89,7 @@ FString UCWUIKitSubsystem::MakePackagePath(FName AssetId, FName Folder)
 	// 素材包根路径由 UCWProjectSettings::UIKitRootPackagePath 提供（默认 /Game/UI/BlackRiver），
 	// 迁包 / 多内容包并存时只改配置，不再改 C++。
 	// UCWProjectSettings::Get() 返回 CDO，永远非空
-	const FString Root = UCWProjectSettings::Get()->GetUIKitRootPackagePath();
+	const FString Root = UCWProjectSettings::Get()->GetUIKitPackageRootForFolder(Folder);
 	return FString::Printf(TEXT("%s/%s/%s"), *Root, *Folder.ToString(), *AssetId.ToString());
 }
 

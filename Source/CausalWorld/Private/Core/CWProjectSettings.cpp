@@ -206,6 +206,24 @@ FString UCWProjectSettings::GetUIKitRootPackagePath() const
 	return Root;
 }
 
+FString UCWProjectSettings::GetUIKitPackageRootForFolder(FName Folder) const
+{
+	if (!Folder.IsNone() && !UIKitCommonPackagePath.IsEmpty() && UIKitCommonFolders.Contains(Folder))
+	{
+		FString CommonRoot = UIKitCommonPackagePath;
+		CommonRoot.TrimEndInline();
+		while (CommonRoot.EndsWith(TEXT("/")))
+		{
+			CommonRoot.LeftChopInline(1);
+		}
+		if (!CommonRoot.IsEmpty())
+		{
+			return CommonRoot;
+		}
+	}
+	return GetUIKitRootPackagePath();
+}
+
 const UCWInteractableVisualDataAsset* UCWProjectSettings::ResolveInteractableVisual() const
 {
 	if (InteractableVisualRegistry.IsNull())

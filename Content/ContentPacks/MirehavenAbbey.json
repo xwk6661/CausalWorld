@@ -6,7 +6,7 @@
   "Ground": {
     "Center": [644, 0, -25],
     "Extent": [1380, 920],
-    "Material": "/Game/Materials/MI_Abbey_StoneFloor.MI_Abbey_StoneFloor"
+    "Material": "/Game/Materials/Instances/Abbey/MI_Abbey_StoneFloor.MI_Abbey_StoneFloor"
   },
   "StartingCoins": 60,
   "CrisisSeconds": 300.0,
