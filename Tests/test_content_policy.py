@@ -28,3 +28,10 @@ def test_content_policy_rejects_bulk_third_party_and_duplicates(tmp_path: Path) 
     assert "unexpected non-asset file" in errors
     assert "asset outside allowed section" in errors
     assert "asset missing class prefix" not in errors
+
+
+def test_content_policy_ignores_engine_generated_dirs(tmp_path: Path) -> None:
+    content = tmp_path / "Content"
+    (content / "Collections").mkdir(parents=True)
+    (content / "Developers" / "User" / "Collections").mkdir(parents=True)
+    assert policy.audit(content) == []

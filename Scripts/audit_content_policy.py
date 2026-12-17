@@ -17,6 +17,7 @@
 4. Content 内只允许三类非 uasset 源数据：Data/ContentPacks/*.json、Data/SceneDefs/*.json、
    Data/Narrative/*.csv；
 5. 禁止空目录；禁止未登记的第三方整包目录（_ThirdParty）；禁止导入临时文件残留；
+   UE 启动时自动生成且不含资产的 Content/Collections、Content/Developers 不参与校验；
 6. 按需导入：新增资产必须被配置/C++/数据表/其他资产实际引用，禁止一次性整包导入未用资源。
 """
 
@@ -87,6 +88,9 @@ NON_ASSET_ALLOWED = (
 # 已登记的第三方整包来源（目录名 -> 允许用途）。当前项目不保留整包第三方内容。
 THIRD_PARTY_ORIGINS: dict[str, str] = {}
 
+# UE 编辑器/运行时启动时自动生成的空目录（个人收藏夹等），不属于项目资产布局。
+IGNORED_ENGINE_DIRS = frozenset({"Collections", "Developers"})
+
 
 def audit(content_dir: Path = CONTENT) -> list[str]:
     errors: list[str] = []
@@ -98,6 +102,8 @@ def audit(content_dir: Path = CONTENT) -> list[str]:
         rel = path.relative_to(content_dir).as_posix()
         parts = rel.split("/")
         top = parts[0]
+        if top in IGNORED_ENGINE_DIRS:
+            continue
         if path.is_dir():
             if not any(path.iterdir()):
                 errors.append(f"empty directory: Content/{rel}")
