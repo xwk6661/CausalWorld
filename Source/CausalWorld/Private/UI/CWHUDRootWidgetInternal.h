@@ -12,10 +12,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Components/Widget.h"
+#include "GameFramework/PlayerController.h"
 
 namespace CWHUDRootWidgetInternal
 {
@@ -80,5 +82,24 @@ namespace CWHUDRootWidgetInternal
 		{
 			Image->SetColorAndOpacity(Color);
 		}
+	}
+
+	/**
+	 * @brief 将 3D 世界坐标投影到 UMG CanvasPanel 逻辑坐标系（已自动完成 DPI 缩放换算）
+	 *
+	 * 修复直接使用 APlayerController::ProjectWorldLocationToScreen 返回物理视口像素、
+	 * 导致 720p/非 1.0 DPI 下头顶 Bark / 交互提示 / 锁定准星严重偏左上的坐标系错位问题。
+	 */
+	inline bool ProjectWorldToHUDCanvas(
+		APlayerController* PC,
+		const FVector& WorldLocation,
+		FVector2D& OutCanvasPos)
+	{
+		if (!PC)
+		{
+			return false;
+		}
+		return UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(
+			PC, WorldLocation, OutCanvasPos, /*bPlayerViewportRelative=*/false);
 	}
 }

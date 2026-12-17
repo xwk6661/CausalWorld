@@ -696,10 +696,12 @@ private:
 	bool bDialogueScrollUpHovered = false;
 	bool bDialogueScrollDownHovered = false;
 
-	// 打字机逐字呈现与对话日志审阅状态
+	// 打字机逐字呈现与对话日志审阅状态（小数预算累加 + 标点微停顿）
 	FString DialogueTypewriterFullText;
 	int32 DialogueTypewriterVisibleCount = 0;
 	double DialogueTypewriterLastTickTime = 0.0;
+	float DialogueTypewriterCharBudget = 0.0f;
+	float DialogueTypewriterPauseTimer = 0.0f;
 	bool bDialogueTypewriterComplete = true;
 	FBox2D DialogueSpeechBoxRect;
 	bool bShowDialogueHistory = false;
@@ -713,6 +715,8 @@ private:
 	void SkipDialogueTypewriter()
 	{
 		DialogueTypewriterVisibleCount = DialogueTypewriterFullText.Len();
+		DialogueTypewriterCharBudget = 0.0f;
+		DialogueTypewriterPauseTimer = 0.0f;
 		bDialogueTypewriterComplete = true;
 	}
 

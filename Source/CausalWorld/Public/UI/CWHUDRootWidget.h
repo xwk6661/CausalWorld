@@ -149,7 +149,7 @@ private:
 	// ---- 刷新 ----
 	void RefreshCompass(ACWHUD* HUD, float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc, float S);
 	void RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
-	void RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
+	void RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S, float DeltaSeconds = 0.016f);
 	void RefreshLooting(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
 	void RefreshPickpocketing(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
 	void RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);

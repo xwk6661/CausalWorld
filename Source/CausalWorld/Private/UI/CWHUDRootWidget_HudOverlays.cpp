@@ -415,7 +415,7 @@ void UCWHUDRootWidget::RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
 	RefreshNotifications(HUD, ViewW, S, DeltaSeconds);
 	RefreshControlsHelp(HUD, ViewH, S);
 	RefreshQuestLog(HUD, ViewW, ViewH, bQuestLogOpen, bQuestLogUMGActive, S);
-	RefreshDialogue(HUD, ViewW, ViewH, bDialogueOpen, bDialogueUMGActive, S);
+	RefreshDialogue(HUD, ViewW, ViewH, bDialogueOpen, bDialogueUMGActive, S, DeltaSeconds);
 	RefreshLooting(HUD, ViewW, ViewH, bLootingOpen, bLootingUMGActive, S);
 	RefreshPickpocketing(HUD, ViewW, ViewH, bPickpocketOpen, bPickpocketUMGActive, S);
 	RefreshPauseMenu(HUD, ViewW, ViewH, bPauseOpen, bPauseUMGActive, S);
@@ -837,7 +837,7 @@ void UCWHUDRootWidget::RefreshPrompt(ACWHUD* HUD, float CenterX, float CenterY, 
 	}
 
 	FVector2D ScreenPos(CenterX, CenterY - 60.0f * S);
-	bProjected = PC && PC->ProjectWorldLocationToScreen(Anchor, ScreenPos, true);
+	bProjected = PC && ProjectWorldToHUDCanvas(PC, Anchor, ScreenPos);
 	float X = bProjected ? ScreenPos.X : CenterX;
 	float Y = bProjected ? ScreenPos.Y : (CenterY - 40.0f * S);
 	X = FMath::Clamp(X, 200.0f * S, ViewW - 200.0f * S);

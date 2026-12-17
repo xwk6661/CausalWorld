@@ -355,10 +355,10 @@ TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 				C.ChoiceID = AnchorChoiceID;
 				C.RequiredStatName = Anchor.RequiredSkillName;
 				C.RequiredMinStatValue = Anchor.SkillCheckDC;
+				C.SkillCheckDC = Anchor.SkillCheckDC;
 				C.bOneShot = Anchor.bOneShot;
-				C.ChoiceText = (!Anchor.RequiredSkillName.IsNone() && Anchor.SkillCheckDC > 0)
-					? FText::FromString(FString::Printf(TEXT("[%s %d] %s"), *Anchor.RequiredSkillName.ToString(), Anchor.SkillCheckDC, *Anchor.PlayerOptionLabel))
-					: FText::FromString(Anchor.PlayerOptionLabel);
+				// 技能检定信息统一交由 UI 右侧中文徽章呈现，避免正文头部出现英文前缀
+				C.ChoiceText = FText::FromString(Anchor.PlayerOptionLabel);
 				Result.Add(C);
 			}
 		}
@@ -412,16 +412,10 @@ TArray<FCWDialogueChoice> UCWDialogueSession::GetAvailableChoices() const
 			C.ChoiceID = FName(*FString::Printf(TEXT("Hook_%s"), *Hook.HookID.ToString()));
 			C.RequiredStatName = Hook.RequiredSkillName;
 			C.RequiredMinStatValue = 0; // 允许玩家尝试检定并由 ExecuteHookSelection 判定成败
+			C.SkillCheckDC = Hook.SkillCheckDC;
 			C.bOneShot = Hook.bOneShot;
-			if (!Hook.RequiredSkillName.IsNone() && Hook.SkillCheckDC > 0)
-			{
-				C.ChoiceText = FText::FromString(FString::Printf(TEXT("[%s >= %d] %s"),
-					*Hook.RequiredSkillName.ToString(), Hook.SkillCheckDC, *Hook.PlayerOptionLabel.ToString()));
-			}
-			else
-			{
-				C.ChoiceText = Hook.PlayerOptionLabel;
-			}
+			// 技能检定与难度统一交由 UI 右侧中文胶囊呈现，正文保持干净可读
+			C.ChoiceText = Hook.PlayerOptionLabel;
 
 			const int32 HookBaseCoins = CWDialogueHelper::ResolveHookBaseCoinCost(Reg, NPCID, Hook.HookID);
 			if (HookBaseCoins > 0)

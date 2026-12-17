@@ -637,17 +637,18 @@ FString UCWQuestArbiterService::BuildQuestArbiterSystemPrompt() const
 		TEXT("%s\n"
 			"Output ONLY valid SchemaVersion=2 JSON:\n"
 			"{\"SchemaVersion\":2,\"QuestID\":\"<ID>\",\"QuestEpoch\":<int>,\"SnapshotSeqID\":<int>,"
-			"\"Actions\":[{\"ActionType\":\"AddDynamicObjective\",\"ObjectiveID\":\"<ID>\",\"LogSummary\":\"<text>\","
+			"\"Actions\":[{\"ActionType\":\"AddDynamicObjective\",\"ObjectiveID\":\"<ID>\",\"LogSummary\":\"<简体中文目标摘要>\","
 			"\"JumpablePolicy\":\"Partial\",\"CompletionPredicateGroups\":[{\"Predicates\":[{\"Op\":\"GlobalFactPresent\",\"TagOrKey\":\"Fact.X\"}]}],"
 			"\"InvalidationPredicateGroups\":[],\"InteractionHooks\":[{\"HookID\":\"<ID>\",\"QuestID\":\"<QID>\",\"TargetNPCOrPropID\":\"<AliveID>\","
-			"\"PlayerOptionLabel\":\"<Option>\",\"OnSelectEffectPredicate\":{\"Op\":\"GlobalFactPresent\",\"TagOrKey\":\"Fact.X\"},"
+			"\"PlayerOptionLabel\":\"<简体中文玩家对话选项>\",\"ImmediateNPCReaction\":\"<简体中文NPC即时回应>\",\"OnSelectEffectPredicate\":{\"Op\":\"GlobalFactPresent\",\"TagOrKey\":\"Fact.X\"},"
 			"\"InvalidationPredicateGroups\":[{\"Predicates\":[{\"Op\":\"EntityDead\",\"SubjectID\":\"<AliveID>\"}]}]}]}],"
 			"\"CrossQuestSignals\":[],\"VisibilityHooks\":[],\"FactsToCommit\":[]}\n"
 			"Hard Rules:\n"
 			"1. NEVER touch Forbidden objectives (no SkipObjective/InvalidateObjective on Forbidden).\n"
 			"2. NEVER write IsolatedNPCBeliefs or Belief.* keys (use VisibilityHooks only for exposure).\n"
 			"3. NEVER attach InteractionHooks to dead NPCs or non-existent props.\n"
-			"4. Use ONLY the 13 closed ECWPredicateOp values and obey Quest HardInvariants."),
+			"4. Use ONLY the 13 closed ECWPredicateOp values and obey Quest HardInvariants.\n"
+			"5. LANGUAGE RULE (STRICT): All player-facing text fields (\"LogSummary\", \"PlayerOptionLabel\", \"ImmediateNPCReaction\", \"ReasonOrSummary\") MUST be written in natural Simplified Chinese (简体中文). NEVER output English sentences for player-facing options or dialogue; keep only JSON keys, entity IDs, and PredicateOp names in English."),
 		*RoleBrief);
 }
 

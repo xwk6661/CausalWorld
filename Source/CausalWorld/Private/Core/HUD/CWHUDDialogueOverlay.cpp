@@ -363,6 +363,8 @@ void UCWHUDDialogueOverlay::OpenDialogue(ACWHUD* HUD, ACWNPCCharacter* InNPC)
 	HUD->DialogueTypewriterFullText.Empty();
 	HUD->DialogueTypewriterVisibleCount = 0;
 	HUD->DialogueTypewriterLastTickTime = FPlatformTime::Seconds();
+	HUD->DialogueTypewriterCharBudget = 0.0f;
+	HUD->DialogueTypewriterPauseTimer = 0.0f;
 	HUD->bDialogueTypewriterComplete = true;
 	HUD->bShowDialogueHistory = false;
 	HUD->DialogueHistoryScrollOffset = 0;
@@ -444,6 +446,8 @@ void UCWHUDDialogueOverlay::OpenInteractableDialogue(ACWHUD* HUD, ACWInteractabl
 	HUD->DialogueTypewriterFullText.Empty();
 	HUD->DialogueTypewriterVisibleCount = 0;
 	HUD->DialogueTypewriterLastTickTime = FPlatformTime::Seconds();
+	HUD->DialogueTypewriterCharBudget = 0.0f;
+	HUD->DialogueTypewriterPauseTimer = 0.0f;
 	HUD->bDialogueTypewriterComplete = true;
 	HUD->bShowDialogueHistory = false;
 	HUD->DialogueHistoryScrollOffset = 0;
@@ -487,6 +491,9 @@ void UCWHUDDialogueOverlay::CloseDialogue(ACWHUD* HUD)
 	HUD->bIsDialogueActive = false;
 	HUD->bShowDialogueHistory = false;
 	HUD->DialogueTypewriterFullText.Empty();
+	HUD->DialogueTypewriterVisibleCount = 0;
+	HUD->DialogueTypewriterCharBudget = 0.0f;
+	HUD->DialogueTypewriterPauseTimer = 0.0f;
 	HUD->bDialogueTypewriterComplete = true;
 	if (HUD->CurrentDialogueNPC)
 	{

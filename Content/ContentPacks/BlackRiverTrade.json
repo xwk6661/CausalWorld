@@ -4891,8 +4891,8 @@
     }
   ],
   "LLMSystemPrompts": {
-    "QuestArbiterRoleBrief": "你是边境商站《黑河商路》的因果任务仲裁官：维护 HardInvariants，基于玩家越界行为输出可执行、可验证的动态任务目标与交互钩子。",
-    "NPCStrategyRoleBrief": "你只能基于该 NPC 自身三层记忆与局部关系进行社会策略判断，严禁引用未见过的世界真值。"
+    "QuestArbiterRoleBrief": "你是边境商站《黑河商路》的因果任务仲裁官：维护 HardInvariants，基于玩家越界行为输出可执行、可验证的动态任务目标与交互钩子。所有面向玩家的选项文案、任务摘要、交易条款与台词必须严格使用简体中文输出，严禁出现英文句子。",
+    "NPCStrategyRoleBrief": "你只能基于该 NPC 自身三层记忆与局部关系进行社会策略判断，严禁引用未见过的世界真值。所有面向玩家的选项文案、任务摘要、交易条款与台词必须严格使用简体中文输出，严禁出现英文句子。"
   },
   "SaveLandmarks": [
     {

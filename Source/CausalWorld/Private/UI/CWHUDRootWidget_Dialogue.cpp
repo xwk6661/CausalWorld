@@ -37,9 +37,237 @@
 #include "Simulation/CWSpecialStatsComponent.h"
 #include "Simulation/CWWorldState.h"
 #include "UI/CWUIKitMap.h"
+#include "HAL/IConsoleManager.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 
 using namespace CWHUDRootWidgetInternal;
+
+namespace CWDialogueUIHelper
+{
+	static TAutoConsoleVariable<float> CVarDialogueTypewriterSpeed(
+		TEXT("cw.UI.TypewriterSpeed"),
+		1.0f,
+		TEXT("对话打字机速度倍率（0 = 瞬间全文显示，1.0 = 舒适默认韵律，1.5+ = 快速）"),
+		ECVF_Default);
+
+	static bool IsStrongSentencePunctuation(TCHAR Ch)
+	{
+		return Ch == TEXT('。') || Ch == TEXT('！') || Ch == TEXT('？') || Ch == TEXT('…')
+			|| Ch == TEXT('.') || Ch == TEXT('!') || Ch == TEXT('?');
+	}
+
+	static bool IsSoftPausePunctuation(TCHAR Ch)
+	{
+		return Ch == TEXT('，') || Ch == TEXT('、') || Ch == TEXT('；') || Ch == TEXT('：')
+			|| Ch == TEXT('—') || Ch == TEXT(',') || Ch == TEXT(';') || Ch == TEXT(':');
+	}
+
+	struct FChoiceVisualTheme
+	{
+		bool bShowAccent = false;
+		FLinearColor AccentColor = CWUITheme::GoldTitle;
+		FLinearColor ButtonBgTint = FLinearColor(1.0f, 1.0f, 1.0f, 1.0f);
+		FLinearColor HotkeyBgTint = FLinearColor(0.10f, 0.13f, 0.19f, 1.0f);
+		FLinearColor HotkeyTextColor = CWUITheme::GoldTitle;
+		FLinearColor BodyTextColor = FLinearColor(0.95f, 0.96f, 0.98f, 1.0f);
+		FString TagLabel;
+		FLinearColor TagBgColor = CWUITheme::ObsidianPanelBg;
+		FLinearColor TagTextColor = FLinearColor(0.65f, 0.72f, 0.80f, 1.0f);
+	};
+
+	static FChoiceVisualTheme ResolveChoiceVisualTheme(
+		const FCWDialogueChoice& Choice,
+		bool bSceneMode,
+		const FString& SceneCustomTag,
+		bool bVisitedTopic,
+		int32 Tier,
+		int32 PlayerCoins,
+		ACWHUD* HUD)
+	{
+		FChoiceVisualTheme Theme;
+		const bool bCanAfford = (Choice.EffectiveCoinCost <= 0) || (PlayerCoins >= Choice.EffectiveCoinCost);
+
+		if (bSceneMode)
+		{
+			if (!SceneCustomTag.IsEmpty())
+			{
+				Theme.TagLabel = SceneCustomTag;
+				const FString TagOpenContainer = UCWContentRegistrySubsystem::ResolveMetadataString(
+					HUD, FName(TEXT("HUD.Dialogue.Tag.OpenContainer")), TEXT("Container"));
+				const FString TagBurn = UCWContentRegistrySubsystem::ResolveMetadataString(
+					HUD, FName(TEXT("HUD.Dialogue.Tag.Burn")), TEXT("DestroyEvidence"));
+				if (SceneCustomTag == TagOpenContainer)
+				{
+					Theme.bShowAccent = true;
+					Theme.AccentColor = FLinearColor(1.0f, 0.84f, 0.28f, 1.0f);
+					Theme.ButtonBgTint = FLinearColor(1.08f, 1.02f, 0.88f, 1.0f);
+					Theme.TagBgColor = FLinearColor(0.24f, 0.19f, 0.06f, 0.95f);
+					Theme.TagTextColor = FLinearColor(1.0f, 0.88f, 0.36f, 1.0f);
+				}
+				else if (SceneCustomTag == TagBurn)
+				{
+					Theme.bShowAccent = true;
+					Theme.AccentColor = FLinearColor(0.96f, 0.38f, 0.22f, 1.0f);
+					Theme.ButtonBgTint = FLinearColor(1.12f, 0.88f, 0.84f, 1.0f);
+					Theme.TagBgColor = FLinearColor(0.28f, 0.08f, 0.05f, 0.95f);
+					Theme.TagTextColor = FLinearColor(1.0f, 0.54f, 0.34f, 1.0f);
+				}
+				else
+				{
+					Theme.bShowAccent = true;
+					Theme.AccentColor = FLinearColor(0.32f, 0.88f, 0.96f, 1.0f);
+					Theme.ButtonBgTint = FLinearColor(0.90f, 1.02f, 1.08f, 1.0f);
+					Theme.TagBgColor = FLinearColor(0.06f, 0.19f, 0.24f, 0.95f);
+					Theme.TagTextColor = FLinearColor(0.45f, 0.94f, 1.0f, 1.0f);
+				}
+			}
+			return Theme;
+		}
+
+		if (Choice.bIsExit)
+		{
+			Theme.bShowAccent = false;
+			Theme.ButtonBgTint = FLinearColor(0.84f, 0.86f, 0.90f, 0.88f);
+			Theme.HotkeyBgTint = FLinearColor(0.08f, 0.10f, 0.14f, 0.90f);
+			Theme.HotkeyTextColor = FLinearColor(0.65f, 0.70f, 0.78f, 1.0f);
+			Theme.BodyTextColor = FLinearColor(0.72f, 0.76f, 0.84f, 1.0f);
+			return Theme;
+		}
+
+		const FString ChoiceStr = Choice.ChoiceID.ToString();
+		const bool bHasSkillCheck = !Choice.RequiredStatName.IsNone() && (Choice.SkillCheckDC > 0 || Choice.RequiredMinStatValue > 0);
+		const FString SkillCN = CWDialogueLocalization::ResolveSkillDisplayName(Choice.RequiredStatName);
+		const int32 CheckTargetVal = (Choice.SkillCheckDC > 0) ? Choice.SkillCheckDC : Choice.RequiredMinStatValue;
+
+		// 1. 技能检定 / 博弈行动（优先以琥珀金区分，附带中文技能与 DC）
+		if (bHasSkillCheck || Choice.Channel == ECWInteractionChannel::Channel2_AttributeCheck)
+		{
+			Theme.bShowAccent = true;
+			Theme.AccentColor = FLinearColor(0.95f, 0.72f, 0.26f, 1.0f);
+			Theme.ButtonBgTint = bCanAfford ? FLinearColor(1.10f, 1.02f, 0.86f, 1.0f) : FLinearColor(0.96f, 0.82f, 0.82f, 0.92f);
+			Theme.HotkeyBgTint = FLinearColor(0.24f, 0.18f, 0.06f, 1.0f);
+			Theme.HotkeyTextColor = FLinearColor(1.0f, 0.84f, 0.36f, 1.0f);
+			Theme.BodyTextColor = bCanAfford ? FLinearColor(0.99f, 0.95f, 0.84f, 1.0f) : FLinearColor(0.72f, 0.66f, 0.66f, 0.92f);
+			if (!bCanAfford)
+			{
+				Theme.TagLabel = FString::Printf(TEXT("银币不足 (%d)"), Choice.EffectiveCoinCost);
+				Theme.TagBgColor = FLinearColor(0.30f, 0.08f, 0.08f, 0.95f);
+				Theme.TagTextColor = FLinearColor(1.0f, 0.48f, 0.44f, 1.0f);
+			}
+			else if (!SkillCN.IsEmpty() && CheckTargetVal > 0)
+			{
+				Theme.TagLabel = FString::Printf(TEXT("%s %d"), *SkillCN, CheckTargetVal);
+				Theme.TagBgColor = FLinearColor(0.26f, 0.18f, 0.05f, 0.95f);
+				Theme.TagTextColor = FLinearColor(1.0f, 0.82f, 0.34f, 1.0f);
+			}
+			else
+			{
+				Theme.TagLabel = TEXT("直接行动");
+				Theme.TagBgColor = FLinearColor(0.24f, 0.17f, 0.06f, 0.95f);
+				Theme.TagTextColor = FLinearColor(0.96f, 0.78f, 0.32f, 1.0f);
+			}
+		}
+		// 2. 动态任务推进钩子（青金色，清晰标出剧情关键节点）
+		else if (ChoiceStr.StartsWith(TEXT("Hook_")))
+		{
+			Theme.bShowAccent = true;
+			Theme.AccentColor = FLinearColor(0.24f, 0.90f, 0.78f, 1.0f);
+			Theme.ButtonBgTint = FLinearColor(0.88f, 1.06f, 1.04f, 1.0f);
+			Theme.HotkeyBgTint = FLinearColor(0.06f, 0.22f, 0.20f, 1.0f);
+			Theme.HotkeyTextColor = FLinearColor(0.42f, 0.98f, 0.88f, 1.0f);
+			Theme.BodyTextColor = FLinearColor(0.98f, 0.95f, 0.80f, 1.0f);
+			Theme.TagLabel = TEXT("关键推进");
+			Theme.TagBgColor = FLinearColor(0.05f, 0.22f, 0.20f, 0.95f);
+			Theme.TagTextColor = FLinearColor(0.42f, 0.96f, 0.86f, 1.0f);
+		}
+		// 3. 交易 / 社会条款回应（亮金）
+		else if (ChoiceStr.StartsWith(TEXT("Dyn_DealTerms_")) || Choice.EffectiveCoinCost > 0)
+		{
+			Theme.bShowAccent = true;
+			Theme.AccentColor = bCanAfford ? FLinearColor(0.96f, 0.82f, 0.32f, 1.0f) : FLinearColor(0.90f, 0.34f, 0.30f, 1.0f);
+			Theme.ButtonBgTint = bCanAfford ? FLinearColor(1.08f, 1.04f, 0.88f, 1.0f) : FLinearColor(0.96f, 0.84f, 0.84f, 0.90f);
+			Theme.HotkeyBgTint = FLinearColor(0.24f, 0.20f, 0.06f, 1.0f);
+			Theme.BodyTextColor = bCanAfford ? FLinearColor(0.98f, 0.94f, 0.80f, 1.0f) : FLinearColor(0.70f, 0.64f, 0.64f, 0.90f);
+			if (Choice.EffectiveCoinCost > 0)
+			{
+				Theme.TagLabel = bCanAfford
+					? FString::Printf(TEXT("交易 %d 银币"), Choice.EffectiveCoinCost)
+					: FString::Printf(TEXT("银币不足 (%d)"), Choice.EffectiveCoinCost);
+			}
+			else
+			{
+				Theme.TagLabel = TEXT("达成交易");
+			}
+			Theme.TagBgColor = bCanAfford ? FLinearColor(0.24f, 0.20f, 0.06f, 0.95f) : FLinearColor(0.30f, 0.08f, 0.08f, 0.95f);
+			Theme.TagTextColor = bCanAfford ? FLinearColor(1.0f, 0.88f, 0.38f, 1.0f) : FLinearColor(1.0f, 0.48f, 0.44f, 1.0f);
+		}
+		// 4. 出示物证（翡翠绿）
+		else if (ChoiceStr.StartsWith(TEXT("Dyn_Present_")))
+		{
+			Theme.bShowAccent = true;
+			Theme.AccentColor = FLinearColor(0.32f, 0.86f, 0.56f, 1.0f);
+			Theme.ButtonBgTint = FLinearColor(0.90f, 1.06f, 0.94f, 1.0f);
+			Theme.HotkeyBgTint = FLinearColor(0.06f, 0.22f, 0.12f, 1.0f);
+			Theme.HotkeyTextColor = FLinearColor(0.48f, 0.96f, 0.68f, 1.0f);
+			Theme.TagLabel = TEXT("出示物证");
+			Theme.TagBgColor = FLinearColor(0.06f, 0.22f, 0.12f, 0.95f);
+			Theme.TagTextColor = FLinearColor(0.46f, 0.94f, 0.66f, 1.0f);
+		}
+		// 5. 当面质询 / 指证线索（烈焰橙红）
+		else if (ChoiceStr.StartsWith(TEXT("Dyn_Claim_")))
+		{
+			Theme.bShowAccent = true;
+			Theme.AccentColor = FLinearColor(0.95f, 0.46f, 0.28f, 1.0f);
+			Theme.ButtonBgTint = FLinearColor(1.10f, 0.92f, 0.88f, 1.0f);
+			Theme.HotkeyBgTint = FLinearColor(0.28f, 0.10f, 0.06f, 1.0f);
+			Theme.HotkeyTextColor = FLinearColor(1.0f, 0.62f, 0.42f, 1.0f);
+			Theme.TagLabel = TEXT("当面质询");
+			Theme.TagBgColor = FLinearColor(0.28f, 0.10f, 0.06f, 0.95f);
+			Theme.TagTextColor = FLinearColor(1.0f, 0.62f, 0.42f, 1.0f);
+		}
+		// 6. 关键叙事锚点（蔚蓝）
+		else if (ChoiceStr.StartsWith(TEXT("Anchor_")))
+		{
+			Theme.bShowAccent = true;
+			Theme.AccentColor = FLinearColor(0.38f, 0.68f, 0.96f, 1.0f);
+			Theme.ButtonBgTint = FLinearColor(0.92f, 0.98f, 1.10f, 1.0f);
+			Theme.HotkeyBgTint = FLinearColor(0.08f, 0.15f, 0.26f, 1.0f);
+			Theme.HotkeyTextColor = FLinearColor(0.56f, 0.80f, 1.0f, 1.0f);
+			Theme.BodyTextColor = FLinearColor(0.92f, 0.96f, 1.0f, 1.0f);
+			Theme.TagLabel = TEXT("关键线索");
+			Theme.TagBgColor = FLinearColor(0.08f, 0.16f, 0.28f, 0.95f);
+			Theme.TagTextColor = FLinearColor(0.56f, 0.82f, 1.0f, 1.0f);
+		}
+		// 7. 直接行动（无属性检定）
+		else if (ChoiceStr.StartsWith(TEXT("Dyn_Action_")))
+		{
+			Theme.bShowAccent = true;
+			Theme.AccentColor = FLinearColor(0.92f, 0.70f, 0.30f, 1.0f);
+			Theme.TagLabel = TEXT("直接行动");
+			Theme.TagBgColor = FLinearColor(0.22f, 0.16f, 0.06f, 0.95f);
+			Theme.TagTextColor = FLinearColor(0.96f, 0.78f, 0.36f, 1.0f);
+		}
+		// 8. 已谈过 / 常规探询（视觉降权）
+		else if (bVisitedTopic || Tier >= 2)
+		{
+			Theme.bShowAccent = false;
+			Theme.ButtonBgTint = FLinearColor(0.86f, 0.88f, 0.92f, 0.90f);
+			Theme.HotkeyBgTint = FLinearColor(0.08f, 0.10f, 0.14f, 0.92f);
+			Theme.HotkeyTextColor = FLinearColor(0.62f, 0.68f, 0.78f, 1.0f);
+			Theme.BodyTextColor = bVisitedTopic
+				? FLinearColor(0.58f, 0.64f, 0.74f, 0.95f)
+				: FLinearColor(0.76f, 0.81f, 0.88f, 1.0f);
+			if (bVisitedTopic)
+			{
+				Theme.TagLabel = TEXT("曾经谈过");
+				Theme.TagBgColor = FLinearColor(0.10f, 0.12f, 0.16f, 0.90f);
+				Theme.TagTextColor = FLinearColor(0.56f, 0.64f, 0.76f, 1.0f);
+			}
+		}
+
+		return Theme;
+	}
+}
 void UCWHUDRootWidget::BuildDialogue()
 {
 	auto AddFill = [this](UCanvasPanel* Parent, UWidget* Child)
@@ -348,7 +576,7 @@ void UCWHUDRootWidget::BuildDialogue()
 	}
 }
 void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
-	bool bOpen, bool bUMGActive, float S)
+	bool bOpen, bool bUMGActive, float S, float DeltaSeconds)
 {
 	if (!HUD || !DialoguePanel || !DialogueContentPanel)
 	{
@@ -654,32 +882,79 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 	}
 	SetImageTint(DialogueSpeechAccent, AccentBarCol);
 
+	const float TypewriterSpeedMul = FMath::Max(0.0f, CWDialogueUIHelper::CVarDialogueTypewriterSpeed.GetValueOnGameThread());
 	if (BodyText != HUD->DialogueTypewriterFullText)
 	{
 		HUD->DialogueTypewriterFullText = BodyText;
-		HUD->DialogueTypewriterVisibleCount = 0;
+		HUD->DialogueTypewriterVisibleCount = (TypewriterSpeedMul <= 0.01f) ? BodyText.Len() : 0;
 		HUD->DialogueTypewriterLastTickTime = FPlatformTime::Seconds();
-		HUD->bDialogueTypewriterComplete = BodyText.IsEmpty();
+		HUD->DialogueTypewriterCharBudget = 0.0f;
+		HUD->DialogueTypewriterPauseTimer = 0.0f;
+		HUD->bDialogueTypewriterComplete = BodyText.IsEmpty() || (TypewriterSpeedMul <= 0.01f);
 	}
 	else if (!HUD->bDialogueTypewriterComplete)
 	{
-		const double NowSec = FPlatformTime::Seconds();
-		const int32 StepChars = FMath::FloorToInt((NowSec - HUD->DialogueTypewriterLastTickTime) * 48.0);
-		if (StepChars > 0)
+		if (TypewriterSpeedMul <= 0.01f)
 		{
-			HUD->DialogueTypewriterVisibleCount = FMath::Min(
-				BodyText.Len(), HUD->DialogueTypewriterVisibleCount + StepChars);
-			HUD->DialogueTypewriterLastTickTime = NowSec;
-			if (HUD->DialogueTypewriterVisibleCount >= BodyText.Len())
+			HUD->SkipDialogueTypewriter();
+		}
+		else
+		{
+			const float SafeDt = FMath::Clamp(DeltaSeconds, 0.0f, 0.1f);
+			if (HUD->DialogueTypewriterPauseTimer > 0.0f)
 			{
-				HUD->bDialogueTypewriterComplete = true;
+				HUD->DialogueTypewriterPauseTimer = FMath::Max(0.0f, HUD->DialogueTypewriterPauseTimer - SafeDt);
+			}
+			else
+			{
+				const TCHAR NextCh = BodyText.IsValidIndex(HUD->DialogueTypewriterVisibleCount)
+					? BodyText[HUD->DialogueTypewriterVisibleCount]
+					: TEXT(' ');
+				// 中文信息密度高，默认 34 字/秒；ASCII 字母/数字 58 字符/秒，保留小数余数消除 60fps 抖动
+				const float BaseRate = (NextCh <= 0x007F) ? 58.0f : 34.0f;
+				HUD->DialogueTypewriterCharBudget += SafeDt * BaseRate * TypewriterSpeedMul;
+				const float PauseScale = 1.0f / FMath::Max(0.75f, TypewriterSpeedMul);
+
+				while (HUD->DialogueTypewriterCharBudget >= 1.0f &&
+					HUD->DialogueTypewriterVisibleCount < BodyText.Len())
+				{
+					const TCHAR RevealedCh = BodyText[HUD->DialogueTypewriterVisibleCount];
+					++HUD->DialogueTypewriterVisibleCount;
+					HUD->DialogueTypewriterCharBudget -= 1.0f;
+
+					const TCHAR PeekNext = BodyText.IsValidIndex(HUD->DialogueTypewriterVisibleCount)
+						? BodyText[HUD->DialogueTypewriterVisibleCount]
+						: 0;
+					if (RevealedCh == TEXT('\n'))
+					{
+						HUD->DialogueTypewriterPauseTimer = 0.20f * PauseScale;
+						break;
+					}
+					if (CWDialogueUIHelper::IsStrongSentencePunctuation(RevealedCh) &&
+						!CWDialogueUIHelper::IsStrongSentencePunctuation(PeekNext))
+					{
+						HUD->DialogueTypewriterPauseTimer = 0.16f * PauseScale;
+						break;
+					}
+					if (CWDialogueUIHelper::IsSoftPausePunctuation(RevealedCh))
+					{
+						HUD->DialogueTypewriterPauseTimer = 0.08f * PauseScale;
+						break;
+					}
+				}
+
+				if (HUD->DialogueTypewriterVisibleCount >= BodyText.Len())
+				{
+					HUD->bDialogueTypewriterComplete = true;
+				}
 			}
 		}
 	}
 
+	// 移除原 " ▌" 宽方块尾标，避免行尾临界处反复触发折行跳动
 	const FString RenderedBodyText = HUD->bDialogueTypewriterComplete
 		? BodyText
-		: (BodyText.Left(HUD->DialogueTypewriterVisibleCount) + TEXT(" ▌"));
+		: BodyText.Left(HUD->DialogueTypewriterVisibleCount);
 
 	float BodyStartY = 10.0f * S;
 	if (!NarrativeCue.IsEmpty())
@@ -770,6 +1045,18 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 	const float CardW = bNeedScrollBar ? (ContentW - ScrollBarW - 8.0f * S) : ContentW;
 	const int32 VisibleCount = FMath::Min(TotalChoices - HUD->DialogueScrollOffset, MaxVisible);
 
+	int32 PlayerCoins = 0;
+	if (UWorld* World = HUD->GetWorld())
+	{
+		if (const ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (GM->WorldState)
+			{
+				PlayerCoins = GM->WorldState->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")));
+			}
+		}
+	}
+
 	for (int32 SlotIndex = 0; SlotIndex < DialogueChoices.Num(); ++SlotIndex)
 	{
 		FDialogueChoiceWidgets& ChoiceWidgets = DialogueChoices[SlotIndex];
@@ -789,103 +1076,46 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 
 		const bool bVisitedTopic = VisitedFlags.IsValidIndex(ChoiceIndex) && VisitedFlags[ChoiceIndex];
 		const int32 Tier = ChoiceTiers.IsValidIndex(ChoiceIndex) ? ChoiceTiers[ChoiceIndex] : 1;
-		FLinearColor BaseTextCol = FLinearColor(0.95f, 0.96f, 0.98f);
-		if (!bSceneMode)
+		const FString SceneTag = (bSceneMode && CustomTags.IsValidIndex(ChoiceIndex)) ? CustomTags[ChoiceIndex] : FString();
+		const CWDialogueUIHelper::FChoiceVisualTheme Theme = CWDialogueUIHelper::ResolveChoiceVisualTheme(
+			Choice, bSceneMode, SceneTag, bVisitedTopic, Tier, PlayerCoins, HUD);
+
+		// 按选项语义类型区分卡片底色、左侧色条、快捷键徽章与右侧胶囊
+		ChoiceWidgets.Button->SetBackgroundColor(Theme.ButtonBgTint);
+		if (Theme.bShowAccent)
 		{
-			if (Tier == 0)
-			{
-				BaseTextCol = FLinearColor(0.98f, 0.90f, 0.62f);
-			}
-			else if (Tier == 2)
-			{
-				BaseTextCol = FLinearColor(0.68f, 0.74f, 0.84f);
-			}
-			else if (Tier >= 4)
-			{
-				BaseTextCol = FLinearColor(0.62f, 0.68f, 0.78f);
-			}
+			ChoiceWidgets.Accent->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			SetImageTint(ChoiceWidgets.Accent, Theme.AccentColor);
+			SetSlotPosSize(ChoiceWidgets.Accent, FVector2D(0.0f, 2.0f * S), FVector2D(4.0f * S, FMath::Max(8.0f * S, CardH - 4.0f * S)));
+		}
+		else
+		{
+			ChoiceWidgets.Accent->SetVisibility(ESlateVisibility::Collapsed);
 		}
 
-		SetSlotPosSize(ChoiceWidgets.Accent, FVector2D::ZeroVector, FVector2D(5.0f * S, CardH));
 		SetSlotPosSize(ChoiceWidgets.HotkeyBg,
 			FVector2D(10.0f * S, (CardH - 26.0f * S) * 0.5f),
 			FVector2D(32.0f * S, 26.0f * S));
+		SetImageTint(ChoiceWidgets.HotkeyBg, Theme.HotkeyBgTint);
 		SetSlotPosSize(ChoiceWidgets.HotkeyText,
 			FVector2D(10.0f * S, (CardH - 26.0f * S) * 0.5f),
 			FVector2D(32.0f * S, 26.0f * S));
 		ChoiceWidgets.HotkeyText->SetText(FText::FromString(FString::FromInt(SlotIndex + 1)));
 		SetFontSize(ChoiceWidgets.HotkeyText, 14.0f * S);
-		SetTextColor(ChoiceWidgets.HotkeyText, CWUITheme::GoldTitle);
-
-		FString TagStr;
-		FLinearColor TagCol = FLinearColor(0.65f, 0.72f, 0.80f);
-		if (bSceneMode && CustomTags.IsValidIndex(ChoiceIndex) && !CustomTags[ChoiceIndex].IsEmpty())
-		{
-			TagStr = CustomTags[ChoiceIndex];
-			const FString TagOpenContainer = UCWContentRegistrySubsystem::ResolveMetadataString(
-				HUD, FName(TEXT("HUD.Dialogue.Tag.OpenContainer")), TEXT("Container"));
-			const FString TagBurn = UCWContentRegistrySubsystem::ResolveMetadataString(
-				HUD, FName(TEXT("HUD.Dialogue.Tag.Burn")), TEXT("DestroyEvidence"));
-			if (TagStr == TagOpenContainer)
-			{
-				TagCol = FLinearColor(1.0f, 0.85f, 0.28f);
-			}
-			else if (TagStr == TagBurn)
-			{
-				TagCol = FLinearColor(1.0f, 0.45f, 0.22f);
-			}
-			else
-			{
-				TagCol = FLinearColor(0.35f, 0.92f, 1.0f);
-			}
-		}
-		else
-		{
-			const FString ChoiceStr = Choice.ChoiceID.ToString();
-			if (ChoiceStr.StartsWith(TEXT("Hook_")) || ChoiceStr.StartsWith(TEXT("Anchor_")))
-			{
-				TagStr = Choice.RequiredStatName.IsNone()
-					? (ChoiceStr.StartsWith(TEXT("Hook_")) ? TEXT("关键钩子") : TEXT("关键锚点"))
-					: FString::Printf(TEXT("[%s≥%d]"), *Choice.RequiredStatName.ToString(), Choice.RequiredMinStatValue);
-				TagCol = Choice.RequiredStatName.IsNone()
-					? FLinearColor(0.38f, 0.92f, 0.82f)
-					: FLinearColor(0.95f, 0.72f, 0.28f);
-			}
-			else if (ChoiceStr.StartsWith(TEXT("Dyn_Present_")))
-			{
-				TagStr = TEXT("出示物证");
-				TagCol = FLinearColor(0.42f, 0.88f, 0.62f);
-			}
-			else if (ChoiceStr.StartsWith(TEXT("Dyn_Claim_")))
-			{
-				TagStr = TEXT("质询线索");
-				TagCol = FLinearColor(0.95f, 0.56f, 0.34f);
-			}
-			else if (ChoiceStr.StartsWith(TEXT("Dyn_Action_")) || Choice.Channel == ECWInteractionChannel::Channel2_AttributeCheck)
-			{
-				TagStr = Choice.RequiredStatName.IsNone()
-					? TEXT("直接行动")
-					: FString::Printf(TEXT("[%s≥%d]"), *Choice.RequiredStatName.ToString(), Choice.RequiredMinStatValue);
-				TagCol = FLinearColor(0.95f, 0.72f, 0.28f);
-			}
-			else if (bVisitedTopic)
-			{
-				TagStr = TEXT("曾经谈过");
-				TagCol = FLinearColor(0.56f, 0.64f, 0.76f);
-			}
-		}
+		SetTextColor(ChoiceWidgets.HotkeyText, Theme.HotkeyTextColor);
 
 		float TagW = 0.0f;
-		if (!TagStr.IsEmpty())
+		if (!Theme.TagLabel.IsEmpty())
 		{
-			TagW = FMath::Max(76.0f * S, EstimateTextWidth(TagStr, 11.0f * S) + 18.0f * S);
+			TagW = FMath::Max(76.0f * S, EstimateTextWidth(Theme.TagLabel, 11.0f * S) + 20.0f * S);
 			ChoiceWidgets.TagPill->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			ChoiceWidgets.TagPill->SetBrushColor(Theme.TagBgColor);
 			ChoiceWidgets.TagPill->SetPadding(FMargin(8.0f * S, 2.0f * S));
 			SetSlotPosSize(ChoiceWidgets.TagPill,
 				FVector2D(-14.0f * S, (CardH - 24.0f * S) * 0.5f),
 				FVector2D(TagW, 24.0f * S));
-			ChoiceWidgets.TagText->SetText(FText::FromString(TagStr));
-			SetTextColor(ChoiceWidgets.TagText, TagCol);
+			ChoiceWidgets.TagText->SetText(FText::FromString(Theme.TagLabel));
+			SetTextColor(ChoiceWidgets.TagText, Theme.TagTextColor);
 			SetFontSize(ChoiceWidgets.TagText, 11.0f * S);
 		}
 		else
@@ -896,11 +1126,11 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		const float ChoiceTextW = FMath::Max(60.0f * S,
 			CardW - 54.0f * S - (TagW > 0.0f ? TagW + 18.0f * S : 14.0f * S));
 		ChoiceWidgets.ChoiceText->SetText(Choice.ChoiceText);
-		SetTextColor(ChoiceWidgets.ChoiceText, BaseTextCol);
-		SetFontSize(ChoiceWidgets.ChoiceText, 16.0f * S);
+		SetTextColor(ChoiceWidgets.ChoiceText, Theme.BodyTextColor);
+		SetFontSize(ChoiceWidgets.ChoiceText, 15.0f * S);
 		SetSlotPosSize(ChoiceWidgets.ChoiceText,
-			FVector2D(54.0f * S, (CardH - 26.0f * S) * 0.5f),
-			FVector2D(ChoiceTextW, 26.0f * S));
+			FVector2D(54.0f * S, (CardH - 24.0f * S) * 0.5f),
+			FVector2D(ChoiceTextW, 24.0f * S));
 	}
 
 	if (bNeedScrollBar && !bShowHistory)

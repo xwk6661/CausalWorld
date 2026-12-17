@@ -22,6 +22,9 @@
 #include "UI/CWUITheme.h"
 #include "Character/CWCharacter.h"
 #include "Character/CWNPCCharacter.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Interaction/CWInteractionComponent.h"
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWCombatTypes.h"
 #include "Combat/CWTargetingComponent.h"
@@ -804,7 +807,7 @@ void UCWHUDRootWidget::RefreshLockOn(ACWHUD* HUD, float S)
 
 	AActor* LockedActor = PlayerChar->TargetingComponent->GetLockedTarget();
 	FVector2D ScreenPos;
-	if (!LockedActor || !PC->ProjectWorldLocationToScreen(LockedActor->GetActorLocation() + FVector(0.0f, 0.0f, 40.0f), ScreenPos))
+	if (!LockedActor || !ProjectWorldToHUDCanvas(PC, LockedActor->GetActorLocation() + FVector(0.0f, 0.0f, 40.0f), ScreenPos))
 	{
 		LockOnCanvas->SetVisibility(ESlateVisibility::Collapsed);
 		return;
@@ -848,7 +851,7 @@ void UCWHUDRootWidget::RefreshFloatingDamage(ACWHUD* HUD, float S, float DeltaSe
 		FCWFloatingDamage& Damage = HUD->ActiveFloatingDamages[i];
 		const float Elapsed = 0.9f - Damage.RemainingLife;
 		FVector2D ScreenLoc;
-		if (!PC->ProjectWorldLocationToScreen(Damage.WorldLocation + FVector(0.0f, 0.0f, Elapsed * 45.0f), ScreenLoc))
+		if (!ProjectWorldToHUDCanvas(PC, Damage.WorldLocation + FVector(0.0f, 0.0f, Elapsed * 45.0f), ScreenLoc))
 		{
 			continue;
 		}
@@ -904,6 +907,14 @@ void UCWHUDRootWidget::RefreshOverheadBarks(
 		return;
 	}
 
+	const ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn());
+	const AActor* FocusedNPC = (PlayerChar && PlayerChar->InteractionComponent)
+		? static_cast<const AActor*>(PlayerChar->InteractionComponent->FocusedNPC)
+		: nullptr;
+	const FVector ViewOrigin = PC->PlayerCameraManager
+		? PC->PlayerCameraManager->GetCameraLocation()
+		: (PlayerChar ? PlayerChar->GetActorLocation() : FVector::ZeroVector);
+
 	TArray<FVector2D> PlacedPositions;
 	int32 Used = 0;
 	for (int32 i = HUD->ActiveOverheadBarks.Num() - 1; i >= 0 && Used < OverheadBarkWidgets.Num(); --i)
@@ -915,28 +926,48 @@ void UCWHUDRootWidget::RefreshOverheadBarks(
 			continue;
 		}
 
-		FVector Anchor = Speaker->GetActorLocation() + FVector(0.0f, 0.0f, 130.0f);
-		if (const ACWNPCCharacter* NPC = Cast<ACWNPCCharacter>(Speaker))
-		{
-			// 略高于 [E] 交互提示锚点，避免与交互提示重叠
-			Anchor = NPC->GetOverheadPromptLocation() + FVector(0.0f, 0.0f, 38.0f);
-		}
-
-		FVector2D ScreenPos = FVector2D::ZeroVector;
-		if (!PC->ProjectWorldLocationToScreen(Anchor, ScreenPos, true))
+		// 距离裁剪：超过 26m 的远景 NPC 不在屏幕上悬浮 Bark，避免干扰前景视野
+		if (FVector::DistSquared(ViewOrigin, Speaker->GetActorLocation()) > FMath::Square(2600.0f))
 		{
 			continue;
 		}
 
-		// 屏幕外裁剪（留出小幅边距）
+		// 贴头锚点：优先挂接骨骼 head 插槽，回退胶囊体顶 + 22cm（紧贴角色头顶，不再高高悬空）
+		FVector Anchor = Speaker->GetActorLocation() + FVector(0.0f, 0.0f, 108.0f);
+		if (const ACWNPCCharacter* NPC = Cast<ACWNPCCharacter>(Speaker))
+		{
+			const USkeletalMeshComponent* SkelMesh = NPC->GetMesh();
+			if (SkelMesh && SkelMesh->DoesSocketExist(TEXT("head")))
+			{
+				Anchor = SkelMesh->GetSocketLocation(TEXT("head")) + FVector(0.0f, 0.0f, 24.0f);
+			}
+			else if (const UCapsuleComponent* Capsule = NPC->GetCapsuleComponent())
+			{
+				Anchor = NPC->GetActorLocation() + FVector(0.0f, 0.0f, Capsule->GetScaledCapsuleHalfHeight() + 22.0f);
+			}
+			else
+			{
+				Anchor = NPC->GetOverheadPromptLocation();
+			}
+		}
+
+		FVector2D ScreenPos = FVector2D::ZeroVector;
+		if (!ProjectWorldToHUDCanvas(PC, Anchor, ScreenPos))
+		{
+			continue;
+		}
+
+		// 屏幕外裁剪（在 DPI 逻辑画布空间留出小幅边距）
 		if (ScreenPos.X < -60.0f || ScreenPos.X > ViewW + 60.0f ||
 			ScreenPos.Y < 40.0f || ScreenPos.Y > ViewH + 40.0f)
 		{
 			continue;
 		}
 
-		float X = FMath::Clamp(ScreenPos.X, 160.0f * S, ViewW - 160.0f * S);
-		float Y = FMath::Clamp(ScreenPos.Y, 90.0f * S, ViewH - 60.0f * S);
+		// 仅当该 NPC 恰好为当前 [E] 聚焦目标时向上小幅避让交互提示条
+		const float FocusAvoidY = (FocusedNPC == Speaker) ? (30.0f * S) : 0.0f;
+		float X = FMath::Clamp(ScreenPos.X, 150.0f * S, ViewW - 150.0f * S);
+		float Y = FMath::Clamp(ScreenPos.Y - FocusAvoidY, 90.0f * S, ViewH - 60.0f * S);
 
 		// 简易防重叠：多人同屏发言时向上错位
 		for (const FVector2D& Prev : PlacedPositions)

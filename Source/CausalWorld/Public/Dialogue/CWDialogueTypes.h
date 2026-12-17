@@ -77,9 +77,13 @@ struct CAUSALWORLD_API FCWDialogueChoice
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	int32 RequiredMinStatValue = 0;
 
-	/** @brief 前置检定的属性/技能名称（"Strength", "Charisma", "Agility", "Speech"） */
+	/** @brief 前置检定的属性/技能名称（"Strength", "Charisma", "Agility", "Speech", "Barter"） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	FName RequiredStatName = NAME_None;
+
+	/** @brief 技能/口才掷骰检定难度 DC（>0 时在 UI 右侧展示检定徽章，0 表示无 DC） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
+	int32 SkillCheckDC = 0;
 
 	/** @brief 选定后向单写者世界模拟器发射的事件标签（如 "Act.Gate.Open", "Act.Item.Fenced"） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
@@ -93,6 +97,34 @@ struct CAUSALWORLD_API FCWDialogueChoice
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue")
 	bool bIsExit = false;
 };
+
+namespace CWDialogueLocalization
+{
+	/** @brief 将内部属性/技能英文标识映射为面向玩家的简体中文显示名 */
+	inline FString ResolveSkillDisplayName(FName SkillOrStatName)
+	{
+		if (SkillOrStatName.IsNone())
+		{
+			return FString();
+		}
+		const FString Key = SkillOrStatName.ToString();
+		if (Key.Equals(TEXT("Speech"), ESearchCase::IgnoreCase))       return TEXT("口才");
+		if (Key.Equals(TEXT("Barter"), ESearchCase::IgnoreCase))       return TEXT("议价");
+		if (Key.Equals(TEXT("Sneak"), ESearchCase::IgnoreCase))        return TEXT("潜行");
+		if (Key.Equals(TEXT("Stealth"), ESearchCase::IgnoreCase))      return TEXT("潜行");
+		if (Key.Equals(TEXT("Lockpick"), ESearchCase::IgnoreCase))     return TEXT("开锁");
+		if (Key.Equals(TEXT("Medicine"), ESearchCase::IgnoreCase))     return TEXT("医术");
+		if (Key.Equals(TEXT("Alchemy"), ESearchCase::IgnoreCase))      return TEXT("炼药");
+		if (Key.Equals(TEXT("Strength"), ESearchCase::IgnoreCase))     return TEXT("力量");
+		if (Key.Equals(TEXT("Perception"), ESearchCase::IgnoreCase))   return TEXT("感知");
+		if (Key.Equals(TEXT("Endurance"), ESearchCase::IgnoreCase))    return TEXT("耐力");
+		if (Key.Equals(TEXT("Charisma"), ESearchCase::IgnoreCase))     return TEXT("魅力");
+		if (Key.Equals(TEXT("Intelligence"), ESearchCase::IgnoreCase)) return TEXT("智力");
+		if (Key.Equals(TEXT("Agility"), ESearchCase::IgnoreCase))      return TEXT("敏捷");
+		if (Key.Equals(TEXT("Luck"), ESearchCase::IgnoreCase))         return TEXT("幸运");
+		return Key;
+	}
+}
 
 /**
  * @struct FCWDialogueNode
