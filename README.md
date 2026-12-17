@@ -1,17 +1,41 @@
-# CausalWorld
+# TheCovertWeb
 
-Unreal Engine 5.9 C++ single-player prototype. Use the repository batch files to launch playable
-scenes, visual probes, and headless benchmarks.
+Unreal Engine 5.9 C++ single-player prototype（仓库/项目对外名 **TheCovertWeb**；内部 Unreal 工程文件与 C++ 模块名仍为 `CausalWorld`，改名会改动全部资产路径与 API 宏，故保留）。Use the repository batch files to launch playable scenes, visual probes, and headless benchmarks.
 
 ## Validate
 
 ```powershell
+python Scripts/audit_content_policy.py
 python Scripts/validate_content_packs.py
 python Scripts/audit_scene_assets.py --strict
 python -m pytest -q
 ```
 
 `Scripts/ci.ps1` and `.github/workflows/validate.yml` run this executable contract suite.
+
+## Content 与导入规范（强制）
+
+顶层按「资产性质」统一为 6 个目录（`Scripts/audit_content_policy.py` 强制校验）：
+
+| 顶层目录 | 用途 | 固定二级目录 |
+|---|---|---|
+| `Gameplay/` | 运行期蓝图 | `Core / Camera / Interaction / Inventory` |
+| `Characters/` | 角色美术（模型/骨骼/动画/材质/贴图） | `Mannequins` |
+| `Combat/` | 战斗美术 | `Animations / Meshes` |
+| `World/` | 场景美术与关卡 | `Environments / Materials / Maps` |
+| `UI/` | 界面贴图与 WBP | `BlackRiver / Common / Widgets` |
+| `Data/` | 全部数据资产与非资产源 | `AI / Characters / Combat / Input / Interaction / Inventory / Narrative / ContentPacks / SceneDefs / UI` |
+
+- **命名**：资产文件名必须带类别前缀（`BP_ / WBP_ / DA_ / DT_ / MI_ / M_ / T_ / UI_ / SM_ / SKM_ / AM_ / MM_ / ABP_ / BS_ / IA_ / IMC_ / L_` 等）；全库禁止同名资产。
+- **非资产源数据**：只允许 `Data/ContentPacks/*.json`、`Data/SceneDefs/*.json`、`Data/Narrative/*.csv`；不得残留导入临时文件或空目录。
+- **UI 蓝图优先**：界面一律通过 `WBP_*` 蓝图资产与 C++ 逻辑基类（`BindWidget` / 事件）分离，入口类在 `Config/DefaultGame.ini` 的 `DialogueWidgetClass` / `OverheadBarkWidgetClass` 配置为 `WBP_*_C`；新增界面禁止在 C++ 中运行时构造控件树。
+- **按需导入**：用到什么导入什么——新增资产必须先有实际引用方（配置 / C++ / 数据表 / 其他资产 / 关卡），禁止一次性整包导入未使用资源或第三方素材；`Scripts/audit_content_policy.py` 在 CI 拦截违规布局与残留。
+
+## 编译与 Live Coding
+
+- 改动 `.h`、`UCLASS / USTRUCT / UENUM / UPROPERTY / UFUNCTION` 或新增反射类型后，**关闭编辑器**执行全量编译（`Scripts/rename_dll_and_build.bat` 或 `Build.bat CausalWorldEditor Win64 Development <uproject> -WaitMutex -NoHotReload`），再重新打开编辑器。
+- Live Coding 只用于纯 `.cpp` 函数体改动。不要用它热重载 UHT 生成的反射代码：新增/改动反射类型会在 `UPackage /Script/CausalWorld Reload` 阶段触发空指针崩溃（`EXCEPTION_ACCESS_VIOLATION`，栈顶 `Z_Construct_UPackage__Script_CausalWorld`）。
+- 热重载崩溃后的恢复：关闭 Crash Reporter；删除 `Binaries/Win64/UnrealEditor-CausalWorld.patch_*`；用上面的命令全量编译；启动编辑器。
 
 ## Sources
 

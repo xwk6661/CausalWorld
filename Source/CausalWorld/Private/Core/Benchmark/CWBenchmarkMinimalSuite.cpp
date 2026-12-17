@@ -52,7 +52,7 @@ bool UCWBenchmarkMinimalSuite::RunMinimalSuite(UCWBenchmarkRunner* Runner)
 	// ------------------------------------------------------------------
 	FString LoadError;
 	UCWSceneDefinitionDataAsset* Def = UCWSceneDefinitionDataAsset::LoadFromJsonFile(
-		GM, TEXT("SceneDefs/MinimalSandbox.json"), LoadError);
+		GM, TEXT("Data/SceneDefs/MinimalSandbox.json"), LoadError);
 	if (!Def)
 	{
 		return Fail(TEXT("TC-M01 JSON 解析"), LoadError);

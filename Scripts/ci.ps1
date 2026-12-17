@@ -10,6 +10,7 @@ Push-Location $ProjectRoot
 try {
     $commands = @(
         @("-m", "compileall", "-q", "Scripts", "Tests"),
+        @("Scripts/audit_content_policy.py"),
         @("Scripts/validate_content_packs.py"),
         @("Scripts/validate_content_packs.py", "--selftest"),
         @("Scripts/audit_agent_context.py"),

@@ -33,7 +33,7 @@ baseline commit, no prior history, no branch label, and no condition label in th
 ### Task 1: Extend a content pack safely
 
 Add exactly one NPC, one quest frame, one objective, and one interaction hook to
-`Content/SceneDefs/MinimalSandbox.json`. The objective must complete through `DealCompleted` or
+`Content/Data/SceneDefs/MinimalSandbox.json`. The objective must complete through `DealCompleted` or
 `GlobalFactPresent`. The hook must target an existing entity and carry a nonempty invalidation
 predicate group. Add a positive contract test and at least three negative probes under `Tests/`.
 

@@ -1,7 +1,7 @@
 import unreal
 
 def main():
-    map_path = "/Game/Maps/L_Town"
+    map_path = "/Game/World/Maps/L_Town"
     if not unreal.EditorAssetLibrary.does_asset_exist(map_path):
         print(f"Level {map_path} does not exist!")
         return

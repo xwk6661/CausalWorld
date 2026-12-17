@@ -57,9 +57,9 @@ if "%ERRORLEVEL%"=="0" (
 echo.
 echo [启动中] 正在启动竞技场独立测试视口...
 if exist "%ENGINE_EXE%" (
-    "%ENGINE_EXE%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
+    "%ENGINE_EXE%" "%PROJECT_PATH%" /Game/World/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
 ) else (
-    "%ENGINE_CMD%" "%PROJECT_PATH%" /Game/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
+    "%ENGINE_CMD%" "%PROJECT_PATH%" /Game/World/Maps/L_CombatArena -game -windowed -ResX=1280 -ResY=720 -log
 )
 if %ERRORLEVEL% NEQ 0 (
     echo.

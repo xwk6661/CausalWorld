@@ -23,8 +23,8 @@ if not exist "%LAUNCH_BIN%" (
     exit /b 1
 )
 
-echo [启动探针] 正在加载 /Game/Maps/L_BlackRiverTrade 执行 8 机位截图...
-"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/Maps/L_BlackRiverTrade" -game -windowed -ResX=1280 -ResY=720 -cwsceneprobe -cwsceneprobeexit -log
+echo [启动探针] 正在加载 /Game/World/Maps/L_BlackRiverTrade 执行 8 机位截图...
+"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/World/Maps/L_BlackRiverTrade" -game -windowed -ResX=1280 -ResY=720 -cwsceneprobe -cwsceneprobeexit -log
 
 echo [完成] 截图已保存至 Saved\Screenshots\WindowsEditor\BlackRiver_01~08*.png
 if "%~1"=="-pause" (

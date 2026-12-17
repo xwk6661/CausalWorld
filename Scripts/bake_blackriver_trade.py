@@ -1,4 +1,4 @@
-"""Bake /Game/Maps/L_BlackRiverTrade from ContentPacks/BlackRiverTrade.json.
+"""Bake /Game/World/Maps/L_BlackRiverTrade from ContentPacks/BlackRiverTrade.json.
 
 The content pack stays the single source of truth for NPC / prop / player-start
 coordinates; this script authors the surrounding whitebox environment and
@@ -23,7 +23,7 @@ import random
 import unreal
 
 
-MAP_PATH = "/Game/Maps/L_BlackRiverTrade"
+MAP_PATH = "/Game/World/Maps/L_BlackRiverTrade"
 PROJECT_ROOT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 PACK_PATH = os.path.join(PROJECT_ROOT, "Content", "ContentPacks", "BlackRiverTrade.json")
 
@@ -67,10 +67,10 @@ def ensure_prop_material(mat_name, base_color, roughness=0.8, metallic=0.0):
     ``Color``/``BaseColor``, so every level material silently stayed grey.
     Set whichever parameter the parent actually exposes.
     """
-    mat_path = f"/Game/Materials/{mat_name}"
+    mat_path = f"/Game/World/Materials/{mat_name}"
     parent_mat = None
     for cand in (
-        "/Game/Environments/Materials/M_FlatCol",
+        "/Game/World/Environments/Materials/M_FlatCol",
         "/Engine/BasicShapes/BasicShapeMaterial",
         "/Engine/EngineMaterials/DefaultMaterial",
     ):
@@ -84,10 +84,10 @@ def ensure_prop_material(mat_name, base_color, roughness=0.8, metallic=0.0):
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
         mic = unreal.EditorAssetLibrary.load_asset(mat_path)
     else:
-        if not unreal.EditorAssetLibrary.does_directory_exist("/Game/Materials"):
-            unreal.EditorAssetLibrary.make_directory("/Game/Materials")
+        if not unreal.EditorAssetLibrary.does_directory_exist("/Game/World/Materials"):
+            unreal.EditorAssetLibrary.make_directory("/Game/World/Materials")
         mic = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            mat_name, "/Game/Materials", unreal.MaterialInstanceConstant,
+            mat_name, "/Game/World/Materials", unreal.MaterialInstanceConstant,
             unreal.MaterialInstanceConstantFactoryNew())
 
     if mic:
@@ -117,8 +117,8 @@ def ensure_prop_material(mat_name, base_color, roughness=0.8, metallic=0.0):
 def main():
     pack = load_pack()
 
-    if not unreal.EditorAssetLibrary.does_directory_exist("/Game/Maps"):
-        unreal.EditorAssetLibrary.make_directory("/Game/Maps")
+    if not unreal.EditorAssetLibrary.does_directory_exist("/Game/World/Maps"):
+        unreal.EditorAssetLibrary.make_directory("/Game/World/Maps")
 
     if unreal.EditorAssetLibrary.does_asset_exist(MAP_PATH):
         unreal.EditorLevelLibrary.load_level(MAP_PATH)

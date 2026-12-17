@@ -7,10 +7,10 @@ def rot(pitch=0.0, yaw=0.0, roll=0.0):
 
 
 def ensure_prop_material(mat_name, base_color, roughness=0.78, metallic=0.0):
-    mat_path = f"/Game/Materials/{mat_name}"
+    mat_path = f"/Game/World/Materials/{mat_name}"
     parent_mat = None
     for cand in (
-        "/Game/Environments/Materials/M_FlatCol",
+        "/Game/World/Environments/Materials/M_FlatCol",
         "/Engine/BasicShapes/BasicShapeMaterial",
         "/Engine/EngineMaterials/DefaultMaterial",
     ):
@@ -26,9 +26,9 @@ def ensure_prop_material(mat_name, base_color, roughness=0.78, metallic=0.0):
     else:
         asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
         factory = unreal.MaterialInstanceConstantFactoryNew()
-        if not unreal.EditorAssetLibrary.does_directory_exist("/Game/Materials"):
-            unreal.EditorAssetLibrary.make_directory("/Game/Materials")
-        mic = asset_tools.create_asset(mat_name, "/Game/Materials", unreal.MaterialInstanceConstant, factory)
+        if not unreal.EditorAssetLibrary.does_directory_exist("/Game/World/Materials"):
+            unreal.EditorAssetLibrary.make_directory("/Game/World/Materials")
+        mic = asset_tools.create_asset(mat_name, "/Game/World/Materials", unreal.MaterialInstanceConstant, factory)
 
     if mic:
         mic.set_editor_property("parent", parent_mat)
@@ -41,9 +41,9 @@ def ensure_prop_material(mat_name, base_color, roughness=0.78, metallic=0.0):
 
 
 def main():
-    map_path = "/Game/Maps/L_MirehavenAbbey"
-    if not unreal.EditorAssetLibrary.does_directory_exist("/Game/Maps"):
-        unreal.EditorAssetLibrary.make_directory("/Game/Maps")
+    map_path = "/Game/World/Maps/L_MirehavenAbbey"
+    if not unreal.EditorAssetLibrary.does_directory_exist("/Game/World/Maps"):
+        unreal.EditorAssetLibrary.make_directory("/Game/World/Maps")
 
     if unreal.EditorAssetLibrary.does_asset_exist(map_path):
         unreal.EditorLevelLibrary.load_level(map_path)
@@ -344,7 +344,7 @@ def main():
                 g.set_editor_property("bRequireStealthCrouch", True)
 
     unreal.EditorLevelLibrary.save_current_level()
-    print("[BakeMirehaven] Successfully baked architectural & grounded Step 2 /Game/Maps/L_MirehavenAbbey!")
+    print("[BakeMirehaven] Successfully baked architectural & grounded Step 2 /Game/World/Maps/L_MirehavenAbbey!")
 
 
 if __name__ == "__main__":

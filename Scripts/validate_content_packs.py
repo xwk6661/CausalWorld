@@ -1491,8 +1491,8 @@ def validate_file(kind: str, path: Path, snapshot_path: Path | None = None) -> R
 
 def validate_repository() -> Report:
     report = Report()
-    paths = sorted((ROOT / "Content" / "ContentPacks").glob("*.json"))
-    paths += sorted((ROOT / "Content" / "SceneDefs").glob("*.json"))
+    paths = sorted((ROOT / "Content" / "Data" / "ContentPacks").glob("*.json"))
+    paths += sorted((ROOT / "Content" / "Data" / "SceneDefs").glob("*.json"))
     if not paths:
         report.error("Content", "no content pack JSON files found")
     for path in paths:

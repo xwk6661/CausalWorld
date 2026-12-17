@@ -58,7 +58,7 @@ bool UCWBenchmarkHTNSuite::RunHTNSuite(UCWBenchmarkRunner* Runner)
 		ModeVar->Set(1);
 	}
 
-	Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+	Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 	UCWWorldState* WS = Owner->WorldState;
 	UCWWorldSimulation* Sim = Owner->WorldSimulation;
 	UCWQuestWebSubsystem* QuestWeb = World->GetSubsystem<UCWQuestWebSubsystem>();

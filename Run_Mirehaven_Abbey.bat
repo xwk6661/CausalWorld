@@ -52,8 +52,8 @@ if "%ERRORLEVEL%"=="0" (
 )
 
 echo.
-echo [启动中] 正在进入《黑盐修道院：雾锁驿站》(/Game/Maps/L_MirehavenAbbey)...
-"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/Maps/L_MirehavenAbbey" -game -windowed -ResX=1280 -ResY=720 -log
+echo [启动中] 正在进入《黑盐修道院：雾锁驿站》(/Game/World/Maps/L_MirehavenAbbey)...
+"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/World/Maps/L_MirehavenAbbey" -game -windowed -ResX=1280 -ResY=720 -log
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)

@@ -5,10 +5,10 @@
 真源：Scripts/data/visual_specs.json（由 extract_visual_specs.py 从改造前 C++ 机械抽取）
 
 产出：
-    /Game/Interaction/Data/DT_InteractableVisuals  （行结构 FCWInteractableVisualRow，行名 = 枚举名）
-    /Game/Interaction/Data/DA_InteractableVisuals
-    /Game/Inventory/Data/DT_ItemVisuals            （行结构 FCWItemVisualRow，行名 = 视觉档案 ID）
-    /Game/Inventory/Data/DA_ItemVisuals
+    /Game/Data/Interaction/DT_InteractableVisuals  （行结构 FCWInteractableVisualRow，行名 = 枚举名）
+    /Game/Data/Interaction/DA_InteractableVisuals
+    /Game/Data/Inventory/DT_ItemVisuals            （行结构 FCWItemVisualRow，行名 = 视觉档案 ID）
+    /Game/Data/Inventory/DA_ItemVisuals
 
 用法（无头执行，需先编译 CausalWorld 模块）：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
@@ -21,8 +21,8 @@ import unreal
 SPEC_PATH = "E:/llmUsage/CausalWorld/Scripts/data/visual_specs.json"
 RESULT_PATH = "E:/llmUsage/CausalWorld/Saved/phase1_visual_result.txt"
 
-INTER_DIR = "/Game/Interaction/Data"
-ITEM_DIR = "/Game/Inventory/Data"
+INTER_DIR = "/Game/Data/Interaction"
+ITEM_DIR = "/Game/Data/Inventory"
 INTER_TABLE = "DT_InteractableVisuals"
 ITEM_TABLE = "DT_ItemVisuals"
 INTER_DA = "DA_InteractableVisuals"

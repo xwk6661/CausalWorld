@@ -3,10 +3,10 @@
 """migrate_character_tables.py —— Phase 1 批次 C1：生成NPC 视觉档案表与手势库表。
 
 产出：
-    /Game/Characters/Data/DT_NPCVisualProfiles   （FCWNPCVisualProfileRow，行名 = VisualArchetype）
-    /Game/Characters/Data/DA_NPCVisualProfiles
-    /Game/Characters/Data/DT_Gestures            （FCWGestureRow，关键词+优先级复刻旧 if/else 链）
-    /Game/Characters/Data/DA_GestureLibrary
+    /Game/Data/Characters/DT_NPCVisualProfiles   （FCWNPCVisualProfileRow，行名 = VisualArchetype）
+    /Game/Data/Characters/DA_NPCVisualProfiles
+    /Game/Data/Characters/DT_Gestures            （FCWGestureRow，关键词+优先级复刻旧 if/else 链）
+    /Game/Data/Characters/DA_GestureLibrary
 
 数据真源：本文件内联的 GESTURES / PROFILES（与改造前 C++ 逐条对应，由 verify 脚本复核）。
 """
@@ -14,7 +14,7 @@ import json
 import pathlib
 import unreal
 
-DIR = "/Game/Characters/Data"
+DIR = "/Game/Data/Characters"
 RESULT = "E:/llmUsage/CausalWorld/Saved/phase1_char_tables.txt"
 
 MANNY = "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"

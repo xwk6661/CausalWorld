@@ -158,7 +158,7 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 	// Part A: 100% 零 WorldTruth 泄露负例 + 值级锚定/L3/MotiveBoosts D4 拦截验证
 	// =========================================================================
 	CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
-	Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+	Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 	UCWWorldState* WS = Owner->WorldState;
 	UCWWorldSimulation* Sim = Owner->WorldSimulation;
 	if (!WS || !Sim)
@@ -326,7 +326,7 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 	FABMetrics GroupA;
 	{
 		CWBenchmarkWP08Detail::SetCognitiveModeConsole(1);
-		Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+		Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 		UCWWorldState* AWS = Owner->WorldState;
 		UCWWorldSimulation* ASim = Owner->WorldSimulation;
 		StrategySvc->BindToWorldSimulation(ASim);
@@ -363,7 +363,7 @@ bool UCWBenchmarkStrategyABSuite::RunStrategyAndABSuite(UCWBenchmarkRunner* Runn
 	{
 		// [P1-3] Group B 必须走真实 LiveLLM；未配置 key 直接 FAIL（不允许静默回落合成数据）
 		CWBenchmarkWP08Detail::SetCognitiveModeConsole(0);
-		Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+		Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 		UCWWorldState* BWS = Owner->WorldState;
 		UCWWorldSimulation* BSim = Owner->WorldSimulation;
 		StrategySvc->BindToWorldSimulation(BSim);

@@ -32,7 +32,7 @@ HASH_MANIFEST_PATH = os.path.join(PROJECT_DIR, "Saved", "uikit_import_hashes.jso
 DEST_ROOT = "/Game/UI/BlackRiver"
 
 TEXTURE_FOLDER_DEST = {
-    "Textures": "/Game/Materials/Textures/BlackRiver",
+    "Textures": "/Game/World/Materials/Textures/BlackRiver",
 }
 
 

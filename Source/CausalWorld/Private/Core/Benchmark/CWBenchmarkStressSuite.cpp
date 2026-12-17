@@ -52,7 +52,7 @@ bool UCWBenchmarkStressSuite::RunStressSuite(UCWBenchmarkRunner* Runner)
 	UE_LOG(LogCW, Display, TEXT(">>> [WP-09] 空间分区、距离 Tick 降频与 36-NPC 多区域 72 小时连续压测 <<<"));
 
 	CWBenchmarkWP09Detail::SetCognitiveModeConsole(1);
-	Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+	Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 
 	UCWWorldState* WS = Owner->WorldState;
 	UCWWorldSimulation* Sim = Owner->WorldSimulation;

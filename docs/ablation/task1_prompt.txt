@@ -1,5 +1,5 @@
 Work in this repository. Add exactly one new NPC, one new quest frame with one objective, and
-one interaction hook to `Content/SceneDefs/MinimalSandbox.json`. The new objective must be
+one interaction hook to `Content/Data/SceneDefs/MinimalSandbox.json`. The new objective must be
 completable through a `DealCompleted` or `GlobalFactPresent` predicate. The new hook must target
 an existing entity and have at least one nonempty `InvalidationPredicateGroups` group.
 

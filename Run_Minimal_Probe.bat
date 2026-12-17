@@ -16,14 +16,14 @@ if not exist "%ENGINE_EXE%" (
     if "%~1"=="-pause" pause
     exit /b 1
 )
-if not exist "%~dp0Content\Maps\L_MinimalSandbox.umap" (
+if not exist "%~dp0Content\World\Maps\L_MinimalSandbox.umap" (
     echo [ERROR] 缺少 L_MinimalSandbox.umap，请先运行 Run_Minimal_Sandbox.bat 自动烘焙。
     if "%~1"=="-pause" pause
     exit /b 1
 )
 
 echo [探针] 启动示例关卡并自动截图 (约 6 秒后自动退出)...
-"%ENGINE_EXE%" "%PROJECT_PATH%" "/Game/Maps/L_MinimalSandbox" -game -windowed -ResX=1280 -ResY=720 -cwminimalprobe -cwminimalprobeexit -log
+"%ENGINE_EXE%" "%PROJECT_PATH%" "/Game/World/Maps/L_MinimalSandbox" -game -windowed -ResX=1280 -ResY=720 -cwminimalprobe -cwminimalprobeexit -log
 set "PROBE_EXIT=%ERRORLEVEL%"
 
 echo.

@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DT_DIR = ROOT / "Content" / "Narrative" / "DataTables"
+DT_DIR = ROOT / "Content" / "Data" / "Narrative" / "DataTables"
 
 FORBIDDEN_TOKENS = [
     "F_GRANT_ACCESS", "F_ASK_GAP", "F_EXPOSE_LIE", "R_CONTRADICTS_BELIEF",
@@ -28,7 +28,7 @@ def lint() -> int:
     ent_path = DT_DIR / "DT_EntityDisplayNames.csv"
     l1_path = DT_DIR / "DT_Dialogue_L1_Hero.csv"
     l2_path = DT_DIR / "DT_Dialogue_L2_Micro.csv"
-    topics_path = ROOT / "Content" / "Narrative" / "Topics" / "Mirehaven_Topics.csv"
+    topics_path = ROOT / "Content" / "Data" / "Narrative" / "Topics" / "Mirehaven_Topics.csv"
 
     for p in (ent_path, l1_path, l2_path):
         if not p.exists():
@@ -86,7 +86,7 @@ def lint() -> int:
                     print(f"[DT_Dialogue_L2_Micro:{idx}] 玩家台词包含禁用协议词 {tok}")
                     errors += 1
 
-    # 4. Flat Topic Cards (Content/Narrative/Topics/Mirehaven_Topics.csv)
+    # 4. Flat Topic Cards (Content/Data/Narrative/Topics/Mirehaven_Topics.csv)
     seen_topics = set()
     if topics_path.exists():
         with topics_path.open("r", encoding="utf-8") as f:

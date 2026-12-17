@@ -77,7 +77,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 	}
 
 	// 初始化数据驱动内容包沙盒环境
-	Owner->SetupContentPackScene(TEXT("ContentPacks/MirehavenAbbey.json"));
+	Owner->SetupContentPackScene(TEXT("Data/ContentPacks/MirehavenAbbey.json"));
 	UCWWorldState* WS = Owner->WorldState;
 	UCWWorldSimulation* Sim = Owner->WorldSimulation;
 	if (!WS || !Sim || !Owner->InteractionDispatcher)
@@ -755,7 +755,7 @@ bool UCWBenchmarkMirehavenSuite::RunMirehavenSuite(UCWBenchmarkRunner* Runner)
 		}
 
 		// 同一份二进制零代码修改切换加载第二内容包：BlackRiverTrade.json
-		Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+		Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 		UCWWorldState* BRWS = Owner->WorldState;
 		UCWWorldSimulation* BRSim = Owner->WorldSimulation;
 		const UCWContentRegistrySubsystem* BRReg = UCWContentRegistrySubsystem::Get(World);

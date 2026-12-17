@@ -1,7 +1,7 @@
 import unreal
 
 def main():
-    unreal.EditorLevelLibrary.load_level("/Game/Maps/L_Town")
+    unreal.EditorLevelLibrary.load_level("/Game/World/Maps/L_Town")
     print("=== L_TOWN ITEMS AUDIT ===")
     for act in unreal.EditorLevelLibrary.get_all_level_actors():
         if isinstance(act, unreal.CWItemActor):

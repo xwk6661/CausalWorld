@@ -7,8 +7,8 @@
         -script="<Project>/Scripts/migrate_uikit_registry.py" -unattended -nullrhi -nosplash
 
 产出：
-    /Game/UI/Data/DT_UIKitAliases    —— 行结构 FCWUIKitAliasRow，由 Scripts/data/uikit_aliases.csv 导入
-    /Game/UI/Data/DA_UIKitRegistry   —— UCWUIKitRegistryDataAsset，AliasTable 指向上述表
+    /Game/Data/UI/DT_UIKitAliases    —— 行结构 FCWUIKitAliasRow，由 Scripts/data/uikit_aliases.csv 导入
+    /Game/Data/UI/DA_UIKitRegistry   —— UCWUIKitRegistryDataAsset，AliasTable 指向上述表
 
 幂等：重复执行整体覆盖重建（CSV 为唯一真源）。
 """
@@ -16,7 +16,7 @@ import pathlib
 import unreal
 
 CSV_PATH = "E:/llmUsage/CausalWorld/Scripts/data/uikit_aliases.csv"
-DEST_DIR = "/Game/UI/Data"
+DEST_DIR = "/Game/Data/UI"
 TABLE_NAME = "DT_UIKitAliases"
 REGISTRY_NAME = "DA_UIKitRegistry"
 RESULT_PATH = "E:/llmUsage/CausalWorld/Saved/phase1_uikit_result.txt"

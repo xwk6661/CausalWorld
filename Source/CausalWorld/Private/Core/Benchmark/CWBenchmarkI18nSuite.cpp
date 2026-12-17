@@ -121,7 +121,7 @@ bool UCWBenchmarkI18nSuite::RunI18nSuite(UCWBenchmarkRunner* Runner)
 	// Part A: BlackRiverTrade —— 4 个存档地标 + 全部必备文案键
 	// =========================================================================
 	{
-		UCWSceneDefinitionDataAsset* Def = CWBenchmarkI18nDetail::LoadPack(Runner, TEXT("ContentPacks/BlackRiverTrade.json"));
+		UCWSceneDefinitionDataAsset* Def = CWBenchmarkI18nDetail::LoadPack(Runner, TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 		if (!Def)
 		{
 			return false;
@@ -193,7 +193,7 @@ bool UCWBenchmarkI18nSuite::RunI18nSuite(UCWBenchmarkRunner* Runner)
 	// Part B: MirehavenAbbey —— 场景隔离（同一解析逻辑落到修道院地名）
 	// =========================================================================
 	{
-		UCWSceneDefinitionDataAsset* Def = CWBenchmarkI18nDetail::LoadPack(Runner, TEXT("ContentPacks/MirehavenAbbey.json"));
+		UCWSceneDefinitionDataAsset* Def = CWBenchmarkI18nDetail::LoadPack(Runner, TEXT("Data/ContentPacks/MirehavenAbbey.json"));
 		if (!Def)
 		{
 			return false;
@@ -257,7 +257,7 @@ bool UCWBenchmarkI18nSuite::RunI18nSuite(UCWBenchmarkRunner* Runner)
 	{
 		Registry->ClearRegistry();
 
-		UCWSceneDefinitionDataAsset* Overlay = CWBenchmarkI18nDetail::LoadPack(Runner, TEXT("ContentPacks/TownSandbox.json"));
+		UCWSceneDefinitionDataAsset* Overlay = CWBenchmarkI18nDetail::LoadPack(Runner, TEXT("Data/ContentPacks/TownSandbox.json"));
 		if (!Overlay)
 		{
 			return false;

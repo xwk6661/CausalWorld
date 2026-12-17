@@ -7,7 +7,7 @@
         -script="<Project>/Scripts/migrate_phase1_animsets.py" -unattended -nullrhi -nosplash
 
 行为：
-    1. 在 /Game/Characters/Data/ 创建或更新 DA_CW_MannequinAnimSet（UCWCharacterAnimSetDataAsset）；
+    1. 在 /Game/Data/Characters/ 创建或更新 DA_CW_MannequinAnimSet（UCWCharacterAnimSetDataAsset）；
     2. 填入与改造前 C++ 构造函数**逐字段等价**的资产引用（保证零视觉/手感回归）；
     3. 保存资产并打印结果；不修改 Config/DefaultGame.ini（ini 已手工登记该路径）。
 
@@ -15,7 +15,7 @@
 """
 import unreal
 
-ASSET_DIR = "/Game/Characters/Data"
+ASSET_DIR = "/Game/Data/Characters"
 ASSET_NAME = "DA_CW_MannequinAnimSet"
 ASSET_PATH = "%s/%s" % (ASSET_DIR, ASSET_NAME)
 
@@ -38,7 +38,7 @@ OBJECT_PATHS = {
     "combo_montage": "%s/AM_ComboAttack.AM_ComboAttack" % SEQ,
     "charged_montage": "%s/AM_ChargedAttack.AM_ChargedAttack" % SEQ,
     # 默认招式
-    "default_moveset": "/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat",
+    "default_moveset": "/Game/Data/Combat/DA_MannyCombat.DA_MannyCombat",
 }
 
 CLASS_PATHS = {

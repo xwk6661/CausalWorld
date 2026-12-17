@@ -31,11 +31,11 @@ MODE = "bind"
 
 PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 CATALOG = os.path.join(PROJECT_DIR, "ArtSource", "UI", "BlackRiver", "_catalog.json")
-PARENT_DIR = "/Game/Environments/Materials"     # 父材质所在
-MI_DIR = "/Game/Materials"                      # 35 个材质实例所在
+PARENT_DIR = "/Game/World/Environments/Materials"     # 父材质所在
+MI_DIR = "/Game/World/Materials"                      # 35 个材质实例所在
 FLAT_PARENT = PARENT_DIR + "/M_FlatCol"
 TEXTURED_PARENT = PARENT_DIR + "/M_BlackRiver_Textured"
-TEX_DIR = "/Game/Materials/Textures/BlackRiver"
+TEX_DIR = "/Game/World/Materials/Textures/BlackRiver"
 
 MEL = unreal.MaterialEditingLibrary
 

@@ -113,7 +113,7 @@ bool UCWBenchmarkQuestWebSuite::RunQuestWebSuite(UCWBenchmarkRunner* Runner)
 	// =========================================================================
 	CWBenchmarkWP05Detail::SetCognitiveModeConsole(1); // DeterministicUtility 保证 0ms 可重复评测
 
-	Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+	Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 	UCWWorldState* WS = Owner->WorldState;
 	UCWWorldSimulation* Sim = Owner->WorldSimulation;
 	if (!WS || !Sim)
@@ -362,7 +362,7 @@ bool UCWBenchmarkQuestWebSuite::RunQuestWebSuite(UCWBenchmarkRunner* Runner)
 	// =========================================================================
 
 	// NEG-1: 切入 MirehavenAbbey.json 验证 Forbidden 节点 (Q3_EscapeAbbey) 100% 拦截跳过
-	Owner->SetupContentPackScene(TEXT("ContentPacks/MirehavenAbbey.json"));
+	Owner->SetupContentPackScene(TEXT("Data/ContentPacks/MirehavenAbbey.json"));
 	WS = Owner->WorldState;
 	Sim = Owner->WorldSimulation;
 	Arbiter->BindToWorldSimulation(Sim);

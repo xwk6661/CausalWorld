@@ -114,8 +114,8 @@ public:
 	/**
 	 * @brief 通用数据驱动最小接入示例场景装配
 	 *
-	 * 优先加载 /Game/SceneDefs/DA_MinimalSandbox 资产，缺失时回退读取
-	 * Content/SceneDefs/MinimalSandbox.json 构建瞬态定义，全程不依赖每关 C++ SceneBuilder。
+	 * 优先加载 /Game/Data/SceneDefs/DA_MinimalSandbox 资产，缺失时回退读取
+	 * Content/Data/SceneDefs/MinimalSandbox.json 构建瞬态定义，全程不依赖每关 C++ SceneBuilder。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Demo")
 	bool SetupMinimalSandboxScene();

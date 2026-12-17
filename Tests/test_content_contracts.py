@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load_pack(name: str) -> dict:
-    return json.loads((ROOT / "Content" / "ContentPacks" / name).read_text(encoding="utf-8"))
+    return json.loads((ROOT / "Content" / "Data" / "ContentPacks" / name).read_text(encoding="utf-8"))
 
 
 def minimal_pack() -> dict:
@@ -79,7 +79,7 @@ def test_real_content_packs_are_strictly_valid(name: str) -> None:
 
 
 def test_scene_definition_is_strictly_valid() -> None:
-    data = json.loads((ROOT / "Content" / "SceneDefs" / "MinimalSandbox.json").read_text(encoding="utf-8"))
+    data = json.loads((ROOT / "Content" / "Data" / "SceneDefs" / "MinimalSandbox.json").read_text(encoding="utf-8"))
     assert contracts.validate_content_pack(data).errors == []
 
 

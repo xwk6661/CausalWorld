@@ -61,8 +61,8 @@ if "%ERRORLEVEL%"=="0" (
 )
 
 echo.
-echo [启动中] 正在进入《黑河商路：十字河湾》(/Game/Maps/L_BlackRiverTrade)...
-"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/Maps/L_BlackRiverTrade" -game -windowed -ResX=1280 -ResY=720 -log
+echo [启动中] 正在进入《黑河商路：十字河湾》(/Game/World/Maps/L_BlackRiverTrade)...
+"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/World/Maps/L_BlackRiverTrade" -game -windowed -ResX=1280 -ResY=720 -log
 set "LAUNCH_EXIT=%ERRORLEVEL%"
 if %LAUNCH_EXIT% NEQ 0 (
     echo.

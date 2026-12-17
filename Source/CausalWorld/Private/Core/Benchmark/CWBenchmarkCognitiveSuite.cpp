@@ -76,7 +76,7 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		Sim->ResetWorldState();
 		if (UCWSceneSetupSubsystem* SceneSetup = World->GetSubsystem<UCWSceneSetupSubsystem>())
 		{
-			SceneSetup->SetupContentPackScene(GM, TEXT("ContentPacks/MirehavenAbbey.json"));
+			SceneSetup->SetupContentPackScene(GM, TEXT("Data/ContentPacks/MirehavenAbbey.json"));
 		}
 		Scheduler->BindToWorldSimulation(Sim);
 		Scheduler->ResetCircuitBreakerForTest();
@@ -548,7 +548,7 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		ACWNPCCharacter* Hale = nullptr;
 		auto ResetBlackRiver = [&]() -> bool
 		{
-			if (!GM->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json")))
+			if (!GM->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json")))
 			{
 				return false;
 			}

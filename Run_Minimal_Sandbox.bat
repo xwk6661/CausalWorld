@@ -5,7 +5,7 @@ echo ================================================================
 echo   CausalWorld [Minimal] 数据驱动最小接入示例 (L_MinimalSandbox)
 echo   一张关卡 = 一份 JSON，零每关 SceneBuilder (1280x720)
 echo ================================================================
-echo 【场景内容】(全部由 Content/SceneDefs/MinimalSandbox.json 装配):
+echo 【场景内容】(全部由 Content/Data/SceneDefs/MinimalSandbox.json 装配):
 echo   * 工坊工头·塞德里克  : 持 GrantAccess 权限，可凭火漆印放行库房
 echo   * 货栈掮客·玛尔塔    : 只懂交易，无权放行 (越权必被门禁拦截)
 echo   * 敞开的杂货木箱      : 可取【工坊火漆印】
@@ -37,7 +37,7 @@ if not exist "%LAUNCH_BIN%" (
     exit /b 1
 )
 
-if not exist "%~dp0Content\Maps\L_MinimalSandbox.umap" (
+if not exist "%~dp0Content\World\Maps\L_MinimalSandbox.umap" (
     echo [提示] 未找到 L_MinimalSandbox.umap，正在用脚本烘焙空关卡...
     "%ENGINE_CMD%" "%PROJECT_PATH%" -run=pythonscript -script="%~dp0Scripts\bake_minimal_sandbox.py" -unattended -nosplash
 )
@@ -55,8 +55,8 @@ if "%ERRORLEVEL%"=="0" (
 )
 
 echo.
-echo [启动中] 正在进入数据驱动最小示例 (/Game/Maps/L_MinimalSandbox)...
-"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/Maps/L_MinimalSandbox" -game -windowed -ResX=1280 -ResY=720 -log
+echo [启动中] 正在进入数据驱动最小示例 (/Game/World/Maps/L_MinimalSandbox)...
+"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/World/Maps/L_MinimalSandbox" -game -windowed -ResX=1280 -ResY=720 -log
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)

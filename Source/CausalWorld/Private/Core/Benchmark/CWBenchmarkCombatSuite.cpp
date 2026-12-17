@@ -514,10 +514,10 @@ bool UCWBenchmarkCombatSuite::RunSoulsCombatTrace(UCWBenchmarkRunner* Runner)
 		UCWCombatComponent* CombatComp = PlayerChar->GetCombatComponent();
 
 		// 1. 验证纯净徒手搏击数据资产 (DA_MannyCombat)
-		UCWWeaponDataAsset* MannyAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Combat/Data/DA_MannyCombat.DA_MannyCombat"));
+		UCWWeaponDataAsset* MannyAsset = LoadObject<UCWWeaponDataAsset>(nullptr, TEXT("/Game/Data/Combat/DA_MannyCombat.DA_MannyCombat"));
 		if (!MannyAsset)
 		{
-			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: Essential unarmed combat asset missing from /Game/Combat/Data/DA_MannyCombat!"));
+			UE_LOG(LogCW, Error, TEXT("[Suite 14] 14.6 Failed: Essential unarmed combat asset missing from /Game/Data/Combat/DA_MannyCombat!"));
 			PlayerChar->Destroy();
 			return false;
 		}

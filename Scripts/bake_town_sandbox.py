@@ -6,14 +6,14 @@ def rot(pitch=0.0, yaw=0.0, roll=0.0):
     return unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw)
 
 def ensure_prop_material(name, color, roughness=0.7, metallic=0.0):
-    pkg_path = "/Game/Environments/Materials/Props"
+    pkg_path = "/Game/World/Environments/Materials/Props"
     asset_path = f"{pkg_path}/{name}"
     if unreal.EditorAssetLibrary.does_asset_exist(asset_path):
         return unreal.EditorAssetLibrary.load_asset(asset_path)
 
     base_mat = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/BasicShapeMaterial")
     if not base_mat:
-        base_mat = unreal.EditorAssetLibrary.load_asset("/Game/Environments/Materials/M_FlatCol")
+        base_mat = unreal.EditorAssetLibrary.load_asset("/Game/World/Environments/Materials/M_FlatCol")
     if not base_mat:
         return None
 
@@ -43,7 +43,7 @@ def snap_to_ground(world, pos, offset_z=1.0, trace_up=400.0, trace_down=800.0):
     return pos
 
 def main():
-    map_path = "/Game/Maps/L_Town"
+    map_path = "/Game/World/Maps/L_Town"
     unreal.EditorLevelLibrary.load_level(map_path)
     world = unreal.EditorLevelLibrary.get_editor_world()
 
@@ -339,7 +339,7 @@ def main():
     spawn_prop(pos_kunesh - forward * 130.0 + right * 110.0, rot(0, 0, 0), "WineBarrel")
 
     unreal.EditorLevelLibrary.save_current_level()
-    print("[BakeTown] Successfully baked all M1 sandbox actors into /Game/Maps/L_Town and saved!")
+    print("[BakeTown] Successfully baked all M1 sandbox actors into /Game/World/Maps/L_Town and saved!")
 
 if __name__ == "__main__":
     main()

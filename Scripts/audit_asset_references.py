@@ -14,7 +14,7 @@ import os
 import unreal
 
 TARGET_ROOTS = [
-    "/Game/Materials/Textures/BlackRiver",
+    "/Game/World/Materials/Textures/BlackRiver",
     "/Game/UI/BlackRiver",
 ]
 REPORT_PATH = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),

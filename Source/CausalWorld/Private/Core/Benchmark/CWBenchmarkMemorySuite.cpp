@@ -48,7 +48,7 @@ bool UCWBenchmarkMemorySuite::RunMemorySuite(UCWBenchmarkRunner* Runner)
 
 	UE_LOG(LogCW, Display, TEXT(">>> [WP-06] 三层记忆、72h 防挤出相关性检索、封闭谓词总线与存档往返回归 <<<"));
 
-	Owner->SetupContentPackScene(TEXT("ContentPacks/BlackRiverTrade.json"));
+	Owner->SetupContentPackScene(TEXT("Data/ContentPacks/BlackRiverTrade.json"));
 	UCWWorldState* WS = Owner->WorldState;
 	UCWWorldSimulation* Sim = Owner->WorldSimulation;
 	UCWKnowledgePropagationSubsystem* KnowledgeBus = World->GetSubsystem<UCWKnowledgePropagationSubsystem>();

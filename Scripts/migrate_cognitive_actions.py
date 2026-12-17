@@ -1,7 +1,7 @@
 """
 UE5 编辑器幂等脚本（Phase 2）：一键生成 L2 认知动作目录资产
-  - /Game/AI/Data/DT_CognitiveActions（10 项跨场景通用动作）
-  - /Game/AI/Data/DA_CognitiveActions（关联上述 DataTable）
+  - /Game/Data/AI/DT_CognitiveActions（10 项跨场景通用动作）
+  - /Game/Data/AI/DA_CognitiveActions（关联上述 DataTable）
 并自动注册到 Project Settings -> Game -> CausalWorld (Config/DefaultGame.ini)。
 
 运行方式（UE5 编辑器 Python 控制台或命令行）：
@@ -13,7 +13,7 @@ import io
 import os
 import unreal
 
-PKG_PATH = "/Game/AI/Data"
+PKG_PATH = "/Game/Data/AI"
 DT_NAME = "DT_CognitiveActions"
 DA_NAME = "DA_CognitiveActions"
 

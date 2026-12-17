@@ -21,7 +21,7 @@ public:
 
 	/**
 	 * @brief 通用数据驱动装配：任意关卡只需提供一份 UCWSceneDefinitionDataAsset
-	 *        （编辑器 .uasset 或 Content/SceneDefs/*.json 瞬态定义），无需新增 C++ SceneBuilder。
+	 *        （编辑器 .uasset 或 Content/Data/SceneDefs/*.json 瞬态定义），无需新增 C++ SceneBuilder。
 	 * @return 成功装配返回 true；定义为空或世界无效返回 false
 	 */
 	bool SetupFromDefinition(ACWGameModeBase* GM, const UCWSceneDefinitionDataAsset* Definition);

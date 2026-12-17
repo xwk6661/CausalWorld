@@ -181,7 +181,7 @@ void UCWSceneSetupSubsystem::SetupTownSandbox(ACWGameModeBase* GM)
 			{
 				FString OverlayError;
 				if (UCWSceneDefinitionDataAsset* Overlay =
-					UCWSceneDefinitionDataAsset::LoadFromJsonFile(GM, TEXT("ContentPacks/TownSandbox.json"), OverlayError))
+					UCWSceneDefinitionDataAsset::LoadFromJsonFile(GM, TEXT("Data/ContentPacks/TownSandbox.json"), OverlayError))
 				{
 					Registry->ApplyContentOverlay(Overlay);
 				}

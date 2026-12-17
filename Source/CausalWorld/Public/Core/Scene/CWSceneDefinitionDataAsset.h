@@ -260,7 +260,7 @@ struct CAUSALWORLD_API FCWScenePropSpec
  *
  * 双通道：
  * 1. 编辑器通道：策划在编辑器中创建 .uasset 并可视化编辑；
- * 2. 命令行通道：LoadFromJsonFile() 直接读取 Content/SceneDefs/*.json 构建瞬态定义，
+ * 2. 命令行通道：LoadFromJsonFile() 直接读取 Content/Data/SceneDefs/*.json 构建瞬态定义，
  *    使无头测试、CI 与独立窗口 Demo 完全不依赖编辑器烘焙。
  */
 UCLASS(BlueprintType)
@@ -370,7 +370,7 @@ public:
 	/**
 	 * @brief 从 Content 下的 JSON 构建瞬态场景定义（无需 .uasset）
 	 * @param Outer        宿主对象
-	 * @param RelativePath 相对 Content/ 的路径，如 "SceneDefs/MinimalSandbox.json"
+	 * @param RelativePath 相对 Content/ 的路径，如 "Data/SceneDefs/MinimalSandbox.json"
 	 * @param OutError     失败原因
 	 * @return 解析成功的瞬态资产；失败返回 nullptr
 	 */

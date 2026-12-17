@@ -237,10 +237,10 @@ void ACWGameModeBase::StartPlay()
 		{
 		FString CleanMapName = MapName;
 		CleanMapName.RemoveFromStart(TEXT("L_"));
-		const FString ContentPackPath = FPaths::ProjectContentDir() / TEXT("ContentPacks") / (CleanMapName + TEXT(".json"));
+		const FString ContentPackPath = FPaths::ProjectContentDir() / TEXT("Data/ContentPacks") / (CleanMapName + TEXT(".json"));
 		if (FPaths::FileExists(ContentPackPath))
 		{
-			SetupContentPackScene(TEXT("ContentPacks/") + CleanMapName + TEXT(".json"));
+			SetupContentPackScene(TEXT("Data/ContentPacks/") + CleanMapName + TEXT(".json"));
 			if (FParse::Param(FCommandLine::Get(), TEXT("cwsceneprobe")))
 			{
 				RunScenarioVisualProbe(CleanMapName);
@@ -320,11 +320,11 @@ bool ACWGameModeBase::SetupMinimalSandboxScene()
 		? UCWProjectSettings::Get()->ResolveMinimalSandboxDefinition()
 		: nullptr;
 
-	// 通道二：资产缺失时回退读取 Content/SceneDefs/*.json（纯命令行 / CI 可复现）
+	// 通道二：资产缺失时回退读取 Content/Data/SceneDefs/*.json（纯命令行 / CI 可复现）
 	if (!Definition)
 	{
 		FString LoadError;
-		Definition = UCWSceneDefinitionDataAsset::LoadFromJsonFile(this, TEXT("SceneDefs/MinimalSandbox.json"), LoadError);
+		Definition = UCWSceneDefinitionDataAsset::LoadFromJsonFile(this, TEXT("Data/SceneDefs/MinimalSandbox.json"), LoadError);
 		if (!Definition)
 		{
 			UE_LOG(LogCW, Error, TEXT("[MinimalSandbox] 场景定义加载失败: %s"), *LoadError);

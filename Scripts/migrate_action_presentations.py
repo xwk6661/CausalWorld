@@ -1,7 +1,7 @@
 """
 UE5 编辑器幂等脚本（Phase 3）：一键生成 L2 动作语义演出库骨架
-  - /Game/Characters/Data/DT_ActionPresentations
-  - /Game/Characters/Data/DA_ActionPresentations
+  - /Game/Data/Characters/DT_ActionPresentations
+  - /Game/Data/Characters/DA_ActionPresentations
 并自动注册到 Project Settings -> Game -> CausalWorld (Config/DefaultGame.ini)。
 
 美术/策划随后只需在编辑器中打开 DT_ActionPresentations，将制作好的 UAnimMontage
@@ -13,7 +13,7 @@ import io
 import os
 import unreal
 
-PKG_PATH = "/Game/Characters/Data"
+PKG_PATH = "/Game/Data/Characters"
 DT_NAME = "DT_ActionPresentations"
 DA_NAME = "DA_ActionPresentations"
 

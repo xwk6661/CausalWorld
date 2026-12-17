@@ -61,7 +61,7 @@ if "%ERRORLEVEL%"=="0" (
 
 echo.
 echo [启动中] 正在启动独立测试视口 (L_Town 城镇微型系统沙盒)...
-"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/Maps/L_Town" -game -windowed -ResX=1280 -ResY=720 -log
+"%LAUNCH_BIN%" "%PROJECT_PATH%" "/Game/World/Maps/L_Town" -game -windowed -ResX=1280 -ResY=720 -log
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [提示] 游戏运行异常退出 (ExitCode: %ERRORLEVEL%)

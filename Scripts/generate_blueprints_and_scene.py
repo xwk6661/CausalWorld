@@ -21,7 +21,7 @@ def create_blueprint_asset(parent_class, dest_path, asset_name):
 def main():
     log("Starting Blueprint generation...")
     
-    dest_path = "/Game/Blueprints"
+    dest_path = "/Game/Gameplay"
     if not unreal.EditorAssetLibrary.does_directory_exist(dest_path):
         unreal.EditorAssetLibrary.make_directory(dest_path)
         
@@ -48,7 +48,7 @@ def main():
             log(f"Warning setting game mode defaults: {e}")
         
     # 3. Open Level L_Town and place instances
-    map_path = "/Game/Maps/L_Town"
+    map_path = "/Game/World/Maps/L_Town"
     if unreal.EditorAssetLibrary.does_asset_exist(map_path):
         unreal.EditorLevelLibrary.load_level(map_path)
         

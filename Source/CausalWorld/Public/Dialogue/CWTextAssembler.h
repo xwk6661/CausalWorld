@@ -173,7 +173,7 @@ public:
 		UPARAM(ref) FCWNPCDialogueState& InOutState,
 		bool bAllowFallbackDefault = true);
 
-	/** @brief 从 Content/Narrative/DataTables/CWDialogueRuleDB.csv 加载扁平规则库 */
+	/** @brief 从 Content/Data/Narrative/CWDialogueRuleDB.csv 加载扁平规则库 */
 	void LoadRuleDBFromCSV();
 
 	/** @brief 将内部实体/地点/闸门/道具 ID 解析为面向角色对话的本地化安全称谓 */

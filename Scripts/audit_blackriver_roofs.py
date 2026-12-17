@@ -10,7 +10,7 @@ import os
 import unreal
 
 
-MAP_PATH = "/Game/Maps/L_BlackRiverTrade"
+MAP_PATH = "/Game/World/Maps/L_BlackRiverTrade"
 unreal.EditorLevelLibrary.load_level(MAP_PATH)
 
 slopes = []

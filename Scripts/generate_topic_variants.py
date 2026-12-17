@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-离线大模型批处理脚本：为扁平事实黑板话题卡 (Content/Narrative/Topics/*.csv)
+离线大模型批处理脚本：为扁平事实黑板话题卡 (Content/Data/Narrative/Topics/*.csv)
 批量补充 RevisitText 与 Mood 情绪变体 (Variant_Alert / Variant_Hostile / Variant_Cooperative)，
 并执行严格防泄露与禁止 UI 元词清洗后写回 CSV（运行时保持 0 AI 延迟、100% 本地确定性）。
 
@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TOPICS_CSV = ROOT / "Content" / "Narrative" / "Topics" / "Mirehaven_Topics.csv"
+TOPICS_CSV = ROOT / "Content" / "Data" / "Narrative" / "Topics" / "Mirehaven_Topics.csv"
 LLM_CFG = ROOT / "Config" / "aiworld_llm.json"
 
 FORBIDDEN_UI_OR_PROTO = [

@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "CausalWorld Runtime System",
+	"Description": "TheCovertWeb Runtime System (CausalWorld module)",
 	"Modules": [
 		{
 			"Name": "CausalWorld",

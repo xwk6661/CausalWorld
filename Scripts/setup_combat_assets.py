@@ -41,7 +41,7 @@ def main():
 
     # --- 2. Update DA_MannyCombat ---
     print(">>> 2. Updating DA_MannyCombat...")
-    manny_da = editor_lib.load_asset("/Game/Combat/Data/DA_MannyCombat")
+    manny_da = editor_lib.load_asset("/Game/Data/Combat/DA_MannyCombat")
     if manny_da:
         unarmed_block = editor_lib.load_asset("/Game/Combat/Animations/Unarmed/MM_Blocking_2")
         unarmed_idle = editor_lib.load_asset("/Game/Combat/Animations/Unarmed/MM_Fighting_Idle")
@@ -53,7 +53,7 @@ def main():
 
     # --- 3. Update DA_SwordCombat ---
     print(">>> 3. Updating DA_SwordCombat...")
-    sword_path = "/Game/Combat/Data/DA_SwordCombat"
+    sword_path = "/Game/Data/Combat/DA_SwordCombat"
     sword_da = editor_lib.load_asset(sword_path)
     if sword_da:
         sword_da.set_editor_property('weapon_id', 'Weapon_StraightSword')
@@ -99,7 +99,7 @@ def main():
 
     # --- 4. Update DA_GreatSwordCombat ---
     print(">>> 4. Updating DA_GreatSwordCombat...")
-    gs_path = "/Game/Combat/Data/DA_GreatSwordCombat"
+    gs_path = "/Game/Data/Combat/DA_GreatSwordCombat"
     gs_da = editor_lib.load_asset(gs_path)
     if gs_da:
         gs_da.set_editor_property('weapon_id', 'Weapon_GreatSword')
@@ -147,7 +147,7 @@ def main():
 
     # --- 5. Update DA_AxeCombat ---
     print(">>> 5. Updating DA_AxeCombat...")
-    axe_path = "/Game/Combat/Data/DA_AxeCombat"
+    axe_path = "/Game/Data/Combat/DA_AxeCombat"
     axe_da = editor_lib.load_asset(axe_path)
     if axe_da:
         axe_idle = editor_lib.load_asset("/Game/Combat/Animations/GreatSword/MM_2hand_Idle")

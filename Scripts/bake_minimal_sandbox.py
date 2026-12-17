@@ -2,8 +2,8 @@
 CausalWorld · 数据驱动最小接入示例烘焙脚本
 
 用途：
-    生成一张"只有地面 + 出生点 + 灯光"的空关卡 /Game/Maps/L_MinimalSandbox。
-    关卡内不放置任何 NPC / 道具 —— 这些全部由 Content/SceneDefs/MinimalSandbox.json
+    生成一张"只有地面 + 出生点 + 灯光"的空关卡 /Game/World/Maps/L_MinimalSandbox。
+    关卡内不放置任何 NPC / 道具 —— 这些全部由 Content/Data/SceneDefs/MinimalSandbox.json
     在运行时经 UCWSceneSetupSubsystem::SetupFromDefinition 装配。
 
 调用：
@@ -16,7 +16,7 @@ CausalWorld · 数据驱动最小接入示例烘焙脚本
 
 import unreal
 
-MAP_PATH = "/Game/Maps/L_MinimalSandbox"
+MAP_PATH = "/Game/World/Maps/L_MinimalSandbox"
 FLOOR_TAG = "MinimalFloor"
 
 
@@ -73,8 +73,8 @@ def spawn_player_start():
 
 
 def main():
-    if not unreal.EditorAssetLibrary.does_directory_exist("/Game/Maps"):
-        unreal.EditorAssetLibrary.make_directory("/Game/Maps")
+    if not unreal.EditorAssetLibrary.does_directory_exist("/Game/World/Maps"):
+        unreal.EditorAssetLibrary.make_directory("/Game/World/Maps")
 
     if unreal.EditorAssetLibrary.does_asset_exist(MAP_PATH):
         log(f"载入已有关卡 {MAP_PATH}")
