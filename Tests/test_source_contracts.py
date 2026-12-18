@@ -873,3 +873,29 @@ def test_audit_ui_wbp_cutover_verify_probe_accepts_utf16_json(tmp_path) -> None:
     probe_path = tmp_path / "umg_wbp_cutover_audit.json"
     probe_path.write_bytes(json.dumps(probe, indent=1).encode("utf-16"))
     assert auditor.verify_probe_json(probe_path, manifest["panels"]) == 0
+
+
+def test_modal_panel_row_widgets_are_designer_authored_not_built_in_code() -> None:
+    import json
+
+    manifest = json.loads(
+        (ROOT / "Scripts" / "ui" / "wbp_cutover_manifest.json").read_text(encoding="utf-8")
+    )
+    panel_map = {panel["panel"]: panel for panel in manifest["panels"]}
+    expected_generator_tokens = {
+        "QuestLog": ('"QuestCard{card_idx}"', 'f"{card_name}Obj{obj_idx}"'),
+        "PauseMenu": ('"SaveRow{row_idx}"', '"LoadRow{row_idx}"', 'f"{row_name}Button"'),
+        "Looting": ('"LootRow{row_idx}"', '"PickRow{row_idx}"'),
+        "CharacterSheet": ('"StatRow{row_idx}"', '"SkillRow{row_idx}"'),
+    }
+    for panel_name, tokens in expected_generator_tokens.items():
+        panel = panel_map[panel_name]
+        static_widgets = panel.get("required_static_widgets", [])
+        assert static_widgets, f"{panel_name} manifest must lock designer row widgets"
+        cpp_path = panel["cpp_header"].replace("/Public/", "/Private/").replace(".h", ".cpp")
+        cpp = code_without_comments(cpp_path)
+        assert "ConstructWidget" not in cpp, f"{cpp_path} must not build rows in code"
+        assert "ClearChildren" not in cpp, f"{cpp_path} must not clear designer rows in code"
+        generator = source(panel["generator_script"])
+        for token in tokens:
+            assert token in generator, f"{panel['generator_script']} missing designer row {token}"

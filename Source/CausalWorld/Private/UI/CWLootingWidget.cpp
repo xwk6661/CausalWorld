@@ -5,13 +5,7 @@
 #include "Animation/WidgetAnimation.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
-#include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
-#include "UI/CWUITheme.h"
 
 UCWLootingWidget::UCWLootingWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -42,6 +36,65 @@ void UCWLootingWidget::NativeOnInitialized()
 	{
 		PlantTabButton->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePlantTabClicked);
 	}
+
+	CollectRows();
+}
+
+void UCWLootingWidget::CollectRows()
+{
+	LootRowButtons.Reset();
+	LootRowNameTexts.Reset();
+	LootRowActionTexts.Reset();
+	PickpocketRowButtons.Reset();
+	PickpocketRowNameTexts.Reset();
+	PickpocketRowActionTexts.Reset();
+	if (!WidgetTree)
+	{
+		return;
+	}
+
+	auto FindWidget = [this](const FString& WidgetName) -> UWidget*
+	{
+		return WidgetTree->FindWidget(FName(*WidgetName));
+	};
+
+	for (int32 RowIdx = 0; RowIdx < MaxLootRows; ++RowIdx)
+	{
+		UButton* RowButton = Cast<UButton>(FindWidget(FString::Printf(TEXT("LootRow%d"), RowIdx)));
+		if (!RowButton)
+		{
+			continue;
+		}
+		LootRowButtons.Add(RowButton);
+		LootRowNameTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("LootRow%dName"), RowIdx))));
+		LootRowActionTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("LootRow%dAction"), RowIdx))));
+	}
+	if (LootRowButtons.IsValidIndex(0)) { LootRowButtons[0]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow0Clicked); }
+	if (LootRowButtons.IsValidIndex(1)) { LootRowButtons[1]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow1Clicked); }
+	if (LootRowButtons.IsValidIndex(2)) { LootRowButtons[2]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow2Clicked); }
+	if (LootRowButtons.IsValidIndex(3)) { LootRowButtons[3]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow3Clicked); }
+	if (LootRowButtons.IsValidIndex(4)) { LootRowButtons[4]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow4Clicked); }
+	if (LootRowButtons.IsValidIndex(5)) { LootRowButtons[5]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow5Clicked); }
+	if (LootRowButtons.IsValidIndex(6)) { LootRowButtons[6]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow6Clicked); }
+	if (LootRowButtons.IsValidIndex(7)) { LootRowButtons[7]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow7Clicked); }
+
+	for (int32 RowIdx = 0; RowIdx < MaxPickpocketRows; ++RowIdx)
+	{
+		UButton* RowButton = Cast<UButton>(FindWidget(FString::Printf(TEXT("PickRow%d"), RowIdx)));
+		if (!RowButton)
+		{
+			continue;
+		}
+		PickpocketRowButtons.Add(RowButton);
+		PickpocketRowNameTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("PickRow%dName"), RowIdx))));
+		PickpocketRowActionTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("PickRow%dAction"), RowIdx))));
+	}
+	if (PickpocketRowButtons.IsValidIndex(0)) { PickpocketRowButtons[0]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow0Clicked); }
+	if (PickpocketRowButtons.IsValidIndex(1)) { PickpocketRowButtons[1]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow1Clicked); }
+	if (PickpocketRowButtons.IsValidIndex(2)) { PickpocketRowButtons[2]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow2Clicked); }
+	if (PickpocketRowButtons.IsValidIndex(3)) { PickpocketRowButtons[3]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow3Clicked); }
+	if (PickpocketRowButtons.IsValidIndex(4)) { PickpocketRowButtons[4]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow4Clicked); }
+	if (PickpocketRowButtons.IsValidIndex(5)) { PickpocketRowButtons[5]->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow5Clicked); }
 }
 
 void UCWLootingWidget::UpdateOverallVisibility()
@@ -83,63 +136,39 @@ void UCWLootingWidget::ApplyLootingViewModel(const FCWLootingViewModel& ViewMode
 			: ESlateVisibility::Collapsed);
 	}
 
-	FString Sig;
+	LootRowSourceIndices.Reset();
+	int32 VisibleIdx = 0;
 	for (const FCWLootRowViewModel& Row : ViewModel.Rows)
 	{
-		Sig += FString::Printf(TEXT("|%d:%s:%s"), Row.SourceIndex, *Row.NameText.ToString(), *Row.DetailText.ToString());
-	}
-	if (Sig == LastLootSignature || !LootListBox || !WidgetTree)
-	{
-		return;
-	}
-	LastLootSignature = Sig;
-	LootRowSourceIndices.Reset();
-	LootListBox->ClearChildren();
-
-	const int32 Count = FMath::Min(ViewModel.Rows.Num(), MaxLootRows);
-	for (int32 i = 0; i < Count; ++i)
-	{
-		const FCWLootRowViewModel& Row = ViewModel.Rows[i];
 		if (!Row.bVisible)
 		{
 			continue;
 		}
-		const int32 BoundIdx = LootRowSourceIndices.Add(Row.SourceIndex);
-
-		UButton* RowBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		RowBtn->SetBackgroundColor(CWUITheme::FallbackCardBg);
-		switch (BoundIdx)
+		if (!LootRowButtons.IsValidIndex(VisibleIdx))
 		{
-		case 0: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow0Clicked); break;
-		case 1: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow1Clicked); break;
-		case 2: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow2Clicked); break;
-		case 3: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow3Clicked); break;
-		case 4: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow4Clicked); break;
-		case 5: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow5Clicked); break;
-		case 6: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow6Clicked); break;
-		case 7: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandleLootRow7Clicked); break;
-		default: break;
+			break;
 		}
-
-		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		RowBtn->AddChild(Line);
-
-		UTextBlock* NameTxt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		NameTxt->SetText(Row.NameText);
-		NameTxt->SetColorAndOpacity(FSlateColor(Row.NameColor));
-		if (UHorizontalBoxSlot* SlotName = Line->AddChildToHorizontalBox(NameTxt))
+		if (UTextBlock* NameText = LootRowNameTexts.IsValidIndex(VisibleIdx)
+			? LootRowNameTexts[VisibleIdx].Get() : nullptr)
 		{
-			SlotName->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			NameText->SetText(Row.NameText);
+			NameText->SetColorAndOpacity(FSlateColor(Row.NameColor));
 		}
-
-		UTextBlock* ActionTxt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		ActionTxt->SetText(Row.ActionText);
-		ActionTxt->SetColorAndOpacity(FSlateColor(Row.ActionColor));
-		Line->AddChildToHorizontalBox(ActionTxt);
-
-		if (UVerticalBoxSlot* CardSlot = LootListBox->AddChildToVerticalBox(RowBtn))
+		if (UTextBlock* ActionText = LootRowActionTexts.IsValidIndex(VisibleIdx)
+			? LootRowActionTexts[VisibleIdx].Get() : nullptr)
 		{
-			CardSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			ActionText->SetText(Row.ActionText);
+			ActionText->SetColorAndOpacity(FSlateColor(Row.ActionColor));
+		}
+		LootRowButtons[VisibleIdx]->SetVisibility(ESlateVisibility::Visible);
+		LootRowSourceIndices.Add(Row.SourceIndex);
+		++VisibleIdx;
+	}
+	for (int32 RowIdx = VisibleIdx; RowIdx < LootRowButtons.Num(); ++RowIdx)
+	{
+		if (LootRowButtons[RowIdx])
+		{
+			LootRowButtons[RowIdx]->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 }
@@ -185,61 +214,38 @@ void UCWLootingWidget::ApplyPickpocketViewModel(const FCWPickpocketViewModel& Vi
 		? ViewModel.PlantRows
 		: ViewModel.StealRows;
 
-	FString Sig = ViewModel.bPlantTab ? TEXT("P") : TEXT("S");
+	PickpocketRowSourceIndices.Reset();
+	int32 VisibleIdx = 0;
 	for (const FCWPickpocketRowViewModel& Row : ActiveRows)
 	{
-		Sig += FString::Printf(TEXT("|%d:%s:%s"), Row.SourceIndex, *Row.NameText.ToString(), *Row.ActionText.ToString());
-	}
-	if (Sig == LastPickpocketSignature || !PickpocketListBox || !WidgetTree)
-	{
-		return;
-	}
-	LastPickpocketSignature = Sig;
-	PickpocketRowSourceIndices.Reset();
-	PickpocketListBox->ClearChildren();
-
-	const int32 Count = FMath::Min(ActiveRows.Num(), MaxPickpocketRows);
-	for (int32 i = 0; i < Count; ++i)
-	{
-		const FCWPickpocketRowViewModel& Row = ActiveRows[i];
 		if (!Row.bVisible)
 		{
 			continue;
 		}
-		const int32 BoundIdx = PickpocketRowSourceIndices.Add(Row.SourceIndex);
-
-		UButton* RowBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		RowBtn->SetBackgroundColor(CWUITheme::FallbackCardBg);
-		switch (BoundIdx)
+		if (!PickpocketRowButtons.IsValidIndex(VisibleIdx))
 		{
-		case 0: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow0Clicked); break;
-		case 1: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow1Clicked); break;
-		case 2: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow2Clicked); break;
-		case 3: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow3Clicked); break;
-		case 4: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow4Clicked); break;
-		case 5: RowBtn->OnClicked.AddUniqueDynamic(this, &UCWLootingWidget::HandlePickpocketRow5Clicked); break;
-		default: break;
+			break;
 		}
-
-		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		RowBtn->AddChild(Line);
-
-		UTextBlock* NameTxt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		NameTxt->SetText(Row.NameText);
-		NameTxt->SetColorAndOpacity(FSlateColor(CWUITheme::TextPrimary));
-		if (UHorizontalBoxSlot* SlotName = Line->AddChildToHorizontalBox(NameTxt))
+		if (UTextBlock* NameText = PickpocketRowNameTexts.IsValidIndex(VisibleIdx)
+			? PickpocketRowNameTexts[VisibleIdx].Get() : nullptr)
 		{
-			SlotName->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			NameText->SetText(Row.NameText);
 		}
-
-		UTextBlock* ActionTxt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		ActionTxt->SetText(Row.ActionText);
-		ActionTxt->SetColorAndOpacity(FSlateColor(Row.ActionColor));
-		Line->AddChildToHorizontalBox(ActionTxt);
-
-		if (UVerticalBoxSlot* CardSlot = PickpocketListBox->AddChildToVerticalBox(RowBtn))
+		if (UTextBlock* ActionText = PickpocketRowActionTexts.IsValidIndex(VisibleIdx)
+			? PickpocketRowActionTexts[VisibleIdx].Get() : nullptr)
 		{
-			CardSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			ActionText->SetText(Row.ActionText);
+			ActionText->SetColorAndOpacity(FSlateColor(Row.ActionColor));
+		}
+		PickpocketRowButtons[VisibleIdx]->SetVisibility(ESlateVisibility::Visible);
+		PickpocketRowSourceIndices.Add(Row.SourceIndex);
+		++VisibleIdx;
+	}
+	for (int32 RowIdx = VisibleIdx; RowIdx < PickpocketRowButtons.Num(); ++RowIdx)
+	{
+		if (PickpocketRowButtons[RowIdx])
+		{
+			PickpocketRowButtons[RowIdx]->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 }

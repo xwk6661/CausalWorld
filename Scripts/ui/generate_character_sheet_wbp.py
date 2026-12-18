@@ -92,6 +92,40 @@ def add_button(bp_obj, parent_widget, name, label, x, y, w, h):
     return btn
 
 
+def set_slot(slot, *, padding=None, fill=False, halign=None, valign=None):
+    if padding is not None:
+        slot.set_editor_property("padding", unreal.Margin(
+            left=padding[0], top=padding[1], right=padding[2], bottom=padding[3]))
+    if fill:
+        size = unreal.SlateChildSize()
+        size.set_editor_property("size_rule", unreal.SlateSizeRule.FILL)
+        size.set_editor_property("value", 1.0)
+        slot.set_editor_property("size", size)
+    if halign is not None:
+        slot.set_editor_property("horizontal_alignment", halign)
+    if valign is not None:
+        slot.set_editor_property("vertical_alignment", valign)
+
+
+def add_value_row(bp_obj, list_widget, row_name, label_placeholder):
+    row = subsystem.create_and_add_widget(bp_obj, unreal.HorizontalBox, row_name, list_widget)
+    set_slot(row.slot, padding=(0.0, 0.0, 0.0, 6.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL,
+             valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    label = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{row_name}Label", row.widget)
+    set_slot(label.slot, fill=True, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    style_text(label.widget, label_placeholder, 12, (0.84, 0.78, 0.66, 1.0))
+    plus_box = subsystem.create_and_add_widget(bp_obj, unreal.SizeBox, f"{row_name}PlusBox", row.widget)
+    set_slot(plus_box.slot, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    plus_box.widget.set_width_override(34.0)
+    plus_box.widget.set_height_override(24.0)
+    plus_btn = subsystem.create_and_add_widget(bp_obj, unreal.Button, f"{row_name}Plus", plus_box.widget)
+    plus_btn.widget.set_editor_property("background_color", unreal.LinearColor(0.24, 0.44, 0.24, 0.92))
+    plus_txt = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{row_name}PlusLabel", plus_btn.widget)
+    style_text(plus_txt.widget, " + ", 12, (1.0, 1.0, 1.0, 1.0), justify=unreal.TextJustify.CENTER)
+    return row
+
+
 if asset_library.does_asset_exist(ASSET_PATH):
     asset_library.delete_asset(ASSET_PATH)
 
@@ -133,11 +167,15 @@ add_button(bp, panel.widget, "InventoryTabButton", "切换背包 [I]", 730.0, 22
 
 attr_scroll = subsystem.create_and_add_widget(bp, unreal.ScrollBox, "AttributeScroll", panel.widget)
 set_pos_size(attr_scroll, 32.0, 96.0, 270.0, 390.0)
-subsystem.create_and_add_widget(bp, unreal.VerticalBox, "AttributeListBox", attr_scroll.widget)
+attr_list = subsystem.create_and_add_widget(bp, unreal.VerticalBox, "AttributeListBox", attr_scroll.widget)
+for row_idx in range(7):
+    add_value_row(bp, attr_list.widget, f"StatRow{row_idx}", f"属性 {row_idx + 1}   5")
 
 skill_scroll = subsystem.create_and_add_widget(bp, unreal.ScrollBox, "SkillScroll", panel.widget)
 set_pos_size(skill_scroll, 322.0, 96.0, 270.0, 390.0)
-subsystem.create_and_add_widget(bp, unreal.VerticalBox, "SkillListBox", skill_scroll.widget)
+skill_list = subsystem.create_and_add_widget(bp, unreal.VerticalBox, "SkillListBox", skill_scroll.widget)
+for row_idx in range(7):
+    add_value_row(bp, skill_list.widget, f"SkillRow{row_idx}", f"技能 {row_idx + 1}   0")
 
 rep_title = subsystem.create_and_add_widget(bp, unreal.TextBlock, "ReputationTitleText", panel.widget)
 set_pos_size(rep_title, 616.0, 96.0, 272.0, 28.0)

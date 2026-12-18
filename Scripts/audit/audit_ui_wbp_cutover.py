@@ -90,14 +90,21 @@ def main() -> int:
         configured = ini_entry in ini_text
         req_names = [item["name"] for item in panel["required_bind_widgets"]]
         missing_bindings = check_uasset_bindings(uasset, req_names) if exists else req_names
+        static_names = panel.get("required_static_widgets", [])
+        missing_static = check_uasset_bindings(uasset, static_names) if exists else static_names
 
-        ok = exists and configured and not missing_bindings
+        ok = exists and configured and not missing_bindings and not missing_static
         if ok:
             ready_count += 1
         tag = "READY" if ok else "PENDING"
+        static_summary = (
+            f" | designer={len(static_names) - len(missing_static)}/{len(static_names)}"
+            if static_names else ""
+        )
         print(
             f"  [{tag:7s}] {panel['wbp_name']:24s} | uasset={'Y' if exists else 'N'} "
             f"| ini={'Y' if configured else 'N'} | bind={len(req_names) - len(missing_bindings)}/{len(req_names)}"
+            f"{static_summary}"
         )
         if not ok:
             detail = []
@@ -107,6 +114,8 @@ def main() -> int:
                 detail.append(f"missing {panel['default_game_ini_key']} in DefaultGame.ini")
             if exists and missing_bindings:
                 detail.append(f"missing BindWidget: {missing_bindings}")
+            if exists and missing_static:
+                detail.append(f"missing static row widgets: {missing_static}")
             issues.append(f"{panel['wbp_name']}: {', '.join(detail)}")
 
     print("-" * 78)

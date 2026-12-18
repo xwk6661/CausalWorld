@@ -11,6 +11,7 @@ class UButton;
 class UPanelWidget;
 class UTextBlock;
 class UVerticalBox;
+class UWidget;
 class UWidgetAnimation;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -128,15 +129,38 @@ private:
 	UFUNCTION() void HandleLoadDelete4Clicked();
 	UFUNCTION() void HandleLoadDelete5Clicked();
 
-	void RebuildSaveRows(const TArray<FCWSaveSlotRowViewModel>& Rows);
-	void RebuildLoadRows(const TArray<FCWSaveSlotRowViewModel>& Rows);
+	void CollectRows();
+	void ApplySaveRows(const TArray<FCWSaveSlotRowViewModel>& Rows);
+	void ApplyLoadRows(const TArray<FCWSaveSlotRowViewModel>& Rows);
 	void EmitSaveRow(int32 RowIdx);
 	void EmitLoadRow(int32 RowIdx);
 	void EmitDeleteRow(int32 RowIdx);
 
-	bool bWasVisible = false;
-	FString LastSaveSignature;
-	FString LastLoadSignature;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> SaveRowButtons;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> SaveRowNameTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> SaveRowTimeTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> LoadRowContainers;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> LoadRowButtons;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> LoadRowNameTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> LoadRowTimeTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> LoadDeleteButtons;
+
 	TArray<int32> SaveRowSourceIndices;
 	TArray<int32> LoadRowSourceIndices;
+	bool bWasVisible = false;
 };

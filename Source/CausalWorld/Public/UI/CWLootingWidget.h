@@ -11,6 +11,7 @@ class UButton;
 class UPanelWidget;
 class UTextBlock;
 class UVerticalBox;
+class UWidget;
 class UWidgetAnimation;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -107,16 +108,33 @@ private:
 	UFUNCTION() void HandlePickpocketRow4Clicked();
 	UFUNCTION() void HandlePickpocketRow5Clicked();
 
+	void CollectRows();
 	void UpdateOverallVisibility();
 	void EmitLootRow(int32 RowIdx);
 	void EmitPickpocketRow(int32 RowIdx);
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> LootRowButtons;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> LootRowNameTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> LootRowActionTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> PickpocketRowButtons;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> PickpocketRowNameTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> PickpocketRowActionTexts;
+
+	TArray<int32> LootRowSourceIndices;
+	TArray<int32> PickpocketRowSourceIndices;
 	bool bLootVisible = false;
 	bool bPickpocketVisible = false;
 	bool bWasAnyVisible = false;
 	bool bCurrentPlantTab = false;
-	FString LastLootSignature;
-	FString LastPickpocketSignature;
-	TArray<int32> LootRowSourceIndices;
-	TArray<int32> PickpocketRowSourceIndices;
 };

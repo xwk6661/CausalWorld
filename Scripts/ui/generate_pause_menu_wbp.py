@@ -90,6 +90,35 @@ def add_menu_button(bp_obj, parent_widget, name, label, x, y, w=280.0, h=40.0):
     return btn
 
 
+def set_slot(slot, *, padding=None, fill=False, halign=None, valign=None):
+    if padding is not None:
+        slot.set_editor_property("padding", unreal.Margin(
+            left=padding[0], top=padding[1], right=padding[2], bottom=padding[3]))
+    if fill:
+        size = unreal.SlateChildSize()
+        size.set_editor_property("size_rule", unreal.SlateSizeRule.FILL)
+        size.set_editor_property("value", 1.0)
+        slot.set_editor_property("size", size)
+    if halign is not None:
+        slot.set_editor_property("horizontal_alignment", halign)
+    if valign is not None:
+        slot.set_editor_property("vertical_alignment", valign)
+
+
+def add_row_texts(bp_obj, parent_widget, prefix, name_placeholder, time_placeholder):
+    line = subsystem.create_and_add_widget(bp_obj, unreal.HorizontalBox, f"{prefix}Line", parent_widget)
+    set_slot(line.slot, padding=(10.0, 4.0, 10.0, 4.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL,
+             valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    name_txt = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{prefix}Name", line.widget)
+    set_slot(name_txt.slot, fill=True, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    style_text(name_txt.widget, name_placeholder, 13, (0.84, 0.78, 0.66, 1.0))
+    time_txt = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{prefix}Time", line.widget)
+    set_slot(time_txt.slot, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    style_text(time_txt.widget, time_placeholder, 11, (0.22, 0.26, 0.33, 0.95))
+    return line
+
+
 if asset_library.does_asset_exist(ASSET_PATH):
     asset_library.delete_asset(ASSET_PATH)
 
@@ -144,7 +173,17 @@ save_bg.widget.set_brush(make_texture_brush("/Game/UI/Common/Chrome/UI_Panel_Mod
 
 save_scroll = subsystem.create_and_add_widget(bp, unreal.ScrollBox, "SaveScroll", save_page.widget)
 set_pos_size(save_scroll, 32.0, 72.0, 616.0, 340.0)
-subsystem.create_and_add_widget(bp, unreal.VerticalBox, "SaveListBox", save_scroll.widget)
+save_list = subsystem.create_and_add_widget(bp, unreal.VerticalBox, "SaveListBox", save_scroll.widget)
+
+row_bg = unreal.LinearColor(0.026, 0.036, 0.055, 0.94)
+for row_idx in range(5):
+    row_name = f"SaveRow{row_idx}"
+    row_btn = subsystem.create_and_add_widget(bp, unreal.Button, row_name, save_list.widget)
+    row_btn.widget.set_editor_property("background_color", row_bg)
+    set_slot(row_btn.slot, padding=(0.0, 0.0, 0.0, 6.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL)
+    add_row_texts(bp, row_btn.widget, row_name,
+                  f"存档槽 {row_idx + 1}", "2026-12-18 --:--")
 
 save_empty = subsystem.create_and_add_widget(bp, unreal.TextBlock, "SaveEmptyText", save_page.widget)
 set_pos_size(save_empty, 32.0, 220.0, 616.0, 28.0)
@@ -164,7 +203,24 @@ load_bg.widget.set_brush(make_texture_brush("/Game/UI/Common/Chrome/UI_Panel_Mod
 
 load_scroll = subsystem.create_and_add_widget(bp, unreal.ScrollBox, "LoadScroll", load_page.widget)
 set_pos_size(load_scroll, 32.0, 72.0, 616.0, 340.0)
-subsystem.create_and_add_widget(bp, unreal.VerticalBox, "LoadListBox", load_scroll.widget)
+load_list = subsystem.create_and_add_widget(bp, unreal.VerticalBox, "LoadListBox", load_scroll.widget)
+
+for row_idx in range(6):
+    row_name = f"LoadRow{row_idx}"
+    row_box = subsystem.create_and_add_widget(bp, unreal.HorizontalBox, row_name, load_list.widget)
+    set_slot(row_box.slot, padding=(0.0, 0.0, 0.0, 6.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL)
+    load_btn = subsystem.create_and_add_widget(bp, unreal.Button, f"{row_name}Button", row_box.widget)
+    load_btn.widget.set_editor_property("background_color", row_bg)
+    set_slot(load_btn.slot, fill=True, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    add_row_texts(bp, load_btn.widget, row_name,
+                  f"读取槽 {row_idx + 1}", "2026-12-18 --:--")
+    del_btn = subsystem.create_and_add_widget(bp, unreal.Button, f"{row_name}Delete", row_box.widget)
+    del_btn.widget.set_editor_property("background_color", unreal.LinearColor(0.45, 0.14, 0.14, 0.92))
+    set_slot(del_btn.slot, padding=(6.0, 0.0, 0.0, 0.0),
+             valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    del_txt = subsystem.create_and_add_widget(bp, unreal.TextBlock, f"{row_name}DeleteLabel", del_btn.widget)
+    style_text(del_txt.widget, "删除", 12, (1.0, 1.0, 1.0, 1.0), justify=unreal.TextJustify.CENTER)
 
 load_empty = subsystem.create_and_add_widget(bp, unreal.TextBlock, "LoadEmptyText", load_page.widget)
 set_pos_size(load_empty, 32.0, 220.0, 616.0, 28.0)

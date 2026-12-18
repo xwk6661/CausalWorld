@@ -10,6 +10,7 @@
 class UButton;
 class UTextBlock;
 class UVerticalBox;
+class UWidget;
 class UWidgetAnimation;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -94,11 +95,29 @@ private:
 	UFUNCTION() void HandleSkillPlus5Clicked();
 	UFUNCTION() void HandleSkillPlus6Clicked();
 
+	void CollectRows();
 	void EmitAllocateStat(int32 RowIdx);
 	void EmitAllocateSkill(int32 RowIdx);
 
-	bool bWasVisible = false;
-	FString LastSignature;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> StatRowWidgets;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> StatLabelTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> StatPlusButtons;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> SkillRowWidgets;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> SkillLabelTexts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> SkillPlusButtons;
+
 	TArray<FName> StatRowNames;
 	TArray<FName> SkillRowNames;
+	bool bWasVisible = false;
 };

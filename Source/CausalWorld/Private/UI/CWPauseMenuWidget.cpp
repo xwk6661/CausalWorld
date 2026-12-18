@@ -5,13 +5,7 @@
 #include "Animation/WidgetAnimation.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
-#include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
-#include "UI/CWUITheme.h"
 
 UCWPauseMenuWidget::UCWPauseMenuWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -66,6 +60,74 @@ void UCWPauseMenuWidget::NativeOnInitialized()
 	{
 		LoadBackButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleBackToMainClicked);
 	}
+
+	CollectRows();
+}
+
+void UCWPauseMenuWidget::CollectRows()
+{
+	SaveRowButtons.Reset();
+	SaveRowNameTexts.Reset();
+	SaveRowTimeTexts.Reset();
+	LoadRowContainers.Reset();
+	LoadRowButtons.Reset();
+	LoadRowNameTexts.Reset();
+	LoadRowTimeTexts.Reset();
+	LoadDeleteButtons.Reset();
+	if (!WidgetTree)
+	{
+		return;
+	}
+
+	auto FindWidget = [this](const FString& WidgetName) -> UWidget*
+	{
+		return WidgetTree->FindWidget(FName(*WidgetName));
+	};
+
+	for (int32 RowIdx = 0; RowIdx < MaxSaveSlotRows; ++RowIdx)
+	{
+		UButton* RowButton = Cast<UButton>(FindWidget(FString::Printf(TEXT("SaveRow%d"), RowIdx)));
+		if (!RowButton)
+		{
+			continue;
+		}
+		SaveRowButtons.Add(RowButton);
+		SaveRowNameTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("SaveRow%dName"), RowIdx))));
+		SaveRowTimeTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("SaveRow%dTime"), RowIdx))));
+	}
+	if (SaveRowButtons.IsValidIndex(0)) { SaveRowButtons[0]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow0Clicked); }
+	if (SaveRowButtons.IsValidIndex(1)) { SaveRowButtons[1]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow1Clicked); }
+	if (SaveRowButtons.IsValidIndex(2)) { SaveRowButtons[2]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow2Clicked); }
+	if (SaveRowButtons.IsValidIndex(3)) { SaveRowButtons[3]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow3Clicked); }
+	if (SaveRowButtons.IsValidIndex(4)) { SaveRowButtons[4]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow4Clicked); }
+
+	for (int32 RowIdx = 0; RowIdx < MaxLoadSlotRows; ++RowIdx)
+	{
+		UWidget* RowContainer = FindWidget(FString::Printf(TEXT("LoadRow%d"), RowIdx));
+		UButton* LoadButton = Cast<UButton>(FindWidget(FString::Printf(TEXT("LoadRow%dButton"), RowIdx)));
+		UButton* DeleteButton = Cast<UButton>(FindWidget(FString::Printf(TEXT("LoadRow%dDelete"), RowIdx)));
+		if (!RowContainer || !LoadButton || !DeleteButton)
+		{
+			continue;
+		}
+		LoadRowContainers.Add(RowContainer);
+		LoadRowButtons.Add(LoadButton);
+		LoadRowNameTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("LoadRow%dName"), RowIdx))));
+		LoadRowTimeTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("LoadRow%dTime"), RowIdx))));
+		LoadDeleteButtons.Add(DeleteButton);
+	}
+	if (LoadRowButtons.IsValidIndex(0)) { LoadRowButtons[0]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow0Clicked); }
+	if (LoadRowButtons.IsValidIndex(1)) { LoadRowButtons[1]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow1Clicked); }
+	if (LoadRowButtons.IsValidIndex(2)) { LoadRowButtons[2]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow2Clicked); }
+	if (LoadRowButtons.IsValidIndex(3)) { LoadRowButtons[3]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow3Clicked); }
+	if (LoadRowButtons.IsValidIndex(4)) { LoadRowButtons[4]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow4Clicked); }
+	if (LoadRowButtons.IsValidIndex(5)) { LoadRowButtons[5]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow5Clicked); }
+	if (LoadDeleteButtons.IsValidIndex(0)) { LoadDeleteButtons[0]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete0Clicked); }
+	if (LoadDeleteButtons.IsValidIndex(1)) { LoadDeleteButtons[1]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete1Clicked); }
+	if (LoadDeleteButtons.IsValidIndex(2)) { LoadDeleteButtons[2]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete2Clicked); }
+	if (LoadDeleteButtons.IsValidIndex(3)) { LoadDeleteButtons[3]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete3Clicked); }
+	if (LoadDeleteButtons.IsValidIndex(4)) { LoadDeleteButtons[4]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete4Clicked); }
+	if (LoadDeleteButtons.IsValidIndex(5)) { LoadDeleteButtons[5]->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete5Clicked); }
 }
 
 void UCWPauseMenuWidget::ApplyViewModel(const FCWPauseMenuViewModel& ViewModel)
@@ -121,168 +183,80 @@ void UCWPauseMenuWidget::ApplyViewModel(const FCWPauseMenuViewModel& ViewModel)
 			: ESlateVisibility::Collapsed);
 	}
 
-	if (bSave)
-	{
-		FString Sig;
-		for (const FCWSaveSlotRowViewModel& Row : ViewModel.SaveRows)
-		{
-			Sig += FString::Printf(TEXT("|%d:%s:%s"), Row.SourceIndex, *Row.NameText.ToString(), *Row.TimeText.ToString());
-		}
-		if (Sig != LastSaveSignature)
-		{
-			LastSaveSignature = Sig;
-			RebuildSaveRows(ViewModel.SaveRows);
-		}
-	}
-	else if (bLoad)
-	{
-		FString Sig;
-		for (const FCWSaveSlotRowViewModel& Row : ViewModel.LoadRows)
-		{
-			Sig += FString::Printf(TEXT("|%d:%s:%s"), Row.SourceIndex, *Row.NameText.ToString(), *Row.TimeText.ToString());
-		}
-		if (Sig != LastLoadSignature)
-		{
-			LastLoadSignature = Sig;
-			RebuildLoadRows(ViewModel.LoadRows);
-		}
-	}
+	ApplySaveRows(ViewModel.SaveRows);
+	ApplyLoadRows(ViewModel.LoadRows);
 }
 
-void UCWPauseMenuWidget::RebuildSaveRows(const TArray<FCWSaveSlotRowViewModel>& Rows)
+void UCWPauseMenuWidget::ApplySaveRows(const TArray<FCWSaveSlotRowViewModel>& Rows)
 {
 	SaveRowSourceIndices.Reset();
-	if (!SaveListBox || !WidgetTree)
+	int32 VisibleIdx = 0;
+	for (const FCWSaveSlotRowViewModel& Row : Rows)
 	{
-		return;
-	}
-	SaveListBox->ClearChildren();
-
-	const int32 Count = FMath::Min(Rows.Num(), MaxSaveSlotRows);
-	for (int32 RowIdx = 0; RowIdx < Count; ++RowIdx)
-	{
-		const FCWSaveSlotRowViewModel& Row = Rows[RowIdx];
 		if (!Row.bVisible)
 		{
 			continue;
 		}
-		const int32 BoundIdx = SaveRowSourceIndices.Add(Row.SourceIndex);
-
-		UButton* RowButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		RowButton->SetBackgroundColor(CWUITheme::FallbackCardBg);
-		switch (BoundIdx)
+		if (!SaveRowButtons.IsValidIndex(VisibleIdx))
 		{
-		case 0: RowButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow0Clicked); break;
-		case 1: RowButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow1Clicked); break;
-		case 2: RowButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow2Clicked); break;
-		case 3: RowButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow3Clicked); break;
-		case 4: RowButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleSaveRow4Clicked); break;
-		default: break;
+			break;
 		}
-
-		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		RowButton->AddChild(Line);
-
-		UTextBlock* NameLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		NameLabel->SetText(Row.NameText);
-		NameLabel->SetColorAndOpacity(FSlateColor(CWUITheme::TextPrimary));
-		if (UHorizontalBoxSlot* NameSlot = Line->AddChildToHorizontalBox(NameLabel))
+		if (UTextBlock* NameText = SaveRowNameTexts.IsValidIndex(VisibleIdx)
+			? SaveRowNameTexts[VisibleIdx].Get() : nullptr)
 		{
-			NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			NameText->SetText(Row.NameText);
 		}
-
-		UTextBlock* TimeLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		TimeLabel->SetText(Row.TimeText);
-		TimeLabel->SetColorAndOpacity(FSlateColor(CWUITheme::TextMuted));
-		Line->AddChildToHorizontalBox(TimeLabel);
-
-		if (UVerticalBoxSlot* CardSlot = SaveListBox->AddChildToVerticalBox(RowButton))
+		if (UTextBlock* TimeText = SaveRowTimeTexts.IsValidIndex(VisibleIdx)
+			? SaveRowTimeTexts[VisibleIdx].Get() : nullptr)
 		{
-			CardSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			TimeText->SetText(Row.TimeText);
+		}
+		SaveRowButtons[VisibleIdx]->SetVisibility(ESlateVisibility::Visible);
+		SaveRowSourceIndices.Add(Row.SourceIndex);
+		++VisibleIdx;
+	}
+	for (int32 RowIdx = VisibleIdx; RowIdx < SaveRowButtons.Num(); ++RowIdx)
+	{
+		if (SaveRowButtons[RowIdx])
+		{
+			SaveRowButtons[RowIdx]->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 }
 
-void UCWPauseMenuWidget::RebuildLoadRows(const TArray<FCWSaveSlotRowViewModel>& Rows)
+void UCWPauseMenuWidget::ApplyLoadRows(const TArray<FCWSaveSlotRowViewModel>& Rows)
 {
 	LoadRowSourceIndices.Reset();
-	if (!LoadListBox || !WidgetTree)
+	int32 VisibleIdx = 0;
+	for (const FCWSaveSlotRowViewModel& Row : Rows)
 	{
-		return;
-	}
-	LoadListBox->ClearChildren();
-
-	const int32 Count = FMath::Min(Rows.Num(), MaxLoadSlotRows);
-	for (int32 RowIdx = 0; RowIdx < Count; ++RowIdx)
-	{
-		const FCWSaveSlotRowViewModel& Row = Rows[RowIdx];
 		if (!Row.bVisible)
 		{
 			continue;
 		}
-		const int32 BoundIdx = LoadRowSourceIndices.Add(Row.SourceIndex);
-
-		UHorizontalBox* RowContainer = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-
-		UButton* LoadButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		LoadButton->SetBackgroundColor(CWUITheme::FallbackCardBg);
-		switch (BoundIdx)
+		if (!LoadRowContainers.IsValidIndex(VisibleIdx))
 		{
-		case 0: LoadButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow0Clicked); break;
-		case 1: LoadButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow1Clicked); break;
-		case 2: LoadButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow2Clicked); break;
-		case 3: LoadButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow3Clicked); break;
-		case 4: LoadButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow4Clicked); break;
-		case 5: LoadButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadRow5Clicked); break;
-		default: break;
+			break;
 		}
-
-		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		LoadButton->AddChild(Line);
-
-		UTextBlock* NameLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		NameLabel->SetText(Row.NameText);
-		NameLabel->SetColorAndOpacity(FSlateColor(CWUITheme::TextPrimary));
-		if (UHorizontalBoxSlot* NameSlot = Line->AddChildToHorizontalBox(NameLabel))
+		if (UTextBlock* NameText = LoadRowNameTexts.IsValidIndex(VisibleIdx)
+			? LoadRowNameTexts[VisibleIdx].Get() : nullptr)
 		{
-			NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			NameText->SetText(Row.NameText);
 		}
-
-		UTextBlock* TimeLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		TimeLabel->SetText(Row.TimeText);
-		TimeLabel->SetColorAndOpacity(FSlateColor(CWUITheme::TextMuted));
-		Line->AddChildToHorizontalBox(TimeLabel);
-
-		if (UHorizontalBoxSlot* LoadSlot = RowContainer->AddChildToHorizontalBox(LoadButton))
+		if (UTextBlock* TimeText = LoadRowTimeTexts.IsValidIndex(VisibleIdx)
+			? LoadRowTimeTexts[VisibleIdx].Get() : nullptr)
 		{
-			LoadSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			TimeText->SetText(Row.TimeText);
 		}
-
-		UButton* DeleteButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		DeleteButton->SetBackgroundColor(FLinearColor(0.45f, 0.14f, 0.14f, 0.92f));
-		switch (BoundIdx)
+		LoadRowContainers[VisibleIdx]->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		LoadRowSourceIndices.Add(Row.SourceIndex);
+		++VisibleIdx;
+	}
+	for (int32 RowIdx = VisibleIdx; RowIdx < LoadRowContainers.Num(); ++RowIdx)
+	{
+		if (LoadRowContainers[RowIdx])
 		{
-		case 0: DeleteButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete0Clicked); break;
-		case 1: DeleteButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete1Clicked); break;
-		case 2: DeleteButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete2Clicked); break;
-		case 3: DeleteButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete3Clicked); break;
-		case 4: DeleteButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete4Clicked); break;
-		case 5: DeleteButton->OnClicked.AddUniqueDynamic(this, &UCWPauseMenuWidget::HandleLoadDelete5Clicked); break;
-		default: break;
-		}
-		UTextBlock* DelLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		DelLabel->SetText(FText::FromString(TEXT("删除")));
-		DelLabel->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		DeleteButton->AddChild(DelLabel);
-
-		if (UHorizontalBoxSlot* DelSlot = RowContainer->AddChildToHorizontalBox(DeleteButton))
-		{
-			DelSlot->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 0.0f));
-		}
-
-		if (UVerticalBoxSlot* CardSlot = LoadListBox->AddChildToVerticalBox(RowContainer))
-		{
-			CardSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			LoadRowContainers[RowIdx]->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 }

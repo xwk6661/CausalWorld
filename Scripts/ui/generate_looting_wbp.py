@@ -90,6 +90,39 @@ def add_button(bp_obj, parent_widget, name, label, x, y, w, h):
     return btn
 
 
+def set_slot(slot, *, padding=None, fill=False, halign=None, valign=None):
+    if padding is not None:
+        slot.set_editor_property("padding", unreal.Margin(
+            left=padding[0], top=padding[1], right=padding[2], bottom=padding[3]))
+    if fill:
+        size = unreal.SlateChildSize()
+        size.set_editor_property("size_rule", unreal.SlateSizeRule.FILL)
+        size.set_editor_property("value", 1.0)
+        slot.set_editor_property("size", size)
+    if halign is not None:
+        slot.set_editor_property("horizontal_alignment", halign)
+    if valign is not None:
+        slot.set_editor_property("vertical_alignment", valign)
+
+
+def add_row_button(bp_obj, list_widget, row_name, name_placeholder, action_placeholder):
+    row_btn = subsystem.create_and_add_widget(bp_obj, unreal.Button, row_name, list_widget)
+    row_btn.widget.set_editor_property("background_color", unreal.LinearColor(0.026, 0.036, 0.055, 0.94))
+    set_slot(row_btn.slot, padding=(0.0, 0.0, 0.0, 6.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL)
+    line = subsystem.create_and_add_widget(bp_obj, unreal.HorizontalBox, f"{row_name}Line", row_btn.widget)
+    set_slot(line.slot, padding=(10.0, 4.0, 10.0, 4.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL,
+             valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    name_txt = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{row_name}Name", line.widget)
+    set_slot(name_txt.slot, fill=True, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    style_text(name_txt.widget, name_placeholder, 12, (0.84, 0.78, 0.66, 1.0))
+    action_txt = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{row_name}Action", line.widget)
+    set_slot(action_txt.slot, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    style_text(action_txt.widget, action_placeholder, 12, (0.84, 0.78, 0.66, 1.0))
+    return row_btn
+
+
 if asset_library.does_asset_exist(ASSET_PATH):
     asset_library.delete_asset(ASSET_PATH)
 
@@ -112,7 +145,9 @@ style_text(loot_title.widget, "搜刮容器", 18, (0.95, 0.85, 0.56, 1.0))
 
 loot_scroll = subsystem.create_and_add_widget(bp, unreal.ScrollBox, "LootScroll", loot_panel.widget)
 set_pos_size(loot_scroll, 28.0, 68.0, 504.0, 316.0)
-subsystem.create_and_add_widget(bp, unreal.VerticalBox, "LootListBox", loot_scroll.widget)
+loot_list = subsystem.create_and_add_widget(bp, unreal.VerticalBox, "LootListBox", loot_scroll.widget)
+for row_idx in range(8):
+    add_row_button(bp, loot_list.widget, f"LootRow{row_idx}", "物品名称", "拾取")
 
 loot_empty = subsystem.create_and_add_widget(bp, unreal.TextBlock, "LootEmptyText", loot_panel.widget)
 set_pos_size(loot_empty, 28.0, 200.0, 504.0, 28.0)
@@ -142,7 +177,9 @@ add_button(bp, pp_panel.widget, "PlantTabButton", "栽赃", 180.0, 82.0, 140.0, 
 
 pp_scroll = subsystem.create_and_add_widget(bp, unreal.ScrollBox, "PickpocketScroll", pp_panel.widget)
 set_pos_size(pp_scroll, 28.0, 126.0, 544.0, 284.0)
-subsystem.create_and_add_widget(bp, unreal.VerticalBox, "PickpocketListBox", pp_scroll.widget)
+pp_list = subsystem.create_and_add_widget(bp, unreal.VerticalBox, "PickpocketListBox", pp_scroll.widget)
+for row_idx in range(6):
+    add_row_button(bp, pp_list.widget, f"PickRow{row_idx}", "物品名称", "窃取 75%")
 
 pp_empty = subsystem.create_and_add_widget(bp, unreal.TextBlock, "PickpocketEmptyText", pp_panel.widget)
 set_pos_size(pp_empty, 28.0, 230.0, 544.0, 28.0)

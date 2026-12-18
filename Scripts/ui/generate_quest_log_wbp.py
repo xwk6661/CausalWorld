@@ -83,6 +83,56 @@ def style_text(widget, text, size, color, *, wrap=False, justify=None):
         widget.set_editor_property("justification", justify)
 
 
+def set_slot(slot, *, padding=None, fill=False, halign=None, valign=None):
+    if padding is not None:
+        slot.set_editor_property("padding", unreal.Margin(
+            left=padding[0], top=padding[1], right=padding[2], bottom=padding[3]))
+    if fill:
+        size = unreal.SlateChildSize()
+        size.set_editor_property("size_rule", unreal.SlateSizeRule.FILL)
+        size.set_editor_property("value", 1.0)
+        slot.set_editor_property("size", size)
+    if halign is not None:
+        slot.set_editor_property("horizontal_alignment", halign)
+    if valign is not None:
+        slot.set_editor_property("vertical_alignment", valign)
+
+
+def add_quest_card(bp_obj, list_widget, card_idx):
+    card_name = f"QuestCard{card_idx}"
+    card = subsystem.create_and_add_widget(bp_obj, unreal.Border, card_name, list_widget)
+    set_slot(card.slot, padding=(0.0, 0.0, 0.0, 8.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL)
+    card.widget.set_editor_property("brush_color", unreal.LinearColor(0.026, 0.036, 0.055, 0.94))
+    card.widget.set_editor_property("padding", unreal.Margin(
+        left=12.0, top=8.0, right=12.0, bottom=8.0))
+
+    body = subsystem.create_and_add_widget(bp_obj, unreal.VerticalBox, f"{card_name}Body", card.widget)
+    header = subsystem.create_and_add_widget(bp_obj, unreal.HorizontalBox, f"{card_name}Header", body.widget)
+    set_slot(header.slot, halign=unreal.HorizontalAlignment.H_ALIGN_FILL)
+
+    title = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{card_name}Title", header.widget)
+    set_slot(title.slot, fill=True, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    style_text(title.widget, f"任务标题 {card_idx + 1}", 13, (0.80, 0.63, 0.28, 1.0))
+
+    lifecycle = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{card_name}Lifecycle", header.widget)
+    set_slot(lifecycle.slot, valign=unreal.VerticalAlignment.V_ALIGN_CENTER)
+    style_text(lifecycle.widget, "进行中", 11, (0.42, 0.48, 0.56, 1.0))
+
+    epoch = subsystem.create_and_add_widget(bp_obj, unreal.TextBlock, f"{card_name}Epoch", body.widget)
+    set_slot(epoch.slot, padding=(0.0, 2.0, 0.0, 2.0),
+             halign=unreal.HorizontalAlignment.H_ALIGN_FILL)
+    style_text(epoch.widget, "Epoch 1", 11, (0.22, 0.26, 0.33, 0.95))
+
+    for obj_idx in range(4):
+        obj = subsystem.create_and_add_widget(
+            bp_obj, unreal.TextBlock, f"{card_name}Obj{obj_idx}", body.widget)
+        set_slot(obj.slot, padding=(12.0, 3.0, 0.0, 0.0),
+                 halign=unreal.HorizontalAlignment.H_ALIGN_FILL)
+        style_text(obj.widget, f"○ 目标 {obj_idx + 1}", 12, (0.84, 0.78, 0.66, 1.0), wrap=True)
+    return card
+
+
 if asset_library.does_asset_exist(ASSET_PATH):
     asset_library.delete_asset(ASSET_PATH)
 
@@ -129,6 +179,8 @@ set_pos_size(scroll, 36.0, 90.0, 708.0, 392.0)
 scroll.widget.set_editor_property("scroll_bar_visibility", unreal.SlateVisibility.VISIBLE)
 
 quest_list = subsystem.create_and_add_widget(bp, unreal.VerticalBox, "QuestListBox", scroll.widget)
+for card_idx in range(12):
+    add_quest_card(bp, quest_list.widget, card_idx)
 
 empty = subsystem.create_and_add_widget(bp, unreal.TextBlock, "EmptyText", panel.widget)
 set_pos_size(empty, 48.0, 240.0, 684.0, 30.0)

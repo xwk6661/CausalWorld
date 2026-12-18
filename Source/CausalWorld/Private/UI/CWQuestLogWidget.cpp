@@ -4,19 +4,55 @@
 
 #include "Animation/WidgetAnimation.h"
 #include "Blueprint/WidgetTree.h"
-#include "Components/Border.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/Image.h"
 #include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
-#include "UI/CWUITheme.h"
 
 UCWQuestLogWidget::UCWQuestLogWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
+}
+
+void UCWQuestLogWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	CollectCardWidgets();
+}
+
+void UCWQuestLogWidget::CollectCardWidgets()
+{
+	QuestCardWidgets.Reset();
+	QuestCardTitles.Reset();
+	QuestCardLifecycles.Reset();
+	QuestCardEpochs.Reset();
+	QuestCardObjectives.Reset();
+	if (!WidgetTree)
+	{
+		return;
+	}
+
+	auto FindWidget = [this](const FString& WidgetName) -> UWidget*
+	{
+		return WidgetTree->FindWidget(FName(*WidgetName));
+	};
+
+	for (int32 CardIdx = 0; CardIdx < MaxQuestCards; ++CardIdx)
+	{
+		UWidget* Card = FindWidget(FString::Printf(TEXT("QuestCard%d"), CardIdx));
+		if (!Card)
+		{
+			continue;
+		}
+		QuestCardWidgets.Add(Card);
+		QuestCardTitles.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("QuestCard%dTitle"), CardIdx))));
+		QuestCardLifecycles.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("QuestCard%dLifecycle"), CardIdx))));
+		QuestCardEpochs.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("QuestCard%dEpoch"), CardIdx))));
+		for (int32 ObjIdx = 0; ObjIdx < MaxObjectivesPerCard; ++ObjIdx)
+		{
+			QuestCardObjectives.Add(Cast<UTextBlock>(FindWidget(
+				FString::Printf(TEXT("QuestCard%dObj%d"), CardIdx, ObjIdx))));
+		}
+	}
 }
 
 void UCWQuestLogWidget::ApplyViewModel(const FCWQuestLogViewModel& ViewModel)
@@ -64,84 +100,79 @@ void UCWQuestLogWidget::ApplyViewModel(const FCWQuestLogViewModel& ViewModel)
 		FooterText->SetText(ViewModel.FooterText);
 	}
 
-	FString Signature;
-	for (const FCWQuestLogRowViewModel& Row : ViewModel.Rows)
-	{
-		Signature += FString::Printf(TEXT("|%s:%s:%s"),
-			*Row.Title.ToString(),
-			*Row.EpochText.ToString(),
-			*Row.LifecycleText.ToString());
-		for (const FCWQuestLogObjectiveViewModel& Obj : Row.Objectives)
-		{
-			Signature += TEXT(":") + Obj.Text.ToString();
-		}
-	}
-
-	if (Signature == LastSignature || !QuestListBox || !WidgetTree)
-	{
-		return;
-	}
-	LastSignature = Signature;
-
-	QuestListBox->ClearChildren();
-
+	int32 VisibleCards = 0;
 	for (const FCWQuestLogRowViewModel& Row : ViewModel.Rows)
 	{
 		if (!Row.bVisible)
 		{
 			continue;
 		}
-
-		UBorder* CardBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		CardBorder->SetBrushColor(CWUITheme::FallbackCardBg);
-		CardBorder->SetPadding(FMargin(12.0f, 8.0f));
-
-		UVerticalBox* CardBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		CardBorder->SetContent(CardBox);
-
-		UHorizontalBox* HeaderRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		CardBox->AddChildToVerticalBox(HeaderRow);
-
-		UTextBlock* RowTitle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		RowTitle->SetText(Row.Title);
-		RowTitle->SetColorAndOpacity(FSlateColor(Row.TitleColor));
-		if (UHorizontalBoxSlot* TitleSlot = HeaderRow->AddChildToHorizontalBox(RowTitle))
+		if (!QuestCardWidgets.IsValidIndex(VisibleCards))
 		{
-			TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			break;
 		}
 
-		UTextBlock* RowLifecycle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		RowLifecycle->SetText(Row.LifecycleText);
-		RowLifecycle->SetColorAndOpacity(FSlateColor(Row.LifecycleColor));
-		HeaderRow->AddChildToHorizontalBox(RowLifecycle);
-
-		if (!Row.EpochText.IsEmpty())
+		QuestCardWidgets[VisibleCards]->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		if (UTextBlock* CardTitle = QuestCardTitles.IsValidIndex(VisibleCards)
+			? QuestCardTitles[VisibleCards].Get() : nullptr)
 		{
-			UTextBlock* RowEpoch = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			RowEpoch->SetText(Row.EpochText);
-			RowEpoch->SetColorAndOpacity(FSlateColor(CWUITheme::TextMuted));
-			CardBox->AddChildToVerticalBox(RowEpoch);
+			CardTitle->SetText(Row.Title);
+			CardTitle->SetColorAndOpacity(FSlateColor(Row.TitleColor));
+		}
+		if (UTextBlock* CardLifecycle = QuestCardLifecycles.IsValidIndex(VisibleCards)
+			? QuestCardLifecycles[VisibleCards].Get() : nullptr)
+		{
+			CardLifecycle->SetText(Row.LifecycleText);
+			CardLifecycle->SetColorAndOpacity(FSlateColor(Row.LifecycleColor));
+		}
+		if (UTextBlock* CardEpoch = QuestCardEpochs.IsValidIndex(VisibleCards)
+			? QuestCardEpochs[VisibleCards].Get() : nullptr)
+		{
+			CardEpoch->SetText(Row.EpochText);
+			CardEpoch->SetVisibility(Row.EpochText.IsEmpty()
+				? ESlateVisibility::Collapsed
+				: ESlateVisibility::SelfHitTestInvisible);
 		}
 
+		int32 VisibleObjectives = 0;
 		for (const FCWQuestLogObjectiveViewModel& Obj : Row.Objectives)
 		{
 			if (!Obj.bVisible)
 			{
 				continue;
 			}
-			UTextBlock* ObjText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			ObjText->SetText(Obj.Text);
-			ObjText->SetColorAndOpacity(FSlateColor(Obj.TextColor));
-			ObjText->SetAutoWrapText(true);
-			if (UVerticalBoxSlot* ObjSlot = CardBox->AddChildToVerticalBox(ObjText))
+			if (VisibleObjectives >= MaxObjectivesPerCard)
 			{
-				ObjSlot->SetPadding(FMargin(12.0f, 3.0f, 0.0f, 0.0f));
+				break;
+			}
+			const int32 FlatIdx = VisibleCards * MaxObjectivesPerCard + VisibleObjectives;
+			if (UTextBlock* ObjectiveText = QuestCardObjectives.IsValidIndex(FlatIdx)
+				? QuestCardObjectives[FlatIdx].Get() : nullptr)
+			{
+				ObjectiveText->SetText(Obj.Text);
+				ObjectiveText->SetColorAndOpacity(FSlateColor(Obj.TextColor));
+				ObjectiveText->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			}
+			++VisibleObjectives;
+		}
+		for (int32 ObjIdx = VisibleObjectives; ObjIdx < MaxObjectivesPerCard; ++ObjIdx)
+		{
+			const int32 FlatIdx = VisibleCards * MaxObjectivesPerCard + ObjIdx;
+			if (UTextBlock* ObjectiveText = QuestCardObjectives.IsValidIndex(FlatIdx)
+				? QuestCardObjectives[FlatIdx].Get() : nullptr)
+			{
+				ObjectiveText->SetVisibility(ESlateVisibility::Collapsed);
 			}
 		}
 
-		if (UVerticalBoxSlot* CardSlot = QuestListBox->AddChildToVerticalBox(CardBorder))
+		++VisibleCards;
+	}
+
+	for (int32 CardIdx = VisibleCards; CardIdx < QuestCardWidgets.Num(); ++CardIdx)
+	{
+		if (QuestCardWidgets[CardIdx])
 		{
-			CardSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+			QuestCardWidgets[CardIdx]->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 }
