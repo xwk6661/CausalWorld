@@ -19,6 +19,9 @@
 #include "Engine/Texture2D.h"
 #include "UI/CWUITheme.h"
 #include "UI/CWHUDCharacterSheetController.h"
+#include "Core/CWProjectSettings.h"
+#include "UI/CWCharacterSheetViewModel.h"
+#include "UI/CWCharacterSheetPanelWidget.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 
 using namespace CWHUDRootWidgetInternal;

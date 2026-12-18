@@ -916,8 +916,42 @@ void UCWHUDRootWidget::HandlePickpocketPlantRow5Clicked()
 
 void UCWHUDRootWidget::HandleLootingWidgetAction(ECWLootingAction Action, int32 Value)
 {
-	if (LootingController)
+	if (!LootingController)
 	{
-		LootingController->Dispatch(Action, Value);
+		return;
+	}
+
+	switch (Action)
+	{
+	case ECWLootingAction::Close:
+		if (LootingController->GetPickpocketViewModel().bVisible)
+		{
+			LootingController->RequestClosePickpocket();
+		}
+		else
+		{
+			LootingController->RequestCloseLooting();
+		}
+		break;
+	case ECWLootingAction::TakeAll:
+		LootingController->RequestTakeAll();
+		break;
+	case ECWLootingAction::LootRow:
+		LootingController->RequestLootRow(Value);
+		break;
+	case ECWLootingAction::SelectStealTab:
+		LootingController->RequestPickpocketTab(false);
+		break;
+	case ECWLootingAction::SelectPlantTab:
+		LootingController->RequestPickpocketTab(true);
+		break;
+	case ECWLootingAction::StealRow:
+		LootingController->RequestStealRow(Value);
+		break;
+	case ECWLootingAction::PlantRow:
+		LootingController->RequestPlantRow(Value);
+		break;
+	default:
+		break;
 	}
 }
