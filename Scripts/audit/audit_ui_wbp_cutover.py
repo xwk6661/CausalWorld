@@ -83,6 +83,28 @@ def main() -> int:
     print("=" * 78)
     print("  TheCovertWeb UI WBP 单轨收口审计（对照 Scripts/ui/wbp_cutover_manifest.json）")
     print("=" * 78)
+    support_issues: list[str] = []
+    supporting_assets = manifest.get("supporting_assets", [])
+    for asset in supporting_assets:
+        uasset = ROOT / asset["uasset_relpath"]
+        exists = uasset.exists()
+        static_names = asset.get("required_static_widgets", [])
+        missing = check_uasset_bindings(uasset, static_names) if exists else static_names
+        ok = exists and not missing
+        tag = "READY" if ok else "PENDING"
+        print(
+            f"  [{tag:7s}] {asset['wbp_name']:24s} | uasset={'Y' if exists else 'N'} "
+            f"| designer={len(static_names) - len(missing)}/{len(static_names)} (support)"
+        )
+        if not ok:
+            detail = []
+            if not exists:
+                detail.append("missing .uasset")
+            if exists and missing:
+                detail.append(f"missing static designer widgets: {missing}")
+            support_issues.append(f"{asset['wbp_name']}: {', '.join(detail)}")
+    if supporting_assets:
+        print("-" * 78)
     for panel in panels:
         uasset = ROOT / panel["uasset_relpath"]
         exists = uasset.exists()
@@ -118,6 +140,7 @@ def main() -> int:
                 detail.append(f"missing static row widgets: {missing_static}")
             issues.append(f"{panel['wbp_name']}: {', '.join(detail)}")
 
+    issues.extend(support_issues)
     print("-" * 78)
     print(f"进度: {ready_count}/{len(panels)} 面板已完成 WBP 单轨就绪")
     if issues:

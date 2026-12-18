@@ -1,13 +1,11 @@
 #include "UI/CWDialogueWidget.h"
 
-#include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
-#include "Components/VerticalBoxSlot.h"
-#include "Core/CWLog.h"
+#include "Components/Widget.h"
 #include "Engine/Texture2D.h"
 #include "UI/CWDialogueChoiceWidget.h"
 #include "UI/CWUIKitSubsystem.h"
@@ -60,74 +58,43 @@ void UCWDialogueWidget::NativeOnInitialized()
 		HistoryDownButton->OnClicked.AddUniqueDynamic(this, &UCWDialogueWidget::HandleHistoryDownClicked);
 	}
 
-	EnsureChoicePool();
-	EnsureHistoryPool();
+	CollectDesignerChildren();
 }
 
-void UCWDialogueWidget::EnsureChoicePool()
+void UCWDialogueWidget::CollectDesignerChildren()
 {
-	if (!ChoicesContainer || ChoiceWidgetPool.Num() >= 4)
+	if (ChoiceWidgetPool.Num() == 0 && ChoicesContainer)
 	{
-		return;
+		for (UWidget* Child : ChoicesContainer->GetAllChildren())
+		{
+			UCWDialogueChoiceWidget* ChoiceWidget = Cast<UCWDialogueChoiceWidget>(Child);
+			if (!ChoiceWidget)
+			{
+				continue;
+			}
+			ChoiceWidget->OnChoiceSelected.AddUniqueDynamic(this, &UCWDialogueWidget::HandleChoiceSelected);
+			ChoiceWidgetPool.Add(ChoiceWidget);
+			if (ChoiceWidgetPool.Num() >= 4)
+			{
+				break;
+			}
+		}
 	}
-
-	if (!ChoiceWidgetClass)
+	if (HistoryRowTextPool.Num() == 0 && HistoryListContainer)
 	{
-		if (!bLoggedMissingChoiceClass)
+		for (UWidget* Child : HistoryListContainer->GetAllChildren())
 		{
-			bLoggedMissingChoiceClass = true;
-			UE_LOG(LogCW, Warning,
-				TEXT("[CWDialogueWidget] ChoiceWidgetClass 未配置，请在 WBP_CWDialoguePanel 的 Class Defaults 中指定 WBP_CWDialogueChoice。"));
+			UTextBlock* RowText = Cast<UTextBlock>(Child);
+			if (!RowText)
+			{
+				continue;
+			}
+			HistoryRowTextPool.Add(RowText);
+			if (HistoryRowTextPool.Num() >= 6)
+			{
+				break;
+			}
 		}
-		return;
-	}
-
-	ChoicesContainer->ClearChildren();
-	ChoiceWidgetPool.Reserve(4);
-	for (int32 i = 0; i < 4; ++i)
-	{
-		UCWDialogueChoiceWidget* ItemWidget = CreateWidget<UCWDialogueChoiceWidget>(this, ChoiceWidgetClass);
-		if (!ItemWidget)
-		{
-			continue;
-		}
-		ItemWidget->OnChoiceSelected.AddUniqueDynamic(this, &UCWDialogueWidget::HandleChoiceSelected);
-		ItemWidget->SetVisibility(ESlateVisibility::Collapsed);
-		UPanelSlot* PanelSlot = ChoicesContainer->AddChild(ItemWidget);
-		if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(PanelSlot))
-		{
-			VSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
-		}
-		ChoiceWidgetPool.Add(ItemWidget);
-	}
-}
-
-void UCWDialogueWidget::EnsureHistoryPool()
-{
-	if (!HistoryListContainer || !WidgetTree || HistoryRowTextPool.Num() >= 6)
-	{
-		return;
-	}
-
-	HistoryListContainer->ClearChildren();
-	HistoryRowTextPool.Reserve(6);
-	for (int32 i = 0; i < 6; ++i)
-	{
-		UTextBlock* RowText = WidgetTree->ConstructWidget<UTextBlock>(
-			UTextBlock::StaticClass(),
-			*FString::Printf(TEXT("DialogueHistoryEntry_%d"), i));
-		if (!RowText)
-		{
-			continue;
-		}
-		RowText->SetAutoWrapText(true);
-		RowText->SetVisibility(ESlateVisibility::Collapsed);
-		UPanelSlot* PanelSlot = HistoryListContainer->AddChild(RowText);
-		if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(PanelSlot))
-		{
-			VSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 6.0f));
-		}
-		HistoryRowTextPool.Add(RowText);
 	}
 }
 
@@ -175,8 +142,7 @@ void UCWDialogueWidget::ApplyViewModel(const FCWDialogueViewModel& ViewModel)
 		return;
 	}
 
-	EnsureChoicePool();
-	EnsureHistoryPool();
+	CollectDesignerChildren();
 
 	if (!bWasVisible)
 	{

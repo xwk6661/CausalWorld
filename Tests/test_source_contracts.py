@@ -899,3 +899,38 @@ def test_modal_panel_row_widgets_are_designer_authored_not_built_in_code() -> No
         generator = source(panel["generator_script"])
         for token in tokens:
             assert token in generator, f"{panel['generator_script']} missing designer row {token}"
+
+
+def test_all_modal_views_are_designer_authored_and_never_build_widgets_in_code() -> None:
+    import json
+
+    manifest = json.loads(
+        (ROOT / "Scripts" / "ui" / "wbp_cutover_manifest.json").read_text(encoding="utf-8")
+    )
+    for panel in manifest["panels"]:
+        cpp_path = panel["cpp_header"].replace("/Public/", "/Private/").replace(".h", ".cpp")
+        cpp = code_without_comments(cpp_path)
+        assert "ConstructWidget" not in cpp, f"{cpp_path} still builds widgets in code"
+        assert "ClearChildren" not in cpp, f"{cpp_path} still clears designer children in code"
+        assert panel.get("required_static_widgets"), f"{panel['panel']} missing static widget contract"
+
+    dialogue_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWDialogueWidget.cpp")
+    assert "CreateWidget<UCWDialogueChoiceWidget>" not in dialogue_cpp
+    assert "CollectDesignerChildren" in dialogue_cpp
+    dialogue_gen = source("Scripts/migrations/migrate_dialogue_wbp_static_children.py")
+    assert "ChoiceSlot{i}" in dialogue_gen and "DialogueHistoryEntry_{i}" in dialogue_gen
+
+    telemetry_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWCausalTelemetryWidget.cpp")
+    assert "EnsureProgrammaticWidgetTree" not in telemetry_cpp
+    assert "MakeTelemetryText" not in telemetry_cpp
+    telemetry_gen = source("Scripts/ui/generate_causal_telemetry_wbp.py")
+    assert 'f"TelemetryLogRow_{index}"' in telemetry_gen
+
+    for asset in manifest.get("supporting_assets", []):
+        raw = (ROOT / asset["uasset_relpath"]).read_bytes()
+        missing = [
+            name
+            for name in asset["required_static_widgets"]
+            if name.encode("ascii") not in raw and name.encode("utf-16le") not in raw
+        ]
+        assert missing == [], f"{asset['wbp_name']} missing designer widgets {missing}"

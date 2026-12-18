@@ -3,6 +3,7 @@
 #include "Core/Benchmark/CWBenchmarkQuestWebSuite.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Core/CWGameModeBase.h"
+#include "Core/CWProjectSettings.h"
 #include "Core/CWLog.h"
 #include "AI/CWNPCStrategyService.h"
 #include "AI/CWNPCCognitiveComponent.h"
@@ -567,7 +568,11 @@ bool UCWBenchmarkQuestWebSuite::RunQuestWebSuite(UCWBenchmarkRunner* Runner)
 
 	// NEG-7: F8 遥测面板实时消费 Pipeline A + 4D Gate 判决记录验证 (0-Tick Retained UI)
 	{
-		UCWCausalTelemetryWidget* Telemetry = CreateWidget<UCWCausalTelemetryWidget>(World);
+		TSubclassOf<UCWCausalTelemetryWidget> TelemetryClass =
+			UCWProjectSettings::Get()->ResolveCausalTelemetryWidgetClass();
+		UCWCausalTelemetryWidget* Telemetry = TelemetryClass
+			? CreateWidget<UCWCausalTelemetryWidget>(World, TelemetryClass)
+			: nullptr;
 		if (!Telemetry)
 		{
 			UE_LOG(LogCW, Error, TEXT("[WP05 FAIL NEG-7] CreateWidget<UCWCausalTelemetryWidget> 失败"));

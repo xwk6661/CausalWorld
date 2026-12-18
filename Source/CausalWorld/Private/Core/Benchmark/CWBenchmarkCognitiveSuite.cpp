@@ -11,6 +11,7 @@
 #include "Character/CWNPCCharacter.h"
 #include "Core/CWBenchmarkRunner.h"
 #include "Core/CWGameModeBase.h"
+#include "Core/CWProjectSettings.h"
 #include "Core/CWLog.h"
 #include "Core/Scene/CWSceneSetupSubsystem.h"
 #include "Dialogue/CWDialogueSession.h"
@@ -386,7 +387,11 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 		UE_LOG(LogCW, Display, TEXT("  [Suite C1 PASS] 3 次故障自动熔断 (Open) 与 0ms 效用兜底接管通过"));
 
 		// C2: UCWCausalTelemetryWidget (0-Tick 事件驱动 + UInvalidationBox 缓存)
-		UCWCausalTelemetryWidget* TelemetryWidget = CreateWidget<UCWCausalTelemetryWidget>(World);
+		TSubclassOf<UCWCausalTelemetryWidget> TelemetryClass =
+			UCWProjectSettings::Get()->ResolveCausalTelemetryWidgetClass();
+		UCWCausalTelemetryWidget* TelemetryWidget = TelemetryClass
+			? CreateWidget<UCWCausalTelemetryWidget>(World, TelemetryClass)
+			: nullptr;
 		if (!TelemetryWidget)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite C2 FAIL] CreateWidget<UCWCausalTelemetryWidget> 返回空!"));

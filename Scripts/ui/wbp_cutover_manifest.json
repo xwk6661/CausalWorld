@@ -119,7 +119,19 @@
           "type": "UButton"
         }
       ],
-      "optional_animations": []
+      "optional_animations": [],
+      "required_static_widgets": [
+        "ChoiceSlot0",
+        "ChoiceSlot1",
+        "ChoiceSlot2",
+        "ChoiceSlot3",
+        "DialogueHistoryEntry_0",
+        "DialogueHistoryEntry_1",
+        "DialogueHistoryEntry_2",
+        "DialogueHistoryEntry_3",
+        "DialogueHistoryEntry_4",
+        "DialogueHistoryEntry_5"
+      ]
     },
     {
       "panel": "InventoryScreen",
@@ -242,7 +254,34 @@
         }
       ],
       "optional_bind_widgets": [],
-      "optional_animations": []
+      "optional_animations": [],
+      "required_static_widgets": [
+        "InventoryRootCanvas",
+        "InventoryScrim",
+        "InventoryScaleBox",
+        "InventoryDesignSize",
+        "SlotGrid",
+        "InventorySlot0",
+        "InventorySlot1",
+        "InventorySlot2",
+        "InventorySlot3",
+        "InventorySlot4",
+        "InventorySlot5",
+        "InventorySlot6",
+        "InventorySlot7",
+        "InventorySlot8",
+        "InventorySlot9",
+        "InventorySlot10",
+        "InventorySlot11",
+        "InventorySlot12",
+        "InventorySlot13",
+        "InventorySlot14",
+        "InventorySlot15",
+        "InventorySlot16",
+        "InventorySlot17",
+        "InventorySlot18",
+        "InventorySlot19"
+      ]
     },
     {
       "panel": "DocumentReader",
@@ -289,7 +328,20 @@
         }
       ],
       "optional_bind_widgets": [],
-      "optional_animations": []
+      "optional_animations": [],
+      "required_static_widgets": [
+        "DocumentRoot",
+        "Scrim",
+        "DocumentPanel",
+        "Frame",
+        "ParchmentImage",
+        "TitleText",
+        "ThreatText",
+        "DocumentScroll",
+        "BodyText",
+        "CloseButton",
+        "CloseButtonText"
+      ]
     },
     {
       "panel": "CausalTelemetry",
@@ -326,7 +378,25 @@
           "type": "UVerticalBox"
         }
       ],
-      "optional_animations": []
+      "optional_animations": [],
+      "required_static_widgets": [
+        "HeaderTextBlock",
+        "SyncMonitorTextBlock",
+        "EpistemicDiffTextBlock",
+        "ExecutionStateTextBlock",
+        "ProposalLogScrollBox",
+        "LogRowsContainer",
+        "TelemetryLogRow_0",
+        "TelemetryLogRow_1",
+        "TelemetryLogRow_2",
+        "TelemetryLogRow_3",
+        "TelemetryLogRow_4",
+        "TelemetryLogRow_5",
+        "TelemetryLogRow_6",
+        "TelemetryLogRow_7",
+        "TelemetryLogRow_8",
+        "TelemetryLogRow_9"
+      ]
     },
     {
       "panel": "QuestLog",
@@ -864,6 +934,49 @@
         "SkillRow6",
         "SkillRow6Label",
         "SkillRow6Plus"
+      ]
+    }
+  ],
+  "supporting_assets": [
+    {
+      "wbp_name": "WBP_CWInventorySlot",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWInventorySlot.uasset",
+      "required_static_widgets": [
+        "SlotSizeBox",
+        "SlotButton",
+        "SlotCanvas",
+        "SelectedHighlight",
+        "SlotIcon",
+        "SlotName",
+        "SlotCount",
+        "StolenTag"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWDialogueChoice",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWDialogueChoice.uasset",
+      "required_static_widgets": [
+        "ChoiceRootSizeBox",
+        "ChoiceButton",
+        "AccentBar",
+        "HotkeyBg",
+        "HotkeyText",
+        "ChoiceText",
+        "TagPill",
+        "TagText"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWOverheadBark",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWOverheadBark.uasset",
+      "required_static_widgets": [
+        "SpeakerText",
+        "BodyText",
+        "RootBorder",
+        "AccentStrip",
+        "StripSizeBox",
+        "ContentSizeBox",
+        "TailGlyph"
       ]
     }
   ]

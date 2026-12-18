@@ -19,7 +19,8 @@ class UVerticalBox;
  * 性能与架构契约：
  * 1. 纯事件驱动（0-Tick，严禁覆写 NativeTick 轮询全量 WorldState）；
  * 2. 根节点包裹 UInvalidationBox 并开启缓存，仅在离散世界事件与遥测委托到达时局部失效重绘；
- * 3. 无外部 UMG 蓝图资产依赖：C++ RebuildWidget 自动构建 4 大诊断视图与池化提案流水行：
+ * 3. 所有 UI 结构与 10 条诊断文本行均由设计器资产 WBP_CWCausalTelemetry 承载，
+ *    C++ 只负责绑定 ViewModel、切换文本/可见性与失效缓存，不再在运行时拼控件：
  *    - View A: Epistemic Diff (WorldTruth vs Per-NPC IsolatedNPCBeliefs)
  *    - View B: Async & Sync Monitor (SeqID, Epoch, InFlight, CircuitBreaker, CrisisTimer)
  *    - View C: Proposal & Gate Log ([APPROVED], [STALE_EPOCH_DROPPED], [REJECT_EPISTEMIC_LEAK] 等颜色标签)
@@ -80,16 +81,6 @@ public:
 	virtual void OnModalClosed() override;
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
-
-private:
-	void EnsureProgrammaticWidgetTree();
-	void EnsureController();
-	void CollectPreplacedLogRows();
-
-	UPROPERTY(Transient)
-	TObjectPtr<UCWCausalTelemetryController> Controller = nullptr;
-
 	UPROPERTY(Transient, meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> HeaderTextBlock;
 
@@ -105,6 +96,13 @@ private:
 	UPROPERTY(Transient, meta = (BindWidgetOptional))
 	TObjectPtr<UVerticalBox> LogRowsContainer;
 
+private:
+	void EnsureController();
+	void CollectDesignerLogRows();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWCausalTelemetryController> Controller = nullptr;
+
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> PooledLogRowTexts;
 
@@ -113,5 +111,4 @@ private:
 	FCWCausalTelemetryViewModel CurrentViewModel;
 	int32 EventRefreshCount = 0;
 	int32 InvalidatedCacheCount = 0;
-	bool bProgrammaticTreeBuilt = false;
 };

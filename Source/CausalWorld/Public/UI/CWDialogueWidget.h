@@ -26,8 +26,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
  *
  * 架构边界：
  * - UCWDialogueController 负责读取后端、推进打字机并生成只读 ViewModel；
- * - 本视图只应用模型、维护子控件池并广播交互意图；
- * - 蓝图子类（WBP_CWDialoguePanel）负责控件树排版、九宫格底图、字体/间距与进出场动效；
+ * - 本视图只应用模型、从设计器预置子控件收集选项/历史行并广播交互意图；
+ * - 蓝图子类（WBP_CWDialoguePanel）负责控件树排版、4 个 WBP_CWDialogueChoice 选项实例、
+ *   6 条历史行、九宫格底图、字体/间距与进出场动效；
  * - 强制绑定控件（BindWidget）：TitleText、SubtitleText、BodyText、CloseButton、ChoicesContainer；
  * - 可选绑定控件（BindWidgetOptional）：PortraitImage、CrestImage、HeaderBadgeBorder/Text、EmotionIcon、
  *   SpeechAccentBar、CueText、SkipHintText、SpeechSkipButton、HistoryToggleButton/Text、
@@ -51,7 +52,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "CW|UI|Dialogue")
 	FCWDialogueActionSignature OnDialogueAction;
 
-	/** @brief 对话选项子控件蓝图类（在 WBP_CWDialoguePanel 的 Class Defaults 中配置为 WBP_CWDialogueChoice） */
+	/** @brief 历史兼容字段：选项已改为 WBP_CWDialoguePanel 设计器内预置的 4 个 WBP_CWDialogueChoice 实例，不再运行时创建 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "CW|UI|Dialogue")
 	TSubclassOf<UCWDialogueChoiceWidget> ChoiceWidgetClass;
 
@@ -143,8 +144,7 @@ protected:
 	TObjectPtr<UButton> HistoryDownButton = nullptr;
 
 private:
-	void EnsureChoicePool();
-	void EnsureHistoryPool();
+	void CollectDesignerChildren();
 	bool ApplyUIKitTexture(UImage* TargetImage, FName AssetId, const FLinearColor& FallbackTint) const;
 
 	UFUNCTION()
@@ -180,5 +180,4 @@ private:
 	FCWDialogueProbeSnapshot ProbeSnapshot;
 	bool bWasVisible = false;
 	bool bWasTypewriterComplete = true;
-	bool bLoggedMissingChoiceClass = false;
 };
