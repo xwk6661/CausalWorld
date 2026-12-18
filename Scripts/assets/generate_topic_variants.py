@@ -6,8 +6,8 @@
 并执行严格防泄露与禁止 UI 元词清洗后写回 CSV（运行时保持 0 AI 延迟、100% 本地确定性）。
 
 用法:
-  python Scripts/generate_topic_variants.py            # 按 Config/aiworld_llm.json 调离线扩写
-  python Scripts/generate_topic_variants.py --mock     # 使用确定性规则离线补全空缺变体（CI/无网安全）
+  python Scripts/assets/generate_topic_variants.py            # 按 Config/aiworld_llm.json 调离线扩写
+  python Scripts/assets/generate_topic_variants.py --mock     # 使用确定性规则离线补全空缺变体（CI/无网安全）
 """
 import argparse
 import csv
@@ -17,7 +17,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 TOPICS_CSV = ROOT / "Content" / "Data" / "Narrative" / "Topics" / "Mirehaven_Topics.csv"
 LLM_CFG = ROOT / "Config" / "aiworld_llm.json"
 

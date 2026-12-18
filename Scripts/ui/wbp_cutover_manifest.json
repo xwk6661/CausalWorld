@@ -1,0 +1,637 @@
+{
+  "schema_version": 1,
+  "purpose": "Single-source-of-truth UI WBP cutover contract for UE 5.9 MCP creation, visual tuning, and automated verification.",
+  "cutover_audit_command": "cw.UI.AuditWBPCutover",
+  "cutover_audit_output": "Saved/umg_wbp_cutover_audit.json",
+  "panels": [
+    {
+      "panel": "Dialogue",
+      "wbp_name": "WBP_CWDialoguePanel",
+      "asset_path": "/Game/UI/Widgets/WBP_CWDialoguePanel",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWDialoguePanel.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWDialogueWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWDialogueWidget",
+      "default_game_ini_key": "DialogueWidgetClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWDialoguePanel.WBP_CWDialoguePanel_C",
+      "probe_wbp_flag": "dialogue_wbp_active",
+      "probe_commands": [
+        "cw.UI.ProbeDialogue",
+        "cw.UI.ProbeDialogueScene"
+      ],
+      "generator_script": null,
+      "required_bind_widgets": [
+        {
+          "name": "TitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SubtitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "BodyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "CloseButton",
+          "type": "UButton"
+        },
+        {
+          "name": "ChoicesContainer",
+          "type": "UPanelWidget"
+        }
+      ],
+      "optional_bind_widgets": [
+        {
+          "name": "PortraitImage",
+          "type": "UImage"
+        },
+        {
+          "name": "CrestImage",
+          "type": "UImage"
+        },
+        {
+          "name": "HeaderBadgeBorder",
+          "type": "UBorder"
+        },
+        {
+          "name": "HeaderBadgeText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "EmotionIcon",
+          "type": "UImage"
+        },
+        {
+          "name": "SpeechAccentBar",
+          "type": "UImage"
+        },
+        {
+          "name": "CueText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SkipHintText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SpeechSkipButton",
+          "type": "UButton"
+        },
+        {
+          "name": "HistoryToggleButton",
+          "type": "UButton"
+        },
+        {
+          "name": "HistoryToggleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "ScrollUpButton",
+          "type": "UButton"
+        },
+        {
+          "name": "ScrollDownButton",
+          "type": "UButton"
+        },
+        {
+          "name": "ScrollHintText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "HistoryPanel",
+          "type": "UWidget"
+        },
+        {
+          "name": "HistoryListContainer",
+          "type": "UPanelWidget"
+        },
+        {
+          "name": "HistoryEmptyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "HistoryUpButton",
+          "type": "UButton"
+        },
+        {
+          "name": "HistoryDownButton",
+          "type": "UButton"
+        }
+      ],
+      "optional_animations": []
+    },
+    {
+      "panel": "InventoryScreen",
+      "wbp_name": "WBP_CWInventoryScreen",
+      "asset_path": "/Game/UI/Widgets/WBP_CWInventoryScreen",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWInventoryScreen.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWInventoryScreenWidget",
+      "default_game_ini_key": "InventoryScreenClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWInventoryScreen.WBP_CWInventoryScreen_C",
+      "probe_wbp_flag": "inventory_wbp_active",
+      "probe_commands": [
+        "cw.UI.ProbeInventory"
+      ],
+      "generator_script": null,
+      "required_bind_widgets": [
+        {
+          "name": "CharTabButton",
+          "type": "UButton"
+        },
+        {
+          "name": "CloseButton",
+          "type": "UButton"
+        },
+        {
+          "name": "CloseButtonText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "WealthText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "FilterButton0",
+          "type": "UButton"
+        },
+        {
+          "name": "FilterButton1",
+          "type": "UButton"
+        },
+        {
+          "name": "FilterButton2",
+          "type": "UButton"
+        },
+        {
+          "name": "FilterButton3",
+          "type": "UButton"
+        },
+        {
+          "name": "FilterButton4",
+          "type": "UButton"
+        },
+        {
+          "name": "FilterText0",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "FilterText1",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "FilterText2",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "FilterText3",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "FilterText4",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SlotGrid",
+          "type": "UUniformGridPanel"
+        },
+        {
+          "name": "InspectorIcon",
+          "type": "UImage"
+        },
+        {
+          "name": "InspectorName",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "InspectorMeta",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "InspectorStolen",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "InspectorStats",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "InspectorDescTitle",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "InspectorDesc",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "UseButton",
+          "type": "UButton"
+        },
+        {
+          "name": "UseButtonText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "DropButton",
+          "type": "UButton"
+        },
+        {
+          "name": "DropButtonText",
+          "type": "UTextBlock"
+        }
+      ],
+      "optional_bind_widgets": [],
+      "optional_animations": []
+    },
+    {
+      "panel": "DocumentReader",
+      "wbp_name": "WBP_CWDocumentReader",
+      "asset_path": "/Game/UI/Widgets/WBP_CWDocumentReader",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWDocumentReader.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWDocumentReaderWidget",
+      "default_game_ini_key": "DocumentReaderClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWDocumentReader.WBP_CWDocumentReader_C",
+      "probe_wbp_flag": "document_wbp_active",
+      "probe_commands": [
+        "cw.UI.ProbeDocument"
+      ],
+      "generator_script": "Scripts/ui/generate_document_reader_wbp.py",
+      "required_bind_widgets": [
+        {
+          "name": "TitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "ThreatText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "BodyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "CloseButtonText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "CloseButton",
+          "type": "UButton"
+        },
+        {
+          "name": "ParchmentImage",
+          "type": "UImage"
+        },
+        {
+          "name": "DocumentScroll",
+          "type": "UScrollBox"
+        }
+      ],
+      "optional_bind_widgets": [],
+      "optional_animations": []
+    },
+    {
+      "panel": "CausalTelemetry",
+      "wbp_name": "WBP_CWCausalTelemetry",
+      "asset_path": "/Game/UI/Widgets/WBP_CWCausalTelemetry",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWCausalTelemetry.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWCausalTelemetryWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWCausalTelemetryWidget",
+      "default_game_ini_key": "CausalTelemetryWidgetClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWCausalTelemetry.WBP_CWCausalTelemetry_C",
+      "probe_wbp_flag": null,
+      "probe_commands": [],
+      "generator_script": "Scripts/ui/generate_causal_telemetry_wbp.py",
+      "required_bind_widgets": [],
+      "optional_bind_widgets": [
+        {
+          "name": "HeaderTextBlock",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SyncMonitorTextBlock",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "EpistemicDiffTextBlock",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "ExecutionStateTextBlock",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "LogRowsContainer",
+          "type": "UVerticalBox"
+        }
+      ],
+      "optional_animations": []
+    },
+    {
+      "panel": "QuestLog",
+      "wbp_name": "WBP_CWQuestLog",
+      "asset_path": "/Game/UI/Widgets/WBP_CWQuestLog",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWQuestLog.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWQuestLogWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWQuestLogWidget",
+      "default_game_ini_key": "QuestLogWidgetClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWQuestLog.WBP_CWQuestLog_C",
+      "probe_wbp_flag": "quest_log_wbp_active",
+      "probe_commands": [
+        "cw.UI.ProbeQuestLog"
+      ],
+      "generator_script": "Scripts/ui/generate_quest_log_wbp.py",
+      "required_bind_widgets": [
+        {
+          "name": "TitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SubtitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "EmptyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "FooterText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "QuestListScroll",
+          "type": "UScrollBox"
+        },
+        {
+          "name": "QuestListBox",
+          "type": "UVerticalBox"
+        }
+      ],
+      "optional_bind_widgets": [
+        {
+          "name": "PanelBgImage",
+          "type": "UImage"
+        },
+        {
+          "name": "HeaderBgImage",
+          "type": "UImage"
+        }
+      ],
+      "optional_animations": [
+        "Anim_OpenFade"
+      ]
+    },
+    {
+      "panel": "PauseMenu",
+      "wbp_name": "WBP_CWPauseMenu",
+      "asset_path": "/Game/UI/Widgets/WBP_CWPauseMenu",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWPauseMenu.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWPauseMenuWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWPauseMenuWidget",
+      "default_game_ini_key": "PauseMenuWidgetClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWPauseMenu.WBP_CWPauseMenu_C",
+      "probe_wbp_flag": "pause_menu_wbp_active",
+      "probe_commands": [
+        "cw.UI.ProbePause",
+        "cw.UI.ProbeSaveBrowser",
+        "cw.UI.ProbeLoadBrowser"
+      ],
+      "generator_script": "Scripts/ui/generate_pause_menu_wbp.py",
+      "required_bind_widgets": [
+        {
+          "name": "MainPageContainer",
+          "type": "UPanelWidget"
+        },
+        {
+          "name": "SavePageContainer",
+          "type": "UPanelWidget"
+        },
+        {
+          "name": "LoadPageContainer",
+          "type": "UPanelWidget"
+        },
+        {
+          "name": "SummaryText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SaveEmptyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "LoadEmptyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "SaveListBox",
+          "type": "UVerticalBox"
+        },
+        {
+          "name": "LoadListBox",
+          "type": "UVerticalBox"
+        },
+        {
+          "name": "ResumeButton",
+          "type": "UButton"
+        },
+        {
+          "name": "CharacterSheetButton",
+          "type": "UButton"
+        },
+        {
+          "name": "InventoryButton",
+          "type": "UButton"
+        },
+        {
+          "name": "SaveBrowserButton",
+          "type": "UButton"
+        },
+        {
+          "name": "LoadBrowserButton",
+          "type": "UButton"
+        },
+        {
+          "name": "QuickSaveButton",
+          "type": "UButton"
+        },
+        {
+          "name": "QuickLoadButton",
+          "type": "UButton"
+        },
+        {
+          "name": "QuitButton",
+          "type": "UButton"
+        },
+        {
+          "name": "SaveBackButton",
+          "type": "UButton"
+        },
+        {
+          "name": "SaveNewButton",
+          "type": "UButton"
+        },
+        {
+          "name": "LoadBackButton",
+          "type": "UButton"
+        }
+      ],
+      "optional_bind_widgets": [],
+      "optional_animations": [
+        "Anim_OpenFade"
+      ]
+    },
+    {
+      "panel": "Looting",
+      "wbp_name": "WBP_CWLooting",
+      "asset_path": "/Game/UI/Widgets/WBP_CWLooting",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWLooting.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWLootingWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWLootingWidget",
+      "default_game_ini_key": "LootingWidgetClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWLooting.WBP_CWLooting_C",
+      "probe_wbp_flag": "looting_wbp_active",
+      "probe_commands": [
+        "cw.UI.ProbeLooting",
+        "cw.UI.ProbePickpocket",
+        "cw.UI.ProbePickpocketPlant"
+      ],
+      "generator_script": "Scripts/ui/generate_looting_wbp.py",
+      "required_bind_widgets": [
+        {
+          "name": "LootPanelContainer",
+          "type": "UPanelWidget"
+        },
+        {
+          "name": "LootTitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "LootEmptyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "LootListBox",
+          "type": "UVerticalBox"
+        },
+        {
+          "name": "LootTakeAllButton",
+          "type": "UButton"
+        },
+        {
+          "name": "LootCloseButton",
+          "type": "UButton"
+        },
+        {
+          "name": "PickpocketPanelContainer",
+          "type": "UPanelWidget"
+        },
+        {
+          "name": "PickpocketTitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "PickpocketStatsText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "PickpocketEmptyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "PickpocketFooterText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "PickpocketListBox",
+          "type": "UVerticalBox"
+        },
+        {
+          "name": "StealTabButton",
+          "type": "UButton"
+        },
+        {
+          "name": "PlantTabButton",
+          "type": "UButton"
+        },
+        {
+          "name": "PickpocketCloseButton",
+          "type": "UButton"
+        }
+      ],
+      "optional_bind_widgets": [],
+      "optional_animations": [
+        "Anim_OpenFade"
+      ]
+    },
+    {
+      "panel": "CharacterSheet",
+      "wbp_name": "WBP_CWCharacterSheet",
+      "asset_path": "/Game/UI/Widgets/WBP_CWCharacterSheet",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWCharacterSheet.uasset",
+      "cpp_header": "Source/CausalWorld/Public/UI/CWCharacterSheetPanelWidget.h",
+      "cpp_parent_class": "/Script/CausalWorld.CWCharacterSheetPanelWidget",
+      "default_game_ini_key": "CharacterSheetWidgetClass",
+      "default_game_ini_value": "/Game/UI/Widgets/WBP_CWCharacterSheet.WBP_CWCharacterSheet_C",
+      "probe_wbp_flag": "character_sheet_wbp_active",
+      "probe_commands": [
+        "cw.UI.ProbeCharacterSheet"
+      ],
+      "generator_script": "Scripts/ui/generate_character_sheet_wbp.py",
+      "required_bind_widgets": [
+        {
+          "name": "NameText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "ClassText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "LevelText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "CoinsText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "ReputationTitleText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "ReputationBodyText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "TraitText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "FooterText",
+          "type": "UTextBlock"
+        },
+        {
+          "name": "AttributeListBox",
+          "type": "UVerticalBox"
+        },
+        {
+          "name": "SkillListBox",
+          "type": "UVerticalBox"
+        },
+        {
+          "name": "InventoryTabButton",
+          "type": "UButton"
+        },
+        {
+          "name": "CloseButton",
+          "type": "UButton"
+        }
+      ],
+      "optional_bind_widgets": [],
+      "optional_animations": [
+        "Anim_OpenFade"
+      ]
+    }
+  ]
+}

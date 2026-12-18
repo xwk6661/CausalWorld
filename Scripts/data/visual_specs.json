@@ -1,5 +1,5 @@
 {
-  "note": "由 Scripts/extract_visual_specs.py 从改造前 C++ 抽取；Phase 1 批次 B2 的 DataTable 真源。",
+  "note": "由 Scripts/assets/extract_visual_specs.py 从改造前 C++ 抽取；Phase 1 批次 B2 的 DataTable 真源。",
   "source_rev": "working-tree",
   "interactables": {
     "Chest": {

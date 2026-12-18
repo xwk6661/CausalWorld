@@ -12,7 +12,7 @@
 
 用法（无头执行，需先编译 CausalWorld 模块）：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
-        -script="<Project>/Scripts/migrate_visual_tables.py" -unattended -nullrhi -nosplash
+        -script="<Project>/Scripts/migrations/migrate_visual_tables.py" -unattended -nullrhi -nosplash
 """
 import json
 import pathlib

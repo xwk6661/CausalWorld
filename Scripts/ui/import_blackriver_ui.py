@@ -15,7 +15,7 @@
 
 用法（无头，不需开界面）：
   UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript ^
-      -script="Scripts/import_blackriver_ui.py" -nullrhi -unattended -nosplash
+      -script="Scripts/ui/import_blackriver_ui.py" -nullrhi -unattended -nosplash
 """
 
 import hashlib

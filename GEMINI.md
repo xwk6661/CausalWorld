@@ -6,8 +6,8 @@
 ## 云端只读校验（GitHub Actions / Linux 沙箱）
 
 ```bash
-python Scripts/validate_content_packs.py
-python Scripts/audit_scene_assets.py --strict
+python Scripts/audit/validate_content_packs.py
+python Scripts/audit/audit_scene_assets.py --strict
 python -m pytest -q
 ```
 

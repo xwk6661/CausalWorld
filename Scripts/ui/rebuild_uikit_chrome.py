@@ -13,7 +13,7 @@
      → 镂空内腔像素（Alpha=0），配合 CWHUD::DrawUIKitBar 顶层叠框实现永不吞边。
 
 用法：
-  python Scripts/rebuild_uikit_chrome.py [--dry-run] [--restore]
+  python Scripts/ui/rebuild_uikit_chrome.py [--dry-run] [--restore]
 """
 
 import argparse
@@ -25,7 +25,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_DIR = os.path.dirname(SCRIPT_DIR)
+PROJECT_DIR = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 UI_ROOT = os.path.join(PROJECT_DIR, "ArtSource", "UI", "BlackRiver")
 BACKUP_DIR = os.path.join(UI_ROOT, "_before_symfix")
 PREVIEW_OUT = os.path.join(UI_ROOT, "_Preview", "SymFix_BeforeAfter.png")

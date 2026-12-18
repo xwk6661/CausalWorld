@@ -5,7 +5,7 @@ UE5 编辑器幂等脚本（Phase 2）：一键生成 L2 认知动作目录资�
 并自动注册到 Project Settings -> Game -> CausalWorld (Config/DefaultGame.ini)。
 
 运行方式（UE5 编辑器 Python 控制台或命令行）：
-  UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript -script="Scripts/migrate_cognitive_actions.py"
+  UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript -script="Scripts/migrations/migrate_cognitive_actions.py"
 """
 
 import csv
@@ -32,7 +32,7 @@ DEFAULT_ROWS = [
 
 
 def register_project_setting(section: str, key: str, value: str) -> None:
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     config_path = os.path.join(repo_root, "Config", "DefaultGame.ini")
     with open(config_path, "r", encoding="utf-8", newline="") as config_file:
         content = config_file.read()

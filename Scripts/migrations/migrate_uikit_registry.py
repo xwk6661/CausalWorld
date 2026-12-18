@@ -4,7 +4,7 @@
 
 用法（无头执行）：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
-        -script="<Project>/Scripts/migrate_uikit_registry.py" -unattended -nullrhi -nosplash
+        -script="<Project>/Scripts/migrations/migrate_uikit_registry.py" -unattended -nullrhi -nosplash
 
 产出：
     /Game/Data/UI/DT_UIKitAliases    —— 行结构 FCWUIKitAliasRow，由 Scripts/data/uikit_aliases.csv 导入

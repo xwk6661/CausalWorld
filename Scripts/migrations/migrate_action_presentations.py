@@ -29,7 +29,7 @@ DEFAULT_ROWS = [
 
 
 def register_project_setting(section: str, key: str, value: str) -> None:
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     config_path = os.path.join(repo_root, "Config", "DefaultGame.ini")
     with open(config_path, "r", encoding="utf-8", newline="") as config_file:
         content = config_file.read()

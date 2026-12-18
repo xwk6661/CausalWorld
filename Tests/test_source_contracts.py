@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from Scripts import validate_content_packs as contracts
+from Scripts.audit import validate_content_packs as contracts
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -498,6 +498,14 @@ def test_all_ui_views_do_not_access_gameplay_backend() -> None:
         "Source/CausalWorld/Private/UI/CWUserWidget.cpp",
         "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h",
         "Source/CausalWorld/Private/UI/CWDocumentReaderWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWQuestLogWidget.h",
+        "Source/CausalWorld/Private/UI/CWQuestLogWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWPauseMenuWidget.h",
+        "Source/CausalWorld/Private/UI/CWPauseMenuWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWLootingWidget.h",
+        "Source/CausalWorld/Private/UI/CWLootingWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWCharacterSheetPanelWidget.h",
+        "Source/CausalWorld/Private/UI/CWCharacterSheetPanelWidget.cpp",
     )
     forbidden = (
         "Core/CWHUD.h",
@@ -557,6 +565,22 @@ def test_migrated_ui_views_apply_viewmodels_only() -> None:
         (
             "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h",
             "ApplyViewModel(const FCWDocumentViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWQuestLogWidget.h",
+            "ApplyViewModel(const FCWQuestLogViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWPauseMenuWidget.h",
+            "ApplyViewModel(const FCWPauseMenuViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWLootingWidget.h",
+            "ApplyLootingViewModel(const FCWLootingViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWCharacterSheetPanelWidget.h",
+            "ApplyViewModel(const FCWCharacterSheetViewModel& ViewModel, bool bShow)",
         ),
     )
     for path, signature in required:
@@ -780,3 +804,54 @@ def test_root_hud_instantiates_viewmodel_controllers() -> None:
         "RootDialogueController->Initialize(nullptr)",
     ):
         assert required in root
+
+
+def test_quest_log_and_pause_menu_use_project_settings_resolvers() -> None:
+    quest_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_QuestLog.cpp"
+    )
+    pause_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_PauseMenu.cpp"
+    )
+    assert "ResolveQuestLogWidgetClass()" in quest_cpp
+    assert "CustomQuestLogWidget->ApplyViewModel(ViewModel)" in quest_cpp
+    assert "ResolvePauseMenuWidgetClass()" in pause_cpp
+    assert "CustomPauseMenuWidget->ApplyViewModel(ViewModel)" in pause_cpp
+    assert "HandlePauseMenuWidgetAction" in pause_cpp
+
+
+def test_looting_and_character_sheet_panels_use_project_settings_resolvers() -> None:
+    looting_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Looting.cpp"
+    )
+    sheet_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CharacterSheet.cpp"
+    )
+    assert "ResolveLootingWidgetClass()" in looting_cpp
+    assert "CustomLootingWidget->ApplyLootingViewModel(ViewModel)" in looting_cpp
+    assert "CustomLootingWidget->ApplyPickpocketViewModel(ViewModel)" in looting_cpp
+    assert "HandleLootingWidgetAction" in looting_cpp
+    assert "ResolveCharacterSheetWidgetClass()" in sheet_cpp
+    assert "CustomCharacterSheetWidget->ApplyViewModel(ViewModel, bShow)" in sheet_cpp
+    assert "HandleCharacterSheetPanelAction" in sheet_cpp
+
+
+def test_mcp_wbp_cutover_manifest_and_probe_telemetry() -> None:
+    import json
+    manifest = json.loads(
+        (ROOT / "Scripts" / "ui" / "wbp_cutover_manifest.json").read_text(encoding="utf-8")
+    )
+    assert len(manifest["panels"]) == 8
+    root_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWHUDRootWidget.cpp")
+    stage2_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWUIManagerSubsystem_Stage2Probe.cpp"
+    )
+    assert "cw.UI.AuditWBPCutover" in stage2_cpp
+    assert "all_modal_wbp_active" in root_cpp
+    for panel in manifest["panels"]:
+        flag = panel.get("probe_wbp_flag")
+        if flag:
+            assert flag in root_cpp, f"DumpProbeJson missing {flag}"
+        hdr = source(panel["cpp_header"])
+        for item in panel["required_bind_widgets"]:
+            assert item["name"] in hdr, f"{panel['cpp_header']} missing {item['name']}"

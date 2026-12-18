@@ -3,7 +3,7 @@
 
 背景
 ----
-`Scripts/bake_blackriver_trade.py` 为 L_BlackRiverTrade 创建了 35 个
+`Scripts/bake/bake_blackriver_trade.py` 为 L_BlackRiverTrade 创建了 35 个
 `MI_BlackRiver_*`，父材质是平涂 `M_FlatCol`（参数：`Base Color` 向量 /
 `Metallic` / `Roughness`）。本脚本新建一个**贴图化父材质**
 `M_BlackRiver_Textured`（新增 `BaseTexture` + `UVTiling` + `TintColor`，
@@ -18,7 +18,7 @@
 
 用法（无头）：
   UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript \
-      -script="Scripts/bind_blackriver_materials.py" -nullrhi -unattended -nosplash
+      -script="Scripts/bake/bind_blackriver_materials.py" -nullrhi -unattended -nosplash
 """
 
 import json

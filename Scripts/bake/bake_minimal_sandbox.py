@@ -8,7 +8,7 @@ CausalWorld · 数据驱动最小接入示例烘焙脚本
 
 调用：
     UnrealEditor-Cmd.exe <ProjectRoot>/CausalWorld.uproject -run=pythonscript
-        -script="<ProjectRoot>/Scripts/bake_minimal_sandbox.py" -unattended -nosplash
+        -script="<ProjectRoot>/Scripts/bake/bake_minimal_sandbox.py" -unattended -nosplash
 
 注意：
     本脚本 MUST NOT 携带 -nullrhi（材质/资产初始化需要 RHI）。

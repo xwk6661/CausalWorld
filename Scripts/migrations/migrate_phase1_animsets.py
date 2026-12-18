@@ -4,7 +4,7 @@
 
 用法（无头执行，需先编译出 CausalWorld 模块）：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
-        -script="<Project>/Scripts/migrate_phase1_animsets.py" -unattended -nullrhi -nosplash
+        -script="<Project>/Scripts/migrations/migrate_phase1_animsets.py" -unattended -nullrhi -nosplash
 
 行为：
     1. 在 /Game/Data/Characters/ 创建或更新 DA_CW_MannequinAnimSet（UCWCharacterAnimSetDataAsset）；

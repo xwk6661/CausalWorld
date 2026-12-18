@@ -10,8 +10,8 @@
 抽取是**只读**的：不修改任何 C++ 文件。
 
 用法：
-    python Scripts/extract_visual_specs.py                 # 从工作区当前文件抽取
-    python Scripts/extract_visual_specs.py --git <rev>     # 从历史提交抽取（等价性复核用）
+    python Scripts/assets/extract_visual_specs.py                 # 从工作区当前文件抽取
+    python Scripts/assets/extract_visual_specs.py --git <rev>     # 从历史提交抽取（等价性复核用）
 """
 import argparse
 import json
@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "Scripts" / "data" / "visual_specs.json"
 
 INTERACTABLE_FILE = "Source/CausalWorld/Private/Interaction/CWInteractableVisualLibrary.cpp"
@@ -233,7 +233,7 @@ def main() -> int:
     items = parse_item_blocks(item_src)
 
     payload = {
-        "note": "由 Scripts/extract_visual_specs.py 从改造前 C++ 抽取；Phase 1 批次 B2 的 DataTable 真源。",
+        "note": "由 Scripts/assets/extract_visual_specs.py 从改造前 C++ 抽取；Phase 1 批次 B2 的 DataTable 真源。",
         "source_rev": args.git or "working-tree",
         "interactables": interactables,
         "items": items,

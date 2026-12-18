@@ -6,8 +6,8 @@ JSON output schema, L1/L2/L3 triple-gate validation (including epistemic leak &
 unauthorized action adversarial cases) across 20 Mirehaven scenarios.
 
 Usage:
-  python Scripts/probe_cognitive_planner.py          # Runs deterministic/offline probe (20 scenarios)
-  python Scripts/probe_cognitive_planner.py --live   # Calls live OpenAI-compatible API if configured
+  python Scripts/audit/probe_cognitive_planner.py          # Runs deterministic/offline probe (20 scenarios)
+  python Scripts/audit/probe_cognitive_planner.py --live   # Calls live OpenAI-compatible API if configured
 """
 
 from __future__ import annotations

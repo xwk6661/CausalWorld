@@ -4,7 +4,7 @@
 
 用法（无头执行，需先跑 migrate_uikit_registry.py）：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
-        -script="<Project>/Scripts/verify_uikit_registry.py" -unattended -nullrhi -nosplash
+        -script="<Project>/Scripts/audit/verify_uikit_registry.py" -unattended -nullrhi -nosplash
 
 原理：脚本内保留改造前 `CWUIKitMap.h` 的**原始硬编码逻辑**作为期望值，
 逐条与 `UCWUIKitProbeLibrary`（走 ini → DA_UIKitRegistry → DT_UIKitAliases → C++ 查询）

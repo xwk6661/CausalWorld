@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from Scripts import audit_content_policy as policy
+from Scripts.audit import audit_content_policy as policy
 
 
 ROOT = Path(__file__).resolve().parents[1]

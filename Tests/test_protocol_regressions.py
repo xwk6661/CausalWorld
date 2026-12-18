@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from Scripts import validate_content_packs as contracts
+from Scripts.audit import validate_content_packs as contracts
 
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -21,9 +21,9 @@ audit_scene_assets.py —— CausalWorld 全仓架构护栏（7 门合一）
   维护者用 `--update-baseline` 在"债务确实下降"后主动下调基线。
 
 用法：
-    python Scripts/audit_scene_assets.py                 # 审查并输出结论
-    python Scripts/audit_scene_assets.py --strict        # 任一门失败即返回码 1
-    python Scripts/audit_scene_assets.py --update-baseline  # 债务下降后下调棘轮基线
+    python Scripts/audit/audit_scene_assets.py                 # 审查并输出结论
+    python Scripts/audit/audit_scene_assets.py --strict        # 任一门失败即返回码 1
+    python Scripts/audit/audit_scene_assets.py --update-baseline  # 债务下降后下调棘轮基线
 
 返回码：0 = 全门通过；1 = 存在命中/超基线（--strict 生效时）
 """
@@ -34,7 +34,7 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "Source" / "CausalWorld"
 EDITOR_SRC = ROOT / "Source" / "CausalWorldEditor"
 BASELINE_PATH = ROOT / "Scripts" / "audit" / "architecture_baseline.json"

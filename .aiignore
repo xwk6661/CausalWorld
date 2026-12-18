@@ -1,0 +1,6 @@
+# Isolate historical archives, large audit CSVs, raw art sources, and one-off migrations from AI context indexing
+docs/Z_历史归档/
+docs/agent_context_statements.csv
+docs/ablation/
+Scripts/migrations/
+ArtSource/

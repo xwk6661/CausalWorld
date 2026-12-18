@@ -16,7 +16,7 @@ AI 合图里，窗框/条槽的**斜切角帽会高出平直边线 4~6px**，那
   * 左/右同理按列补。
 不做全局矩形填充，因此**斜切角的透明外轮廓、中空框体的镂空区一律保留**。
 
-用法：python Scripts/fix_uikit_edges.py [--dry-run]
+用法：python Scripts/ui/fix_uikit_edges.py [--dry-run]
 """
 
 import glob
@@ -28,7 +28,7 @@ import numpy as np
 from PIL import Image
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT = os.path.dirname(SCRIPT_DIR)
+PROJECT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 ROOT = os.path.join(PROJECT, "ArtSource", "UI", "BlackRiver")
 BACKUP = os.path.join(ROOT, "_before_fixedge")
 FOLDERS = ("Chrome", "Controls", "HUD", "Composites")

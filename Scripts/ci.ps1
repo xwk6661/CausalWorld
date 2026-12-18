@@ -10,11 +10,11 @@ Push-Location $ProjectRoot
 try {
     $commands = @(
         @("-m", "compileall", "-q", "Scripts", "Tests"),
-        @("Scripts/audit_content_policy.py"),
-        @("Scripts/validate_content_packs.py"),
-        @("Scripts/validate_content_packs.py", "--selftest"),
-        @("Scripts/audit_agent_context.py"),
-        @("Scripts/audit_scene_assets.py", "--strict"),
+        @("Scripts/audit/audit_content_policy.py"),
+        @("Scripts/audit/validate_content_packs.py"),
+        @("Scripts/audit/validate_content_packs.py", "--selftest"),
+        @("Scripts/audit/audit_agent_context.py"),
+        @("Scripts/audit/audit_scene_assets.py", "--strict"),
         @("-m", "pytest", "-q", "Tests")
     )
     foreach ($arguments in $commands) {

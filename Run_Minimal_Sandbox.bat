@@ -39,7 +39,7 @@ if not exist "%LAUNCH_BIN%" (
 
 if not exist "%~dp0Content\World\Maps\L_MinimalSandbox.umap" (
     echo [提示] 未找到 L_MinimalSandbox.umap，正在用脚本烘焙空关卡...
-    "%ENGINE_CMD%" "%PROJECT_PATH%" -run=pythonscript -script="%~dp0Scripts\bake_minimal_sandbox.py" -unattended -nosplash
+    "%ENGINE_CMD%" "%PROJECT_PATH%" -run=pythonscript -script="%~dp0Scripts\bake\bake_minimal_sandbox.py" -unattended -nosplash
 )
 
 tasklist /FI "IMAGENAME eq UnrealEditor.exe" 2>NUL | find /I /N "UnrealEditor.exe">NUL

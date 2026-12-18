@@ -10,8 +10,8 @@
   C. 注册表可用性：DA_InteractableVisuals / DA_ItemVisuals 是否在 ini 配好后可解析并命中。
 
 用法：
-    python Scripts/verify_visual_tables.py --rev <改造前提交>      # 含 A 段
-    python Scripts/verify_visual_tables.py                          # 仅 B/C 段
+    python Scripts/audit/verify_visual_tables.py --rev <改造前提交>      # 含 A 段
+    python Scripts/audit/verify_visual_tables.py                          # 仅 B/C 段
 （A 段需要 git，建议在仓库根目录执行；B/C 段需在 UE 内以 pythonscript 运行。）
 """
 import argparse
@@ -20,7 +20,7 @@ import pathlib
 import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 SPEC_PATH = ROOT / "Scripts" / "data" / "visual_specs.json"
 OUT = ROOT / "Saved" / "phase1_visual_verify.txt"
 

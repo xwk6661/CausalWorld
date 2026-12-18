@@ -7,7 +7,7 @@
 
 用法：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
-        -script="<Project>/Scripts/verify_character_tables.py" -unattended -nullrhi -nosplash
+        -script="<Project>/Scripts/audit/verify_character_tables.py" -unattended -nullrhi -nosplash
 """
 import unreal
 
