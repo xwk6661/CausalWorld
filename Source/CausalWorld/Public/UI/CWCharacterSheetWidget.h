@@ -4,17 +4,18 @@
 
 #include "CoreMinimal.h"
 #include "UI/CWUserWidget.h"
-#include "UI/CWInventoryWidget.h"
+#include "UI/CWCharacterSheetViewModel.h"
 #include "CWCharacterSheetWidget.generated.h"
 
+class UCWCharacterSheetController;
 class UInvalidationBox;
 
 /**
  * @class UCWCharacterSheetWidget
  * @brief 独立商业级 RPG 角色属性与成长档案 UMG 控件 (快捷键 K)
  *
- * 采用与 UCWInventoryWidget 一致的 0-Tick 委托驱动 + UInvalidationBox 失效网格缓存，
- * 仅承载角色档案、7 维 SPECIAL 属性、7 大派生技能与状态/赏金数据，与背包物品彻底解耦。
+ * View 层纯呈现控件：不访问任何 Gameplay 后端或事件源；
+ * 数据由 UCWCharacterSheetController 构建只读 ViewModel 后经 ApplyViewModel 注入。
  */
 UCLASS(BlueprintType, Blueprintable)
 class CAUSALWORLD_API UCWCharacterSheetWidget : public UCWUserWidget
@@ -37,6 +38,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "CW|CharacterSheet")
 	void RefreshAllData();
+
+	/** @brief 将只读呈现模型应用到控件 */
+	void ApplyViewModel(const FCWCharacterSheetViewModel& ViewModel);
 
 	UFUNCTION(BlueprintPure, Category = "CW|CharacterSheet")
 	void GetAttributesData(TArray<FCWAttributeUIData>& OutAttributes) const;
@@ -62,15 +66,11 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "CW|CharacterSheet", meta = (DisplayName = "On Character Sheet Refreshed"))
 	void BP_OnCharacterSheetRefreshed();
 
-protected:
-	UFUNCTION()
-	void HandleSpecialStatsChanged();
-
-	UFUNCTION()
-	void HandleCarryWeightChanged(float CurrentWeight, float MaxWeight);
-
 private:
-	void BindToEvents();
-	void UnbindFromEvents();
-	bool bIsEventsBound = false;
+	void EnsureController();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWCharacterSheetController> Controller = nullptr;
+
+	FCWCharacterSheetViewModel CurrentViewModel;
 };

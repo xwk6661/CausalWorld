@@ -3,11 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UI/CWCausalTelemetryViewModel.h"
 #include "UI/CWUserWidget.h"
-#include "AI/CWCognitiveTypes.h"
-#include "Core/CWTypes.h"
 #include "CWCausalTelemetryWidget.generated.h"
 
+class UCWCausalTelemetryController;
 class UInvalidationBox;
 class UTextBlock;
 class UVerticalBox;
@@ -46,7 +46,7 @@ public:
 	bool HasRootInvalidationBox() const { return RootInvalidationBox != nullptr; }
 
 	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
-	bool IsEventDrivenBound() const { return bIsEventsBound; }
+	bool IsEventDrivenBound() const;
 
 	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
 	int32 GetEventRefreshCount() const { return EventRefreshCount; }
@@ -55,23 +55,24 @@ public:
 	int32 GetInvalidatedCacheCount() const { return InvalidatedCacheCount; }
 
 	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
-	const FString& GetSyncMonitorSummary() const { return SyncMonitorSummary; }
+	const FString& GetSyncMonitorSummary() const { return CurrentViewModel.SyncMonitorSummary; }
 
 	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
-	const FString& GetEpistemicDiffSummary() const { return EpistemicDiffSummary; }
+	const FString& GetEpistemicDiffSummary() const { return CurrentViewModel.EpistemicDiffSummary; }
 
 	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
-	const FString& GetExecutionStateSummary() const { return ExecutionStateSummary; }
+	const FString& GetExecutionStateSummary() const { return CurrentViewModel.ExecutionStateSummary; }
 
 	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
-	const FString& GetQuestWebSummary() const { return QuestWebSummary; }
+	const FString& GetQuestWebSummary() const { return CurrentViewModel.QuestWebSummary; }
 
-	const TArray<FCWCognitiveTelemetryRecord>& GetCachedLogEntries() const { return CachedLogEntries; }
-	const TArray<FCWQuestArbiterTelemetryRecord>& GetCachedArbiterEntries() const { return CachedArbiterEntries; }
+	UFUNCTION(BlueprintPure, Category = "CW|Telemetry")
+	int32 GetCachedProposalCount() const { return CurrentViewModel.CachedProposalCount; }
 
 	/** @brief 独立于 OnModalOpened/Closed，供非阻塞叠加层切换显示/绑定事件 */
 	void ActivateTelemetryOverlay();
 	void DeactivateTelemetryOverlay();
+	void ApplyViewModel(const FCWCausalTelemetryViewModel& ViewModel);
 
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
@@ -81,49 +82,27 @@ public:
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 
-	UFUNCTION()
-	void HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent);
-
-	UFUNCTION()
-	void HandleCognitiveTelemetryUpdated(const FCWCognitiveTelemetryRecord& LatestRecord);
-
-	UFUNCTION()
-	void HandleArbiterTelemetryUpdated(const FCWQuestArbiterTelemetryRecord& LatestRecord);
-
-	UFUNCTION()
-	void HandleQuestWebUpdated();
-
-	UFUNCTION()
-	void HandleClockOrCrisisChanged();
-
-	UFUNCTION()
-	void HandleHourChanged(int32 NewHour, int32 DayIndex);
-
 private:
 	void EnsureProgrammaticWidgetTree();
-	void BindToEvents();
-	void UnbindFromEvents();
-
-	void RebuildDiagnosticTexts();
-	void ApplyTextsToWidgets();
-
-	static FLinearColor GetVerdictColor(ECWCognitiveRejectReason VerdictCode);
-	static FString CircuitStateToString(ECWCircuitBreakerState State);
-	static FString TwoBeatStageToString(ECWTwoBeatStage Stage);
+	void EnsureController();
+	void CollectPreplacedLogRows();
 
 	UPROPERTY(Transient)
+	TObjectPtr<UCWCausalTelemetryController> Controller = nullptr;
+
+	UPROPERTY(Transient, meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> HeaderTextBlock;
 
-	UPROPERTY(Transient)
+	UPROPERTY(Transient, meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> SyncMonitorTextBlock;
 
-	UPROPERTY(Transient)
+	UPROPERTY(Transient, meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> EpistemicDiffTextBlock;
 
-	UPROPERTY(Transient)
+	UPROPERTY(Transient, meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> ExecutionStateTextBlock;
 
-	UPROPERTY(Transient)
+	UPROPERTY(Transient, meta = (BindWidgetOptional))
 	TObjectPtr<UVerticalBox> LogRowsContainer;
 
 	UPROPERTY(Transient)
@@ -131,15 +110,8 @@ private:
 
 	static constexpr int32 MaxVisibleLogRows = 10;
 
-	FString SyncMonitorSummary;
-	FString EpistemicDiffSummary;
-	FString ExecutionStateSummary;
-	FString QuestWebSummary;
-	TArray<FCWCognitiveTelemetryRecord> CachedLogEntries;
-	TArray<FCWQuestArbiterTelemetryRecord> CachedArbiterEntries;
-
+	FCWCausalTelemetryViewModel CurrentViewModel;
 	int32 EventRefreshCount = 0;
 	int32 InvalidatedCacheCount = 0;
-	bool bIsEventsBound = false;
 	bool bProgrammaticTreeBuilt = false;
 };

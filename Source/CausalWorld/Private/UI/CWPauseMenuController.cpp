@@ -1,0 +1,216 @@
+#include "UI/CWPauseMenuController.h"
+
+#include "Character/CWCharacter.h"
+#include "Core/CWHUD.h"
+#include "Core/CWSaveManager.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "UI/CWUIKitMap.h"
+#include "UI/CWUITheme.h"
+
+namespace
+{
+	void FillSlotBadge(const FCWSaveSlotMetadata& Meta, FCWSaveSlotRowViewModel& Row)
+	{
+		Row.BadgeText = FText::FromString(TEXT("手动"));
+		Row.BadgeColor = CWUITheme::VitalAP;
+		if (Meta.SaveType == ECWSaveSlotType::Quick)
+		{
+			Row.BadgeText = FText::FromString(TEXT("快速"));
+			Row.BadgeColor = FLinearColor(0.92f, 0.66f, 0.22f, 1.0f);
+		}
+		else if (Meta.SaveType == ECWSaveSlotType::Auto)
+		{
+			Row.BadgeText = FText::FromString(TEXT("自动"));
+			Row.BadgeColor = CWUITheme::MutedTeal;
+		}
+	}
+}
+
+void UCWPauseMenuController::Initialize(UCWHUDRootWidget* InView)
+{
+	View = InView;
+}
+
+void UCWPauseMenuController::Refresh(ACWHUD* InHUD, bool bOpen)
+{
+	BoundHUD = InHUD;
+	BuildViewModel(BoundHUD, bOpen, ViewModel);
+}
+
+void UCWPauseMenuController::BuildViewModel(
+	ACWHUD* HUD,
+	bool bOpen,
+	FCWPauseMenuViewModel& OutModel) const
+{
+	OutModel = FCWPauseMenuViewModel();
+	OutModel.bVisible = bOpen && HUD != nullptr;
+	OutModel.SaveEmptyText = FText::FromString(TEXT("尚无存档记录。"));
+	OutModel.LoadEmptyText = FText::FromString(TEXT("尚无可用存档。"));
+	if (!OutModel.bVisible)
+	{
+		return;
+	}
+
+	switch (HUD->PauseSubMenuMode)
+	{
+	case ECWPauseSubMenuMode::SaveGameBrowser:
+		OutModel.Page = ECWPauseMenuPage::Save;
+		break;
+	case ECWPauseSubMenuMode::LoadGameBrowser:
+		OutModel.Page = ECWPauseMenuPage::Load;
+		break;
+	default:
+		OutModel.Page = ECWPauseMenuPage::Main;
+		break;
+	}
+
+	if (OutModel.Page == ECWPauseMenuPage::Main)
+	{
+		float Health = 100.0f;
+		float MaxHealth = 100.0f;
+		float ActionPoints = 83.0f;
+		float MaxActionPoints = 83.0f;
+		float CarryWeight = 0.0f;
+		float MaxCarryWeight = 150.0f;
+		APlayerController* PC = HUD->GetOwningPlayerController();
+		ACWCharacter* PlayerCharacter = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+		if (PlayerCharacter && PlayerCharacter->SpecialStats)
+		{
+			Health = PlayerCharacter->SpecialStats->CurrentHealth;
+			MaxHealth = PlayerCharacter->SpecialStats->GetMaxHealth();
+			ActionPoints = PlayerCharacter->SpecialStats->CurrentActionPoints;
+			MaxActionPoints = PlayerCharacter->SpecialStats->GetMaxActionPoints();
+			CarryWeight = PlayerCharacter->SpecialStats->CurrentCarryWeight;
+			MaxCarryWeight = PlayerCharacter->SpecialStats->GetMaxCarryWeight();
+		}
+		OutModel.SummaryText = FText::FromString(FString::Printf(
+			TEXT("生命 %.0f/%.0f  ·  耐力 %.0f/%.0f  ·  负重 %.1f/%.1f kg"),
+			Health, MaxHealth, ActionPoints, MaxActionPoints, CarryWeight, MaxCarryWeight));
+		return;
+	}
+
+	const bool bLoadPage = OutModel.Page == ECWPauseMenuPage::Load;
+	OutModel.SaveSlotCount = bLoadPage ? 0 : HUD->CachedSaveSlots.Num();
+	OutModel.LoadSlotCount = bLoadPage ? HUD->CachedSaveSlots.Num() : 0;
+	BuildSaveRows(HUD, bLoadPage, bLoadPage ? OutModel.LoadRows : OutModel.SaveRows);
+}
+
+void UCWPauseMenuController::BuildSaveRows(
+	ACWHUD* HUD,
+	bool bLoadPage,
+	TArray<FCWSaveSlotRowViewModel>& OutRows) const
+{
+	const int32 MaxRows = bLoadPage ? 6 : 5;
+	const int32 Count = HUD ? FMath::Min(HUD->CachedSaveSlots.Num(), MaxRows) : 0;
+	OutRows.SetNum(Count);
+	for (int32 RowIndex = 0; RowIndex < Count; ++RowIndex)
+	{
+		const FCWSaveSlotMetadata& Meta = HUD->CachedSaveSlots[RowIndex];
+		FCWSaveSlotRowViewModel& Row = OutRows[RowIndex];
+		Row.bVisible = true;
+		Row.SourceIndex = RowIndex;
+		FillSlotBadge(Meta, Row);
+		Row.NameText = FText::FromString(Meta.DisplayName.IsEmpty()
+			? Meta.SlotName : Meta.DisplayName);
+		Row.DetailText = FText::FromString(FString::Printf(
+			TEXT("区域: %s  ·  Lv.%d  ·  HP %.0f/%.0f"),
+			*Meta.LocationName, Meta.CharacterLevel, Meta.Health, Meta.MaxHealth));
+		const FString DateText = Meta.DateFormatted.StartsWith(TEXT("1970-"))
+			? TEXT("早期记录") : Meta.DateFormatted;
+		const FString PlayText = Meta.PlayTimeFormatted.IsEmpty()
+			? TEXT("--:--:--") : Meta.PlayTimeFormatted;
+		Row.TimeText = FText::FromString(FString::Printf(
+			TEXT("%s  ·  游玩 %s"), *DateText, *PlayText));
+		Row.IconAssetId = CWUIKitMap::LandmarkBadge(Meta.LocationName);
+	}
+}
+
+void UCWPauseMenuController::Dispatch(ECWPauseMenuAction Action, int32 Value)
+{
+	if (!BoundHUD)
+	{
+		return;
+	}
+
+	ACWHUD* HUD = BoundHUD;
+	switch (Action)
+	{
+	case ECWPauseMenuAction::Resume:
+		HUD->ClosePauseMenu();
+		break;
+	case ECWPauseMenuAction::OpenCharacterSheet:
+		HUD->ClosePauseMenu();
+		HUD->OpenCharacterSheet();
+		break;
+	case ECWPauseMenuAction::OpenInventory:
+		HUD->ClosePauseMenu();
+		HUD->OpenInventory();
+		break;
+	case ECWPauseMenuAction::OpenSaveBrowser:
+		HUD->OpenSaveGameBrowser();
+		break;
+	case ECWPauseMenuAction::OpenLoadBrowser:
+		HUD->OpenLoadGameBrowser();
+		break;
+	case ECWPauseMenuAction::QuickSave:
+		if (UCWSaveManager* SaveManager = UCWSaveManager::Get(HUD))
+		{
+			SaveManager->QuickSave();
+		}
+		break;
+	case ECWPauseMenuAction::QuickLoad:
+		HUD->ClosePauseMenu();
+		if (UCWSaveManager* SaveManager = UCWSaveManager::Get(HUD))
+		{
+			SaveManager->QuickLoad();
+		}
+		break;
+	case ECWPauseMenuAction::Quit:
+		UKismetSystemLibrary::QuitGame(
+			HUD, HUD->GetOwningPlayerController(), EQuitPreference::Quit, false);
+		break;
+	case ECWPauseMenuAction::BackToMain:
+		HUD->BackToPauseMainMenu();
+		break;
+	case ECWPauseMenuAction::NewSave:
+		if (UCWSaveManager* SaveManager = UCWSaveManager::Get(HUD))
+		{
+			const FString NewSlot = SaveManager->GenerateNewManualSlotName();
+			SaveManager->SaveGame(NewSlot, ECWSaveSlotType::Manual);
+			HUD->RefreshSaveSlotList();
+		}
+		break;
+	case ECWPauseMenuAction::SaveSlot:
+		if (UCWSaveManager* SaveManager = UCWSaveManager::Get(HUD);
+			SaveManager && HUD->CachedSaveSlots.IsValidIndex(Value))
+		{
+			const FCWSaveSlotMetadata& Meta = HUD->CachedSaveSlots[Value];
+			SaveManager->SaveGame(Meta.SlotName, Meta.SaveType, Meta.DisplayName);
+			HUD->RefreshSaveSlotList();
+		}
+		break;
+	case ECWPauseMenuAction::LoadSlot:
+		if (UCWSaveManager* SaveManager = UCWSaveManager::Get(HUD);
+			SaveManager && HUD->CachedSaveSlots.IsValidIndex(Value))
+		{
+			const FString SlotName = HUD->CachedSaveSlots[Value].SlotName;
+			HUD->ClosePauseMenu();
+			SaveManager->LoadGame(SlotName);
+		}
+		break;
+	case ECWPauseMenuAction::DeleteSlot:
+		if (UCWSaveManager* SaveManager = UCWSaveManager::Get(HUD);
+			SaveManager && HUD->CachedSaveSlots.IsValidIndex(Value))
+		{
+			SaveManager->DeleteSaveSlot(HUD->CachedSaveSlots[Value].SlotName);
+			HUD->RefreshSaveSlotList();
+		}
+		break;
+	default:
+		break;
+	}
+}

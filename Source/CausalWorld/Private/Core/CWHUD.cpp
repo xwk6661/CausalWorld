@@ -20,6 +20,7 @@
 #include "Combat/CWCombatComponent.h"
 #include "Combat/CWTargetingComponent.h"
 #include "Core/CWLog.h"
+#include "Core/CWProjectSettings.h"
 #include "Inventory/CWItemActor.h"
 #include "Character/CWNPCCharacter.h"
 #include "AI/CWAIController.h"
@@ -681,9 +682,18 @@ void ACWHUD::SetCausalTelemetryVisible(bool bVisible)
 
 	if (bIsCausalTelemetryVisible)
 	{
-		TSubclassOf<UCWCausalTelemetryWidget> WidgetCls = CausalTelemetryWidgetClass
-			? CausalTelemetryWidgetClass
-			: TSubclassOf<UCWCausalTelemetryWidget>(UCWCausalTelemetryWidget::StaticClass());
+		TSubclassOf<UCWCausalTelemetryWidget> WidgetCls = CausalTelemetryWidgetClass;
+		if (!WidgetCls)
+		{
+			if (const UCWProjectSettings* Settings = UCWProjectSettings::Get())
+			{
+				WidgetCls = Settings->ResolveCausalTelemetryWidgetClass();
+			}
+		}
+		if (!WidgetCls)
+		{
+			WidgetCls = UCWCausalTelemetryWidget::StaticClass();
+		}
 
 		if (!ActiveCausalTelemetryWidget && PC && WidgetCls)
 		{

@@ -576,10 +576,10 @@ bool UCWBenchmarkQuestWebSuite::RunQuestWebSuite(UCWBenchmarkRunner* Runner)
 		Telemetry->ActivateTelemetryOverlay();
 		if (!Telemetry->GetSyncMonitorSummary().Contains(TEXT("/24")) ||
 			!Telemetry->GetQuestWebSummary().Contains(TEXT("[Quest")) ||
-			Telemetry->GetCachedArbiterEntries().Num() == 0)
+			Telemetry->GetCachedProposalCount() == 0)
 		{
 			UE_LOG(LogCW, Error, TEXT("[WP05 FAIL NEG-7] F8 Telemetry 未同步显示 Budget/24、QuestWeb 节点或 Pipeline A 裁决流水\nSync=%s\nQuest=%s\nArbCount=%d"),
-				*Telemetry->GetSyncMonitorSummary(), *Telemetry->GetQuestWebSummary(), Telemetry->GetCachedArbiterEntries().Num());
+				*Telemetry->GetSyncMonitorSummary(), *Telemetry->GetQuestWebSummary(), Telemetry->GetCachedProposalCount());
 			Telemetry->DeactivateTelemetryOverlay();
 			return false;
 		}

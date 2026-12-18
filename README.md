@@ -28,7 +28,7 @@ python -m pytest -q
 
 - **命名**：资产文件名必须带类别前缀（`BP_ / WBP_ / DA_ / DT_ / MI_ / M_ / T_ / UI_ / SM_ / SKM_ / AM_ / MM_ / ABP_ / BS_ / IA_ / IMC_ / L_` 等）；全库禁止同名资产。
 - **非资产源数据**：只允许 `Data/ContentPacks/*.json`、`Data/SceneDefs/*.json`、`Data/Narrative/*.csv`；不得残留导入临时文件或空目录。
-- **UI 蓝图优先**：界面一律通过 `WBP_*` 蓝图资产与 C++ 逻辑基类（`BindWidget` / 事件）分离，入口类在 `Config/DefaultGame.ini` 的 `DialogueWidgetClass` / `OverheadBarkWidgetClass` 配置为 `WBP_*_C`；新增界面禁止在 C++ 中运行时构造控件树。
+- **UI 蓝图优先**：界面一律通过 `WBP_*` 蓝图资产与 C++ 逻辑基类（`BindWidget` / 事件）分离，入口类在 `Config/DefaultGame.ini` 的 `HUDRootWidgetClass` / `DialogueWidgetClass` / `OverheadBarkWidgetClass` / `InventoryScreenClass` 配置为 `WBP_*_C`；新增界面禁止在 C++ 中运行时构造控件树。
 - **按需导入**：用到什么导入什么——新增资产必须先有实际引用方（配置 / C++ / 数据表 / 其他资产 / 关卡），禁止一次性整包导入未使用资源或第三方素材；`Scripts/audit_content_policy.py` 在 CI 拦截违规布局与残留。
 
 ## 编译与 Live Coding

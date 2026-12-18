@@ -416,7 +416,7 @@ bool UCWBenchmarkCognitiveSuite::RunCognitiveSuite(UCWBenchmarkRunner* Runner)
 			TelemetryWidget->GetInvalidatedCacheCount() <= InvalBefore ||
 			!TelemetryWidget->GetSyncMonitorSummary().Contains(TEXT("WorldSeqID:")) ||
 			!TelemetryWidget->GetEpistemicDiffSummary().Contains(TEXT("NPC_ApothecaryNera")) ||
-			TelemetryWidget->GetCachedLogEntries().Num() == 0)
+			TelemetryWidget->GetCachedProposalCount() == 0)
 		{
 			UE_LOG(LogCW, Error, TEXT("[Suite C2 FAIL] TelemetryWidget 未在离散事件下完成局部刷新或缺少 4 大视图内容!"));
 			TelemetryWidget->DeactivateTelemetryOverlay();

@@ -165,6 +165,12 @@ class CAUSALWORLD_API ACWHUD : public AHUD
 	friend class UCWHUDPauseOverlay;
 	friend class UCWHUDRootWidget;
 	friend class UCWDialogueWidget;
+	friend class UCWDialogueController;
+	friend class UCWLootingController;
+	friend class UCWPauseMenuController;
+	friend class UCWDocumentController;
+	friend class UCWQuestLogController;
+	friend class UCWHUDStatusController;
 	friend class UCWUIManagerSubsystem;
 
 public:
@@ -452,6 +458,26 @@ public:
 	/** @brief 获取背包面板是否开启 */
 	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
 	bool IsInventoryOpen() const { return bIsInventoryActive; }
+
+	/** @brief 背包分类筛选（0=全部, 1=药剂补给, 2=文书密信, 3=物证钥匙, 4=财货器具） */
+	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
+	int32 GetInventoryCategoryFilter() const { return InventoryCategoryFilter; }
+
+	/** @brief 设置背包分类筛选并重置选中槽位（背包界面蓝图调用） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void SetInventoryCategoryFilter(int32 FilterIndex)
+	{
+		InventoryCategoryFilter = FilterIndex;
+		SelectedInventorySlotIndex = 0;
+	}
+
+	/** @brief 背包当前选中槽位在原始列表中的索引 */
+	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
+	int32 GetSelectedInventorySlotIndex() const { return SelectedInventorySlotIndex; }
+
+	/** @brief 设置背包选中槽位（背包界面蓝图调用） */
+	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
+	void SetSelectedInventorySlotIndex(int32 SlotIndex) { SelectedInventorySlotIndex = SlotIndex; }
 
 	/** @brief 切换独立角色属性面板 (K) */
 	UFUNCTION(BlueprintCallable, Category = "CW|CharacterSheet")

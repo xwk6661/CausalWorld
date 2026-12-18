@@ -17,6 +17,9 @@ class UCWUIKitRegistryDataAsset;
 class UCWHUDRootWidget;
 class UCWDialogueWidget;
 class UCWOverheadBarkWidget;
+class UCWInventoryScreenWidget;
+class UCWDocumentReaderWidget;
+class UCWCausalTelemetryWidget;
 class UCWInputConfigDataAsset;
 class UCWInteractableVisualDataAsset;
 class UCWItemVisualDataAsset;
@@ -219,6 +222,18 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
 	TSoftClassPtr<UCWOverheadBarkWidget> OverheadBarkWidgetClass;
 
+	/** @brief Stage 4：背包主界面蓝图子类（建议 WBP_CWInventoryScreen，继承 UCWInventoryScreenWidget）；留空时回退旧程序化背包树 */
+	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
+	TSoftClassPtr<UCWInventoryScreenWidget> InventoryScreenClass;
+
+	/** @brief 文书阅读器蓝图子类（建议 WBP_CWDocumentReader，继承 UCWDocumentReaderWidget）；留空时回退程序化阅读器 */
+	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
+	TSoftClassPtr<UCWDocumentReaderWidget> DocumentReaderClass;
+
+	/** @brief 实时因果遥测诊断面板蓝图子类（建议 WBP_CWCausalTelemetry，继承 UCWCausalTelemetryWidget）；留空时回退程序化诊断树 */
+	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
+	TSoftClassPtr<UCWCausalTelemetryWidget> CausalTelemetryWidgetClass;
+
 	/** @brief Enhanced Input 灰度开关（Phase 4：0=旧式输入绑定，1=IMC/IA 资产驱动） */
 	UPROPERTY(config, EditAnywhere, Category = "Switches|Runtime")
 	bool bUseEnhancedInput = false;
@@ -245,6 +260,15 @@ public:
 
 	/** @brief 解析头顶 Bark WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化构建） */
 	TSubclassOf<UCWOverheadBarkWidget> ResolveOverheadBarkWidgetClass() const;
+
+	/** @brief 解析背包主界面 WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化背包树） */
+	TSubclassOf<UCWInventoryScreenWidget> ResolveInventoryScreenWidgetClass() const;
+
+	/** @brief 解析文书阅读器 WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化阅读器） */
+	TSubclassOf<UCWDocumentReaderWidget> ResolveDocumentReaderWidgetClass() const;
+
+	/** @brief 解析实时因果遥测诊断面板 WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化诊断树） */
+	TSubclassOf<UCWCausalTelemetryWidget> ResolveCausalTelemetryWidgetClass() const;
 
 	/** @brief 解析 Enhanced Input 映射配置资产（未配置或加载失败返回 nullptr，调用方回退旧版输入） */
 	const UCWInputConfigDataAsset* ResolveInputConfig() const;

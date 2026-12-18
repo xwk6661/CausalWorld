@@ -17,30 +17,43 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Core/CWGameplayTypes.h"
-#include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
-#include "Character/CWCharacter.h"
-#include "Character/CWNPCCharacter.h"
-#include "AI/CWAIController.h"
-#include "Core/CWGameModeBase.h"
-#include "Core/CWHUD.h"
-#include "Engine/World.h"
-#include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "Simulation/CWContentRegistrySubsystem.h"
-#include "Simulation/CWSpecialStatsComponent.h"
-#include "Simulation/CWSpatialRegistrySubsystem.h"
-#include "Simulation/CWWorldState.h"
-#include "UI/CWUIKitMap.h"
+#include "Core/CWProjectSettings.h"
+#include "UI/CWInventoryController.h"
+#include "UI/CWInventoryScreenWidget.h"
+#include "UI/CWDocumentController.h"
+#include "UI/CWDocumentReaderWidget.h"
+#include "UI/CWDocumentViewModel.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 
 using namespace CWHUDRootWidgetInternal;
+
 void UCWHUDRootWidget::BuildInventory()
 {
+	// Stage 4：优先使用所见即所得的背包主界面 WBP（内部嵌套 WBP_CWInventorySlot 子部件）；
+	// 仅当配置缺失/加载失败时才回退下方旧的 C++ 程序化构建。
+	UCWInventoryScreenWidget* InventoryScreenWidget = nullptr;
+	if (const UCWProjectSettings* Settings = UCWProjectSettings::Get())
+	{
+		if (const TSubclassOf<UCWInventoryScreenWidget> ScreenClass = Settings->ResolveInventoryScreenWidgetClass())
+		{
+			InventoryScreenWidget = CreateWidget<UCWInventoryScreenWidget>(this, ScreenClass);
+		}
+	}
+	if (InventoryScreenWidget)
+	{
+		InventoryScreenWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* ScreenSlot = ModalLayer ? ModalLayer->AddChildToCanvas(InventoryScreenWidget) : nullptr)
+		{
+			ScreenSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+			ScreenSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+			ScreenSlot->SetOffsets(FMargin(0.0f));
+			CustomInventoryScreenWidget = InventoryScreenWidget;
+			InventoryController = NewObject<UCWInventoryController>(this);
+			InventoryController->Initialize(CustomInventoryScreenWidget);
+			return;
+		}
+	}
 	auto AddFill = [this](UCanvasPanel* Parent, UWidget* Child)
 	{
 		if (!Parent || !Child)
@@ -304,6 +317,28 @@ void UCWHUDRootWidget::BuildInventory()
 }
 void UCWHUDRootWidget::BuildDocument()
 {
+	UCWDocumentReaderWidget* ReaderWidget = nullptr;
+	if (const UCWProjectSettings* Settings = UCWProjectSettings::Get())
+	{
+		if (const TSubclassOf<UCWDocumentReaderWidget> ReaderClass = Settings->ResolveDocumentReaderWidgetClass())
+		{
+			ReaderWidget = CreateWidget<UCWDocumentReaderWidget>(this, ReaderClass);
+		}
+	}
+	if (ReaderWidget)
+	{
+		ReaderWidget->OnDocumentAction.AddUniqueDynamic(this, &UCWHUDRootWidget::HandleDocumentReaderAction);
+		ReaderWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* ReaderSlot = ModalLayer ? ModalLayer->AddChildToCanvas(ReaderWidget) : nullptr)
+		{
+			ReaderSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+			ReaderSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+			ReaderSlot->SetOffsets(FMargin(0.0f));
+			CustomDocumentReaderWidget = ReaderWidget;
+			return;
+		}
+	}
+
 	auto AddFill = [this](UCanvasPanel* Parent, UWidget* Child)
 	{
 		if (!Parent || !Child)
@@ -383,19 +418,34 @@ void UCWHUDRootWidget::BuildDocument()
 	DocumentCloseButtonText->SetText(FText::FromString(TEXT("✕ 关闭阅读 [Esc]")));
 	CenterButtonText(DocumentCloseButton, DocumentCloseButtonText);
 }
-void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
-	bool bOpen, bool bUMGActive, bool bDocumentOpen, float S)
+void UCWHUDRootWidget::RefreshInventory(
+	const FCWInventoryScreenViewModel& ViewModel,
+	bool bShow, float ViewW, float ViewH, float S)
 {
-	if (!HUD || !InventoryPanel || !InventoryScrim)
+	if (CustomInventoryScreenWidget && InventoryController)
+	{
+		bLastInventoryVisible = bShow;
+		bLastInventoryUMGActive = bShow;
+		CustomInventoryScreenWidget->SetVisibility(bShow
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		if (!bShow)
+		{
+			LastInventorySelectedName.Empty();
+		}
+		return;
+	}
+
+	if (!InventoryPanel || !InventoryScrim)
 	{
 		return;
 	}
 
-	const bool bShow = bOpen && bUMGActive && !bDocumentOpen;
 	bLastInventoryVisible = bShow;
 	bLastInventoryUMGActive = bShow;
-	InventoryScrim->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	InventoryPanel->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	InventoryScrim->SetVisibility(bShow
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	InventoryPanel->SetVisibility(bShow
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	if (!bShow)
 	{
 		for (FInventorySlotWidgets& SlotWidgets : InventorySlots)
@@ -435,26 +485,9 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 	SetSlotPosSize(InventoryCloseButton, FVector2D(CloseX, TabY), FVector2D(CloseW, CloseH));
 	SetFontSize(InventoryCloseButtonText, 10.0f * S);
 
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	UCWSpecialStatsComponent* Stats = Pawn ? Pawn->FindComponentByClass<UCWSpecialStatsComponent>() : nullptr;
-	UWorld* World = HUD->GetWorld();
-	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	const UCWWorldState* WS = GM ? GM->WorldState : nullptr;
-	const FCWItemStackContainer* Inv = WS ? WS->FindContainer(FName(TEXT("Player_Inventory"))) : nullptr;
-	if (Stats && Inv)
-	{
-		Stats->RecalculateCarryWeight(Inv->Stacks);
-	}
-
-	const float CurW = Stats ? Stats->CurrentCarryWeight : 0.0f;
-	const float MaxW = Stats ? Stats->GetMaxCarryWeight() : 150.0f;
-	const bool bOver = Stats ? Stats->IsOverencumbered() : false;
-	const int32 CoinsCount = WS ? WS->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins"))) : 0;
-	InventoryWealthText->SetText(FText::FromString(FString::Printf(
-		TEXT("银币 %d   ·   负重 %.1f / %.1f kg%s"),
-		CoinsCount, CurW, MaxW, bOver ? TEXT(" (已超重!)") : TEXT(""))));
-	SetTextColor(InventoryWealthText, bOver ? CWUITheme::VitalDanger : CWUITheme::GoldTitle);
+	InventoryWealthText->SetText(ViewModel.Wealth.Text);
+	SetTextColor(InventoryWealthText,
+		ViewModel.Wealth.bOverweight ? CWUITheme::VitalDanger : CWUITheme::GoldTitle);
 	SetFontSize(InventoryWealthText, 10.0f * S);
 	SetSlotPosSize(InventoryWealthText, FVector2D(CloseX - 412.0f * S, TabY), FVector2D(400.0f * S, TabH));
 
@@ -464,10 +497,21 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 	const float FilterGap = 8.0f * S;
 	SetSlotPosSize(InventoryFilterBg, FVector2D(L.ContentX, FilterY),
 		FVector2D(FMath::Min(L.ContentW, FilterW * 5.0f + FilterGap * 4.0f), FilterH));
-	const bool bFilterChanged = (LastInventoryCategoryFilter != HUD->InventoryCategoryFilter);
+
+	int32 SelectedFilterIndex = 0;
+	for (int32 FilterIndex = 0; FilterIndex < ViewModel.Filters.Num(); ++FilterIndex)
+	{
+		if (ViewModel.Filters[FilterIndex].bSelected)
+		{
+			SelectedFilterIndex = FilterIndex;
+			break;
+		}
+	}
+	const bool bFilterChanged = (LastInventoryCategoryFilter != SelectedFilterIndex);
 	for (int32 FilterIndex = 0; FilterIndex < InventoryFilterButtons.Num(); ++FilterIndex)
 	{
-		const bool bSelected = (HUD->InventoryCategoryFilter == FilterIndex);
+		const bool bSelected = ViewModel.Filters.IsValidIndex(FilterIndex)
+			&& ViewModel.Filters[FilterIndex].bSelected;
 		const float FilterX = L.ContentX + FilterIndex * (FilterW + FilterGap);
 		SetSlotPosSize(InventoryFilterButtons[FilterIndex], FVector2D(FilterX, FilterY),
 			FVector2D(FilterW, FilterH));
@@ -477,18 +521,23 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 		if (bFilterChanged && InventoryFilterButtons[FilterIndex])
 		{
 			FButtonStyle Style = InventoryFilterButtons[FilterIndex]->GetStyle();
-			const FName NormalId = bSelected ? FName(TEXT("UI_Tab_FilterSelected")) : FName(TEXT("UI_Tab_NavInactive"));
+			const FName NormalId = bSelected
+				? FName(TEXT("UI_Tab_FilterSelected")) : FName(TEXT("UI_Tab_NavInactive"));
 			const FLinearColor FallbackNormal = bSelected
 				? FLinearColor(0.32f, 0.25f, 0.12f, 0.95f) : FLinearColor(0.06f, 0.08f, 0.12f, 0.90f);
-			Style.SetNormal(MakeAssetBrush(NormalId, FallbackNormal, true, CWUITheme::SpriteNormal, BtnMaxCornerPxOverride));
+			Style.SetNormal(MakeAssetBrush(NormalId, FallbackNormal, true,
+				CWUITheme::SpriteNormal, BtnMaxCornerPxOverride));
 			Style.SetHovered(MakeAssetBrush(TEXT("UI_Tab_FilterSelected"),
-				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true, CWUITheme::SpriteHover, BtnMaxCornerPxOverride));
+				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true,
+				CWUITheme::SpriteHover, BtnMaxCornerPxOverride));
 			Style.SetPressed(MakeAssetBrush(TEXT("UI_Tab_FilterSelected"),
-				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true, CWUITheme::SpriteHover, BtnMaxCornerPxOverride));
+				FLinearColor(0.38f, 0.30f, 0.14f, 0.95f), true,
+				CWUITheme::SpriteHover, BtnMaxCornerPxOverride));
 			InventoryFilterButtons[FilterIndex]->SetStyle(Style);
 		}
 	}
-	LastInventoryCategoryFilter = HUD->InventoryCategoryFilter;
+	LastInventoryCategoryFilter = SelectedFilterIndex;
+	LastInventoryFilterIndex = SelectedFilterIndex;
 
 	const float BodyY = FilterY + FilterH + 8.0f * S;
 	const float BodyBottom = L.ContentY + L.ContentH;
@@ -502,66 +551,14 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 	SetSlotPosSize(InventoryInspectorBg, FVector2D(L.ContentX + GridPanelW + InspGap, BodyY),
 		FVector2D(InspW, BodyH));
 
-	TArray<int32> FilteredIndices;
-	if (Inv)
+	auto RarityColor = [](ECWInventoryRarityTone Tone) -> FLinearColor
 	{
-		for (int32 StackIndex = 0; StackIndex < Inv->Stacks.Num(); ++StackIndex)
+		switch (Tone)
 		{
-			if (Inv->Stacks[StackIndex].Count <= 0)
-			{
-				continue;
-			}
-			const FCWItemMetadata Meta = FCWItemUtils::GetItemMetadata(Inv->Stacks[StackIndex].ItemID);
-			if (HUD->InventoryCategoryFilter == 0 ||
-				(HUD->InventoryCategoryFilter == 1 && Meta.Category == ECWItemCategory::Consumable) ||
-				(HUD->InventoryCategoryFilter == 2 && Meta.Category == ECWItemCategory::Document) ||
-				(HUD->InventoryCategoryFilter == 3 && Meta.Category == ECWItemCategory::Evidence) ||
-				(HUD->InventoryCategoryFilter == 4 && Meta.Category == ECWItemCategory::Misc))
-			{
-				FilteredIndices.Add(StackIndex);
-			}
-		}
-	}
-
-	if (FilteredIndices.Num() > 0 && !FilteredIndices.Contains(HUD->SelectedInventorySlotIndex))
-	{
-		HUD->SelectedInventorySlotIndex = FilteredIndices[0];
-	}
-	else if (FilteredIndices.Num() == 0)
-	{
-		HUD->SelectedInventorySlotIndex = INDEX_NONE;
-	}
-
-	auto GetRarityColor = [](ECWItemRarity Rarity) -> FLinearColor
-	{
-		switch (Rarity)
-		{
-		case ECWItemRarity::KeyItem:  return FLinearColor(0.80f, 0.63f, 0.28f, 1.0f);
-		case ECWItemRarity::Rare:     return FLinearColor(0.30f, 0.56f, 0.74f, 1.0f);
-		case ECWItemRarity::Uncommon: return FLinearColor(0.24f, 0.58f, 0.38f, 1.0f);
-		default:                      return CWUITheme::TextPrimary;
-		}
-	};
-
-	auto GetRarityLabel = [](ECWItemRarity Rarity) -> const TCHAR*
-	{
-		switch (Rarity)
-		{
-		case ECWItemRarity::KeyItem:  return TEXT("关键要物");
-		case ECWItemRarity::Rare:     return TEXT("珍稀物事");
-		case ECWItemRarity::Uncommon: return TEXT("精良物件");
-		default:                      return TEXT("寻常杂物");
-		}
-	};
-
-	auto GetCategoryLabel = [](ECWItemCategory Category) -> const TCHAR*
-	{
-		switch (Category)
-		{
-		case ECWItemCategory::Consumable: return TEXT("药剂与补给");
-		case ECWItemCategory::Document:   return TEXT("文书与密信");
-		case ECWItemCategory::Evidence:   return TEXT("物证与钥匙");
-		default:                          return TEXT("财货与器具");
+		case ECWInventoryRarityTone::KeyItem:  return FLinearColor(0.80f, 0.63f, 0.28f, 1.0f);
+		case ECWInventoryRarityTone::Rare:     return FLinearColor(0.30f, 0.56f, 0.74f, 1.0f);
+		case ECWInventoryRarityTone::Uncommon: return FLinearColor(0.24f, 0.58f, 0.38f, 1.0f);
+		default:                               return CWUITheme::TextPrimary;
 		}
 	};
 
@@ -578,51 +575,50 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 	for (int32 SlotIndex = 0; SlotIndex < InventorySlots.Num(); ++SlotIndex)
 	{
 		FInventorySlotWidgets& SlotWidgets = InventorySlots[SlotIndex];
+		const FCWInventorySlotViewModel* SlotModel =
+			ViewModel.Slots.IsValidIndex(SlotIndex) ? &ViewModel.Slots[SlotIndex] : nullptr;
 		const int32 Col = SlotIndex % 5;
 		const int32 Row = SlotIndex / 5;
 		const float SX = GridOriginX + Col * (SlotW + SlotGapX);
 		const float SY = GridOriginY + Row * (SlotH + SlotGapY);
-		const int32 BackingIndex = FilteredIndices.IsValidIndex(SlotIndex) ? FilteredIndices[SlotIndex] : INDEX_NONE;
-		const bool bValid = BackingIndex != INDEX_NONE && Inv && Inv->Stacks.IsValidIndex(BackingIndex);
-		SlotWidgets.SourceIndex = bValid ? BackingIndex : INDEX_NONE;
-		SlotWidgets.Button->SetVisibility(bValid ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		const bool bValid = SlotModel && SlotModel->bVisible;
+		SlotWidgets.SourceIndex = bValid ? SlotModel->SourceIndex : INDEX_NONE;
+		SlotWidgets.Button->SetVisibility(bValid
+			? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		if (!bValid)
 		{
 			continue;
 		}
 
 		++VisibleSlots;
-		const FCWItemStack& Stack = Inv->Stacks[BackingIndex];
-		const FCWItemMetadata Meta = FCWItemUtils::GetItemMetadata(Stack.ItemID);
-		const bool bSelected = HUD->SelectedInventorySlotIndex == BackingIndex;
-		const FLinearColor RarityColor = GetRarityColor(Meta.Rarity);
-
+		const FLinearColor RarityCol = RarityColor(SlotModel->RarityTone);
 		SetSlotPosSize(SlotWidgets.Button, FVector2D(SX, SY), FVector2D(SlotW, SlotH));
-		SlotWidgets.Button->SetBackgroundColor(bSelected
+		SlotWidgets.Button->SetBackgroundColor(SlotModel->bSelected
 			? FLinearColor(1.0f, 0.92f, 0.68f, 1.0f)
 			: FLinearColor::White);
 		SetSlotPosSize(SlotWidgets.Canvas, FVector2D::ZeroVector, FVector2D(SlotW, SlotH));
 
 		const float IconSize = FMath::Max(26.0f * S, FMath::Min(50.0f * S, SlotH * 0.55f));
 		SetSlotPosSize(SlotWidgets.Icon, FVector2D(0.0f, 8.0f * S), FVector2D(IconSize, IconSize));
-		const bool bHasIcon = ApplyTextureOrTint(SlotWidgets.Icon, CWUIKitMap::ItemIcon(Stack.ItemID),
-			Meta.IconColor);
-		SlotWidgets.Icon->SetVisibility(bHasIcon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		const bool bHasIcon = ApplyTextureOrTint(SlotWidgets.Icon, SlotModel->IconAssetId, RarityCol);
+		SlotWidgets.Icon->SetVisibility(bHasIcon
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
-		SlotWidgets.Name->SetText(FText::FromString(Meta.DisplayName.ToString()));
-		SetTextColor(SlotWidgets.Name, bSelected ? CWUITheme::GoldTitle : CWUITheme::TextPrimary);
+		SlotWidgets.Name->SetText(SlotModel->DisplayName);
+		SetTextColor(SlotWidgets.Name,
+			SlotModel->bSelected ? CWUITheme::GoldTitle : CWUITheme::TextPrimary);
 		SetFontSize(SlotWidgets.Name, 9.0f * S);
 		SetSlotPosSize(SlotWidgets.Name, FVector2D(6.0f * S, SlotH - 28.0f * S),
 			FVector2D(SlotW - 12.0f * S, 20.0f * S));
 
-		SlotWidgets.Count->SetVisibility(Stack.Count > 1
+		SlotWidgets.Count->SetVisibility(SlotModel->bShowCount
 			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-		SlotWidgets.Count->SetText(FText::FromString(FString::Printf(TEXT("×%d"), Stack.Count)));
+		SlotWidgets.Count->SetText(SlotModel->CountText);
 		SetFontSize(SlotWidgets.Count, 8.0f * S);
 		SetSlotPosSize(SlotWidgets.Count, FVector2D(-6.0f * S, SlotH - 27.0f * S),
 			FVector2D(44.0f * S, 16.0f * S));
 
-		SlotWidgets.Stolen->SetVisibility(Stack.bIsStolen
+		SlotWidgets.Stolen->SetVisibility(SlotModel->bStolen
 			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	}
 
@@ -670,93 +666,72 @@ void UCWHUDRootWidget::RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH,
 	SetSlotPosSize(InventoryUseButton, FVector2D(InspX + InspPad, ButtonY), FVector2D(UseW, ButtonH));
 	SetFontSize(InventoryUseButtonText, 10.0f * S);
 
-	bool bHasSelection = false;
-	if (Inv && Inv->Stacks.IsValidIndex(HUD->SelectedInventorySlotIndex))
-	{
-		const FCWItemStack& SelectedStack = Inv->Stacks[HUD->SelectedInventorySlotIndex];
-		const FCWItemMetadata SelectedMeta = FCWItemUtils::GetItemMetadata(SelectedStack.ItemID);
-		const FLinearColor SelectedRarityColor = GetRarityColor(SelectedMeta.Rarity);
-		bHasSelection = true;
-
-		const bool bHasIcon = ApplyTextureOrTint(InventoryInspectorIcon,
-			CWUIKitMap::ItemIcon(SelectedStack.ItemID), SelectedMeta.IconColor);
-		InventoryInspectorIcon->SetVisibility(bHasIcon
-			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-		InventoryInspectorName->SetText(FText::FromString(SelectedMeta.DisplayName.ToString()));
-		SetTextColor(InventoryInspectorName, SelectedRarityColor);
-		SetFontSize(InventoryInspectorName, 15.0f * S);
-		InventoryInspectorMeta->SetText(FText::FromString(FString::Printf(TEXT("%s  ·  %s"),
-			GetRarityLabel(SelectedMeta.Rarity), GetCategoryLabel(SelectedMeta.Category))));
-		SetFontSize(InventoryInspectorMeta, 10.0f * S);
-		InventoryInspectorStolen->SetVisibility(SelectedStack.bIsStolen
-			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-		InventoryInspectorStolen->SetText(FText::FromString(FString::Printf(
-			TEXT("⚠ 赃物（原主: %s）"), *SelectedStack.OriginalOwnerID.ToString())));
-		SetFontSize(InventoryInspectorStolen, 9.0f * S);
-
-		const bool bTinyWeight = SelectedStack.UnitWeight > 0.0f && SelectedStack.UnitWeight < 0.1f;
-		const FString UnitWeightStr = bTinyWeight
-			? FString::Printf(TEXT("%.2f kg"), SelectedStack.UnitWeight)
-			: FString::Printf(TEXT("%.1f kg"), SelectedStack.UnitWeight);
-		InventoryInspectorStats->SetText(FText::FromString(FString::Printf(
-			TEXT("持有数量    %d 件\n单件重量    %s\n堆叠总重    %.2f kg\n估值单价    %d 枚\n总估值      %d 枚\n可交涉筹码  %s"),
-			SelectedStack.Count, *UnitWeightStr,
-			SelectedStack.UnitWeight * SelectedStack.Count,
-			SelectedStack.UnitValue, SelectedStack.UnitValue * SelectedStack.Count,
-			SelectedMeta.Category == ECWItemCategory::Consumable ? TEXT("常规补给") : TEXT("是"))));
-		InventoryInspectorDescriptionTitle->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		InventoryInspectorDescription->SetText(SelectedMeta.Description);
-
-		InventoryUseButton->SetVisibility(SelectedMeta.bUsable
-			? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-		const TCHAR* ActionLabel = SelectedMeta.bReadable ? TEXT("研读全文")
-			: (SelectedStack.ItemID == FName(TEXT("Item_SedativeVial")) ? TEXT("自主鉴毒 / 审视") : TEXT("使用 / 消耗"));
-		InventoryUseButtonText->SetText(FText::FromString(ActionLabel));
-		InventoryDropButton->SetVisibility(ESlateVisibility::Visible);
-		LastInventorySelectedName = SelectedMeta.DisplayName.ToString();
-	}
-	else
-	{
-		const bool bHasEmptyIcon = ApplyTextureOrTint(InventoryInspectorIcon,
-			TEXT("UI_Icon_EmptyPouch"), CWUITheme::TextSecondary);
-		InventoryInspectorIcon->SetVisibility(bHasEmptyIcon
-			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-		InventoryInspectorName->SetText(FText::FromString(TEXT("该分类下行囊空空如也")));
-		SetTextColor(InventoryInspectorName, CWUITheme::TextSecondary);
-		SetFontSize(InventoryInspectorName, 14.0f * S);
-		InventoryInspectorMeta->SetText(FText::FromString(
-			TEXT("在场景中对准物件按 [E] 拾取，或切换上方物品分类筛选。")));
-		SetFontSize(InventoryInspectorMeta, 10.0f * S);
-		InventoryInspectorStolen->SetVisibility(ESlateVisibility::Collapsed);
-		InventoryInspectorStats->SetText(FText::GetEmpty());
-		InventoryInspectorDescriptionTitle->SetVisibility(ESlateVisibility::Collapsed);
-		InventoryInspectorDescription->SetText(FText::GetEmpty());
-		InventoryUseButton->SetVisibility(ESlateVisibility::Collapsed);
-		InventoryDropButton->SetVisibility(ESlateVisibility::Collapsed);
-		LastInventorySelectedName.Empty();
-	}
+	const FCWInventoryInspectorViewModel& Inspector = ViewModel.Inspector;
+	const FLinearColor InspRarity = RarityColor(Inspector.RarityTone);
+	const bool bHasIcon = ApplyTextureOrTint(InventoryInspectorIcon, Inspector.IconAssetId,
+		Inspector.bHasSelection ? InspRarity : CWUITheme::TextSecondary);
+	InventoryInspectorIcon->SetVisibility(bHasIcon
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	InventoryInspectorName->SetText(Inspector.NameText);
+	SetTextColor(InventoryInspectorName,
+		Inspector.bHasSelection ? InspRarity : CWUITheme::TextSecondary);
+	SetFontSize(InventoryInspectorName, (Inspector.bHasSelection ? 15.0f : 14.0f) * S);
+	InventoryInspectorMeta->SetText(Inspector.MetaText);
+	SetFontSize(InventoryInspectorMeta, 10.0f * S);
+	InventoryInspectorStolen->SetVisibility(Inspector.bShowStolen
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	InventoryInspectorStolen->SetText(Inspector.StolenText);
+	SetFontSize(InventoryInspectorStolen, 9.0f * S);
+	InventoryInspectorStats->SetText(Inspector.StatsText);
+	InventoryInspectorDescriptionTitle->SetVisibility(Inspector.bShowDescriptionTitle
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	InventoryInspectorDescription->SetText(Inspector.DescriptionText);
+	InventoryUseButton->SetVisibility(Inspector.bShowUseButton
+		? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	InventoryUseButtonText->SetText(Inspector.UseButtonText);
+	InventoryDropButton->SetVisibility(Inspector.bShowDropButton
+		? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	LastInventorySelectedName = Inspector.bHasSelection
+		? Inspector.NameText.ToString() : FString();
 
 	SetFontSize(InventoryFooter, 9.0f * S);
 	SetSlotPosSize(InventoryFooter, FVector2D(L.ContentX + 4.0f * S, L.FooterY),
 		FVector2D(FMath::Max(160.0f * S, L.ContentW - 8.0f * S), 18.0f * S));
 
-	(void)PC;
-	(void)bHasSelection;
-	LastInventoryTotalCount = Inv ? Inv->Stacks.Num() : 0;
-	LastInventoryFilteredCount = FilteredIndices.Num();
+	LastInventoryTotalCount = ViewModel.TotalCount;
+	LastInventoryFilteredCount = ViewModel.FilteredCount;
 	LastInventoryVisibleSlotCount = VisibleSlots;
-	LastInventoryFilterIndex = HUD->InventoryCategoryFilter;
 }
-void UCWHUDRootWidget::RefreshDocument(ACWHUD* HUD, float ViewW, float ViewH,
-	bool bOpen, bool bUMGActive, float S)
+void UCWHUDRootWidget::RefreshDocument(const FCWDocumentViewModel& ViewModel,
+	float ViewW, float ViewH, float S)
 {
-	if (!HUD || !DocumentPanel || !DocumentScrim)
+	if (CustomDocumentReaderWidget)
+	{
+		bLastDocumentVisible = ViewModel.bVisible;
+		bLastDocumentUMGActive = ViewModel.bVisible;
+		CustomDocumentReaderWidget->ApplyViewModel(ViewModel);
+		if (!ViewModel.bVisible)
+		{
+			LastDocumentTitle.Empty();
+			LastDocumentBodyPreview.Empty();
+			bLastDocumentThreat = false;
+		}
+		else
+		{
+			LastDocumentTitle = ViewModel.TitleText.ToString();
+			LastDocumentBodyPreview = ViewModel.BodyText.ToString().Left(160);
+			bLastDocumentThreat = ViewModel.bShowThreat;
+		}
+		return;
+	}
+
+	if (!DocumentPanel || !DocumentScrim)
 	{
 		return;
 	}
 
-	const bool bShow = bOpen && bUMGActive;
-	const bool bTitleChanged = LastDocumentTitle != HUD->ActiveDocumentTitle.ToString();
+	const bool bShow = ViewModel.bVisible;
+	const bool bTitleChanged = LastDocumentTitle != ViewModel.TitleText.ToString();
 	bLastDocumentVisible = bShow;
 	bLastDocumentUMGActive = bShow;
 	DocumentScrim->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
@@ -776,37 +751,15 @@ void UCWHUDRootWidget::RefreshDocument(ACWHUD* HUD, float ViewW, float ViewH,
 	const float FrameInset = 26.0f * S;
 	SetSlotPosSize(DocumentParchment, FVector2D(FrameInset, FrameInset),
 		FVector2D(ModalW - FrameInset * 2.0f, ModalH - FrameInset * 2.0f));
-	const FName ParchmentId = CWUIKitMap::ParchmentForTitle(HUD->ActiveDocumentTitle.ToString());
-	ApplyTextureOrTint(DocumentParchment, ParchmentId, FLinearColor(0.92f, 0.87f, 0.74f, 0.95f));
+	ApplyTextureOrTint(DocumentParchment, ViewModel.ParchmentAssetId,
+		FLinearColor(0.92f, 0.87f, 0.74f, 0.95f));
 
-	DocumentTitle->SetText(HUD->ActiveDocumentTitle);
+	DocumentTitle->SetText(ViewModel.TitleText);
 	SetFontSize(DocumentTitle, 16.0f * S);
 	SetSlotPosSize(DocumentTitle, FVector2D(28.0f * S, 20.0f * S),
 		FVector2D(FMath::Max(220.0f * S, ModalW - 380.0f * S), 32.0f * S));
 
-	UWorld* World = HUD->GetWorld();
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
-	const FVector ThreatOrigin = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
-	bool bThreat = false;
-	if (World)
-	{
-		if (UCWSpatialRegistrySubsystem* Spatial = UCWSpatialRegistrySubsystem::Get(World))
-		{
-			TArray<ACWNPCCharacter*> NearbyNPCs;
-			Spatial->QueryNPCsInRadius(ThreatOrigin, 3000.0f, NearbyNPCs, true);
-			for (ACWNPCCharacter* NPC : NearbyNPCs)
-			{
-				if (NPC && NPC->GetCWAIController() &&
-					NPC->GetCWAIController()->GetAlertLevel() == ECWAlertLevel::Hostile)
-				{
-					bThreat = true;
-					break;
-				}
-			}
-		}
-	}
-	DocumentWarning->SetVisibility(bThreat
+	DocumentWarning->SetVisibility(ViewModel.bShowThreat
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	SetFontSize(DocumentWarning, 10.0f * S);
 	SetSlotPosSize(DocumentWarning, FVector2D(ModalW - 358.0f * S, 26.0f * S),
@@ -817,7 +770,7 @@ void UCWHUDRootWidget::RefreshDocument(ACWHUD* HUD, float ViewW, float ViewH,
 	const float ScrollH = FMath::Max(90.0f * S, CloseY - ScrollY - 8.0f * S);
 	SetSlotPosSize(DocumentScroll, FVector2D(32.0f * S, ScrollY),
 		FVector2D(ModalW - 64.0f * S, ScrollH));
-	DocumentBody->SetText(HUD->ActiveDocumentBody);
+	DocumentBody->SetText(ViewModel.BodyText);
 	SetFontSize(DocumentBody, 12.0f * S);
 	if (bTitleChanged)
 	{
@@ -827,246 +780,248 @@ void UCWHUDRootWidget::RefreshDocument(ACWHUD* HUD, float ViewW, float ViewH,
 	SetSlotPosSize(DocumentCloseButton, FVector2D((ModalW - 180.0f * S) * 0.5f, CloseY),
 		FVector2D(180.0f * S, 38.0f * S));
 	SetFontSize(DocumentCloseButtonText, 11.0f * S);
-	DocumentCloseButtonText->SetText(FText::FromString(HUD->bIsInventoryActive
-		? TEXT("✕ 放回行囊 [Esc]") : TEXT("✕ 关闭阅读 [Esc]")));
+	DocumentCloseButtonText->SetText(ViewModel.CloseButtonText);
 
-	LastDocumentTitle = HUD->ActiveDocumentTitle.ToString();
-	LastDocumentBodyPreview = HUD->ActiveDocumentBody.ToString().Left(160);
-	bLastDocumentThreat = bThreat;
+	LastDocumentTitle = ViewModel.TitleText.ToString();
+	LastDocumentBodyPreview = ViewModel.BodyText.ToString().Left(160);
+	bLastDocumentThreat = ViewModel.bShowThreat;
 }
 void UCWHUDRootWidget::HandleInventoryCloseClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->CloseInventory();
+		RootInventoryController->RequestAction(ECWInventoryAction::Close, 0);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryCharacterTabClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->CloseInventory();
-		HUD->OpenCharacterSheet();
+		RootInventoryController->RequestAction(ECWInventoryAction::OpenCharacterSheet, 0);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryFilter0Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->InventoryCategoryFilter = 0;
-		HUD->SelectedInventorySlotIndex = 0;
+		RootInventoryController->RequestAction(ECWInventoryAction::SetFilter, 0);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryFilter1Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->InventoryCategoryFilter = 1;
-		HUD->SelectedInventorySlotIndex = 0;
+		RootInventoryController->RequestAction(ECWInventoryAction::SetFilter, 1);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryFilter2Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->InventoryCategoryFilter = 2;
-		HUD->SelectedInventorySlotIndex = 0;
+		RootInventoryController->RequestAction(ECWInventoryAction::SetFilter, 2);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryFilter3Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->InventoryCategoryFilter = 3;
-		HUD->SelectedInventorySlotIndex = 0;
+		RootInventoryController->RequestAction(ECWInventoryAction::SetFilter, 3);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryFilter4Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->InventoryCategoryFilter = 4;
-		HUD->SelectedInventorySlotIndex = 0;
+		RootInventoryController->RequestAction(ECWInventoryAction::SetFilter, 4);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot0Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(0)
+	if (RootInventoryController && InventorySlots.IsValidIndex(0)
 		&& InventorySlots[0].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[0].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[0].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot1Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(1)
+	if (RootInventoryController && InventorySlots.IsValidIndex(1)
 		&& InventorySlots[1].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[1].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[1].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot2Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(2)
+	if (RootInventoryController && InventorySlots.IsValidIndex(2)
 		&& InventorySlots[2].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[2].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[2].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot3Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(3)
+	if (RootInventoryController && InventorySlots.IsValidIndex(3)
 		&& InventorySlots[3].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[3].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[3].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot4Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(4)
+	if (RootInventoryController && InventorySlots.IsValidIndex(4)
 		&& InventorySlots[4].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[4].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[4].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot5Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(5)
+	if (RootInventoryController && InventorySlots.IsValidIndex(5)
 		&& InventorySlots[5].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[5].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[5].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot6Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(6)
+	if (RootInventoryController && InventorySlots.IsValidIndex(6)
 		&& InventorySlots[6].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[6].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[6].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot7Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(7)
+	if (RootInventoryController && InventorySlots.IsValidIndex(7)
 		&& InventorySlots[7].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[7].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[7].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot8Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(8)
+	if (RootInventoryController && InventorySlots.IsValidIndex(8)
 		&& InventorySlots[8].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[8].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[8].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot9Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(9)
+	if (RootInventoryController && InventorySlots.IsValidIndex(9)
 		&& InventorySlots[9].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[9].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[9].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot10Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(10)
+	if (RootInventoryController && InventorySlots.IsValidIndex(10)
 		&& InventorySlots[10].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[10].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[10].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot11Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(11)
+	if (RootInventoryController && InventorySlots.IsValidIndex(11)
 		&& InventorySlots[11].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[11].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[11].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot12Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(12)
+	if (RootInventoryController && InventorySlots.IsValidIndex(12)
 		&& InventorySlots[12].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[12].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[12].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot13Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(13)
+	if (RootInventoryController && InventorySlots.IsValidIndex(13)
 		&& InventorySlots[13].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[13].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[13].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot14Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(14)
+	if (RootInventoryController && InventorySlots.IsValidIndex(14)
 		&& InventorySlots[14].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[14].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[14].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot15Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(15)
+	if (RootInventoryController && InventorySlots.IsValidIndex(15)
 		&& InventorySlots[15].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[15].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[15].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot16Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(16)
+	if (RootInventoryController && InventorySlots.IsValidIndex(16)
 		&& InventorySlots[16].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[16].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[16].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot17Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(17)
+	if (RootInventoryController && InventorySlots.IsValidIndex(17)
 		&& InventorySlots[17].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[17].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[17].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot18Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(18)
+	if (RootInventoryController && InventorySlots.IsValidIndex(18)
 		&& InventorySlots[18].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[18].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[18].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventorySlot19Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && InventorySlots.IsValidIndex(19)
+	if (RootInventoryController && InventorySlots.IsValidIndex(19)
 		&& InventorySlots[19].SourceIndex != INDEX_NONE)
 	{
-		HUD->SelectedInventorySlotIndex = InventorySlots[19].SourceIndex;
+		RootInventoryController->RequestAction(ECWInventoryAction::SelectSlot, InventorySlots[19].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryUseClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->UseInventoryItem(HUD->SelectedInventorySlotIndex);
+		RootInventoryController->RequestAction(ECWInventoryAction::UseSelected, 0);
 	}
 }
 void UCWHUDRootWidget::HandleInventoryDropClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootInventoryController)
 	{
-		HUD->DropInventoryItem(HUD->SelectedInventorySlotIndex);
+		RootInventoryController->RequestAction(ECWInventoryAction::DropSelected, 0);
 	}
 }
+
 void UCWHUDRootWidget::HandleDocumentCloseClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (DocumentController)
 	{
-		HUD->CloseDocumentReader();
+		DocumentController->RequestClose();
+	}
+}
+
+void UCWHUDRootWidget::HandleDocumentReaderAction(ECWDocumentAction Action)
+{
+	if (Action == ECWDocumentAction::Close && DocumentController)
+	{
+		DocumentController->RequestClose();
 	}
 }

@@ -17,35 +17,11 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Core/CWGameplayTypes.h"
-#include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
-#include "Character/CWCharacter.h"
-#include "Character/CWNPCCharacter.h"
-#include "Components/CapsuleComponent.h"
-#include "Components/SkeletalMeshComponent.h"
-#include "Interaction/CWInteractionComponent.h"
-#include "Combat/CWCombatComponent.h"
-#include "Combat/CWCombatTypes.h"
-#include "Combat/CWTargetingComponent.h"
-#include "Core/CWGameModeBase.h"
-#include "Core/CWHUD.h"
-#include "Engine/World.h"
-#include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "Interaction/CWInteractionComponent.h"
-#include "Simulation/CWContentRegistrySubsystem.h"
-#include "Simulation/CWSpecialStatsComponent.h"
-#include "Simulation/CWWorldClockSubsystem.h"
-#include "Simulation/CWWorldState.h"
-#include "Simulation/Quest/CWQuestWebSubsystem.h"
-#include "UI/CWUIKitMap.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 #include "Core/CWProjectSettings.h"
 #include "UI/CWOverheadBarkWidget.h"
+#include "UI/CWHUDStatusViewModel.h"
 
 using namespace CWHUDRootWidgetInternal;
 void UCWHUDRootWidget::BuildSituationCard()
@@ -425,241 +401,38 @@ void UCWHUDRootWidget::BuildControlsHelp()
 	}
 	ControlsBorder->SetVisibility(ESlateVisibility::Collapsed);
 }
-void UCWHUDRootWidget::RefreshSituation(ACWHUD* HUD, float ViewW, float S)
+void UCWHUDRootWidget::RefreshSituation(const FCWHUDStatusViewModel& ViewModel, float ViewW, float S)
 {
 	(void)ViewW;
-	struct FSituationLine
-	{
-		FString Text;
-		FLinearColor Color = CWUITheme::TextPrimary;
-	};
-
-	UWorld* World = HUD->GetWorld();
-	ACWGameModeBase* GameMode = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	FString MapName = World ? World->GetMapName() : TEXT("");
-	if (World)
-	{
-		MapName.RemoveFromStart(World->StreamingLevelsPrefix);
-	}
-	const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(World);
-	const bool bHasContentPack = Registry && Registry->HasLoadedContentPack();
-	const bool bIsArena = MapName.Contains(TEXT("CombatArena"));
-	const bool bIsMinimal = MapName.Contains(TEXT("MinimalSandbox"));
-	UCWQuestWebSubsystem* QuestWeb = UCWQuestWebSubsystem::Get(World);
-
-	TArray<FSituationLine> Lines;
-	FString HeaderTitle;
-	FString FooterHint = TEXT("[E] 交互 · [C] 潜行 · [K] 档案 · [I] 行囊");
-	bool bUseQuestStrip = false;
-	int32 QuestBlocks = 0;
-
-	if (bHasContentPack && !bIsMinimal)
-	{
-		HeaderTitle = Registry->GetActiveSceneName();
-		if (const UCWWorldClockSubsystem* Clock = World ? World->GetSubsystem<UCWWorldClockSubsystem>() : nullptr)
-		{
-			if (Clock->IsCrisisActive() || Clock->IsCrisisExpired())
-			{
-				const int32 RemSec = FMath::CeilToInt(Clock->GetCrisisRemainingSeconds());
-				HeaderTitle = Clock->IsCrisisExpired()
-					? FString::Printf(TEXT("%s · 倒计时截止 (00:00)"), *Registry->GetActiveSceneName())
-					: FString::Printf(TEXT("%s · 危机倒计时 %02d:%02d"), *Registry->GetActiveSceneName(), RemSec / 60, RemSec % 60);
-			}
-		}
-
-		bool bEscaped = false;
-		if (GameMode && GameMode->WorldState)
-		{
-			const FString ExitFact = Registry->GetMetadataString(FName(TEXT("ExitMilestoneFactID")));
-			bEscaped = !ExitFact.IsEmpty() && GameMode->WorldState->HasGlobalFact(FName(*ExitFact));
-		}
-
-		if (bEscaped)
-		{
-			Lines.Add({ TEXT("★ 已突破封锁！达成核心撤离里程碑"), CWUITheme::VitalAP });
-			Lines.Add({ TEXT("可继续自由探索，或按 [Esc] 重新开始"), CWUITheme::TextSecondary });
-			FooterHint = TEXT("[Esc] 重新开始 · [K] 档案 · [I] 行囊");
-		}
-		else if (QuestWeb && GameMode && GameMode->WorldState)
-		{
-			bUseQuestStrip = true;
-			for (const FCWQuestRuntimeState& Quest : QuestWeb->GetAllQuestsSnapshot(GameMode->WorldState))
-			{
-				if (Quest.Lifecycle != ECWQuestLifecycle::Active && QuestBlocks > 0)
-				{
-					continue;
-				}
-				++QuestBlocks;
-				if (QuestBlocks >= 2)
-				{
-					break;
-				}
-			}
-		}
-		else
-		{
-			Lines.Add({ TEXT("当前局势：摸清各方线索并寻找突破手段"), CWUITheme::GoldTitle });
-			Lines.Add({ TEXT("记事：与在场人物交涉或勘验现场遗物"), CWUITheme::TextPrimary });
-		}
-	}
-	else if (bIsArena)
-	{
-		HeaderTitle = TEXT("训练竞技场 · 类魂实战");
-		Lines.Add({ TEXT("纯净战斗测试场景：格挡 / 弹反 / 闪避 / 三段连招"), CWUITheme::TextPrimary });
-		Lines.Add({ TEXT("对手状态：敏捷环绕待战"), CWUITheme::CyanAccent });
-		FooterHint = TEXT("[Q] 锁定对手 · [左键] 连击 · [F] 弹反");
-	}
-	else if (bIsMinimal)
-	{
-		HeaderTitle = TEXT("最小接入示例 · 数据驱动沙盒");
-		Lines.Add({ TEXT("装配来源：SceneDefs/MinimalSandbox.json"), CWUITheme::TextPrimary });
-
-		FString GateStr = TEXT("库房门：需火漆印交涉，或取得库房钥匙");
-		FLinearColor GateColor = CWUITheme::TextSecondary;
-		if (GameMode && GameMode->WorldState)
-		{
-			const bool bGateOpened = GameMode->WorldState->IsWorldTruthTrue(FName(TEXT("Truth.GateUnlocked.Gate_Min_Storehouse")));
-			const bool bHasKey = GameMode->WorldState->HasItem(FName(TEXT("Player_Inventory")), FName(TEXT("Item_Min_StoreKey")), 1);
-			if (bGateOpened)
-			{
-				GateStr = TEXT("库房门：已放行");
-				GateColor = CWUITheme::VitalAP;
-			}
-			else if (bHasKey)
-			{
-				GateStr = TEXT("库房门：已取得钥匙，可直接开启");
-				GateColor = CWUITheme::CyanAccent;
-			}
-		}
-		Lines.Add({ GateStr, GateColor });
-		FooterHint = TEXT("[E] 交互 / 交涉 · [C] 潜行 · [F8] 因果遥测");
-	}
-	else
-	{
-		HeaderTitle = UCWContentRegistrySubsystem::ResolveMetadataString(HUD, FName(TEXT("HUD.Compass.TownTitle")), TEXT("Town Watch"));
-		Lines.Add({
-			UCWContentRegistrySubsystem::ResolveMetadataString(HUD, FName(TEXT("HUD.Compass.Curfew")), TEXT("Movement restricted.")),
-			CWUITheme::TextPrimary });
-
-		FString HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
-			HUD, FName(TEXT("HUD.Compass.NoPermit")), TEXT("Papers: no passage writ held"));
-		FLinearColor HeldColor = CWUITheme::TextSecondary;
-
-		if (GameMode && GameMode->WorldState)
-		{
-			if (const FCWItemStackContainer* Inv = GameMode->WorldState->FindContainer(FName(TEXT("Player_Inventory"))))
-			{
-				bool bHasPermit = false;
-				bool bHasCandle = false;
-				bool bHasDagger = false;
-				for (const FCWItemStack& Stack : Inv->Stacks)
-				{
-					if (Stack.ItemID == FName(TEXT("Item_PassagePermit"))) { bHasPermit = true; }
-					if (Stack.ItemID == FName(TEXT("Item_Silver_Candlestick"))) { bHasCandle = true; }
-					if (Stack.ItemID == FName(TEXT("Item_Bronze_Dagger"))) { bHasDagger = true; }
-				}
-				if (bHasPermit)
-				{
-					HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
-						HUD, FName(TEXT("HUD.Compass.HeldPermit")), TEXT("Papers: magistrate writ"));
-					HeldColor = CWUITheme::VitalAP;
-				}
-				else if (bHasCandle)
-				{
-					HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
-						HUD, FName(TEXT("HUD.Compass.HeldCandle")), TEXT("Papers: lordship candlestick"));
-					HeldColor = CWUITheme::GoldTitle;
-				}
-				else if (bHasDagger)
-				{
-					HeldStr = UCWContentRegistrySubsystem::ResolveMetadataString(
-						HUD, FName(TEXT("HUD.Compass.HeldDagger")), TEXT("Kit: bronze dagger"));
-					HeldColor = CWUITheme::CyanAccent;
-				}
-			}
-		}
-		Lines.Add({ HeldStr, HeldColor });
-		FooterHint = TEXT("对准人物或物件按 [E] 交互 · [K] 档案 · [I] 行囊");
-	}
-
-	if (bUseQuestStrip && QuestWeb && GameMode && GameMode->WorldState)
-	{
-		const TArray<FCWQuestRuntimeState> AllQuests = QuestWeb->GetAllQuestsSnapshot(GameMode->WorldState);
-		int32 ShownCount = 0;
-		for (const FCWQuestRuntimeState& Quest : AllQuests)
-		{
-			if (Quest.Lifecycle != ECWQuestLifecycle::Active && ShownCount > 0)
-			{
-				continue;
-			}
-
-			const FString Title = QuestWeb->GetQuestTitle(Quest.QuestID);
-			const FString LifeLabel = FormatLifecycleBadge(static_cast<uint8>(Quest.Lifecycle));
-			const FLinearColor HeaderCol = (Quest.Lifecycle == ECWQuestLifecycle::Resolved)
-				? CWUITheme::VitalAP : CWUITheme::GoldTitle;
-			Lines.Add({ FString::Printf(TEXT("◆ %s  [%s]"), *Title, *LifeLabel), HeaderCol });
-
-			FString BestObj = (Quest.Lifecycle == ECWQuestLifecycle::Resolved)
-				? TEXT("所有关键因果已闭环收束")
-				: TEXT("自由查证并推动局势变化");
-			FString BestPrefix = (Quest.Lifecycle == ECWQuestLifecycle::Resolved) ? TEXT("✓ ") : TEXT("• ");
-			FLinearColor ObjCol = (Quest.Lifecycle == ECWQuestLifecycle::Resolved)
-				? CWUITheme::VitalAP : CWUITheme::CyanAccent;
-
-			for (const FCWQuestObjectiveRecord& Obj : Quest.Objectives)
-			{
-				if (Obj.State == ECWQuestObjectiveState::Active ||
-					Obj.State == ECWQuestObjectiveState::ActivePendingNarrativeCatchup)
-				{
-					BestPrefix = Obj.bIsDynamic ? TEXT("★ [动态] ") : TEXT("• ");
-					BestObj = Obj.LogSummary.ToString();
-					ObjCol = Obj.bIsDynamic ? CWUITheme::GoldTitle : CWUITheme::CyanAccent;
-					break;
-				}
-				if (Obj.State == ECWQuestObjectiveState::Invalidated)
-				{
-					BestPrefix = TEXT("! ");
-					BestObj = FString::Printf(TEXT("%s (%s)"), *Obj.LogSummary.ToString(),
-						*FormatObjectiveStateBadge(static_cast<uint8>(Obj.State)));
-					ObjCol = CWUITheme::VitalDanger;
-				}
-			}
-			Lines.Add({ BestPrefix + BestObj, ObjCol });
-
-			++ShownCount;
-			if (ShownCount >= 2)
-			{
-				break;
-			}
-		}
-	}
-
-	SituationTitle->SetText(FText::FromString(HeaderTitle));
-	SituationFooter->SetText(FText::FromString(FooterHint));
-	LastSituationTitle = HeaderTitle;
+	const FCWHUDSituationViewModel& Situation = ViewModel.Situation;
+	SituationTitle->SetText(Situation.Title);
+	SituationFooter->SetText(Situation.Footer);
+	LastSituationTitle = Situation.Title.ToString();
 	LastSituationLines.Reset();
 
-	for (int32 i = 0; i < SituationLines.Num(); ++i)
+	for (int32 Index = 0; Index < SituationLines.Num(); ++Index)
 	{
-		if (Lines.IsValidIndex(i))
+		if (Situation.Lines.IsValidIndex(Index))
 		{
-			SituationLines[i]->SetText(FText::FromString(Lines[i].Text));
-			SetTextColor(SituationLines[i], Lines[i].Color);
-			SituationLines[i]->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-			LastSituationLines.Add(Lines[i].Text);
+			const FCWHUDSituationLineViewModel& Line = Situation.Lines[Index];
+			SituationLines[Index]->SetText(Line.Text);
+			SetTextColor(SituationLines[Index], Line.Color);
+			SituationLines[Index]->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			LastSituationLines.Add(Line.Text.ToString());
 		}
 		else
 		{
-			SituationLines[i]->SetVisibility(ESlateVisibility::Collapsed);
+			SituationLines[Index]->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 
-	const bool bLegend = ACWNPCCharacter::IsGlobalPerceptionVisualizerEnabled();
-	LegendBorder->SetVisibility(bLegend ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	if (bLegend)
+	LegendBorder->SetVisibility(Situation.bShowPerceptionLegend
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	if (Situation.bShowPerceptionLegend)
 	{
 		const FVector2D CardSize = SituationBorder->GetCachedGeometry().GetLocalSize();
-		SetSlotPos(LegendBorder, FVector2D(-24.0f * S, 24.0f * S + FMath::Max(60.0f, static_cast<float>(CardSize.Y)) + 10.0f * S));
+		SetSlotPos(LegendBorder, FVector2D(-24.0f * S,
+			24.0f * S + FMath::Max(60.0f, static_cast<float>(CardSize.Y)) + 10.0f * S));
 		for (TObjectPtr<UTextBlock>& Line : LegendLines)
 		{
 			SetFontSize(Line, 11.0f * S);
@@ -667,190 +440,105 @@ void UCWHUDRootWidget::RefreshSituation(ACWHUD* HUD, float ViewW, float S)
 		SetFontSize(LegendTitle, 14.0f * S);
 	}
 }
-void UCWHUDRootWidget::RefreshCombat(ACWHUD* HUD, float ViewW, float ViewH, float S, float DeltaSeconds)
+void UCWHUDRootWidget::RefreshCombat(const FCWHUDStatusViewModel& ViewModel, float S)
 {
-	(void)ViewW;
-	(void)ViewH;
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	ACWCharacter* PlayerChar = Cast<ACWCharacter>(Pawn);
-	if (!PlayerChar || !PlayerChar->SpecialStats)
+	const FCWHUDCombatViewModel& Combat = ViewModel.Combat;
+	if (!Combat.bVisible)
 	{
 		CombatBorder->SetVisibility(ESlateVisibility::Collapsed);
 		CombatStateBorder->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 
-	const UCWSpecialStatsComponent* Stats = PlayerChar->SpecialStats;
-	float CurrentStamina = 100.0f;
-	float MaxStamina = 100.0f;
-	float CurrentPoise = 100.0f;
-	float MaxPoise = 100.0f;
-	ECWCombatActionState CombatState = ECWCombatActionState::Idle;
-	if (PlayerChar->CombatComponent)
-	{
-		CurrentStamina = PlayerChar->CombatComponent->CurrentStamina;
-		MaxStamina = PlayerChar->CombatComponent->MaxStamina;
-		CurrentPoise = PlayerChar->CombatComponent->CurrentPoise;
-		MaxPoise = PlayerChar->CombatComponent->MaxPoise;
-		CombatState = PlayerChar->CombatComponent->CurrentCombatState;
-	}
-
-	const float Values[4] = {
-		Stats->CurrentHealth, Stats->CurrentActionPoints, CurrentStamina, CurrentPoise
-	};
-	const float MaxValues[4] = {
-		Stats->GetMaxHealth(), Stats->GetMaxActionPoints(), MaxStamina, MaxPoise
-	};
-	const FLinearColor Colors[4] = {
-		CWUITheme::VitalHP, CWUITheme::VitalAP, CWUITheme::SkillFill,
-		(CurrentPoise <= 25.0f) ? CWUITheme::VitalDanger : CWUITheme::VitalCarry
-	};
 	const float BarHeights[4] = { 14.0f, 10.0f, 10.0f, 7.0f };
-
 	CombatBorder->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	SetSlotPosSize(CombatBorder, FVector2D(16.0f * S, -16.0f * S), FVector2D(438.0f * S, 120.0f * S));
-	for (int32 i = 0; i < CombatRows.Num() && i < 4; ++i)
+	for (int32 Index = 0; Index < CombatRows.Num() && Index < Combat.Vitals.Num(); ++Index)
 	{
-		FStatRowWidgets& Row = CombatRows[i];
-		const float Pct = FMath::Clamp(Values[i] / FMath::Max(1.0f, MaxValues[i]), 0.0f, 1.0f);
-		const bool bLow = Pct <= 0.25f;
-		const FLinearColor LabelCol = bLow ? CWUITheme::VitalDanger : CWUITheme::TextPrimary;
-		const float BarTop = (23.0f - BarHeights[i]) * 0.5f;
+		FStatRowWidgets& Row = CombatRows[Index];
+		const FCWHUDCombatVitalViewModel& Vital = Combat.Vitals[Index];
+		const FLinearColor LabelColor = Vital.bLow ? CWUITheme::VitalDanger : CWUITheme::TextPrimary;
+		const float BarTop = (23.0f - BarHeights[Index]) * 0.5f;
 		const float FillInsetX = 4.0f * S;
-		const float FillInsetY = FMath::Min(2.0f * S, BarHeights[i] * 0.22f * S);
+		const float FillInsetY = FMath::Min(2.0f * S, BarHeights[Index] * 0.22f * S);
 		const float FillMaxW = FMath::Max(0.0f, 190.0f * S - FillInsetX * 2.0f);
-		const float FillH = FMath::Max(2.0f * S, BarHeights[i] * S - FillInsetY * 2.0f);
+		const float FillH = FMath::Max(2.0f * S, BarHeights[Index] * S - FillInsetY * 2.0f);
 
-		SetSlotPosSize(Row.Root, FVector2D(38.0f * S, (14.0f + i * 23.0f) * S), FVector2D(384.0f * S, 23.0f * S));
-		SetSlotPosSize(Row.Icon, FVector2D(0.0f, (23.0f - 16.0f) * 0.5f * S), FVector2D(16.0f * S, 16.0f * S));
+		SetSlotPosSize(Row.Root, FVector2D(38.0f * S, (14.0f + Index * 23.0f) * S),
+			FVector2D(384.0f * S, 23.0f * S));
+		SetSlotPosSize(Row.Icon, FVector2D(0.0f, (23.0f - 16.0f) * 0.5f * S),
+			FVector2D(16.0f * S, 16.0f * S));
 		SetSlotPosSize(Row.Label, FVector2D(24.0f * S, 3.0f * S), FVector2D(76.0f * S, 18.0f * S));
-		SetSlotPosSize(Row.BarBg, FVector2D(100.0f * S, BarTop * S), FVector2D(190.0f * S, BarHeights[i] * S));
+		SetSlotPosSize(Row.BarBg, FVector2D(100.0f * S, BarTop * S),
+			FVector2D(190.0f * S, BarHeights[Index] * S));
 		SetSlotPosSize(Row.BarFill, FVector2D(100.0f * S + FillInsetX, BarTop * S + FillInsetY),
-			FVector2D(FillMaxW * Pct, FillH));
+			FVector2D(FillMaxW * Vital.Percent, FillH));
 		SetSlotPosSize(Row.Value, FVector2D(292.0f * S, 3.0f * S), FVector2D(90.0f * S, 18.0f * S));
 
-		SetTextColor(Row.Label, LabelCol);
-		SetTextColor(Row.Value, bLow ? CWUITheme::VitalDanger : CWUITheme::TextSecondary);
+		Row.Label->SetText(Vital.Label);
+		Row.Value->SetText(Vital.Value);
+		SetTextColor(Row.Label, LabelColor);
+		SetTextColor(Row.Value, Vital.bLow ? CWUITheme::VitalDanger : CWUITheme::TextSecondary);
 		SetFontSize(Row.Label, 12.0f * S);
 		SetFontSize(Row.Value, 12.0f * S);
-		Row.Value->SetText(FText::FromString(FString::Printf(TEXT("%d / %d"),
-			FMath::RoundToInt(Values[i]), FMath::RoundToInt(MaxValues[i]))));
-		SetImageTint(Row.BarFill, Colors[i]);
+		SetImageTint(Row.BarFill, Vital.FillColor);
 	}
 
-	FString StateBadge = TEXT("【常态 空闲】");
-	FLinearColor StateCol(0.5f, 0.85f, 0.5f);
-	switch (CombatState)
-	{
-	case ECWCombatActionState::Windup:
-		StateBadge = TEXT("【攻击 抬手蓄力】"); StateCol = FLinearColor(1.0f, 0.75f, 0.2f); break;
-	case ECWCombatActionState::ActiveDamage:
-		StateBadge = TEXT("【劈砍 判定激活中】"); StateCol = FLinearColor(1.0f, 0.25f, 0.25f); break;
-	case ECWCombatActionState::Recovery:
-		StateBadge = TEXT("【后摇 恢复中】"); StateCol = FLinearColor(0.7f, 0.7f, 0.4f); break;
-	case ECWCombatActionState::Blocking:
-		StateBadge = TEXT("【举盾 防御姿态 (免伤85%)】"); StateCol = FLinearColor(0.2f, 0.65f, 1.0f); break;
-	case ECWCombatActionState::Parrying:
-		StateBadge = TEXT("【完美弹反 招架帧生效中！】"); StateCol = FLinearColor(1.0f, 0.85f, 0.1f); break;
-	case ECWCombatActionState::Dodge:
-		StateBadge = TEXT("【翻滚闪避 无敌帧生效中！】"); StateCol = FLinearColor(0.3f, 1.0f, 0.9f); break;
-	case ECWCombatActionState::Staggered:
-		StateBadge = TEXT("【受创 轻度硬直】"); StateCol = FLinearColor(0.95f, 0.45f, 0.45f); break;
-	case ECWCombatActionState::PoiseBroken:
-		StateBadge = TEXT("【架势崩溃 破防虚弱大硬直！】"); StateCol = FLinearColor(1.0f, 0.15f, 0.15f); break;
-	case ECWCombatActionState::Deflected:
-		StateBadge = TEXT("【弹刀 被弹反反冲僵直！】"); StateCol = FLinearColor(1.0f, 0.5f, 0.15f); break;
-	default:
-		break;
-	}
-	LastCombatState = StateBadge;
-	CombatStateBorder->SetVisibility(CombatState != ECWCombatActionState::Idle
+	LastCombatState = Combat.StateText.ToString();
+	CombatStateBorder->SetVisibility(Combat.bShowState
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	CombatStateText->SetText(FText::FromString(StateBadge));
-	SetTextColor(CombatStateText, StateCol);
+	CombatStateText->SetText(Combat.StateText);
+	SetTextColor(CombatStateText, Combat.StateColor);
 	SetSlotPos(CombatStateBorder, FVector2D(16.0f * S, -138.0f * S));
-
-	if (HUD->HitMarkerTimer > 0.0f)
-	{
-		HUD->HitMarkerTimer -= DeltaSeconds;
-	}
 }
-void UCWHUDRootWidget::RefreshEnemyBar(ACWHUD* HUD, float ViewW, float S)
+void UCWHUDRootWidget::RefreshEnemyBar(const FCWHUDStatusViewModel& ViewModel, float ViewW, float S)
 {
 	(void)ViewW;
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
-	ACWNPCCharacter* TargetNPC = HUD->CurrentDialogueNPC;
-	if (!TargetNPC && PlayerChar && PlayerChar->InteractionComponent)
-	{
-		TargetNPC = PlayerChar->InteractionComponent->FocusedNPC;
-	}
-
-	if (!TargetNPC || !TargetNPC->SpecialStats)
+	const FCWHUDEnemyBarViewModel& Enemy = ViewModel.EnemyBar;
+	if (!Enemy.bVisible)
 	{
 		EnemyCanvas->SetVisibility(ESlateVisibility::Collapsed);
 		bLastEnemyVisible = false;
 		return;
 	}
 
-	const float HP = TargetNPC->SpecialStats->CurrentHealth;
-	const float MaxHP = TargetNPC->SpecialStats->GetMaxHealth();
-	const float Pct = FMath::Clamp(HP / FMath::Max(1.0f, MaxHP), 0.0f, 1.0f);
-	const FLinearColor HPColor = TargetNPC->IsDead()
-		? FLinearColor(0.35f, 0.35f, 0.35f, 0.9f) : FLinearColor(0.9f, 0.25f, 0.2f, 0.9f);
-
 	SetSlotPosSize(EnemyHpBg, FVector2D::ZeroVector, FVector2D(280.0f * S, 14.0f * S));
-	SetSlotPosSize(EnemyHpFill, FVector2D::ZeroVector, FVector2D(280.0f * S * Pct, 14.0f * S));
-	SetImageTint(EnemyHpFill, HPColor);
+	SetSlotPosSize(EnemyHpFill, FVector2D::ZeroVector,
+		FVector2D(280.0f * S * Enemy.HealthPercent, 14.0f * S));
+	SetImageTint(EnemyHpFill, Enemy.HealthColor);
 	SetSlotPosSize(EnemyText, FVector2D(6.0f * S, -1.0f * S), FVector2D(268.0f * S, 16.0f * S));
+	EnemyText->SetText(Enemy.NameText);
 
-	const FString Name = TargetNPC->DisplayName.IsEmpty() ? TargetNPC->NPCID.ToString() : TargetNPC->DisplayName.ToString();
-	EnemyText->SetText(FText::FromString(FString::Printf(TEXT("%s [%d/%d]"),
-		*Name, FMath::RoundToInt(HP), FMath::RoundToInt(MaxHP))));
-
-	if (TargetNPC->CombatComponent)
+	EnemyPoiseBg->SetVisibility(Enemy.bHasPoise
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	EnemyPoiseFill->SetVisibility(Enemy.bHasPoise
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	if (Enemy.bHasPoise)
 	{
-		const float PoisePct = FMath::Clamp(TargetNPC->CombatComponent->CurrentPoise /
-			FMath::Max(1.0f, TargetNPC->CombatComponent->MaxPoise), 0.0f, 1.0f);
 		SetSlotPosSize(EnemyPoiseBg, FVector2D(0.0f, 16.0f * S), FVector2D(280.0f * S, 7.0f * S));
-		SetSlotPosSize(EnemyPoiseFill, FVector2D(0.0f, 16.0f * S), FVector2D(280.0f * S * PoisePct, 7.0f * S));
-		EnemyPoiseBg->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		EnemyPoiseFill->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		SetSlotPosSize(EnemyPoiseFill, FVector2D(0.0f, 16.0f * S),
+			FVector2D(280.0f * S * Enemy.PoisePercent, 7.0f * S));
 	}
-	else
-	{
-		EnemyPoiseBg->SetVisibility(ESlateVisibility::Collapsed);
-		EnemyPoiseFill->SetVisibility(ESlateVisibility::Collapsed);
-	}
-
 	EnemyCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	bLastEnemyVisible = true;
 }
-void UCWHUDRootWidget::RefreshLockOn(ACWHUD* HUD, float S)
+void UCWHUDRootWidget::RefreshLockOn(const FCWHUDStatusViewModel& ViewModel, float S)
 {
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
-	if (!PlayerChar || !PlayerChar->TargetingComponent || !PlayerChar->TargetingComponent->IsLockedOn())
+	const FCWHUDLockOnViewModel& LockOn = ViewModel.LockOn;
+	if (!LockOn.bVisible)
 	{
 		LockOnCanvas->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
-
-	AActor* LockedActor = PlayerChar->TargetingComponent->GetLockedTarget();
-	FVector2D ScreenPos;
-	if (!LockedActor || !ProjectWorldToHUDCanvas(PC, LockedActor->GetActorLocation() + FVector(0.0f, 0.0f, 40.0f), ScreenPos))
-	{
-		LockOnCanvas->SetVisibility(ESlateVisibility::Collapsed);
-		return;
-	}
-
 	LockOnCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	SetSlotPosSize(LockOnCanvas, FVector2D(ScreenPos.X - 50.0f * S, ScreenPos.Y - 30.0f * S), FVector2D(100.0f * S, 60.0f * S));
+	SetSlotPosSize(LockOnCanvas,
+		FVector2D(LockOn.ScreenPosition.X - 50.0f * S, LockOn.ScreenPosition.Y - 30.0f * S),
+		FVector2D(100.0f * S, 60.0f * S));
 	SetSlotPosSize(LockOnImage, FVector2D(38.0f * S, 22.0f * S), FVector2D(24.0f * S, 24.0f * S));
 	SetSlotPosSize(LockOnText, FVector2D(0.0f, 2.0f * S), FVector2D(100.0f * S, 16.0f * S));
 }
-void UCWHUDRootWidget::RefreshFloatingDamage(ACWHUD* HUD, float S, float DeltaSeconds, bool bAdvanceLife)
+void UCWHUDRootWidget::RefreshFloatingDamage(
+	const FCWHUDStatusViewModel& ViewModel, float S, bool bAdvanceLife)
 {
 	if (!bAdvanceLife)
 	{
@@ -861,258 +549,110 @@ void UCWHUDRootWidget::RefreshFloatingDamage(ACWHUD* HUD, float S, float DeltaSe
 		return;
 	}
 
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	if (!PC)
-	{
-		return;
-	}
-
-	for (int32 i = HUD->ActiveFloatingDamages.Num() - 1; i >= 0; --i)
-	{
-		FCWFloatingDamage& Damage = HUD->ActiveFloatingDamages[i];
-		Damage.RemainingLife -= DeltaSeconds;
-		if (Damage.RemainingLife <= 0.0f)
-		{
-			HUD->ActiveFloatingDamages.RemoveAt(i);
-		}
-	}
-
 	int32 Used = 0;
-	for (int32 i = HUD->ActiveFloatingDamages.Num() - 1; i >= 0 && Used < FloatingDamageTexts.Num(); --i)
+	const TArray<FCWHUDFloatingDamageViewModel>& Damages = ViewModel.FloatingDamages;
+	for (int32 Index = 0; Index < Damages.Num() && Used < FloatingDamageTexts.Num(); ++Index)
 	{
-		FCWFloatingDamage& Damage = HUD->ActiveFloatingDamages[i];
-		const float Elapsed = 0.9f - Damage.RemainingLife;
-		FVector2D ScreenLoc;
-		if (!ProjectWorldToHUDCanvas(PC, Damage.WorldLocation + FVector(0.0f, 0.0f, Elapsed * 45.0f), ScreenLoc))
-		{
-			continue;
-		}
-
+		const FCWHUDFloatingDamageViewModel& Damage = Damages[Index];
 		UTextBlock* Text = FloatingDamageTexts[Used];
-		const float Fade = FMath::Clamp(Damage.RemainingLife / 0.4f, 0.0f, 1.0f);
-		const FLinearColor Color = Damage.bCritical
-			? FLinearColor(1.0f, 0.85f, 0.1f, 1.0f) : FLinearColor(1.0f, 0.25f, 0.25f, 1.0f);
-		Text->SetText(FText::FromString(Damage.bCritical
-			? FString::Printf(TEXT("-%d 暴击!"), FMath::RoundToInt(Damage.Damage))
-			: FString::Printf(TEXT("-%d"), FMath::RoundToInt(Damage.Damage))));
-		SetTextColor(Text, Color);
-		Text->SetRenderOpacity(Fade);
+		Text->SetText(Damage.Text);
+		SetTextColor(Text, Damage.Color);
+		Text->SetRenderOpacity(Damage.Opacity);
 		SetFontSize(Text, (Damage.bCritical ? 18.0f : 16.0f) * S);
 		Text->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		SetSlotPos(Text, FVector2D(ScreenLoc.X, ScreenLoc.Y));
+		SetSlotPos(Text, Damage.ScreenPosition);
 		++Used;
 	}
-	for (int32 i = Used; i < FloatingDamageTexts.Num(); ++i)
+	for (int32 Index = Used; Index < FloatingDamageTexts.Num(); ++Index)
 	{
-		FloatingDamageTexts[i]->SetVisibility(ESlateVisibility::Collapsed);
+		FloatingDamageTexts[Index]->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
 void UCWHUDRootWidget::RefreshOverheadBarks(
-	ACWHUD* HUD, float ViewW, float ViewH, float S, float DeltaSeconds, bool bAdvanceLife)
+	const FCWHUDStatusViewModel& ViewModel, float ViewW, float ViewH, float S)
 {
-	for (int32 i = HUD->ActiveOverheadBarks.Num() - 1; i >= 0; --i)
-	{
-		FCWOverheadBark& Bark = HUD->ActiveOverheadBarks[i];
-		if (bAdvanceLife)
-		{
-			Bark.RemainingTime -= DeltaSeconds;
-		}
-		if (Bark.RemainingTime <= 0.0f || !Bark.SpeakerActor.IsValid())
-		{
-			HUD->ActiveOverheadBarks.RemoveAt(i);
-		}
-	}
-
+	(void)ViewW;
+	(void)ViewH;
 	const bool bUseCustomBarkWidgets = CustomOverheadBarkWidgets.Num() > 0;
-	const int32 PoolCapacity = bUseCustomBarkWidgets ? CustomOverheadBarkWidgets.Num() : OverheadBarkWidgets.Num();
-
-	if (!bAdvanceLife)
-	{
-		if (bUseCustomBarkWidgets)
-		{
-			for (TObjectPtr<UCWOverheadBarkWidget>& BarkWidget : CustomOverheadBarkWidgets)
-			{
-				if (BarkWidget)
-				{
-					BarkWidget->SetVisibility(ESlateVisibility::Collapsed);
-				}
-			}
-		}
-		else
-		{
-			for (FOverheadBarkWidgets& Entry : OverheadBarkWidgets)
-			{
-				Entry.Root->SetVisibility(ESlateVisibility::Collapsed);
-				Entry.TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
-			}
-		}
-		return;
-	}
-
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	if (!PC)
-	{
-		return;
-	}
-
-	const ACWCharacter* PlayerChar = Cast<ACWCharacter>(PC->GetPawn());
-	const AActor* FocusedNPC = (PlayerChar && PlayerChar->InteractionComponent)
-		? static_cast<const AActor*>(PlayerChar->InteractionComponent->FocusedNPC)
-		: nullptr;
-	const FVector ViewOrigin = PC->PlayerCameraManager
-		? PC->PlayerCameraManager->GetCameraLocation()
-		: (PlayerChar ? PlayerChar->GetActorLocation() : FVector::ZeroVector);
-
-	TArray<FVector2D> PlacedPositions;
+	const TArray<FCWHUDBarkPlacementViewModel>& Barks = ViewModel.Barks;
 	int32 Used = 0;
-	for (int32 i = HUD->ActiveOverheadBarks.Num() - 1; i >= 0 && Used < PoolCapacity; --i)
+
+	for (int32 Index = 0; Index < Barks.Num(); ++Index)
 	{
-		const FCWOverheadBark& Bark = HUD->ActiveOverheadBarks[i];
-		AActor* Speaker = Bark.SpeakerActor.Get();
-		if (!Speaker)
-		{
-			continue;
-		}
-
-		// 距离裁剪：超过 26m 的远景 NPC 不在屏幕上悬浮 Bark，避免干扰前景视野
-		if (FVector::DistSquared(ViewOrigin, Speaker->GetActorLocation()) > FMath::Square(2600.0f))
-		{
-			continue;
-		}
-
-		// 贴头锚点：优先挂接骨骼 head 插槽，回退胶囊体顶 + 22cm（紧贴角色头顶，不再高高悬空）
-		FVector Anchor = Speaker->GetActorLocation() + FVector(0.0f, 0.0f, 108.0f);
-		if (const ACWNPCCharacter* NPC = Cast<ACWNPCCharacter>(Speaker))
-		{
-			const USkeletalMeshComponent* SkelMesh = NPC->GetMesh();
-			if (SkelMesh && SkelMesh->DoesSocketExist(TEXT("head")))
-			{
-				Anchor = SkelMesh->GetSocketLocation(TEXT("head")) + FVector(0.0f, 0.0f, 24.0f);
-			}
-			else if (const UCapsuleComponent* Capsule = NPC->GetCapsuleComponent())
-			{
-				Anchor = NPC->GetActorLocation() + FVector(0.0f, 0.0f, Capsule->GetScaledCapsuleHalfHeight() + 22.0f);
-			}
-			else
-			{
-				Anchor = NPC->GetOverheadPromptLocation();
-			}
-		}
-
-		FVector2D ScreenPos = FVector2D::ZeroVector;
-		if (!ProjectWorldToHUDCanvas(PC, Anchor, ScreenPos))
-		{
-			continue;
-		}
-
-		// 屏幕外裁剪（在 DPI 逻辑画布空间留出小幅边距）
-		if (ScreenPos.X < -60.0f || ScreenPos.X > ViewW + 60.0f ||
-			ScreenPos.Y < 40.0f || ScreenPos.Y > ViewH + 40.0f)
-		{
-			continue;
-		}
-
-		// 仅当该 NPC 恰好为当前 [E] 聚焦目标时向上小幅避让交互提示条
-		const float FocusAvoidY = (FocusedNPC == Speaker) ? (30.0f * S) : 0.0f;
-		float X = FMath::Clamp(ScreenPos.X, 150.0f * S, ViewW - 150.0f * S);
-		float Y = FMath::Clamp(ScreenPos.Y - FocusAvoidY, 90.0f * S, ViewH - 60.0f * S);
-
-		// 简易防重叠：多人同屏发言时向上错位
-		for (const FVector2D& Prev : PlacedPositions)
-		{
-			if (FMath::Abs(X - Prev.X) < 220.0f * S && FMath::Abs(Y - Prev.Y) < 68.0f * S)
-			{
-				Y = FMath::Max(85.0f * S, Prev.Y - 72.0f * S);
-			}
-		}
-		PlacedPositions.Add(FVector2D(X, Y));
-
-		const float Elapsed = FMath::Max(0.0f, Bark.TotalDuration - Bark.RemainingTime);
-		const float FadeIn = FMath::Clamp(Elapsed / 0.18f, 0.0f, 1.0f);
-		const float FadeOut = FMath::Clamp(Bark.RemainingTime / 0.45f, 0.0f, 1.0f);
-		const float Alpha = FMath::Min(FadeIn, FadeOut);
-
-		const float MaxBarkWidth = FMath::Clamp(270.0f * S, 200.0f, ViewW * 0.34f);
+		const FCWHUDBarkPlacementViewModel& Item = Barks[Index];
+		const FCWBarkViewModel& Bark = Item.Presentation;
 		if (bUseCustomBarkWidgets)
 		{
-			if (UCWOverheadBarkWidget* BarkWidget = CustomOverheadBarkWidgets[Used])
+			if (Used < CustomOverheadBarkWidgets.Num())
 			{
-				BarkWidget->ApplyBarkData(Bark.SpeakerName, Bark.Message, Bark.AccentColor, Alpha, S, MaxBarkWidth);
-				BarkWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-				SetSlotPos(BarkWidget, FVector2D(X, Y - 2.0f * S));
+				if (UCWOverheadBarkWidget* BarkWidget = CustomOverheadBarkWidgets[Used])
+				{
+					BarkWidget->ApplyViewModel(Bark);
+					BarkWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+					SetSlotPos(BarkWidget, Item.Position);
+				}
+				++Used;
 			}
+			continue;
 		}
-		else
+
+		if (Used >= OverheadBarkWidgets.Num())
 		{
-			FOverheadBarkWidgets& Entry = OverheadBarkWidgets[Used];
-			Entry.SpeakerText->SetText(FText::FromString(Bark.SpeakerName));
-			SetTextColor(Entry.SpeakerText, Bark.AccentColor);
-			SetFontSize(Entry.SpeakerText, 11.0f * S);
-
-			Entry.BodyText->SetText(FText::FromString(Bark.Message));
-			SetTextColor(Entry.BodyText, CWUITheme::TextPrimary);
-			SetFontSize(Entry.BodyText, 13.0f * S);
-
-			Entry.ContentBox->SetMaxDesiredWidth(MaxBarkWidth);
-			Entry.StripBox->SetMinDesiredHeight(34.0f * S);
-			SetImageTint(Entry.Strip, Bark.AccentColor);
-
-			Entry.Root->SetRenderOpacity(Alpha);
-			Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-			SetSlotPos(Entry.Root, FVector2D(X, Y - 10.0f * S));
-
-			SetTextColor(Entry.TailGlyph, Bark.AccentColor);
-			SetFontSize(Entry.TailGlyph, 11.0f * S);
-			Entry.TailGlyph->SetRenderOpacity(Alpha);
-			Entry.TailGlyph->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-			SetSlotPos(Entry.TailGlyph, FVector2D(X, Y - 2.0f * S));
+			break;
 		}
-
+		FOverheadBarkWidgets& Entry = OverheadBarkWidgets[Used];
+		Entry.SpeakerText->SetText(Bark.Speaker);
+		SetTextColor(Entry.SpeakerText, Bark.AccentColor);
+		SetFontSize(Entry.SpeakerText, 11.0f * S);
+		Entry.BodyText->SetText(Bark.Message);
+		SetTextColor(Entry.BodyText, CWUITheme::TextPrimary);
+		SetFontSize(Entry.BodyText, 13.0f * S);
+		Entry.ContentBox->SetMaxDesiredWidth(Bark.MaxWidth);
+		Entry.StripBox->SetMinDesiredHeight(34.0f * S);
+		SetImageTint(Entry.Strip, Bark.AccentColor);
+		Entry.Root->SetRenderOpacity(Bark.Opacity);
+		Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		SetSlotPos(Entry.Root, Item.Position);
+		SetTextColor(Entry.TailGlyph, Bark.AccentColor);
+		SetFontSize(Entry.TailGlyph, 11.0f * S);
+		Entry.TailGlyph->SetRenderOpacity(Bark.Opacity);
+		Entry.TailGlyph->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		SetSlotPos(Entry.TailGlyph, FVector2D(Item.Position.X, Item.Position.Y + 8.0f * S));
 		++Used;
 	}
 
 	if (bUseCustomBarkWidgets)
 	{
-		for (int32 i = Used; i < CustomOverheadBarkWidgets.Num(); ++i)
+		for (int32 Index = Used; Index < CustomOverheadBarkWidgets.Num(); ++Index)
 		{
-			if (CustomOverheadBarkWidgets[i])
+			if (CustomOverheadBarkWidgets[Index])
 			{
-				CustomOverheadBarkWidgets[i]->SetVisibility(ESlateVisibility::Collapsed);
+				CustomOverheadBarkWidgets[Index]->SetVisibility(ESlateVisibility::Collapsed);
 			}
 		}
 	}
 	else
 	{
-		for (int32 i = Used; i < OverheadBarkWidgets.Num(); ++i)
+		for (int32 Index = Used; Index < OverheadBarkWidgets.Num(); ++Index)
 		{
-			OverheadBarkWidgets[i].Root->SetVisibility(ESlateVisibility::Collapsed);
-			OverheadBarkWidgets[i].TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
+			OverheadBarkWidgets[Index].Root->SetVisibility(ESlateVisibility::Collapsed);
+			OverheadBarkWidgets[Index].TailGlyph->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 }
 
-void UCWHUDRootWidget::RefreshNotifications(ACWHUD* HUD, float ViewW, float S, float DeltaSeconds)
+void UCWHUDRootWidget::RefreshNotifications(
+	const FCWHUDStatusViewModel& ViewModel, float ViewW, float S)
 {
-	for (int32 i = HUD->ActiveNotifications.Num() - 1; i >= 0; --i)
-	{
-		FCWHUDNotification& Notification = HUD->ActiveNotifications[i];
-		Notification.RemainingTime -= DeltaSeconds;
-		if (Notification.RemainingTime <= 0.0f)
-		{
-			HUD->ActiveNotifications.RemoveAt(i);
-		}
-	}
-
 	int32 Used = 0;
-	for (int32 i = HUD->ActiveNotifications.Num() - 1; i >= 0 && Used < NotificationWidgets.Num(); --i)
+	const TArray<FCWHUDNotificationViewModel>& Notifications = ViewModel.Notifications;
+	for (int32 Index = 0; Index < Notifications.Num() && Used < NotificationWidgets.Num(); ++Index)
 	{
 		FNotificationWidgets& Entry = NotificationWidgets[Used];
-		const FCWHUDNotification& Notification = HUD->ActiveNotifications[i];
-		const float Alpha = FMath::Clamp(Notification.RemainingTime / 0.4f, 0.0f, 1.0f);
-
+		const FCWHUDNotificationViewModel& Notification = Notifications[Index];
 		Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		Entry.Root->SetRenderOpacity(Alpha);
-		Entry.Text->SetText(FText::FromString(Notification.Message));
+		Entry.Root->SetRenderOpacity(Notification.Opacity);
+		Entry.Text->SetText(Notification.Text);
 		SetTextColor(Entry.Text, CWUITheme::TextPrimary);
 		SetFontSize(Entry.Text, 14.0f * S);
 		Entry.StripBox->SetHeightOverride(30.0f * S);
@@ -1120,16 +660,14 @@ void UCWHUDRootWidget::RefreshNotifications(ACWHUD* HUD, float ViewW, float S, f
 		SetImageTint(Entry.Strip, Notification.Color);
 		++Used;
 	}
-	for (int32 i = Used; i < NotificationWidgets.Num(); ++i)
+	for (int32 Index = Used; Index < NotificationWidgets.Num(); ++Index)
 	{
-		NotificationWidgets[i].Root->SetVisibility(ESlateVisibility::Collapsed);
+		NotificationWidgets[Index].Root->SetVisibility(ESlateVisibility::Collapsed);
 	}
-	LastNotificationCount = HUD->ActiveNotifications.Num();
+	LastNotificationCount = Notifications.Num();
 }
-void UCWHUDRootWidget::RefreshControlsHelp(ACWHUD* HUD, float ViewH, float S)
+void UCWHUDRootWidget::RefreshControlsHelp(const FCWHUDStatusViewModel& ViewModel)
 {
-	(void)ViewH;
-	(void)S;
-	ControlsBorder->SetVisibility(HUD->bShowControlsHelp
+	ControlsBorder->SetVisibility(ViewModel.bShowControlsHelp
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 }

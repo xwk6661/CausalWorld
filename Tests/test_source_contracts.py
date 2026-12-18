@@ -19,6 +19,23 @@ def code_without_comments(path: str) -> str:
     return re.sub(r"//.*", "", content)
 
 
+def config_section(path: str, section: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    active_section: str | None = None
+    for raw_line in source(path).splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith((";", "#")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            active_section = line[1:-1].strip()
+            continue
+        if active_section != section or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip().lstrip("+!")] = value.strip()
+    return values
+
+
 def enum_values(path: str, enum_name: str) -> set[str]:
     text = source(path)
     match = re.search(
@@ -174,3 +191,592 @@ def test_protocol_failures_have_deterministic_fallbacks() -> None:
     assert "DeterministicUtility" in arbiter
     assert "bCircuitOpen" in arbiter
     assert "!bHasApiKey" in arbiter
+
+
+def test_configured_ui_widget_classes_resolve_to_saved_assets() -> None:
+    settings = config_section(
+        "Config/DefaultGame.ini",
+        "/Script/CausalWorld.CWProjectSettings",
+    )
+    for property_name in (
+        "HUDRootWidgetClass",
+        "DialogueWidgetClass",
+        "OverheadBarkWidgetClass",
+        "InventoryScreenClass",
+        "DocumentReaderClass",
+        "CausalTelemetryWidgetClass",
+    ):
+        class_path = settings.get(property_name)
+        assert class_path, f"{property_name} must be configured"
+        package_path, separator, class_name = class_path.partition(".")
+        assert separator and package_path.startswith("/Game/UI/Widgets/"), class_path
+        asset_path = ROOT / "Content" / (
+            package_path.removeprefix("/Game/") + ".uasset"
+        )
+        assert asset_path.is_file(), f"{property_name} references missing {asset_path}"
+        assert class_name == f"{asset_path.stem}_C", class_path
+
+
+def test_inventory_widget_bindings_exist_in_saved_assets() -> None:
+    binding_pattern = re.compile(
+        r"UPROPERTY\([^\n]*meta\s*=\s*\(BindWidget(?:Optional)?\)\)"
+        r"\s*\n\s*TObjectPtr<[^>]+>\s+(\w+)"
+    )
+    widgets = (
+        (
+            "Source/CausalWorld/Public/UI/CWInventorySlotWidget.h",
+            "Content/UI/Widgets/WBP_CWInventorySlot.uasset",
+            "CWInventorySlotWidget",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h",
+            "Content/UI/Widgets/WBP_CWInventoryScreen.uasset",
+            "CWInventoryScreenWidget",
+        ),
+    )
+    for header_path, asset_path, native_class in widgets:
+        bindings = binding_pattern.findall(code_without_comments(header_path))
+        assert bindings, f"no BindWidget properties found in {header_path}"
+        asset_bytes = (ROOT / asset_path).read_bytes()
+        missing = [
+            binding
+            for binding in bindings
+            if binding.encode("ascii") not in asset_bytes
+        ]
+        assert missing == [], f"{asset_path} is missing {missing}"
+        assert native_class.encode("ascii") in asset_bytes, asset_path
+
+    screen_bytes = (
+        ROOT / "Content/UI/Widgets/WBP_CWInventoryScreen.uasset"
+    ).read_bytes()
+    missing_slots = [
+        slot
+        for slot in (f"InventorySlot{index}" for index in range(20))
+        if slot.encode("ascii") not in screen_bytes
+    ]
+    assert missing_slots == []
+
+
+def test_inventory_screen_uses_project_settings_resolver() -> None:
+    settings_h = source("Source/CausalWorld/Public/Core/CWProjectSettings.h")
+    assert "TSoftClassPtr<UCWInventoryScreenWidget> InventoryScreenClass" in settings_h
+    assert "ResolveInventoryScreenWidgetClass() const" in settings_h
+    settings_cpp = source("Source/CausalWorld/Private/Core/CWProjectSettings.cpp")
+    assert "UCWProjectSettings::ResolveInventoryScreenWidgetClass() const" in settings_cpp
+    hud_inventory = source(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+    )
+    assert "ResolveInventoryScreenWidgetClass()" in hud_inventory
+    assert "GConfig->GetString" not in hud_inventory
+
+
+def test_document_reader_widget_bindings_exist_in_saved_assets() -> None:
+    binding_pattern = re.compile(
+        r"UPROPERTY\([^\n]*meta\s*=\s*\(BindWidget(?:Optional)?\)\)"
+        r"\s*\n\s*TObjectPtr<[^>]+>\s+(\w+)"
+    )
+    header_path = "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h"
+    asset_path = "Content/UI/Widgets/WBP_CWDocumentReader.uasset"
+    bindings = binding_pattern.findall(code_without_comments(header_path))
+    assert bindings, f"no BindWidget properties found in {header_path}"
+    asset_bytes = (ROOT / asset_path).read_bytes()
+    missing = [
+        binding for binding in bindings if binding.encode("ascii") not in asset_bytes
+    ]
+    assert missing == [], f"{asset_path} is missing {missing}"
+    assert b"CWDocumentReaderWidget" in asset_bytes
+
+
+def test_document_reader_uses_project_settings_resolver() -> None:
+    settings_h = source("Source/CausalWorld/Public/Core/CWProjectSettings.h")
+    assert "TSoftClassPtr<UCWDocumentReaderWidget> DocumentReaderClass" in settings_h
+    assert "ResolveDocumentReaderWidgetClass() const" in settings_h
+    settings_cpp = source("Source/CausalWorld/Private/Core/CWProjectSettings.cpp")
+    assert "UCWProjectSettings::ResolveDocumentReaderWidgetClass() const" in settings_cpp
+    hud_inventory = source(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+    )
+    assert "ResolveDocumentReaderWidgetClass()" in hud_inventory
+    assert "GConfig->GetString" not in hud_inventory
+
+
+def test_causal_telemetry_widget_bindings_exist_in_saved_assets() -> None:
+    binding_pattern = re.compile(
+        r"UPROPERTY\([^\n]*meta\s*=\s*\(BindWidget(?:Optional)?\)\)"
+        r"\s*\n\s*TObjectPtr<[^>]+>\s+(\w+)"
+    )
+    header_path = "Source/CausalWorld/Public/UI/CWCausalTelemetryWidget.h"
+    asset_path = "Content/UI/Widgets/WBP_CWCausalTelemetry.uasset"
+    bindings = binding_pattern.findall(code_without_comments(header_path))
+    assert bindings, f"no BindWidget properties found in {header_path}"
+    asset_bytes = (ROOT / asset_path).read_bytes()
+    missing = [
+        binding for binding in bindings if binding.encode("ascii") not in asset_bytes
+    ]
+    assert missing == [], f"{asset_path} is missing {missing}"
+    assert b"TelemetryLogRow_9" in asset_bytes
+
+
+def test_causal_telemetry_uses_project_settings_resolver() -> None:
+    settings_h = source("Source/CausalWorld/Public/Core/CWProjectSettings.h")
+    assert "TSoftClassPtr<UCWCausalTelemetryWidget> CausalTelemetryWidgetClass" in settings_h
+    assert "ResolveCausalTelemetryWidgetClass() const" in settings_h
+    settings_cpp = source("Source/CausalWorld/Private/Core/CWProjectSettings.cpp")
+    assert "UCWProjectSettings::ResolveCausalTelemetryWidgetClass() const" in settings_cpp
+    hud_cpp = source("Source/CausalWorld/Private/Core/CWHUD.cpp")
+    assert "ResolveCausalTelemetryWidgetClass()" in hud_cpp
+
+
+def test_inventory_model_is_presentation_only() -> None:
+    model = code_without_comments(
+        "Source/CausalWorld/Public/UI/CWInventoryViewModel.h"
+    )
+    for forbidden in (
+        "Blueprint/",
+        "Components/",
+        "Core/CWHUD.h",
+        "Core/CWGameplayTypes.h",
+        "Simulation/CWWorldState.h",
+        "UI/CWUIKit",
+    ):
+        assert forbidden not in model
+    for required_type in (
+        "FCWInventoryScreenViewModel",
+        "FCWInventorySlotViewModel",
+        "FCWInventoryInspectorViewModel",
+        "ECWInventoryAction",
+    ):
+        assert required_type in model
+
+
+def test_inventory_views_do_not_access_gameplay_backend() -> None:
+    view_paths = (
+        "Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h",
+        "Source/CausalWorld/Private/UI/CWInventoryScreenWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWInventorySlotWidget.h",
+        "Source/CausalWorld/Private/UI/CWInventorySlotWidget.cpp",
+    )
+    forbidden = (
+        "Core/CWHUD.h",
+        "Core/CWGameplayTypes.h",
+        "Simulation/CWWorldState.h",
+        "Simulation/CWSpecialStatsComponent.h",
+        "ACWHUD",
+        "UCWWorldState",
+        "FCWItemUtils",
+        "CWUIKitMap::ItemIcon",
+        "GetCWHUD",
+        "RefreshFromHUD",
+    )
+    for path in view_paths:
+        view = code_without_comments(path)
+        hits = [token for token in forbidden if token in view]
+        assert hits == [], f"{path} depends on gameplay backend: {hits}"
+
+    screen_h = source("Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h")
+    screen_cpp = source(
+        "Source/CausalWorld/Private/UI/CWInventoryScreenWidget.cpp"
+    )
+    slot_cpp = source("Source/CausalWorld/Private/UI/CWInventorySlotWidget.cpp")
+    assert "FCWInventoryActionSignature OnInventoryAction" in screen_h
+    assert "ApplyViewModel(const FCWInventoryScreenViewModel& ViewModel)" in screen_h
+    assert "OnInventoryAction.Broadcast(Action, Value)" in screen_cpp
+    assert "RefreshFromHUD" not in screen_h + screen_cpp
+    assert "ApplyViewModel(const FCWInventorySlotViewModel& ViewModel)" in slot_cpp
+
+
+def test_inventory_controller_is_the_backend_bridge() -> None:
+    controller_h = code_without_comments(
+        "Source/CausalWorld/Public/UI/CWInventoryController.h"
+    )
+    controller_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWInventoryController.cpp"
+    )
+    for required in (
+        "Initialize(UCWInventoryScreenWidget* InView)",
+        "Refresh(ACWHUD* InHUD)",
+        "HandleViewAction(ECWInventoryAction Action, int32 Value)",
+        "TObjectPtr<UCWInventoryScreenWidget> View",
+    ):
+        assert required in controller_h
+    for required in (
+        "Core/CWHUD.h",
+        "Simulation/CWWorldState.h",
+        "CWUIKitMap::ItemIcon",
+        "View->ApplyViewModel(Model)",
+        "BoundHUD->CloseInventory()",
+        "BoundHUD->OpenCharacterSheet()",
+        "BoundHUD->SetInventoryCategoryFilter(Value)",
+        "BoundHUD->SetSelectedInventorySlotIndex(Value)",
+        "BoundHUD->UseInventoryItem",
+        "BoundHUD->DropInventoryItem",
+    ):
+        assert required in controller_cpp
+    assert controller_cpp.count("Refresh(BoundHUD)") >= 1
+
+
+def test_hud_owns_inventory_controller_without_global_side_channel() -> None:
+    hud_h = source("Source/CausalWorld/Public/UI/CWHUDRootWidget.h")
+    hud_inventory = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+    )
+    assert "TObjectPtr<UCWInventoryScreenWidget> CustomInventoryScreenWidget" in hud_h
+    assert "TObjectPtr<UCWInventoryController> InventoryController" in hud_h
+    for required in (
+        "InventoryController = NewObject<UCWInventoryController>(this)",
+        "InventoryController->Initialize(CustomInventoryScreenWidget)",
+        "CustomInventoryScreenWidget->SetVisibility(",
+    ):
+        assert required in hud_inventory
+    hud_overlays = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
+    )
+    assert "InventoryController->Refresh(HUD)" in hud_overlays
+    assert "GInventoryScreenByHUD" not in hud_inventory
+    assert "TWeakObjectPtr<UCWInventoryScreenWidget>" not in hud_inventory
+
+
+def test_all_ui_viewmodels_are_presentation_only() -> None:
+    model_paths = (
+        "Source/CausalWorld/Public/UI/CWInventoryViewModel.h",
+        "Source/CausalWorld/Public/UI/CWInventoryWidgetViewModel.h",
+        "Source/CausalWorld/Public/UI/CWDialogueViewModel.h",
+        "Source/CausalWorld/Public/UI/CWBarkViewModel.h",
+        "Source/CausalWorld/Public/UI/CWCausalTelemetryViewModel.h",
+        "Source/CausalWorld/Public/UI/CWCharacterSheetViewModel.h",
+        "Source/CausalWorld/Public/UI/CWInventoryViewModel.h",
+        "Source/CausalWorld/Public/UI/CWHUDStatusViewModel.h",
+        "Source/CausalWorld/Public/UI/CWLootingViewModel.h",
+        "Source/CausalWorld/Public/UI/CWPauseMenuViewModel.h",
+        "Source/CausalWorld/Public/UI/CWDocumentViewModel.h",
+        "Source/CausalWorld/Public/UI/CWQuestLogViewModel.h",
+    )
+    forbidden = (
+        "Core/CWHUD",
+        "Core/CWGameplayTypes",
+        "Core/CWGameModeBase",
+        "Simulation/CWWorldState",
+        "Simulation/CWWorldSimulation",
+        "Simulation/CWSpecialStatsComponent",
+        "Character/",
+        "Inventory/",
+        "AI/",
+        "Blueprint/",
+        "Components/",
+        "UI/CWUIKit",
+        "ACWHUD",
+        "ACWCharacter",
+        "UCWWorldState",
+        "UCWWorldSimulation",
+        "UCWSpecialStatsComponent",
+    )
+    for path in model_paths:
+        model = code_without_comments(path)
+        hits = [token for token in forbidden if token in model]
+        assert hits == [], f"{path} is not presentation-only: {hits}"
+
+
+def test_all_ui_views_do_not_access_gameplay_backend() -> None:
+    view_paths = (
+        "Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h",
+        "Source/CausalWorld/Private/UI/CWInventoryScreenWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWInventorySlotWidget.h",
+        "Source/CausalWorld/Private/UI/CWInventorySlotWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWInventoryWidget.h",
+        "Source/CausalWorld/Private/UI/CWInventoryWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWDialogueWidget.h",
+        "Source/CausalWorld/Private/UI/CWDialogueWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWDialogueChoiceWidget.h",
+        "Source/CausalWorld/Private/UI/CWDialogueChoiceWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWOverheadBarkWidget.h",
+        "Source/CausalWorld/Private/UI/CWOverheadBarkWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWCausalTelemetryWidget.h",
+        "Source/CausalWorld/Private/UI/CWCausalTelemetryWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWCharacterSheetWidget.h",
+        "Source/CausalWorld/Private/UI/CWCharacterSheetWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWUserWidget.h",
+        "Source/CausalWorld/Private/UI/CWUserWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h",
+        "Source/CausalWorld/Private/UI/CWDocumentReaderWidget.cpp",
+    )
+    forbidden = (
+        "Core/CWHUD.h",
+        "Core/CWGameplayTypes.h",
+        "Core/CWGameModeBase.h",
+        "Simulation/CWWorldState.h",
+        "Simulation/CWWorldSimulation.h",
+        "Simulation/CWSpecialStatsComponent.h",
+        "Character/CWCharacter.h",
+        "Character/CWNPCCharacter.h",
+        "ACWHUD",
+        "ACWCharacter",
+        "UCWWorldState",
+        "UCWWorldSimulation",
+        "UCWSpecialStatsComponent",
+        "CWUIKitMap::ItemIcon",
+        "FCWItemUtils",
+        "GetCWHUD",
+        "GetWorldState",
+        "GetOwningSpecialStats",
+        "GetOwningCWCharacter",
+        "GetAuthGameMode",
+        "FindComponentByClass",
+    )
+    for path in view_paths:
+        view = code_without_comments(path)
+        hits = [token for token in forbidden if token in view]
+        assert hits == [], f"{path} depends on gameplay backend: {hits}"
+
+
+def test_migrated_ui_views_apply_viewmodels_only() -> None:
+    required = (
+        (
+            "Source/CausalWorld/Public/UI/CWDialogueWidget.h",
+            "ApplyViewModel(const FCWDialogueViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWDialogueChoiceWidget.h",
+            "ApplyViewModel(const FCWDialogueChoiceViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWOverheadBarkWidget.h",
+            "ApplyViewModel(const FCWBarkViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWCausalTelemetryWidget.h",
+            "ApplyViewModel(const FCWCausalTelemetryViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWCharacterSheetWidget.h",
+            "ApplyViewModel(const FCWCharacterSheetViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWInventoryWidget.h",
+            "ApplyViewModel(const FCWInventoryWidgetViewModel& ViewModel)",
+        ),
+        (
+            "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h",
+            "ApplyViewModel(const FCWDocumentViewModel& ViewModel)",
+        ),
+    )
+    for path, signature in required:
+        assert signature in source(path), f"{path} missing {signature}"
+
+
+def test_all_ui_controllers_bridge_backend_to_viewmodel() -> None:
+    hud_controllers = (
+        "Source/CausalWorld/Private/UI/CWInventoryController.cpp",
+        "Source/CausalWorld/Private/UI/CWInventoryWidgetController.cpp",
+        "Source/CausalWorld/Private/UI/CWDialogueController.cpp",
+        "Source/CausalWorld/Private/UI/CWCharacterSheetController.cpp",
+    )
+    for path in hud_controllers:
+        controller = code_without_comments(path)
+        assert "View->ApplyViewModel(" in controller, (
+            f"{path} must push ViewModel into its view"
+        )
+        assert "Core/CWHUD.h" in controller, f"{path} must own HUD access"
+
+    telemetry = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWCausalTelemetryController.cpp"
+    )
+    assert "View->ApplyViewModel(Model)" in telemetry
+    assert "Simulation/CWWorldSimulation.h" in telemetry
+    assert "Simulation/CWWorldState.h" in telemetry
+
+    assert "UCWSpecialStatsComponent" in code_without_comments(
+        "Source/CausalWorld/Private/UI/CWCharacterSheetController.cpp"
+    )
+    assert "CWUIKitMap::ItemIcon" in code_without_comments(
+        "Source/CausalWorld/Private/UI/CWInventoryController.cpp"
+    )
+    assert "CWUIKitMap::ItemIcon" in code_without_comments(
+        "Source/CausalWorld/Private/UI/CWInventoryWidgetController.cpp"
+    )
+
+
+def test_dialogue_view_uses_intent_delegate_not_backend_calls() -> None:
+    view_h = source("Source/CausalWorld/Public/UI/CWDialogueWidget.h")
+    view_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWDialogueWidget.cpp"
+    )
+    controller_cpp = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWDialogueController.cpp"
+    )
+    assert "OnDialogueAction" in view_h
+    assert view_cpp.count("OnDialogueAction.Broadcast(ECWDialogueAction::") == 8
+    assert "View->OnDialogueAction.AddUniqueDynamic(this" in controller_cpp
+    assert "DispatchAction(ECWDialogueAction Action, int32 Value)" in controller_cpp
+    assert "BoundHUD->CloseDialogue()" in controller_cpp
+    assert "BoundHUD->ExecuteChannelOption(" in controller_cpp
+    assert "friend class UCWDialogueController;" in source("Source/CausalWorld/Public/Core/CWHUD.h")
+
+
+def test_character_sheet_and_legacy_inventory_own_controllers() -> None:
+    for path in (
+        "Source/CausalWorld/Public/UI/CWCharacterSheetWidget.h",
+        "Source/CausalWorld/Public/UI/CWInventoryWidget.h",
+    ):
+        header = source(path)
+        assert "TObjectPtr<UCW" in header and "Controller" in header
+        assert "ApplyViewModel(" in header
+    for path in (
+        "Source/CausalWorld/Private/UI/CWCharacterSheetWidget.cpp",
+        "Source/CausalWorld/Private/UI/CWInventoryWidget.cpp",
+    ):
+        view_cpp = code_without_comments(path)
+        assert "NewObject<UCW" in view_cpp
+        assert "Controller->Activate()" in view_cpp
+        assert "Controller->Deactivate()" in view_cpp
+
+
+def test_root_hud_views_consume_viewmodels_without_backend_access() -> None:
+    strict_view_paths = (
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CombatStatus.cpp",
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Dialogue.cpp",
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp",
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CharacterSheet.cpp",
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Looting.cpp",
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_PauseMenu.cpp",
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_QuestLog.cpp",
+    )
+    forbidden = (
+        "Core/CWHUD.h",
+        "Core/CWGameplayTypes.h",
+        "Core/CWGameModeBase.h",
+        "Simulation/CWWorldState.h",
+        "Simulation/CWSpecialStatsComponent.h",
+        "Character/CWCharacter.h",
+        "Character/CWNPCCharacter.h",
+        "Interaction/CWInteractionComponent.h",
+        "FCWItemUtils",
+        "CWUIKitMap::ItemIcon",
+        "ACWHUD",
+        "UCWWorldState",
+        "UCWSpecialStatsComponent",
+        "GetCWHUD",
+        "GetAuthGameMode",
+        "HUD->",
+        "FindComponentByClass",
+    )
+    for path in strict_view_paths:
+        view = code_without_comments(path)
+        hits = [token for token in forbidden if token in view]
+        assert hits == [], f"{path} still depends on gameplay backend: {hits}"
+
+    overlays = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
+    )
+    for token in forbidden:
+        if token == "ACWHUD":
+            continue
+        assert token not in overlays, f"HudOverlays still reads backend state: {token}"
+    assert "ACWHUD* HUD" in overlays
+
+
+def test_root_hud_passes_viewmodels_and_controller_intents() -> None:
+    overlays = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
+    )
+    for required in (
+        "StatusController->Refresh(HUD, ViewW, ViewH, S, bAdvanceLife)",
+        "StatusController->GetViewModel()",
+        "RootDialogueController->Refresh(HUD, bShowDialoguePanel, S)",
+        "RootDialogueController->GetViewModel()",
+        "RootInventoryController->Refresh(HUD)",
+        "RootInventoryController->GetViewModel()",
+        "CharacterSheetController->Refresh(HUD)",
+        "CharacterSheetController->GetViewModel()",
+        "RefreshDialogue(\n\t\t\tCustomDialogueController->GetViewModel(), ViewW, ViewH, S)",
+        "RefreshInventory(RootInventoryController->GetViewModel(),",
+        "RefreshCharacterSheet(CharacterSheetController->GetViewModel(),",
+    ):
+        assert required in overlays, f"HudOverlays missing ViewModel handoff: {required}"
+
+    dialogue = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Dialogue.cpp"
+    )
+    for required in (
+        "RefreshDialogue(\n\tconst FCWDialogueViewModel& ViewModel,",
+        "RootDialogueController->RequestAction(ECWDialogueAction::Close, 0)",
+        "RootDialogueController->RequestAction(ECWDialogueAction::ToggleHistory, 0)",
+        "RootDialogueController->RequestAction(ECWDialogueAction::SelectChoice, 3)",
+    ):
+        assert required in dialogue
+
+    inventory = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+    )
+    for required in (
+        "RefreshInventory(\n\tconst FCWInventoryScreenViewModel& ViewModel,",
+        "RootInventoryController->RequestAction(ECWInventoryAction::Close, 0)",
+        "RootInventoryController->RequestAction(ECWInventoryAction::SetFilter, 4)",
+        "RootInventoryController->RequestAction(ECWInventoryAction::UseSelected, 0)",
+        "RootInventoryController->RequestAction(ECWInventoryAction::DropSelected, 0)",
+    ):
+        assert required in inventory
+
+    character_sheet = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CharacterSheet.cpp"
+    )
+    for required in (
+        "RefreshCharacterSheet(\n\tconst FCWCharacterSheetViewModel& ViewModel,",
+        "CharacterSheetController->RequestAllocateStat(",
+        "CharacterSheetController->RequestAllocateSkill(",
+        "CharacterSheetController->RequestSwitchToInventory()",
+        "CharacterSheetController->RequestClose()",
+    ):
+        assert required in character_sheet
+
+
+def test_root_hud_controllers_bridge_backend_and_intents() -> None:
+    status = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDStatusController.cpp"
+    )
+    for required in (
+        "Core/CWHUD.h",
+        "Simulation/CWWorldState.h",
+        "UCWInteractionComponent",
+        "BuildCompass",
+        "BuildPrompt",
+        "BuildStealth",
+        "BuildSituation",
+        "BuildCombat",
+        "BuildBarks",
+        "ViewModel.bShowControlsHelp",
+    ):
+        assert required in status
+
+    character_sheet = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDCharacterSheetController.cpp"
+    )
+    for required in (
+        "Core/CWHUD.h",
+        "Simulation/CWWorldState.h",
+        "CWCharacterSheetModelBuilder::Fill",
+        "AllocateStatPoint",
+        "AllocateSkillPoint",
+        "ShowNotification",
+        "BoundHUD->CloseCharacterSheet()",
+        "BoundHUD->OpenInventory()",
+    ):
+        assert required in character_sheet
+
+
+def test_root_hud_instantiates_viewmodel_controllers() -> None:
+    root = code_without_comments(
+        "Source/CausalWorld/Private/UI/CWHUDRootWidget.cpp"
+    )
+    for required in (
+        "QuestLogController = NewObject<UCWQuestLogController>(this)",
+        "LootingController = NewObject<UCWLootingController>(this)",
+        "PauseMenuController = NewObject<UCWPauseMenuController>(this)",
+        "DocumentController = NewObject<UCWDocumentController>(this)",
+        "RootInventoryController = NewObject<UCWInventoryController>(this)",
+        "RootDialogueController = NewObject<UCWDialogueController>(this)",
+        "CharacterSheetController = NewObject<UCWHUDCharacterSheetController>(this)",
+        "StatusController = NewObject<UCWHUDStatusController>(this)",
+        "RootInventoryController->Initialize(nullptr)",
+        "RootDialogueController->Initialize(nullptr)",
+    ):
+        assert required in root

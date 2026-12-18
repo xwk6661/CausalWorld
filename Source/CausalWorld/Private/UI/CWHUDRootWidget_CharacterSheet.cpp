@@ -17,23 +17,8 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Core/CWGameplayTypes.h"
-#include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
-#include "Character/CWCharacter.h"
-#include "Character/CWNPCCharacter.h"
-#include "Combat/CWCombatTypes.h"
-#include "Core/CWGameModeBase.h"
-#include "Core/CWHUD.h"
-#include "Engine/World.h"
-#include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "Simulation/CWSpecialStatsComponent.h"
-#include "Simulation/CWWorldState.h"
-#include "UI/CWUIKitMap.h"
+#include "UI/CWHUDCharacterSheetController.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 
 using namespace CWHUDRootWidgetInternal;
@@ -416,15 +401,15 @@ void UCWHUDRootWidget::BuildCharacterSheet()
 	AddToPanel(CharacterSheetPanel, CharacterSheetFooter, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
 		FVector2D(0.0f, 0.0f), FVector2D(0.0f, 0.0f), FVector2D(800.0f, 18.0f));
 }
-void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float ViewH,
-	bool bOpen, bool bUMGActive, float S)
+void UCWHUDRootWidget::RefreshCharacterSheet(
+	const FCWCharacterSheetViewModel& ViewModel,
+	bool bShow, float ViewW, float ViewH, float S)
 {
-	if (!HUD || !CharacterSheetPanel || !CharacterSheetScrim)
+	if (!CharacterSheetPanel || !CharacterSheetScrim)
 	{
 		return;
 	}
 
-	const bool bShow = bOpen && bUMGActive;
 	bLastCharacterSheetVisible = bShow;
 	bLastCharacterSheetUMGActive = bShow;
 	CharacterSheetScrim->SetVisibility(bShow
@@ -472,18 +457,8 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 		FVector2D(CloseW, TabH));
 	SetFontSize(CharacterSheetCloseButtonText, 10.0f * S);
 
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	UCWSpecialStatsComponent* Stats = Pawn ? Pawn->FindComponentByClass<UCWSpecialStatsComponent>() : nullptr;
-	UWorld* World = HUD->GetWorld();
-	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	const UCWWorldState* WS = GM ? GM->WorldState : nullptr;
-	const FCWItemStackContainer* Inv = WS ? WS->FindContainer(FName(TEXT("Player_Inventory"))) : nullptr;
-	if (Stats && Inv)
-	{
-		Stats->RecalculateCarryWeight(Inv->Stacks);
-	}
-	if (!Stats)
+	const FCWCharacterProgressionUIData& Progression = ViewModel.Progression;
+	if (!ViewModel.bHasData)
 	{
 		CharacterSheetLevelText->SetVisibility(ESlateVisibility::Collapsed);
 		CharacterSheetXpTrack->SetVisibility(ESlateVisibility::Collapsed);
@@ -498,7 +473,6 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 		return;
 	}
 
-	const int32 MaxXP = FMath::Max(100, Stats->CharacterLevel * 100);
 	const float LevelLeft = InvTabX + TabW + 16.0f * S;
 	const float LevelRight = CloseX - 16.0f * S;
 	const bool bShowLevel = (LevelRight - LevelLeft) > 120.0f * S;
@@ -510,14 +484,14 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	if (bShowLevel)
 	{
-		CharacterSheetLevelText->SetText(FText::FromString(FString::Printf(
-			TEXT("LV.%d  流浪调查者 · 经验 %d / %d"),
-			Stats->CharacterLevel, Stats->CurrentXP, MaxXP)));
+		CharacterSheetLevelText->SetText(ViewModel.LevelText);
 		SetFontSize(CharacterSheetLevelText, 10.0f * S);
 		SetSlotPosSize(CharacterSheetLevelText, FVector2D(LevelLeft, TabY + 2.0f * S),
 			FVector2D(LevelRight - LevelLeft, TabH - 6.0f * S));
 		const float XpRatio = FMath::Clamp(
-			static_cast<float>(Stats->CurrentXP) / static_cast<float>(MaxXP), 0.0f, 1.0f);
+			static_cast<float>(Progression.CurrentXP) /
+				static_cast<float>(FMath::Max(1, Progression.MaxXPForNextLevel)),
+			0.0f, 1.0f);
 		const float XpY = TabY + TabH - 4.0f * S;
 		SetSlotPosSize(CharacterSheetXpTrack, FVector2D(LevelLeft, XpY),
 			FVector2D(LevelRight - LevelLeft, 3.0f * S));
@@ -546,7 +520,7 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 	const float AvatarX = CrestX + 14.0f * S;
 	const float AvatarY = CrestY + 26.0f * S;
 	const bool bPortrait = ApplyTextureOrTint(CharacterSheetPortrait,
-		CWUIKitMap::PortraitForPlayer(), FLinearColor(0.18f, 0.24f, 0.34f, 0.95f));
+		ViewModel.PortraitAssetId, FLinearColor(0.18f, 0.24f, 0.34f, 0.95f));
 	CharacterSheetPortrait->SetVisibility(bPortrait
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	SetSlotPosSize(CharacterSheetPortrait, FVector2D(AvatarX, AvatarY),
@@ -560,74 +534,57 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 
 	const float NameX = AvatarX + AvatarSize + 14.0f * S;
 	const float NameW = FMath::Max(60.0f * S, CrestX + CrestW - NameX - 34.0f * S);
-	CharacterSheetNameText->SetText(FText::FromString(TEXT("无名旅人")));
+	CharacterSheetNameText->SetText(ViewModel.NameText);
 	SetFontSize(CharacterSheetNameText, 12.0f * S);
 	SetSlotPosSize(CharacterSheetNameText, FVector2D(NameX, AvatarY + 4.0f * S),
 		FVector2D(NameW, 22.0f * S));
 	SetSlotPosSize(CharacterSheetFactionIcon, FVector2D(CrestX + CrestW - 30.0f * S, AvatarY + 2.0f * S),
 		FVector2D(22.0f * S, 22.0f * S));
-	ApplyTextureOrTint(CharacterSheetFactionIcon, TEXT("UI_Fac_Neutral"), FLinearColor::White);
-	CharacterSheetClassText->SetText(FText::FromString(FString::Printf(
-		TEXT("等阶: Lv.%d 调查者"), Stats->CharacterLevel)));
+	ApplyTextureOrTint(CharacterSheetFactionIcon, ViewModel.FactionAssetId, FLinearColor::White);
+	CharacterSheetClassText->SetText(ViewModel.ClassText);
 	SetFontSize(CharacterSheetClassText, 9.0f * S);
 	SetSlotPosSize(CharacterSheetClassText, FVector2D(NameX, AvatarY + 30.0f * S),
 		FVector2D(NameW, 18.0f * S));
-	const int32 CoinsCount = WS ? WS->GetItemCount(FName(TEXT("Player_Inventory")),
-		FName(TEXT("Item_PlayerCoins"))) : 0;
-	CharacterSheetCoinsText->SetText(FText::FromString(FString::Printf(
-		TEXT("随身银币: %d 枚"), CoinsCount)));
+	CharacterSheetCoinsText->SetText(ViewModel.CoinsText);
 	SetFontSize(CharacterSheetCoinsText, 9.0f * S);
 	SetSlotPosSize(CharacterSheetCoinsText, FVector2D(NameX, AvatarY + 50.0f * S),
 		FVector2D(NameW, 18.0f * S));
 
-	const float VitalVals[3] = {
-		Stats->CurrentHealth, Stats->CurrentActionPoints, Stats->CurrentCarryWeight
-	};
-	const float VitalMax[3] = {
-		Stats->GetMaxHealth(), Stats->GetMaxActionPoints(), Stats->GetMaxCarryWeight()
-	};
-	const TCHAR* VitalLabels[3] = {
-		TEXT("生命值 (HP)"), TEXT("行动力 / 耐力 (AP)"), TEXT("行囊负重")
-	};
-	const TCHAR* VitalKeys[3] = { TEXT("HP"), TEXT("AP"), TEXT("Carry") };
-	const TCHAR* VitalUnits[3] = { TEXT(""), TEXT(""), TEXT("kg") };
-	const FLinearColor VitalColors[3] = {
-		CWUITheme::VitalHP, CWUITheme::VitalAP,
-		Stats->IsOverencumbered() ? CWUITheme::VitalDanger : CWUITheme::VitalCarry
-	};
-
 	float LeftY = CrestY + CrestH + 16.0f * S;
-	for (int32 VitalIndex = 0; VitalIndex < 3; ++VitalIndex)
+	for (int32 VitalIndex = 0; VitalIndex < CharacterSheetVitalLabels.Num(); ++VitalIndex)
 	{
+		const FCWCharacterVitalUIData* Vital =
+			ViewModel.Vitals.IsValidIndex(VitalIndex) ? &ViewModel.Vitals[VitalIndex] : nullptr;
+		if (!Vital)
+		{
+			break;
+		}
 		ApplyTextureOrTint(CharacterSheetVitalIcons[VitalIndex],
-			CWUIKitMap::VitalIcon(VitalKeys[VitalIndex]), CWUITheme::TextPrimary);
+			Vital->IconAssetId, CWUITheme::TextPrimary);
 		SetSlotPosSize(CharacterSheetVitalIcons[VitalIndex],
 			FVector2D(CrestX, LeftY - 2.0f * S), FVector2D(15.0f * S, 15.0f * S));
-		CharacterSheetVitalLabels[VitalIndex]->SetText(FText::FromString(VitalLabels[VitalIndex]));
+		CharacterSheetVitalLabels[VitalIndex]->SetText(Vital->Label);
 		SetFontSize(CharacterSheetVitalLabels[VitalIndex], 9.0f * S);
 		SetSlotPosSize(CharacterSheetVitalLabels[VitalIndex],
 			FVector2D(CrestX + 20.0f * S, LeftY), FVector2D(CrestW - 20.0f * S, 16.0f * S));
-		CharacterSheetVitalValues[VitalIndex]->SetText(FText::FromString(FString::Printf(
-			TEXT("%.0f / %.0f %s"), VitalVals[VitalIndex], VitalMax[VitalIndex], VitalUnits[VitalIndex])));
+		CharacterSheetVitalValues[VitalIndex]->SetText(Vital->ValueText);
 		SetFontSize(CharacterSheetVitalValues[VitalIndex], 9.0f * S);
 		SetSlotPosSize(CharacterSheetVitalValues[VitalIndex],
 			FVector2D(CrestX, LeftY), FVector2D(CrestW, 16.0f * S));
 		LeftY += 18.0f * S;
 
-		const float Ratio = FMath::Clamp(VitalVals[VitalIndex] /
-			FMath::Max(1.0f, VitalMax[VitalIndex]), 0.0f, 1.0f);
 		const float VitalBarH = 12.0f * S;
 		const float VitalInsetX = 4.0f * S;
 		const float VitalInsetY = 2.0f * S;
 		SetSlotPosSize(CharacterSheetVitalTracks[VitalIndex],
 			FVector2D(CrestX, LeftY), FVector2D(CrestW, VitalBarH));
 		const float InnerVitalW = FMath::Max(0.0f, CrestW - VitalInsetX * 2.0f);
-		const float FillW = VitalVals[VitalIndex] > 0.0f
-			? FMath::Max(4.0f * S, InnerVitalW * Ratio) : 0.0f;
+		const float FillW = Vital->Ratio > 0.0f
+			? FMath::Max(4.0f * S, InnerVitalW * Vital->Ratio) : 0.0f;
 		SetSlotPosSize(CharacterSheetVitalFills[VitalIndex],
 			FVector2D(CrestX + VitalInsetX, LeftY + VitalInsetY),
 			FVector2D(FillW, FMath::Max(2.0f * S, VitalBarH - VitalInsetY * 2.0f)));
-		SetImageTint(CharacterSheetVitalFills[VitalIndex], VitalColors[VitalIndex]);
+		SetImageTint(CharacterSheetVitalFills[VitalIndex], Vital->Color);
 		LeftY += 20.0f * S;
 	}
 
@@ -636,17 +593,18 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 		FVector2D(CrestW, 18.0f * S));
 	SetFontSize(CharacterSheetCombatTitle, 9.0f * S);
 	LeftY += 22.0f * S;
-	CharacterSheetCombatLines[0]->SetText(FText::FromString(FString::Printf(
-		TEXT("• 徒手/近战基础伤害:  %.0f"), Stats->GetMeleeDamage())));
-	CharacterSheetCombatLines[1]->SetText(FText::FromString(FString::Printf(
-		TEXT("• 会心暴击几率 (Luck): %.1f%%"), Stats->GetCriticalChance())));
-	CharacterSheetCombatLines[2]->SetText(FText::FromString(Stats->IsOverencumbered()
-		? TEXT("• 机动状态: 超重迟缓 (禁止冲刺跳跃)")
-		: TEXT("• 机动状态: 身轻如燕 (可翻滚疾奔)")));
-	SetTextColor(CharacterSheetCombatLines[2],
-		Stats->IsOverencumbered() ? CWUITheme::VitalDanger : CWUITheme::VitalAP);
 	for (int32 LineIndex = 0; LineIndex < CharacterSheetCombatLines.Num(); ++LineIndex)
 	{
+		const FCWCharacterCombatLineUIData* Line =
+			ViewModel.CombatLines.IsValidIndex(LineIndex)
+				? &ViewModel.CombatLines[LineIndex] : nullptr;
+		if (!Line)
+		{
+			CharacterSheetCombatLines[LineIndex]->SetVisibility(ESlateVisibility::Collapsed);
+			continue;
+		}
+		CharacterSheetCombatLines[LineIndex]->SetText(Line->Text);
+		SetTextColor(CharacterSheetCombatLines[LineIndex], Line->Color);
 		SetFontSize(CharacterSheetCombatLines[LineIndex], 8.0f * S);
 		SetSlotPosSize(CharacterSheetCombatLines[LineIndex],
 			FVector2D(CrestX + 4.0f * S, LeftY + LineIndex * 19.0f * S),
@@ -654,35 +612,29 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 	}
 	LeftY += 78.0f * S;
 
-	const int32 GuardBounty = WS ? WS->GetBounty(FName(TEXT("Player"))) : 0;
 	const float ReputationH = 66.0f * S;
 	const float ReputationH2 = FMath::Min(ReputationH,
 		FMath::Max(0.0f, BodyY + ColH - LeftY - 8.0f * S));
-	CharacterSheetReputationBg->SetVisibility(ReputationH2 >= 36.0f * S
+	const bool bShowReputation = ReputationH2 >= 36.0f * S;
+	CharacterSheetReputationBg->SetVisibility(bShowReputation
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	CharacterSheetReputationTitle->SetVisibility(ReputationH2 >= 36.0f * S
+	CharacterSheetReputationTitle->SetVisibility(bShowReputation
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	CharacterSheetReputationBody->SetVisibility(ReputationH2 >= 36.0f * S
+	CharacterSheetReputationBody->SetVisibility(bShowReputation
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	if (ReputationH2 >= 36.0f * S)
+	if (bShowReputation)
 	{
 		ApplyTextureOrTint(CharacterSheetReputationBg,
-			GuardBounty > 0 ? TEXT("UI_Box_AlertRed") : TEXT("UI_Box_InfoCyan"),
-			GuardBounty > 0 ? FLinearColor(0.22f, 0.05f, 0.06f, 0.90f)
-				: FLinearColor(0.05f, 0.11f, 0.14f, 0.90f));
+			ViewModel.ReputationBoxAssetId, ViewModel.ReputationBackgroundColor);
 		SetSlotPosSize(CharacterSheetReputationBg, FVector2D(CrestX, LeftY),
 			FVector2D(CrestW, ReputationH2));
-		CharacterSheetReputationTitle->SetText(FText::FromString(GuardBounty > 0
-			? TEXT("通缉警示 · 法网追查") : TEXT("地区声誉 · 清白良民")));
-		SetTextColor(CharacterSheetReputationTitle,
-			GuardBounty > 0 ? CWUITheme::VitalDanger : CWUITheme::MutedTeal);
+		CharacterSheetReputationTitle->SetText(ViewModel.ReputationTitle);
+		SetTextColor(CharacterSheetReputationTitle, ViewModel.ReputationTitleColor);
 		SetFontSize(CharacterSheetReputationTitle, 8.0f * S);
 		SetSlotPosSize(CharacterSheetReputationTitle,
 			FVector2D(CrestX + 12.0f * S, LeftY + 8.0f * S),
 			FVector2D(CrestW - 24.0f * S, 16.0f * S));
-		CharacterSheetReputationBody->SetText(FText::FromString(GuardBounty > 0
-			? FString::Printf(TEXT("当前悬赏金：%d 枚银币（遇卫兵易被盘查）"), GuardBounty)
-			: TEXT("无公开通缉悬赏，可自由通行公共区域。")));
+		CharacterSheetReputationBody->SetText(ViewModel.ReputationBody);
 		SetFontSize(CharacterSheetReputationBody, 8.0f * S);
 		SetSlotPosSize(CharacterSheetReputationBody,
 			FVector2D(CrestX + 12.0f * S, LeftY + 26.0f * S),
@@ -693,13 +645,13 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 	SetSlotPosSize(CharacterSheetMiddleTitle, FVector2D(MidX + 16.0f * S, BodyY + 10.0f * S),
 		FVector2D(MidW - 32.0f * S, 20.0f * S));
 	SetFontSize(CharacterSheetMiddleTitle, 11.0f * S);
-	if (Stats->UnassignedStatPoints > 0)
+	if (Progression.UnassignedStatPoints > 0)
 	{
 		CharacterSheetStatPointBg->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		CharacterSheetStatPointText->SetJustification(ETextJustify::Center);
 		SetTextColor(CharacterSheetStatPointText, FLinearColor(0.05f, 0.06f, 0.08f, 1.0f));
 		CharacterSheetStatPointText->SetText(FText::FromString(FString::Printf(
-			TEXT("待分配属性点: %d"), Stats->UnassignedStatPoints)));
+			TEXT("待分配属性点: %d"), Progression.UnassignedStatPoints)));
 		SetSlotPosSize(CharacterSheetStatPointBg,
 			FVector2D(MidX + MidW - 132.0f * S, BodyY + 10.0f * S),
 			FVector2D(118.0f * S, 22.0f * S));
@@ -719,48 +671,40 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 	}
 	SetFontSize(CharacterSheetStatPointText, 8.0f * S);
 
-	const FName StatKeys[] = {
-		FName(TEXT("Strength")), FName(TEXT("Perception")), FName(TEXT("Endurance")),
-		FName(TEXT("Charisma")), FName(TEXT("Intelligence")), FName(TEXT("Agility")), FName(TEXT("Luck"))
-	};
-	const TCHAR* AttrCodes[] = { TEXT("S"), TEXT("P"), TEXT("E"), TEXT("C"), TEXT("I"), TEXT("A"), TEXT("L") };
-	const int32 AttrVals[] = {
-		Stats->Strength, Stats->Perception, Stats->Endurance,
-		Stats->Charisma, Stats->Intelligence, Stats->Agility, Stats->Luck
-	};
-	const FString AttrEffects[] = {
-		FString::Printf(TEXT("近战伤害+%.0f · 负重上限%.0fkg"), Stats->GetMeleeDamage(), Stats->GetMaxCarryWeight()),
-		TEXT("侦测敏锐度 · 识破伪证与暗门细节"),
-		FString::Printf(TEXT("生命上限 %.0f · 抗击打韧性"), Stats->GetMaxHealth()),
-		FString::Printf(TEXT("口才加成 · 议价 %d · 对话威望"), Stats->GetBarter()),
-		TEXT("因果推演 · 自主化验剧毒与破译密文"),
-		FString::Printf(TEXT("行动力 %.0f AP · 潜行 %d"), Stats->GetMaxActionPoints(), Stats->GetSneak()),
-		FString::Printf(TEXT("暴击几率 %.1f%% · 偷窃/投骰运气"), Stats->GetCriticalChance())
-	};
-
 	float SpecY = BodyY + 42.0f * S;
 	const float CardH = 58.0f * S;
-	for (int32 StatIndex = 0; StatIndex < CharacterStatRows.Num() && StatIndex < 7; ++StatIndex)
+	for (int32 StatIndex = 0; StatIndex < CharacterStatRows.Num(); ++StatIndex)
 	{
 		FCharacterStatRowWidgets& Row = CharacterStatRows[StatIndex];
+		if (!ViewModel.Attributes.IsValidIndex(StatIndex))
+		{
+			Row.RowBg->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Icon->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Name->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Value->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Effect->SetVisibility(ESlateVisibility::Collapsed);
+			Row.PlusButton->SetVisibility(ESlateVisibility::Collapsed);
+			continue;
+		}
+		const FCWAttributeUIData& Attr = ViewModel.Attributes[StatIndex];
 		const float CX = MidX + 14.0f * S;
 		const float CW = MidW - 28.0f * S;
 		SetSlotPosSize(Row.RowBg, FVector2D(CX, SpecY), FVector2D(CW, CardH));
 		SetSlotPosSize(Row.Icon, FVector2D(CX + 8.0f * S, SpecY + 10.0f * S),
 			FVector2D(34.0f * S, 34.0f * S));
-		ApplyTextureOrTint(Row.Icon, CWUIKitMap::AttributeIcon(AttrCodes[StatIndex][0]),
-			CWUITheme::GoldTitle);
+		ApplyTextureOrTint(Row.Icon, Attr.IconAssetId, CWUITheme::GoldTitle);
 		SetSlotPosSize(Row.Name, FVector2D(CX + 52.0f * S, SpecY + 8.0f * S),
 			FVector2D(160.0f * S, 18.0f * S));
+		Row.Name->SetText(Attr.DisplayName);
 		SetFontSize(Row.Name, 9.0f * S);
 
-		const bool bCanRaise = (Stats->UnassignedStatPoints > 0 && AttrVals[StatIndex] < 10);
+		const bool bCanRaise = Attr.bCanIncrease;
 		const float BtnW = 44.0f * S;
 		const float BtnH = 22.0f * S;
 		const float BtnX = CX + CW - BtnW - 8.0f * S;
 		const float BtnY = SpecY + 20.0f * S;
 		const float ValueRight = bCanRaise ? (BtnX - 12.0f * S) : (CX + CW - 10.0f * S);
-		Row.Value->SetText(FText::FromString(FString::Printf(TEXT("%d / 10"), AttrVals[StatIndex])));
+		Row.Value->SetText(FText::FromString(FString::Printf(TEXT("%d / 10"), Attr.CurrentValue)));
 		SetFontSize(Row.Value, 9.0f * S);
 		SetSlotPosSize(Row.Value, FVector2D(CX + 52.0f * S, SpecY + 8.0f * S),
 			FVector2D(FMath::Max(30.0f * S, ValueRight - (CX + 52.0f * S)), 18.0f * S));
@@ -771,7 +715,7 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 		const float PipGap = 3.0f * S;
 		for (int32 PipIndex = 0; PipIndex < Row.Pips.Num() && PipIndex < 10; ++PipIndex)
 		{
-			const bool bFilled = (PipIndex < AttrVals[StatIndex]);
+			const bool bFilled = (PipIndex < Attr.CurrentValue);
 			SetSlotPosSize(Row.Pips[PipIndex],
 				FVector2D(PipXStart + PipIndex * (PipW + PipGap), PipY - 1.0f * S),
 				FVector2D(PipW, 10.0f * S));
@@ -780,7 +724,7 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 				bFilled ? CWUITheme::GoldTitle : FLinearColor(0.08f, 0.10f, 0.15f, 0.95f));
 			SetImageTint(Row.Pips[PipIndex], FLinearColor::White);
 		}
-		Row.Effect->SetText(FText::FromString(AttrEffects[StatIndex]));
+		Row.Effect->SetText(Attr.EffectText);
 		SetFontSize(Row.Effect, 8.0f * S);
 		SetSlotPosSize(Row.Effect, FVector2D(CX + 52.0f * S, SpecY + 38.0f * S),
 			FVector2D(FMath::Max(80.0f * S, CW - 62.0f * S), 16.0f * S));
@@ -795,13 +739,13 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 	SetSlotPosSize(CharacterSheetRightTitle, FVector2D(RightX + 16.0f * S, BodyY + 10.0f * S),
 		FVector2D(RightW - 32.0f * S, 20.0f * S));
 	SetFontSize(CharacterSheetRightTitle, 11.0f * S);
-	if (Stats->UnassignedSkillPoints > 0)
+	if (Progression.UnassignedSkillPoints > 0)
 	{
 		CharacterSheetSkillPointBg->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		CharacterSheetSkillPointText->SetJustification(ETextJustify::Center);
 		SetTextColor(CharacterSheetSkillPointText, FLinearColor(0.05f, 0.06f, 0.08f, 1.0f));
 		CharacterSheetSkillPointText->SetText(FText::FromString(FString::Printf(
-			TEXT("技能点: %d"), Stats->UnassignedSkillPoints)));
+			TEXT("技能点: %d"), Progression.UnassignedSkillPoints)));
 		SetSlotPosSize(CharacterSheetSkillPointBg,
 			FVector2D(RightX + RightW - 102.0f * S, BodyY + 10.0f * S),
 			FVector2D(88.0f * S, 22.0f * S));
@@ -816,33 +760,42 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 		SetTextColor(CharacterSheetSkillPointText, CWUITheme::TextMuted);
 		CharacterSheetSkillPointText->SetText(FText::FromString(TEXT("技能点: 0")));
 		SetSlotPosSize(CharacterSheetSkillPointText,
-			FVector2D(RightX + RightW - 102.0f * S, BodyY + 10.0f * S),
+			FVector2D(RightX + RightW - 102.0f * S, BodyY + 13.0f * S),
 			FVector2D(88.0f * S, 18.0f * S));
 	}
 	SetFontSize(CharacterSheetSkillPointText, 8.0f * S);
 
-	const FName SkillKeys[] = {
-		FName(TEXT("Speech")), FName(TEXT("Barter")), FName(TEXT("Sneak")),
-		FName(TEXT("Lockpick")), FName(TEXT("Sleight")), FName(TEXT("Melee")), FName(TEXT("Observation"))
-	};
 	float SkY = BodyY + 42.0f * S;
 	const float SkH = 48.0f * S;
-	for (int32 SkillIndex = 0; SkillIndex < CharacterSkillRows.Num() && SkillIndex < 7; ++SkillIndex)
+	for (int32 SkillIndex = 0; SkillIndex < CharacterSkillRows.Num(); ++SkillIndex)
 	{
 		FCharacterSkillRowWidgets& Row = CharacterSkillRows[SkillIndex];
+		if (!ViewModel.Skills.IsValidIndex(SkillIndex))
+		{
+			Row.RowBg->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Icon->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Title->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Value->SetVisibility(ESlateVisibility::Collapsed);
+			Row.Formula->SetVisibility(ESlateVisibility::Collapsed);
+			Row.BarTrack->SetVisibility(ESlateVisibility::Collapsed);
+			Row.BarFill->SetVisibility(ESlateVisibility::Collapsed);
+			Row.PlusButton->SetVisibility(ESlateVisibility::Collapsed);
+			continue;
+		}
+		const FCWSkillUIData& Skill = ViewModel.Skills[SkillIndex];
 		const float SX = RightX + 14.0f * S;
 		const float SW = RightW - 28.0f * S;
 		SetSlotPosSize(Row.RowBg, FVector2D(SX, SkY), FVector2D(SW, SkH));
 
-		const int32 SkillValue = Stats->GetDerivedSkill(SkillKeys[SkillIndex]);
-		const bool bCanRaise = (Stats->UnassignedSkillPoints > 0 && SkillValue < 100);
+		const int32 SkillValue = Skill.CurrentValue;
+		const bool bCanRaise = Skill.bCanIncrease;
 		const float BtnW = 44.0f * S;
 		const float BtnH = 22.0f * S;
 		const float BtnX = SX + SW - BtnW - 8.0f * S;
 		const float BtnY = SkY + 13.0f * S;
 		const float SkillIconSize = 26.0f * S;
 		const bool bSkillIcon = ApplyTextureOrTint(Row.Icon,
-			CWUIKitMap::SkillIcon(SkillKeys[SkillIndex].ToString()), CWUITheme::TextPrimary);
+			Skill.IconAssetId, CWUITheme::TextPrimary);
 		Row.Icon->SetVisibility(bSkillIcon
 			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 		SetSlotPosSize(Row.Icon, FVector2D(SX + 8.0f * S, SkY + 6.0f * S),
@@ -851,12 +804,14 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 
 		SetSlotPosSize(Row.Title, FVector2D(SkTextX, SkY + 3.0f * S),
 			FVector2D(FMath::Max(80.0f * S, SW - (SkTextX - SX) - 70.0f * S), 16.0f * S));
+		Row.Title->SetText(Skill.DisplayName);
 		SetFontSize(Row.Title, 8.0f * S);
 		const float ValueRight = bCanRaise ? (BtnX - 12.0f * S) : (SX + SW - 10.0f * S);
 		Row.Value->SetText(FText::FromString(FString::Printf(TEXT("%d / 100"), SkillValue)));
 		SetFontSize(Row.Value, 8.0f * S);
 		SetSlotPosSize(Row.Value, FVector2D(SkTextX, SkY + 3.0f * S),
 			FVector2D(FMath::Max(30.0f * S, ValueRight - SkTextX), 16.0f * S));
+		Row.Formula->SetText(Skill.FormulaText);
 		SetFontSize(Row.Formula, 7.0f * S);
 		SetSlotPosSize(Row.Formula, FVector2D(SkTextX, SkY + 21.0f * S),
 			FVector2D(FMath::Max(80.0f * S, SW - (SkTextX - SX) - 8.0f * S), 14.0f * S));
@@ -899,146 +854,138 @@ void UCWHUDRootWidget::RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float Vie
 		SetSlotPosSize(CharacterSheetTraitTitle,
 			FVector2D(RightX + 24.0f * S, TraitY + 8.0f * S),
 			FVector2D(RightW - 48.0f * S, 16.0f * S));
-		const bool bKnowsPoison = WS && WS->IsNPCBeliefTrue(
-			FName(TEXT("Player")), FName(TEXT("Belief.Player.PoisonIsAconite")));
-		const bool bExonerated = WS && WS->IsWorldTruthTrue(
-			FName(TEXT("Truth.Player.Exonerated")));
-		FString PerkLine = bKnowsPoison
-			? TEXT("✔ [毒理实证] 已掌握乌头碱投毒真相")
-			: TEXT("• [未解之谜] 毒药成分尚待鉴明");
-		if (bExonerated)
-		{
-			PerkLine += TEXT("   ✔ [特许通行]");
-		}
-		CharacterSheetTraitLine->SetText(FText::FromString(PerkLine));
-		SetTextColor(CharacterSheetTraitLine,
-			bKnowsPoison ? CWUITheme::VitalAP : CWUITheme::TextSecondary);
+		CharacterSheetTraitLine->SetText(ViewModel.TraitText);
+		SetTextColor(CharacterSheetTraitLine, ViewModel.TraitColor);
 		SetFontSize(CharacterSheetTraitLine, 8.0f * S);
 		SetSlotPosSize(CharacterSheetTraitLine,
 			FVector2D(RightX + 24.0f * S, TraitY + 30.0f * S),
 			FVector2D(RightW - 48.0f * S, 16.0f * S));
 	}
 
+	CharacterSheetFooter->SetText(ViewModel.FooterText);
 	SetFontSize(CharacterSheetFooter, 8.0f * S);
 	SetSlotPosSize(CharacterSheetFooter, FVector2D(L.ContentX + 4.0f * S, L.FooterY),
 		FVector2D(FMath::Max(160.0f * S, L.ContentW - 8.0f * S), 18.0f * S));
 
-	LastCharacterSheetName = TEXT("无名旅人");
-	LastCharacterSheetLevel = Stats->CharacterLevel;
-	LastCharacterSheetStatCount = CharacterStatRows.Num();
-	LastCharacterSheetSkillCount = CharacterSkillRows.Num();
-	LastCharacterSheetUnassignedStatPoints = Stats->UnassignedStatPoints;
-	LastCharacterSheetUnassignedSkillPoints = Stats->UnassignedSkillPoints;
-	LastCharacterSheetBounty = GuardBounty;
-}
-
-namespace
-{
-	void AllocateCharacterStatPoint(ACWHUD* HUD, const FName& StatKey)
-	{
-		if (!HUD || StatKey.IsNone())
-		{
-			return;
-		}
-		APlayerController* PC = HUD->GetOwningPlayerController();
-		APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-		UCWSpecialStatsComponent* Stats =
-			Pawn ? Pawn->FindComponentByClass<UCWSpecialStatsComponent>() : nullptr;
-		if (Stats && Stats->AllocateStatPoint(StatKey))
-		{
-			HUD->ShowNotification(FString::Printf(TEXT("【属性提升】%s 属性已提升！剩余属性点: %d"),
-				*StatKey.ToString(), Stats->UnassignedStatPoints),
-				FLinearColor(1.0f, 0.88f, 0.25f), 2.5f);
-		}
-	}
-
-	void AllocateCharacterSkillPoint(ACWHUD* HUD, const FName& SkillKey)
-	{
-		if (!HUD || SkillKey.IsNone())
-		{
-			return;
-		}
-		APlayerController* PC = HUD->GetOwningPlayerController();
-		APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-		UCWSpecialStatsComponent* Stats =
-			Pawn ? Pawn->FindComponentByClass<UCWSpecialStatsComponent>() : nullptr;
-		if (Stats && Stats->AllocateSkillPoint(SkillKey))
-		{
-			HUD->ShowNotification(FString::Printf(
-				TEXT("【技能强化】%s 技能已提升至 %d！剩余技能点: %d"),
-				*SkillKey.ToString(), Stats->GetDerivedSkill(SkillKey), Stats->UnassignedSkillPoints),
-				FLinearColor(0.2f, 0.9f, 0.45f), 2.5f);
-		}
-	}
+	LastCharacterSheetName = ViewModel.NameText.ToString();
+	LastCharacterSheetLevel = Progression.Level;
+	LastCharacterSheetStatCount = ViewModel.Attributes.Num();
+	LastCharacterSheetSkillCount = ViewModel.Skills.Num();
+	LastCharacterSheetUnassignedStatPoints = Progression.UnassignedStatPoints;
+	LastCharacterSheetUnassignedSkillPoints = Progression.UnassignedSkillPoints;
+	LastCharacterSheetBounty = Progression.BountyAmount;
 }
 void UCWHUDRootWidget::HandleCharacterSheetCloseClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (CharacterSheetController)
 	{
-		HUD->CloseCharacterSheet();
+		CharacterSheetController->RequestClose();
 	}
 }
 void UCWHUDRootWidget::HandleCharacterSheetInventoryTabClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (CharacterSheetController)
 	{
-		HUD->CloseCharacterSheet();
-		HUD->OpenInventory();
+		CharacterSheetController->RequestSwitchToInventory();
 	}
 }
 void UCWHUDRootWidget::HandleCharacterStatPlus0Clicked()
 {
-	AllocateCharacterStatPoint(GetCWHUD(), FName(TEXT("Strength")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateStat(FName(TEXT("Strength")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterStatPlus1Clicked()
 {
-	AllocateCharacterStatPoint(GetCWHUD(), FName(TEXT("Perception")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateStat(FName(TEXT("Perception")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterStatPlus2Clicked()
 {
-	AllocateCharacterStatPoint(GetCWHUD(), FName(TEXT("Endurance")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateStat(FName(TEXT("Endurance")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterStatPlus3Clicked()
 {
-	AllocateCharacterStatPoint(GetCWHUD(), FName(TEXT("Charisma")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateStat(FName(TEXT("Charisma")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterStatPlus4Clicked()
 {
-	AllocateCharacterStatPoint(GetCWHUD(), FName(TEXT("Intelligence")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateStat(FName(TEXT("Intelligence")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterStatPlus5Clicked()
 {
-	AllocateCharacterStatPoint(GetCWHUD(), FName(TEXT("Agility")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateStat(FName(TEXT("Agility")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterStatPlus6Clicked()
 {
-	AllocateCharacterStatPoint(GetCWHUD(), FName(TEXT("Luck")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateStat(FName(TEXT("Luck")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterSkillPlus0Clicked()
 {
-	AllocateCharacterSkillPoint(GetCWHUD(), FName(TEXT("Speech")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateSkill(FName(TEXT("Speech")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterSkillPlus1Clicked()
 {
-	AllocateCharacterSkillPoint(GetCWHUD(), FName(TEXT("Barter")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateSkill(FName(TEXT("Barter")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterSkillPlus2Clicked()
 {
-	AllocateCharacterSkillPoint(GetCWHUD(), FName(TEXT("Sneak")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateSkill(FName(TEXT("Sneak")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterSkillPlus3Clicked()
 {
-	AllocateCharacterSkillPoint(GetCWHUD(), FName(TEXT("Lockpick")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateSkill(FName(TEXT("Lockpick")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterSkillPlus4Clicked()
 {
-	AllocateCharacterSkillPoint(GetCWHUD(), FName(TEXT("Sleight")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateSkill(FName(TEXT("Sleight")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterSkillPlus5Clicked()
 {
-	AllocateCharacterSkillPoint(GetCWHUD(), FName(TEXT("Melee")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateSkill(FName(TEXT("Melee")));
+	}
 }
 void UCWHUDRootWidget::HandleCharacterSkillPlus6Clicked()
 {
-	AllocateCharacterSkillPoint(GetCWHUD(), FName(TEXT("Observation")));
+	if (CharacterSheetController)
+	{
+		CharacterSheetController->RequestAllocateSkill(FName(TEXT("Observation")));
+	}
 }
+
+

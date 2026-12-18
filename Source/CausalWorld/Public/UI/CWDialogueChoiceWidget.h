@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UI/CWDialogueViewModel.h"
 #include "UI/CWUserWidget.h"
 #include "CWDialogueChoiceWidget.generated.h"
 
@@ -28,21 +29,8 @@ class CAUSALWORLD_API UCWDialogueChoiceWidget : public UCWUserWidget
 public:
 	virtual void NativeOnInitialized() override;
 
-	/** @brief 刷新选项卡显示内容与语义配色 */
-	UFUNCTION(BlueprintCallable, Category = "CW|UI|Dialogue")
-	void BindChoiceVisual(
-		int32 InSlotIndex,
-		const FText& InChoiceText,
-		const FLinearColor& BodyColor,
-		const FLinearColor& ButtonTint,
-		bool bShowAccent,
-		const FLinearColor& AccentColor,
-		const FLinearColor& HotkeyBgTint,
-		const FLinearColor& HotkeyTextColor,
-		const FString& TagLabel,
-		const FLinearColor& TagBgColor,
-		const FLinearColor& TagTextColor,
-		float UIScale);
+	/** @brief 将只读呈现模型应用到选项卡控件 */
+	void ApplyViewModel(const FCWDialogueChoiceViewModel& ViewModel);
 
 	/** @brief 玩家点击本选项卡时广播槽位索引（0..3） */
 	UPROPERTY(BlueprintAssignable, Category = "CW|UI|Dialogue")

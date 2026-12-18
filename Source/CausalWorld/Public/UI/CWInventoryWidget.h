@@ -4,191 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "UI/CWUserWidget.h"
-#include "Core/CWTypes.h"
+#include "UI/CWInventoryWidgetViewModel.h"
 #include "CWInventoryWidget.generated.h"
 
+class UCWInventoryWidgetController;
 class UInvalidationBox;
-class UProgressBar;
-class UTextBlock;
-class UTexture2D;
-
-/**
- * @struct FCWInventoryItemUIData
- * @brief UMG 渲染消费的单项道具数据包 (Data-Binding Payload)
- */
-USTRUCT(BlueprintType)
-struct FCWInventoryItemUIData
-{
-	GENERATED_BODY()
-
-	/** @brief 背包中的槽位索引 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	int32 SlotIndex = -1;
-
-	/** @brief 道具唯一标识 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	FName ItemID = NAME_None;
-
-	/** @brief 道具展示名称 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	FText DisplayName;
-
-	/** @brief 堆叠数量 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	int32 Count = 0;
-
-	/** @brief 单重 (kg) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	float UnitWeight = 0.0f;
-
-	/** @brief 总重 (kg) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	float TotalWeight = 0.0f;
-
-	/** @brief 单价 (Gold) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	int32 UnitValue = 0;
-
-	/** @brief 是否为窃取物品 (红标脏物) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	bool bIsStolen = false;
-
-	/** @brief 原所有者 ID */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	FName OriginalOwnerID = NAME_None;
-
-	/** @brief 是否为可使用/阅读/消耗物品 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	bool bCanUse = false;
-
-	/** @brief 是否为可阅读文书 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	bool bReadable = false;
-
-	/** @brief 是否允许丢弃至地面 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	bool bCanDrop = true;
-
-	/** @brief 物品大类（消耗品/文书/物证/器具） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	ECWItemCategory Category = ECWItemCategory::Misc;
-
-	/** @brief 物品稀有度 / 剧情关键度 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	ECWItemRarity Rarity = ECWItemRarity::Common;
-
-	/** @brief 占位图标字符印记 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	FString IconGlyph = TEXT("物");
-
-	/** @brief 占位图标徽章色调 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	FLinearColor IconColor = FLinearColor(0.55f, 0.62f, 0.72f, 1.0f);
-
-	/** @brief 可选外部图标纹理资产槽位（留空时采用占位图标绘制） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	TObjectPtr<UTexture2D> IconTexture = nullptr;
-
-	/** @brief 物品详细描述 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Inventory")
-	FText DescriptionText;
-};
-
-/**
- * @struct FCWAttributeUIData
- * @brief SPECIAL 基础属性数据包
- */
-USTRUCT(BlueprintType)
-struct FCWAttributeUIData
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	FName AttributeName = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	FText DisplayName;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	int32 CurrentValue = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	bool bCanIncrease = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	FText Description;
-};
-
-/**
- * @struct FCWSkillUIData
- * @brief 7 大派生技能数据包
- */
-USTRUCT(BlueprintType)
-struct FCWSkillUIData
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	FName SkillName = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	FText DisplayName;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	int32 CurrentValue = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Stats")
-	bool bCanIncrease = false;
-};
-
-/**
- * @struct FCWCharacterProgressionUIData
- * @brief 角色核心进阶与生存状态数据包
- */
-USTRUCT(BlueprintType)
-struct FCWCharacterProgressionUIData
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	int32 Level = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	int32 CurrentXP = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	int32 MaxXPForNextLevel = 100;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	int32 UnassignedStatPoints = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	int32 UnassignedSkillPoints = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	float CurrentHealth = 0.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	float MaxHealth = 0.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	float CurrentActionPoints = 0.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	float MaxActionPoints = 0.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	float CurrentCarryWeight = 0.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	float MaxCarryWeight = 0.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	bool bIsOverencumbered = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "UI|Progression")
-	int32 BountyAmount = 0;
-};
 
 /**
  * @class UCWInventoryWidget
@@ -235,6 +55,9 @@ public:
 	/** @brief 全量刷新所有数据并触发 InvalidationBox 缓存失效 */
 	UFUNCTION(BlueprintCallable, Category = "CW|Inventory")
 	void RefreshAllData();
+
+	/** @brief 将只读呈现模型应用到控件 */
+	void ApplyViewModel(const FCWInventoryWidgetViewModel& ViewModel);
 
 	/** @brief 获取当前背包内所有道具展示数据包 */
 	UFUNCTION(BlueprintPure, Category = "CW|Inventory")
@@ -300,21 +123,11 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "CW|Inventory", meta = (DisplayName = "On Item Dropped"))
 	void BP_OnItemDropped(FName ItemID);
 
-protected:
-	/** @brief 属性组件数据变更回调 */
-	UFUNCTION()
-	void HandleSpecialStatsChanged();
-
-	/** @brief 负重数据变更回调 */
-	UFUNCTION()
-	void HandleCarryWeightChanged(float CurrentWeight, float MaxWeight);
-
-	/** @brief 世界单写者事件广播回调 */
-	UFUNCTION()
-	void HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent);
-
 private:
-	void BindToEvents();
-	void UnbindFromEvents();
-	bool bIsEventsBound = false;
+	void EnsureController();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWInventoryWidgetController> Controller = nullptr;
+
+	FCWInventoryWidgetViewModel CurrentViewModel;
 };

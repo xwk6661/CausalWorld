@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "UObject/ObjectMacros.h"
 #include "Blueprint/UserWidget.h"
+#include "UI/CWDocumentViewModel.h"
 #include "UI/CWUserWidget.h"
 #include "CWHUDRootWidget.generated.h"
 
@@ -22,8 +23,27 @@ class UTextBlock;
 class UTexture2D;
 class UVerticalBox;
 class UWidget;
+class UCWInventoryController;
+class UCWInventoryScreenWidget;
+class UCWDocumentController;
+class UCWDocumentReaderWidget;
+class UCWDialogueController;
 class UCWDialogueWidget;
+class UCWHUDCharacterSheetController;
+class UCWHUDStatusController;
+class UCWLootingController;
 class UCWOverheadBarkWidget;
+class UCWPauseMenuController;
+class UCWQuestLogController;
+struct FCWPauseMenuViewModel;
+struct FCWLootingViewModel;
+struct FCWPickpocketViewModel;
+struct FCWDocumentViewModel;
+struct FCWQuestLogViewModel;
+struct FCWCharacterSheetViewModel;
+struct FCWDialogueViewModel;
+struct FCWInventoryScreenViewModel;
+struct FCWHUDStatusViewModel;
 struct FSlateBrush;
 
 /**
@@ -149,27 +169,28 @@ private:
 	void BuildPerceptionLegend();
 
 	// ---- 刷新 ----
-	void RefreshCompass(ACWHUD* HUD, float CenterX, float TopY, float CameraYaw, const FVector& PawnLoc, float S);
-	void RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
-	void RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S, float DeltaSeconds = 0.016f);
-	void RefreshLooting(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
-	void RefreshPickpocketing(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
-	void RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
-	void RefreshInventory(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive,
-		bool bDocumentOpen, float S);
-	void RefreshDocument(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
-	void RefreshCharacterSheet(ACWHUD* HUD, float ViewW, float ViewH, bool bOpen, bool bUMGActive, float S);
-	void RefreshCrosshair(ACWHUD* HUD, float CenterX, float CenterY, float S);
-	void RefreshStealthBadge(ACWHUD* HUD, float CenterX, float CenterY, float S);
-	void RefreshPrompt(ACWHUD* HUD, float CenterX, float CenterY, float ViewW, float ViewH, float S);
-	void RefreshSituation(ACWHUD* HUD, float ViewW, float S);
-	void RefreshCombat(ACWHUD* HUD, float ViewW, float ViewH, float S, float DeltaSeconds);
-	void RefreshEnemyBar(ACWHUD* HUD, float ViewW, float S);
-	void RefreshLockOn(ACWHUD* HUD, float S);
-	void RefreshFloatingDamage(ACWHUD* HUD, float S, float DeltaSeconds, bool bAdvanceLife);
-	void RefreshOverheadBarks(ACWHUD* HUD, float ViewW, float ViewH, float S, float DeltaSeconds, bool bAdvanceLife);
-	void RefreshNotifications(ACWHUD* HUD, float ViewW, float S, float DeltaSeconds);
-	void RefreshControlsHelp(ACWHUD* HUD, float ViewH, float S);
+	void RefreshQuestLog(const FCWQuestLogViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshDialogue(const FCWDialogueViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshLooting(const FCWLootingViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshPickpocketing(const FCWPickpocketViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshPauseMenu(const FCWPauseMenuViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshInventory(const FCWInventoryScreenViewModel& ViewModel, bool bShow,
+		float ViewW, float ViewH, float S);
+	void RefreshDocument(const FCWDocumentViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshCharacterSheet(const FCWCharacterSheetViewModel& ViewModel, bool bShow,
+		float ViewW, float ViewH, float S);
+	void RefreshCompass(const FCWHUDStatusViewModel& ViewModel, float CenterX, float TopY, float S);
+	void RefreshCrosshair(const FCWHUDStatusViewModel& ViewModel, float S);
+	void RefreshStealthBadge(const FCWHUDStatusViewModel& ViewModel, float S);
+	void RefreshPrompt(const FCWHUDStatusViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshSituation(const FCWHUDStatusViewModel& ViewModel, float ViewW, float S);
+	void RefreshCombat(const FCWHUDStatusViewModel& ViewModel, float S);
+	void RefreshEnemyBar(const FCWHUDStatusViewModel& ViewModel, float ViewW, float S);
+	void RefreshLockOn(const FCWHUDStatusViewModel& ViewModel, float S);
+	void RefreshFloatingDamage(const FCWHUDStatusViewModel& ViewModel, float S, bool bAdvanceLife);
+	void RefreshOverheadBarks(const FCWHUDStatusViewModel& ViewModel, float ViewW, float ViewH, float S);
+	void RefreshNotifications(const FCWHUDStatusViewModel& ViewModel, float ViewW, float S);
+	void RefreshControlsHelp(const FCWHUDStatusViewModel& ViewModel);
 
 	// ---- 对话 UMG 交互（按钮事件直接转交 ACWHUD 单写者状态）----
 	UFUNCTION()
@@ -458,6 +479,9 @@ private:
 	UFUNCTION()
 	void HandleDocumentCloseClicked();
 
+	UFUNCTION()
+	void HandleDocumentReaderAction(ECWDocumentAction Action);
+
 	// ---- 角色档案 UMG 交互 ----
 	UFUNCTION()
 	void HandleCharacterSheetCloseClicked();
@@ -576,7 +600,43 @@ private:
 
 	// ---- 对话 / 交涉模态（Phase 3 批次 B2；Stage 2 支持 WBP_CWDialoguePanel 混合壳优先接管）----
 	UPROPERTY(Transient)
+	TObjectPtr<UCWInventoryScreenWidget> CustomInventoryScreenWidget = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWInventoryController> InventoryController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWDocumentReaderWidget> CustomDocumentReaderWidget = nullptr;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UCWDialogueWidget> CustomDialogueWidget = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWDialogueController> CustomDialogueController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWInventoryController> RootInventoryController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWDialogueController> RootDialogueController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWHUDCharacterSheetController> CharacterSheetController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWHUDStatusController> StatusController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWQuestLogController> QuestLogController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWLootingController> LootingController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWPauseMenuController> PauseMenuController = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWDocumentController> DocumentController = nullptr;
 
 	TObjectPtr<UCanvasPanel> DialoguePanel = nullptr;
 	TObjectPtr<UImage> DialoguePanelBg = nullptr;

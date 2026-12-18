@@ -17,259 +17,14 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Core/CWGameplayTypes.h"
-#include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
-#include "Character/CWCharacter.h"
-#include "Character/CWNPCCharacter.h"
-#include "Core/HUD/CWHUDDialogueOverlay.h"
-#include "Dialogue/CWDialogueSession.h"
-#include "Core/CWGameModeBase.h"
-#include "Core/CWHUD.h"
-#include "Engine/World.h"
-#include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "Interaction/CWInteractableActor.h"
-#include "Simulation/CWContentRegistrySubsystem.h"
-#include "Simulation/CWSpecialStatsComponent.h"
-#include "Simulation/CWWorldState.h"
-#include "UI/CWUIKitMap.h"
-#include "HAL/IConsoleManager.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 #include "Core/CWProjectSettings.h"
+#include "UI/CWDialogueController.h"
 #include "UI/CWDialogueWidget.h"
 
 using namespace CWHUDRootWidgetInternal;
 
-namespace CWDialogueUIHelper
-{
-	static TAutoConsoleVariable<float> CVarDialogueTypewriterSpeed(
-		TEXT("cw.UI.TypewriterSpeed"),
-		1.0f,
-		TEXT("对话打字机速度倍率（0 = 瞬间全文显示，1.0 = 舒适默认韵律，1.5+ = 快速）"),
-		ECVF_Default);
-
-	static bool IsStrongSentencePunctuation(TCHAR Ch)
-	{
-		return Ch == TEXT('。') || Ch == TEXT('！') || Ch == TEXT('？') || Ch == TEXT('…')
-			|| Ch == TEXT('.') || Ch == TEXT('!') || Ch == TEXT('?');
-	}
-
-	static bool IsSoftPausePunctuation(TCHAR Ch)
-	{
-		return Ch == TEXT('，') || Ch == TEXT('、') || Ch == TEXT('；') || Ch == TEXT('：')
-			|| Ch == TEXT('—') || Ch == TEXT(',') || Ch == TEXT(';') || Ch == TEXT(':');
-	}
-
-	struct FChoiceVisualTheme
-	{
-		bool bShowAccent = false;
-		FLinearColor AccentColor = CWUITheme::GoldTitle;
-		FLinearColor ButtonBgTint = FLinearColor(1.0f, 1.0f, 1.0f, 1.0f);
-		FLinearColor HotkeyBgTint = FLinearColor(0.10f, 0.13f, 0.19f, 1.0f);
-		FLinearColor HotkeyTextColor = CWUITheme::GoldTitle;
-		FLinearColor BodyTextColor = FLinearColor(0.95f, 0.96f, 0.98f, 1.0f);
-		FString TagLabel;
-		FLinearColor TagBgColor = CWUITheme::ObsidianPanelBg;
-		FLinearColor TagTextColor = FLinearColor(0.65f, 0.72f, 0.80f, 1.0f);
-	};
-
-	static FChoiceVisualTheme ResolveChoiceVisualTheme(
-		const FCWDialogueChoice& Choice,
-		bool bSceneMode,
-		const FString& SceneCustomTag,
-		bool bVisitedTopic,
-		int32 Tier,
-		int32 PlayerCoins,
-		ACWHUD* HUD)
-	{
-		FChoiceVisualTheme Theme;
-		const bool bCanAfford = (Choice.EffectiveCoinCost <= 0) || (PlayerCoins >= Choice.EffectiveCoinCost);
-
-		if (bSceneMode)
-		{
-			if (!SceneCustomTag.IsEmpty())
-			{
-				Theme.TagLabel = SceneCustomTag;
-				const FString TagOpenContainer = UCWContentRegistrySubsystem::ResolveMetadataString(
-					HUD, FName(TEXT("HUD.Dialogue.Tag.OpenContainer")), TEXT("Container"));
-				const FString TagBurn = UCWContentRegistrySubsystem::ResolveMetadataString(
-					HUD, FName(TEXT("HUD.Dialogue.Tag.Burn")), TEXT("DestroyEvidence"));
-				if (SceneCustomTag == TagOpenContainer)
-				{
-					Theme.bShowAccent = true;
-					Theme.AccentColor = FLinearColor(1.0f, 0.84f, 0.28f, 1.0f);
-					Theme.ButtonBgTint = FLinearColor(1.08f, 1.02f, 0.88f, 1.0f);
-					Theme.TagBgColor = FLinearColor(0.24f, 0.19f, 0.06f, 0.95f);
-					Theme.TagTextColor = FLinearColor(1.0f, 0.88f, 0.36f, 1.0f);
-				}
-				else if (SceneCustomTag == TagBurn)
-				{
-					Theme.bShowAccent = true;
-					Theme.AccentColor = FLinearColor(0.96f, 0.38f, 0.22f, 1.0f);
-					Theme.ButtonBgTint = FLinearColor(1.12f, 0.88f, 0.84f, 1.0f);
-					Theme.TagBgColor = FLinearColor(0.28f, 0.08f, 0.05f, 0.95f);
-					Theme.TagTextColor = FLinearColor(1.0f, 0.54f, 0.34f, 1.0f);
-				}
-				else
-				{
-					Theme.bShowAccent = true;
-					Theme.AccentColor = FLinearColor(0.32f, 0.88f, 0.96f, 1.0f);
-					Theme.ButtonBgTint = FLinearColor(0.90f, 1.02f, 1.08f, 1.0f);
-					Theme.TagBgColor = FLinearColor(0.06f, 0.19f, 0.24f, 0.95f);
-					Theme.TagTextColor = FLinearColor(0.45f, 0.94f, 1.0f, 1.0f);
-				}
-			}
-			return Theme;
-		}
-
-		if (Choice.bIsExit)
-		{
-			Theme.bShowAccent = false;
-			Theme.ButtonBgTint = FLinearColor(0.84f, 0.86f, 0.90f, 0.88f);
-			Theme.HotkeyBgTint = FLinearColor(0.08f, 0.10f, 0.14f, 0.90f);
-			Theme.HotkeyTextColor = FLinearColor(0.65f, 0.70f, 0.78f, 1.0f);
-			Theme.BodyTextColor = FLinearColor(0.72f, 0.76f, 0.84f, 1.0f);
-			return Theme;
-		}
-
-		const FString ChoiceStr = Choice.ChoiceID.ToString();
-		const bool bHasSkillCheck = !Choice.RequiredStatName.IsNone() && (Choice.SkillCheckDC > 0 || Choice.RequiredMinStatValue > 0);
-		const FString SkillCN = CWDialogueLocalization::ResolveSkillDisplayName(Choice.RequiredStatName);
-		const int32 CheckTargetVal = (Choice.SkillCheckDC > 0) ? Choice.SkillCheckDC : Choice.RequiredMinStatValue;
-
-		// 1. 技能检定 / 博弈行动（优先以琥珀金区分，附带中文技能与 DC）
-		if (bHasSkillCheck || Choice.Channel == ECWInteractionChannel::Channel2_AttributeCheck)
-		{
-			Theme.bShowAccent = true;
-			Theme.AccentColor = FLinearColor(0.95f, 0.72f, 0.26f, 1.0f);
-			Theme.ButtonBgTint = bCanAfford ? FLinearColor(1.10f, 1.02f, 0.86f, 1.0f) : FLinearColor(0.96f, 0.82f, 0.82f, 0.92f);
-			Theme.HotkeyBgTint = FLinearColor(0.24f, 0.18f, 0.06f, 1.0f);
-			Theme.HotkeyTextColor = FLinearColor(1.0f, 0.84f, 0.36f, 1.0f);
-			Theme.BodyTextColor = bCanAfford ? FLinearColor(0.99f, 0.95f, 0.84f, 1.0f) : FLinearColor(0.72f, 0.66f, 0.66f, 0.92f);
-			if (!bCanAfford)
-			{
-				Theme.TagLabel = FString::Printf(TEXT("银币不足 (%d)"), Choice.EffectiveCoinCost);
-				Theme.TagBgColor = FLinearColor(0.30f, 0.08f, 0.08f, 0.95f);
-				Theme.TagTextColor = FLinearColor(1.0f, 0.48f, 0.44f, 1.0f);
-			}
-			else if (!SkillCN.IsEmpty() && CheckTargetVal > 0)
-			{
-				Theme.TagLabel = FString::Printf(TEXT("%s %d"), *SkillCN, CheckTargetVal);
-				Theme.TagBgColor = FLinearColor(0.26f, 0.18f, 0.05f, 0.95f);
-				Theme.TagTextColor = FLinearColor(1.0f, 0.82f, 0.34f, 1.0f);
-			}
-			else
-			{
-				Theme.TagLabel = TEXT("直接行动");
-				Theme.TagBgColor = FLinearColor(0.24f, 0.17f, 0.06f, 0.95f);
-				Theme.TagTextColor = FLinearColor(0.96f, 0.78f, 0.32f, 1.0f);
-			}
-		}
-		// 2. 动态任务推进钩子（青金色，清晰标出剧情关键节点）
-		else if (ChoiceStr.StartsWith(TEXT("Hook_")))
-		{
-			Theme.bShowAccent = true;
-			Theme.AccentColor = FLinearColor(0.24f, 0.90f, 0.78f, 1.0f);
-			Theme.ButtonBgTint = FLinearColor(0.88f, 1.06f, 1.04f, 1.0f);
-			Theme.HotkeyBgTint = FLinearColor(0.06f, 0.22f, 0.20f, 1.0f);
-			Theme.HotkeyTextColor = FLinearColor(0.42f, 0.98f, 0.88f, 1.0f);
-			Theme.BodyTextColor = FLinearColor(0.98f, 0.95f, 0.80f, 1.0f);
-			Theme.TagLabel = TEXT("关键推进");
-			Theme.TagBgColor = FLinearColor(0.05f, 0.22f, 0.20f, 0.95f);
-			Theme.TagTextColor = FLinearColor(0.42f, 0.96f, 0.86f, 1.0f);
-		}
-		// 3. 交易 / 社会条款回应（亮金）
-		else if (ChoiceStr.StartsWith(TEXT("Dyn_DealTerms_")) || Choice.EffectiveCoinCost > 0)
-		{
-			Theme.bShowAccent = true;
-			Theme.AccentColor = bCanAfford ? FLinearColor(0.96f, 0.82f, 0.32f, 1.0f) : FLinearColor(0.90f, 0.34f, 0.30f, 1.0f);
-			Theme.ButtonBgTint = bCanAfford ? FLinearColor(1.08f, 1.04f, 0.88f, 1.0f) : FLinearColor(0.96f, 0.84f, 0.84f, 0.90f);
-			Theme.HotkeyBgTint = FLinearColor(0.24f, 0.20f, 0.06f, 1.0f);
-			Theme.BodyTextColor = bCanAfford ? FLinearColor(0.98f, 0.94f, 0.80f, 1.0f) : FLinearColor(0.70f, 0.64f, 0.64f, 0.90f);
-			if (Choice.EffectiveCoinCost > 0)
-			{
-				Theme.TagLabel = bCanAfford
-					? FString::Printf(TEXT("交易 %d 银币"), Choice.EffectiveCoinCost)
-					: FString::Printf(TEXT("银币不足 (%d)"), Choice.EffectiveCoinCost);
-			}
-			else
-			{
-				Theme.TagLabel = TEXT("达成交易");
-			}
-			Theme.TagBgColor = bCanAfford ? FLinearColor(0.24f, 0.20f, 0.06f, 0.95f) : FLinearColor(0.30f, 0.08f, 0.08f, 0.95f);
-			Theme.TagTextColor = bCanAfford ? FLinearColor(1.0f, 0.88f, 0.38f, 1.0f) : FLinearColor(1.0f, 0.48f, 0.44f, 1.0f);
-		}
-		// 4. 出示物证（翡翠绿）
-		else if (ChoiceStr.StartsWith(TEXT("Dyn_Present_")))
-		{
-			Theme.bShowAccent = true;
-			Theme.AccentColor = FLinearColor(0.32f, 0.86f, 0.56f, 1.0f);
-			Theme.ButtonBgTint = FLinearColor(0.90f, 1.06f, 0.94f, 1.0f);
-			Theme.HotkeyBgTint = FLinearColor(0.06f, 0.22f, 0.12f, 1.0f);
-			Theme.HotkeyTextColor = FLinearColor(0.48f, 0.96f, 0.68f, 1.0f);
-			Theme.TagLabel = TEXT("出示物证");
-			Theme.TagBgColor = FLinearColor(0.06f, 0.22f, 0.12f, 0.95f);
-			Theme.TagTextColor = FLinearColor(0.46f, 0.94f, 0.66f, 1.0f);
-		}
-		// 5. 当面质询 / 指证线索（烈焰橙红）
-		else if (ChoiceStr.StartsWith(TEXT("Dyn_Claim_")))
-		{
-			Theme.bShowAccent = true;
-			Theme.AccentColor = FLinearColor(0.95f, 0.46f, 0.28f, 1.0f);
-			Theme.ButtonBgTint = FLinearColor(1.10f, 0.92f, 0.88f, 1.0f);
-			Theme.HotkeyBgTint = FLinearColor(0.28f, 0.10f, 0.06f, 1.0f);
-			Theme.HotkeyTextColor = FLinearColor(1.0f, 0.62f, 0.42f, 1.0f);
-			Theme.TagLabel = TEXT("当面质询");
-			Theme.TagBgColor = FLinearColor(0.28f, 0.10f, 0.06f, 0.95f);
-			Theme.TagTextColor = FLinearColor(1.0f, 0.62f, 0.42f, 1.0f);
-		}
-		// 6. 关键叙事锚点（蔚蓝）
-		else if (ChoiceStr.StartsWith(TEXT("Anchor_")))
-		{
-			Theme.bShowAccent = true;
-			Theme.AccentColor = FLinearColor(0.38f, 0.68f, 0.96f, 1.0f);
-			Theme.ButtonBgTint = FLinearColor(0.92f, 0.98f, 1.10f, 1.0f);
-			Theme.HotkeyBgTint = FLinearColor(0.08f, 0.15f, 0.26f, 1.0f);
-			Theme.HotkeyTextColor = FLinearColor(0.56f, 0.80f, 1.0f, 1.0f);
-			Theme.BodyTextColor = FLinearColor(0.92f, 0.96f, 1.0f, 1.0f);
-			Theme.TagLabel = TEXT("关键线索");
-			Theme.TagBgColor = FLinearColor(0.08f, 0.16f, 0.28f, 0.95f);
-			Theme.TagTextColor = FLinearColor(0.56f, 0.82f, 1.0f, 1.0f);
-		}
-		// 7. 直接行动（无属性检定）
-		else if (ChoiceStr.StartsWith(TEXT("Dyn_Action_")))
-		{
-			Theme.bShowAccent = true;
-			Theme.AccentColor = FLinearColor(0.92f, 0.70f, 0.30f, 1.0f);
-			Theme.TagLabel = TEXT("直接行动");
-			Theme.TagBgColor = FLinearColor(0.22f, 0.16f, 0.06f, 0.95f);
-			Theme.TagTextColor = FLinearColor(0.96f, 0.78f, 0.36f, 1.0f);
-		}
-		// 8. 已谈过 / 常规探询（视觉降权）
-		else if (bVisitedTopic || Tier >= 2)
-		{
-			Theme.bShowAccent = false;
-			Theme.ButtonBgTint = FLinearColor(0.86f, 0.88f, 0.92f, 0.90f);
-			Theme.HotkeyBgTint = FLinearColor(0.08f, 0.10f, 0.14f, 0.92f);
-			Theme.HotkeyTextColor = FLinearColor(0.62f, 0.68f, 0.78f, 1.0f);
-			Theme.BodyTextColor = bVisitedTopic
-				? FLinearColor(0.58f, 0.64f, 0.74f, 0.95f)
-				: FLinearColor(0.76f, 0.81f, 0.88f, 1.0f);
-			if (bVisitedTopic)
-			{
-				Theme.TagLabel = TEXT("曾经谈过");
-				Theme.TagBgColor = FLinearColor(0.10f, 0.12f, 0.16f, 0.90f);
-				Theme.TagTextColor = FLinearColor(0.56f, 0.64f, 0.76f, 1.0f);
-			}
-		}
-
-		return Theme;
-	}
-}
 void UCWHUDRootWidget::BuildDialogue()
 {
 	if (TSubclassOf<UCWDialogueWidget> DialogueWBPClass = UCWProjectSettings::Get()->ResolveDialogueWidgetClass())
@@ -289,6 +44,8 @@ void UCWHUDRootWidget::BuildDialogue()
 			CustomDialogueWidget->SetVisibility(ESlateVisibility::Collapsed);
 			AddToPanel(ModalLayer, CustomDialogueWidget, FAnchors(0.5f, 1.0f, 0.5f, 1.0f),
 				FVector2D(0.5f, 1.0f), FVector2D(0.0f, -16.0f), FVector2D(980.0f, 428.0f));
+			CustomDialogueController = NewObject<UCWDialogueController>(this);
+			CustomDialogueController->Initialize(CustomDialogueWidget);
 			return;
 		}
 	}
@@ -598,35 +355,28 @@ void UCWHUDRootWidget::BuildDialogue()
 		DialogueHistoryRows.Add(Row);
 	}
 }
-void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
-	bool bOpen, bool bUMGActive, float S, float DeltaSeconds)
+void UCWHUDRootWidget::RefreshDialogue(
+	const FCWDialogueViewModel& ViewModel,
+	float ViewW, float ViewH, float S)
 {
-	if (!HUD)
-	{
-		return;
-	}
-
 	if (CustomDialogueWidget)
 	{
-		const bool bShow = bOpen && bUMGActive;
 		const float ModalW = FMath::Max(360.0f * S, FMath::Min(980.0f * S, ViewW - 72.0f * S));
 		const float ModalH = FMath::Max(240.0f * S, FMath::Min(428.0f * S, ViewH - 32.0f * S));
 		SetSlotPosSize(CustomDialogueWidget, FVector2D(0.0f, -16.0f * S), FVector2D(ModalW, ModalH));
-		CustomDialogueWidget->RefreshFromHUD(HUD, bShow, S, DeltaSeconds);
 
-		const FCWDialogueProbeSnapshot& Snap = CustomDialogueWidget->GetProbeSnapshot();
-		bLastDialogueVisible = Snap.bVisible;
-		bLastDialogueUMGActive = Snap.bVisible;
-		LastDialogueSpeaker = Snap.Speaker;
-		LastDialogueSubtitle = Snap.Subtitle;
-		LastDialogueBodyPreview = Snap.BodyPreview;
-		LastDialogueChoiceCount = Snap.ChoiceCount;
-		LastDialogueVisibleChoiceCount = Snap.VisibleChoiceCount;
-		LastDialogueHistoryCount = Snap.HistoryCount;
-		bLastDialogueSceneMode = Snap.bSceneMode;
-		bLastDialogueHistoryOpen = Snap.bHistoryOpen;
-		bLastDialogueTypewriterComplete = Snap.bTypewriterComplete;
-		LastDialogueScale = Snap.Scale;
+		bLastDialogueVisible = ViewModel.bVisible;
+		bLastDialogueUMGActive = ViewModel.bVisible;
+		LastDialogueSpeaker = ViewModel.Speaker;
+		LastDialogueSubtitle = ViewModel.Subtitle;
+		LastDialogueBodyPreview = ViewModel.BodyPreview;
+		LastDialogueChoiceCount = ViewModel.ChoiceCount;
+		LastDialogueVisibleChoiceCount = ViewModel.VisibleChoiceCount;
+		LastDialogueHistoryCount = ViewModel.HistoryCount;
+		bLastDialogueSceneMode = ViewModel.bSceneMode;
+		bLastDialogueHistoryOpen = ViewModel.bHistoryOpen;
+		bLastDialogueTypewriterComplete = ViewModel.bTypewriterComplete;
+		LastDialogueScale = ViewModel.UIScale;
 		return;
 	}
 
@@ -635,10 +385,11 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		return;
 	}
 
-	const bool bShow = bOpen && bUMGActive;
+	const bool bShow = ViewModel.bVisible;
 	bLastDialogueVisible = bShow;
 	bLastDialogueUMGActive = bShow;
-	DialoguePanel->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	DialoguePanel->SetVisibility(bShow
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	if (!bShow)
 	{
 		LastDialogueChoiceCount = 0;
@@ -663,181 +414,57 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		return FMath::Max(1, FMath::CeilToInt(TextWidth / Width));
 	};
 
-	auto FillTemplate = [](const FString& Template, const FString& Arg)
-	{
-		FString Out = Template;
-		Out.ReplaceInline(TEXT("%d"), *Arg);
-		Out.ReplaceInline(TEXT("%s"), *Arg);
-		return Out;
-	};
-
-	ACWNPCCharacter* NPC = HUD->CurrentDialogueNPC;
-	ACWInteractableActor* SceneTarget = HUD->CurrentDialogueInteractable;
-	const bool bSceneMode = SceneTarget != nullptr;
-	UCWDialogueSession* Session = NPC ? NPC->DialogueSession : nullptr;
-
 	const float ModalW = FMath::Max(360.0f * S, FMath::Min(980.0f * S, ViewW - 72.0f * S));
 	const float ModalH = FMath::Max(240.0f * S, FMath::Min(428.0f * S, ViewH - 32.0f * S));
 	SetSlotPosSize(DialoguePanel, FVector2D(0.0f, -16.0f * S), FVector2D(ModalW, ModalH));
 
 	const FCWModalChromeLayout L = FCWModalChromeLayout::Build(
 		0.0f, 0.0f, ModalW, ModalH, 44.0f, 10.0f, 24.0f, 44.0f, S);
-
-	SetSlotPosSize(DialogueHeaderBg, FVector2D(L.BannerX, L.BannerY), FVector2D(L.BannerW, L.BannerH));
-
-	FString BadgeChar = TEXT("民");
-	FString DisplayTitle;
-	FString SubtitleStr;
-	FName CrestId = NAME_None;
-	FName PortraitId = NAME_None;
-
-	if (bSceneMode)
-	{
-		UWorld* World = HUD->GetWorld();
-		ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-		const int32 RemItems = SceneTarget->GetRemainingContainerItemCount(GM ? GM->WorldState : nullptr);
-		DisplayTitle = SceneTarget->DisplayName.IsEmpty()
-			? SceneTarget->InteractableID.ToString()
-			: SceneTarget->DisplayName.ToString();
-		CrestId = CWUIKitMap::CrestForInteractable();
-
-		if (SceneTarget->InteractableType == ECWInteractableType::Corpse)
-		{
-			BadgeChar = UCWContentRegistrySubsystem::ResolveMetadataString(
-				HUD, FName(TEXT("HUD.Dialogue.Badge.Corpse")), TEXT("C"));
-			SubtitleStr = RemItems > 0
-				? FillTemplate(UCWContentRegistrySubsystem::ResolveMetadataString(
-					HUD, FName(TEXT("HUD.Dialogue.Corpse.Remain")),
-					TEXT("On-site inspection · %d item(s) to search")), FString::FromInt(RemItems))
-				: UCWContentRegistrySubsystem::ResolveMetadataString(
-					HUD, FName(TEXT("HUD.Dialogue.Corpse.Empty")), TEXT("On-site inspection · empty"));
-		}
-		else if (SceneTarget->InteractableType == ECWInteractableType::Fireplace)
-		{
-			BadgeChar = UCWContentRegistrySubsystem::ResolveMetadataString(
-				HUD, FName(TEXT("HUD.Dialogue.Badge.Fireplace")), TEXT("F"));
-			SubtitleStr = UCWContentRegistrySubsystem::ResolveMetadataString(
-				HUD, FName(TEXT("HUD.Dialogue.FireplaceSubtitle")), TEXT("Facility · Evidence may be burned"));
-		}
-		else
-		{
-			BadgeChar = UCWContentRegistrySubsystem::ResolveMetadataString(
-				HUD, FName(TEXT("HUD.Dialogue.Badge.Container")), TEXT("B"));
-			SubtitleStr = RemItems > 0
-				? FillTemplate(UCWContentRegistrySubsystem::ResolveMetadataString(
-					HUD, FName(TEXT("HUD.Dialogue.Container.Remain")),
-					TEXT("Container search · %d item(s) inside")), FString::FromInt(RemItems))
-				: UCWContentRegistrySubsystem::ResolveMetadataString(
-					HUD, FName(TEXT("HUD.Dialogue.Container.Empty")), TEXT("Container search · empty"));
-		}
-	}
-	else if (NPC)
-	{
-		FString FactionName = TEXT("平民");
-		const FName FactionID = NPC->SpecialStats ? NPC->SpecialStats->RoleName : NAME_None;
-		if (const UCWContentRegistrySubsystem* Registry = UCWContentRegistrySubsystem::Get(HUD))
-		{
-			if (const FCWContentFactionSpec* FactionSpec = Registry->FindFactionSpec(FactionID))
-			{
-				if (!FactionSpec->DisplayName.IsEmpty())
-				{
-					FactionName = FactionSpec->DisplayName;
-				}
-			}
-		}
-
-		if (NPC->RoleTags.Contains(FName(TEXT("Role.Authority"))) || FactionID == FName(TEXT("Faction.Guard")))
-		{
-			BadgeChar = TEXT("执");
-		}
-		else if (NPC->RoleTags.Contains(FName(TEXT("Role.Clergy"))) || FactionID == FName(TEXT("Faction.Clergy")))
-		{
-			BadgeChar = TEXT("教");
-		}
-		else if (NPC->RoleTags.Contains(FName(TEXT("Role.Merchant"))) || FactionID == FName(TEXT("Faction.Merchant")))
-		{
-			BadgeChar = TEXT("商");
-		}
-		else if (NPC->RoleTags.Contains(FName(TEXT("Role.Outlaw"))) || FactionID == FName(TEXT("Faction.Outlaw")))
-		{
-			BadgeChar = TEXT("帮");
-		}
-
-		DisplayTitle = NPC->DisplayName.IsEmpty() ? NPC->NPCID.ToString() : NPC->DisplayName.ToString();
-		FString EmotionStr = TEXT("神色平静");
-		if (Session && Session->bHasActiveTopicResponse)
-		{
-			switch (Session->ActiveTopicEmotion)
-			{
-			case ECWEmotion::Rage: EmotionStr = TEXT("怒火中烧"); break;
-			case ECWEmotion::Alert: EmotionStr = TEXT("严加戒备"); break;
-			case ECWEmotion::Suspicious: EmotionStr = TEXT("心存疑虑"); break;
-			case ECWEmotion::Panic: EmotionStr = TEXT("惊慌动摇"); break;
-			case ECWEmotion::Greed: EmotionStr = TEXT("贪婪试探"); break;
-			case ECWEmotion::Fearful: EmotionStr = TEXT("神情惶恐"); break;
-			case ECWEmotion::Cooperative: EmotionStr = TEXT("愿意配合"); break;
-			default: EmotionStr = TEXT("神色平静"); break;
-			}
-		}
-		SubtitleStr = FString::Printf(TEXT("%s  ·  %s"), *FactionName, *EmotionStr);
-
-		const FName CrestFactionId = FactionID;
-		CrestId = CWUIKitMap::CrestForFaction(CrestFactionId);
-		if (CrestId == FName(TEXT("UI_Fac_Neutral")))
-		{
-			CrestId = CWUIKitMap::CrestForBadgeChar(BadgeChar);
-		}
-		PortraitId = CWUIKitMap::PortraitForNPC(NPC->NPCID);
-	}
-	else
-	{
-		DisplayTitle = TEXT("对话");
-		SubtitleStr = TEXT("对方正打量着你");
-	}
+	SetSlotPosSize(DialogueHeaderBg, FVector2D(L.BannerX, L.BannerY),
+		FVector2D(L.BannerW, L.BannerH));
 
 	const float PortraitSize = 30.0f * S;
 	const float PortraitX = L.HeaderLeftX;
 	const float PortraitY = L.BannerY + (L.BannerH - PortraitSize) * 0.5f;
-	bool bPortraitDrawn = false;
-	if (!bSceneMode && NPC)
-	{
-		bPortraitDrawn = ApplyTextureOrTint(DialoguePortrait, PortraitId, CWUITheme::GoldTitle);
-	}
+	const bool bPortraitDrawn = ViewModel.bShowPortrait
+		&& ApplyTextureOrTint(DialoguePortrait, ViewModel.PortraitAssetId, CWUITheme::GoldTitle);
 	DialoguePortrait->SetVisibility(bPortraitDrawn
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	SetSlotPosSize(DialoguePortrait, FVector2D(PortraitX, PortraitY), FVector2D(PortraitSize, PortraitSize));
+	SetSlotPosSize(DialoguePortrait, FVector2D(PortraitX, PortraitY),
+		FVector2D(PortraitSize, PortraitSize));
+
+	const bool bCrestDrawn = ViewModel.bShowCrest
+		&& ApplyTextureOrTint(DialogueCrest, ViewModel.CrestAssetId, CWUITheme::GoldTitle);
+	DialogueCrest->SetVisibility(bCrestDrawn
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
 	float HeaderTextX = L.HeaderLeftX + 6.0f * S;
 	if (bPortraitDrawn)
 	{
-		const bool bCrestDrawn = ApplyTextureOrTint(DialogueCrest, CrestId, CWUITheme::GoldTitle);
-		DialogueCrest->SetVisibility(bCrestDrawn
-			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 		SetSlotPosSize(DialogueCrest,
-			FVector2D(PortraitX + PortraitSize + 4.0f * S, PortraitY + (PortraitSize - 18.0f * S) * 0.5f),
+			FVector2D(PortraitX + PortraitSize + 4.0f * S,
+				PortraitY + (PortraitSize - 18.0f * S) * 0.5f),
 			FVector2D(18.0f * S, 18.0f * S));
 		DialogueHeaderBadge->SetVisibility(ESlateVisibility::Collapsed);
 		HeaderTextX = PortraitX + PortraitSize + 28.0f * S;
 	}
 	else
 	{
-		const bool bCrestDrawn = ApplyTextureOrTint(DialogueCrest, CrestId, CWUITheme::GoldTitle);
-		DialogueCrest->SetVisibility(bCrestDrawn
-			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 		SetSlotPosSize(DialogueCrest,
 			FVector2D(PortraitX, L.BannerY + (L.BannerH - 24.0f * S) * 0.5f),
 			FVector2D(24.0f * S, 24.0f * S));
-		DialogueHeaderBadge->SetVisibility(bCrestDrawn
-			? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+		const bool bShowBadge = !bCrestDrawn && ViewModel.bShowFallbackBadge;
+		DialogueHeaderBadge->SetVisibility(bShowBadge
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 		SetSlotPosSize(DialogueHeaderBadge,
 			FVector2D(PortraitX, L.BannerY + (L.BannerH - 24.0f * S) * 0.5f),
 			FVector2D(24.0f * S, 24.0f * S));
-		DialogueHeaderBadgeText->SetText(FText::FromString(BadgeChar));
+		DialogueHeaderBadgeText->SetText(ViewModel.HeaderBadgeText);
 		SetFontSize(DialogueHeaderBadgeText, 14.0f * S);
 		HeaderTextX = PortraitX + 34.0f * S;
 	}
 
-	DialogueTitle->SetText(FText::FromString(DisplayTitle));
+	DialogueTitle->SetText(ViewModel.TitleText);
 	SetTextColor(DialogueTitle, CWUITheme::GoldTitle);
 	SetFontSize(DialogueTitle, 18.0f * S);
 	SetSlotPosSize(DialogueTitle, FVector2D(HeaderTextX, L.BannerY + 9.0f * S),
@@ -851,12 +478,9 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 	const float HistX = CloseX - HistW - 8.0f * S;
 
 	float SubtitleX = 305.0f * S;
-	bool bEmotionDrawn = false;
-	if (!bSceneMode && Session)
-	{
-		bEmotionDrawn = ApplyTextureOrTint(DialogueEmotionIcon,
-			CWUIKitMap::EmotionIcon(Session->ActiveTopicEmotion), CWUITheme::TextSecondary);
-	}
+	const bool bEmotionDrawn = ViewModel.bShowEmotion
+		&& ApplyTextureOrTint(DialogueEmotionIcon, ViewModel.EmotionAssetId,
+			CWUITheme::TextSecondary);
 	DialogueEmotionIcon->SetVisibility(bEmotionDrawn
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	SetSlotPosSize(DialogueEmotionIcon,
@@ -866,21 +490,17 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 	{
 		SubtitleX += 22.0f * S;
 	}
-	DialogueSubtitle->SetText(FText::FromString(SubtitleStr));
+	DialogueSubtitle->SetText(ViewModel.SubtitleText);
 	SetTextColor(DialogueSubtitle, CWUITheme::TextSecondary);
 	SetFontSize(DialogueSubtitle, 11.0f * S);
 	SetSlotPosSize(DialogueSubtitle,
 		FVector2D(SubtitleX, L.BannerY + 13.0f * S),
 		FVector2D(FMath::Max(80.0f * S, HistX - SubtitleX - 8.0f * S), 20.0f * S));
 
-	const TArray<FCWDialogueHistoryEntry>& ActiveHistory =
-		(!bSceneMode && Session) ? Session->ConversationHistory : HUD->FallbackDialogueHistory;
-
 	DialogueHistoryButton->SetVisibility(ESlateVisibility::Visible);
 	SetSlotPosSize(DialogueHistoryButton, FVector2D(HistX, BtnY), FVector2D(HistW, BtnH));
-	DialogueHistoryButtonText->SetText(FText::FromString(
-		FString::Printf(TEXT("记录 (%d)"), ActiveHistory.Num())));
-	SetTextColor(DialogueHistoryButtonText, HUD->bShowDialogueHistory ? CWUITheme::GoldTitle : CWUITheme::TextPrimary);
+	DialogueHistoryButtonText->SetText(ViewModel.HistoryToggleText);
+	SetTextColor(DialogueHistoryButtonText, ViewModel.HistoryToggleColor);
 	SetFontSize(DialogueHistoryButtonText, 12.0f * S);
 
 	DialogueCloseButton->SetVisibility(ESlateVisibility::Visible);
@@ -889,135 +509,28 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 
 	const float ContentW = L.ContentW;
 	const float ContentH = FMath::Max(120.0f * S, ModalH - L.ContentY - 16.0f * S);
-	SetSlotPosSize(DialogueContentPanel, FVector2D(L.ContentX, L.ContentY), FVector2D(ContentW, ContentH));
+	SetSlotPosSize(DialogueContentPanel, FVector2D(L.ContentX, L.ContentY),
+		FVector2D(ContentW, ContentH));
 
 	const float SpeechH = 140.0f * S;
 	SetSlotPosSize(DialogueSpeechBg, FVector2D::ZeroVector, FVector2D(ContentW, SpeechH));
-	SetSlotPosSize(DialogueSpeechAccent, FVector2D::ZeroVector, FVector2D(4.0f * S, SpeechH));
-	SetSlotPosSize(DialogueSpeechButton, FVector2D::ZeroVector, FVector2D(ContentW, SpeechH));
+	SetSlotPosSize(DialogueSpeechAccent, FVector2D::ZeroVector,
+		FVector2D(4.0f * S, SpeechH));
+	SetSlotPosSize(DialogueSpeechButton, FVector2D::ZeroVector,
+		FVector2D(ContentW, SpeechH));
+	SetImageTint(DialogueSpeechAccent, ViewModel.AccentBarColor);
 
-	FLinearColor AccentBarCol = CWUITheme::GoldBorder;
-	FLinearColor BodyCol = FLinearColor(0.95f, 0.96f, 0.98f);
-	FString NarrativeCue;
-	FString BodyText;
-	if (bSceneMode)
-	{
-		NarrativeCue = HUD->SceneDialogueCueText;
-		BodyText = HUD->SceneDialogueBodyText;
-		AccentBarCol = (SceneTarget->InteractableType == ECWInteractableType::Fireplace)
-			? FLinearColor(1.0f, 0.48f, 0.18f)
-			: FLinearColor(0.92f, 0.76f, 0.30f);
-	}
-	else if (Session && !Session->bIsEnded)
-	{
-		BodyText = Session->GetCurrentDialogueFullText();
-		const ECWEmotion CurEmotion = Session->ActiveTopicEmotion;
-		if (CurEmotion == ECWEmotion::Panic || CurEmotion == ECWEmotion::Fearful)
-		{
-			AccentBarCol = FLinearColor(1.0f, 0.82f, 0.25f);
-			BodyCol = FLinearColor(1.0f, 0.94f, 0.72f);
-		}
-		else if (CurEmotion == ECWEmotion::Rage || CurEmotion == ECWEmotion::Hostile)
-		{
-			AccentBarCol = FLinearColor(0.95f, 0.30f, 0.30f);
-			BodyCol = FLinearColor(1.0f, 0.72f, 0.72f);
-		}
-		else if (CurEmotion == ECWEmotion::Cooperative)
-		{
-			AccentBarCol = FLinearColor(0.35f, 0.92f, 0.52f);
-			BodyCol = FLinearColor(0.82f, 1.0f, 0.86f);
-		}
-	}
-	else
-	{
-		BodyText = TEXT("对方正打量着你，等待你开口。");
-	}
-	SetImageTint(DialogueSpeechAccent, AccentBarCol);
-
-	const float TypewriterSpeedMul = FMath::Max(0.0f, CWDialogueUIHelper::CVarDialogueTypewriterSpeed.GetValueOnGameThread());
-	if (BodyText != HUD->DialogueTypewriterFullText)
-	{
-		HUD->DialogueTypewriterFullText = BodyText;
-		HUD->DialogueTypewriterVisibleCount = (TypewriterSpeedMul <= 0.01f) ? BodyText.Len() : 0;
-		HUD->DialogueTypewriterLastTickTime = FPlatformTime::Seconds();
-		HUD->DialogueTypewriterCharBudget = 0.0f;
-		HUD->DialogueTypewriterPauseTimer = 0.0f;
-		HUD->bDialogueTypewriterComplete = BodyText.IsEmpty() || (TypewriterSpeedMul <= 0.01f);
-	}
-	else if (!HUD->bDialogueTypewriterComplete)
-	{
-		if (TypewriterSpeedMul <= 0.01f)
-		{
-			HUD->SkipDialogueTypewriter();
-		}
-		else
-		{
-			const float SafeDt = FMath::Clamp(DeltaSeconds, 0.0f, 0.1f);
-			if (HUD->DialogueTypewriterPauseTimer > 0.0f)
-			{
-				HUD->DialogueTypewriterPauseTimer = FMath::Max(0.0f, HUD->DialogueTypewriterPauseTimer - SafeDt);
-			}
-			else
-			{
-				const TCHAR NextCh = BodyText.IsValidIndex(HUD->DialogueTypewriterVisibleCount)
-					? BodyText[HUD->DialogueTypewriterVisibleCount]
-					: TEXT(' ');
-				// 中文信息密度高，默认 34 字/秒；ASCII 字母/数字 58 字符/秒，保留小数余数消除 60fps 抖动
-				const float BaseRate = (NextCh <= 0x007F) ? 58.0f : 34.0f;
-				HUD->DialogueTypewriterCharBudget += SafeDt * BaseRate * TypewriterSpeedMul;
-				const float PauseScale = 1.0f / FMath::Max(0.75f, TypewriterSpeedMul);
-
-				while (HUD->DialogueTypewriterCharBudget >= 1.0f &&
-					HUD->DialogueTypewriterVisibleCount < BodyText.Len())
-				{
-					const TCHAR RevealedCh = BodyText[HUD->DialogueTypewriterVisibleCount];
-					++HUD->DialogueTypewriterVisibleCount;
-					HUD->DialogueTypewriterCharBudget -= 1.0f;
-
-					const TCHAR PeekNext = BodyText.IsValidIndex(HUD->DialogueTypewriterVisibleCount)
-						? BodyText[HUD->DialogueTypewriterVisibleCount]
-						: 0;
-					if (RevealedCh == TEXT('\n'))
-					{
-						HUD->DialogueTypewriterPauseTimer = 0.20f * PauseScale;
-						break;
-					}
-					if (CWDialogueUIHelper::IsStrongSentencePunctuation(RevealedCh) &&
-						!CWDialogueUIHelper::IsStrongSentencePunctuation(PeekNext))
-					{
-						HUD->DialogueTypewriterPauseTimer = 0.16f * PauseScale;
-						break;
-					}
-					if (CWDialogueUIHelper::IsSoftPausePunctuation(RevealedCh))
-					{
-						HUD->DialogueTypewriterPauseTimer = 0.08f * PauseScale;
-						break;
-					}
-				}
-
-				if (HUD->DialogueTypewriterVisibleCount >= BodyText.Len())
-				{
-					HUD->bDialogueTypewriterComplete = true;
-				}
-			}
-		}
-	}
-
-	// 移除原 " ▌" 宽方块尾标，避免行尾临界处反复触发折行跳动
-	const FString RenderedBodyText = HUD->bDialogueTypewriterComplete
-		? BodyText
-		: BodyText.Left(HUD->DialogueTypewriterVisibleCount);
-
+	const FString CueText = ViewModel.bShowCue ? ViewModel.CueText.ToString() : FString();
 	float BodyStartY = 10.0f * S;
-	if (!NarrativeCue.IsEmpty())
+	if (ViewModel.bShowCue)
 	{
 		const float CueFont = 12.0f * S;
 		const float CueWidth = FMath::Max(80.0f * S, ContentW - 32.0f * S);
 		const int32 CueLines = FMath::Max(1,
-			EstimateWrappedLines(NarrativeCue, CueWidth, CueFont));
+			EstimateWrappedLines(CueText, CueWidth, CueFont));
 		const float CueHeight = CueLines * 20.0f * S;
 		DialogueCueText->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		DialogueCueText->SetText(FText::FromString(NarrativeCue));
+		DialogueCueText->SetText(ViewModel.CueText);
 		SetTextColor(DialogueCueText, FLinearColor(0.76f, 0.72f, 0.56f, 0.95f));
 		SetFontSize(DialogueCueText, CueFont);
 		SetSlotPosSize(DialogueCueText, FVector2D(16.0f * S, 10.0f * S),
@@ -1029,63 +542,22 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		DialogueCueText->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	DialogueBodyText->SetText(FText::FromString(RenderedBodyText));
-	SetTextColor(DialogueBodyText, BodyCol);
+	DialogueBodyText->SetText(ViewModel.BodyText);
+	SetTextColor(DialogueBodyText, ViewModel.BodyTextColor);
 	SetFontSize(DialogueBodyText, 14.0f * S);
 	SetSlotPosSize(DialogueBodyText, FVector2D(16.0f * S, BodyStartY),
 		FVector2D(FMath::Max(80.0f * S, ContentW - 32.0f * S),
 			FMath::Max(24.0f * S, SpeechH - BodyStartY - 16.0f * S)));
 
-	const bool bShowHistory = HUD->bShowDialogueHistory;
-	DialogueSkipHint->SetVisibility((!bShowHistory && !HUD->bDialogueTypewriterComplete)
+	const bool bShowHistory = ViewModel.bShowHistoryPanel;
+	DialogueSkipHint->SetVisibility(ViewModel.bShowSkipHint
 		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	SetSlotPosSize(DialogueSkipHint, FVector2D(ContentW - 224.0f * S, SpeechH - 24.0f * S),
 		FVector2D(220.0f * S, 20.0f * S));
 	SetFontSize(DialogueSkipHint, 10.0f * S);
 
-	TArray<FCWDialogueChoice> Choices;
-	TArray<FString> CustomTags;
-	TArray<int32> ChoiceTiers;
-	TArray<bool> VisitedFlags;
-	if (bSceneMode)
-	{
-		UCWHUDDialogueOverlay::RefreshSceneDialogueOptions(HUD);
-		for (int32 i = 0; i < HUD->SceneDialogueActionLabels.Num(); ++i)
-		{
-			FCWDialogueChoice SceneChoice;
-			SceneChoice.ChoiceID = HUD->SceneDialogueActionIDs.IsValidIndex(i)
-				? HUD->SceneDialogueActionIDs[i] : NAME_None;
-			SceneChoice.ChoiceText = FText::FromString(HUD->SceneDialogueActionLabels[i]);
-			Choices.Add(SceneChoice);
-			CustomTags.Add(HUD->SceneDialogueActionTags.IsValidIndex(i)
-				? HUD->SceneDialogueActionTags[i] : FString());
-			ChoiceTiers.Add(0);
-			VisitedFlags.Add(false);
-		}
-	}
-	else if (Session && !Session->bIsEnded)
-	{
-		TArray<int32> UnusedIndices;
-		UCWHUDDialogueOverlay::GetOrderedExecutableChoices(
-			Session, Choices, UnusedIndices, ChoiceTiers, VisitedFlags);
-	}
-
-	if (Choices.Num() == 0)
-	{
-		FCWDialogueChoice ExitChoice;
-		ExitChoice.ChoiceText = FText::FromString(TEXT("转身离开"));
-		ExitChoice.bIsExit = true;
-		Choices.Add(ExitChoice);
-		CustomTags.Add(FString());
-		ChoiceTiers.Add(5);
-		VisitedFlags.Add(false);
-	}
-
-	const int32 TotalChoices = Choices.Num();
-	const int32 MaxVisible = FMath::Clamp(HUD->MaxVisibleDialogueChoices, 1, 4);
-	const int32 MaxScrollOffset = FMath::Max(0, TotalChoices - MaxVisible);
-	HUD->DialogueScrollOffset = FMath::Clamp(HUD->DialogueScrollOffset, 0, MaxScrollOffset);
-	const bool bNeedScrollBar = TotalChoices > MaxVisible;
+	const int32 MaxVisible = FMath::Clamp(ViewModel.Choices.Num(), 1, 4);
+	const bool bNeedScrollBar = ViewModel.bShowScrollControls;
 	const float ScrollHintReserve = bNeedScrollBar ? 22.0f * S : 0.0f;
 	const float CardGap = 6.0f * S;
 	const float CardsStartY = SpeechH + 10.0f * S;
@@ -1095,50 +567,35 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		(AvailChoicesH - (MaxVisible - 1) * CardGap) / static_cast<float>(MaxVisible));
 	const float ScrollBarW = 22.0f * S;
 	const float CardW = bNeedScrollBar ? (ContentW - ScrollBarW - 8.0f * S) : ContentW;
-	const int32 VisibleCount = FMath::Min(TotalChoices - HUD->DialogueScrollOffset, MaxVisible);
 
-	int32 PlayerCoins = 0;
-	if (UWorld* World = HUD->GetWorld())
-	{
-		if (const ACWGameModeBase* GM = World->GetAuthGameMode<ACWGameModeBase>())
-		{
-			if (GM->WorldState)
-			{
-				PlayerCoins = GM->WorldState->GetItemCount(FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")));
-			}
-		}
-	}
-
+	int32 VisibleCount = 0;
 	for (int32 SlotIndex = 0; SlotIndex < DialogueChoices.Num(); ++SlotIndex)
 	{
 		FDialogueChoiceWidgets& ChoiceWidgets = DialogueChoices[SlotIndex];
-		const int32 ChoiceIndex = HUD->DialogueScrollOffset + SlotIndex;
-		const bool bValid = !bShowHistory && SlotIndex < VisibleCount && Choices.IsValidIndex(ChoiceIndex);
+		const FCWDialogueChoiceViewModel* ChoiceModel =
+			ViewModel.Choices.IsValidIndex(SlotIndex) ? &ViewModel.Choices[SlotIndex] : nullptr;
+		const bool bValid = !bShowHistory && ChoiceModel && ChoiceModel->bVisible;
 		ChoiceWidgets.Button->SetVisibility(bValid
 			? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		if (!bValid)
 		{
 			continue;
 		}
+		++VisibleCount;
 
-		const FCWDialogueChoice& Choice = Choices[ChoiceIndex];
 		const float CardY = CardsStartY + SlotIndex * (CardH + CardGap);
-		SetSlotPosSize(ChoiceWidgets.Button, FVector2D(0.0f, CardY), FVector2D(CardW, CardH));
-		SetSlotPosSize(ChoiceWidgets.ContentCanvas, FVector2D::ZeroVector, FVector2D(CardW, CardH));
+		SetSlotPosSize(ChoiceWidgets.Button, FVector2D(0.0f, CardY),
+			FVector2D(CardW, CardH));
+		SetSlotPosSize(ChoiceWidgets.ContentCanvas, FVector2D::ZeroVector,
+			FVector2D(CardW, CardH));
 
-		const bool bVisitedTopic = VisitedFlags.IsValidIndex(ChoiceIndex) && VisitedFlags[ChoiceIndex];
-		const int32 Tier = ChoiceTiers.IsValidIndex(ChoiceIndex) ? ChoiceTiers[ChoiceIndex] : 1;
-		const FString SceneTag = (bSceneMode && CustomTags.IsValidIndex(ChoiceIndex)) ? CustomTags[ChoiceIndex] : FString();
-		const CWDialogueUIHelper::FChoiceVisualTheme Theme = CWDialogueUIHelper::ResolveChoiceVisualTheme(
-			Choice, bSceneMode, SceneTag, bVisitedTopic, Tier, PlayerCoins, HUD);
-
-		// 按选项语义类型区分卡片底色、左侧色条、快捷键徽章与右侧胶囊
-		ChoiceWidgets.Button->SetBackgroundColor(Theme.ButtonBgTint);
-		if (Theme.bShowAccent)
+		ChoiceWidgets.Button->SetBackgroundColor(ChoiceModel->ButtonTint);
+		if (ChoiceModel->bShowAccent)
 		{
 			ChoiceWidgets.Accent->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-			SetImageTint(ChoiceWidgets.Accent, Theme.AccentColor);
-			SetSlotPosSize(ChoiceWidgets.Accent, FVector2D(0.0f, 2.0f * S), FVector2D(4.0f * S, FMath::Max(8.0f * S, CardH - 4.0f * S)));
+			SetImageTint(ChoiceWidgets.Accent, ChoiceModel->AccentColor);
+			SetSlotPosSize(ChoiceWidgets.Accent, FVector2D(0.0f, 2.0f * S),
+				FVector2D(4.0f * S, FMath::Max(8.0f * S, CardH - 4.0f * S)));
 		}
 		else
 		{
@@ -1148,26 +605,28 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		SetSlotPosSize(ChoiceWidgets.HotkeyBg,
 			FVector2D(10.0f * S, (CardH - 26.0f * S) * 0.5f),
 			FVector2D(32.0f * S, 26.0f * S));
-		SetImageTint(ChoiceWidgets.HotkeyBg, Theme.HotkeyBgTint);
+		SetImageTint(ChoiceWidgets.HotkeyBg, ChoiceModel->HotkeyBackgroundTint);
 		SetSlotPosSize(ChoiceWidgets.HotkeyText,
 			FVector2D(10.0f * S, (CardH - 26.0f * S) * 0.5f),
 			FVector2D(32.0f * S, 26.0f * S));
 		ChoiceWidgets.HotkeyText->SetText(FText::FromString(FString::FromInt(SlotIndex + 1)));
 		SetFontSize(ChoiceWidgets.HotkeyText, 14.0f * S);
-		SetTextColor(ChoiceWidgets.HotkeyText, Theme.HotkeyTextColor);
+		SetTextColor(ChoiceWidgets.HotkeyText, ChoiceModel->HotkeyTextColor);
 
 		float TagW = 0.0f;
-		if (!Theme.TagLabel.IsEmpty())
+		const FString TagLabel = ChoiceModel->TagText.ToString();
+		if (!TagLabel.IsEmpty())
 		{
-			TagW = FMath::Max(76.0f * S, EstimateTextWidth(Theme.TagLabel, 11.0f * S) + 20.0f * S);
+			TagW = FMath::Max(76.0f * S,
+				EstimateTextWidth(TagLabel, 11.0f * S) + 20.0f * S);
 			ChoiceWidgets.TagPill->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-			ChoiceWidgets.TagPill->SetBrushColor(Theme.TagBgColor);
+			ChoiceWidgets.TagPill->SetBrushColor(ChoiceModel->TagBackgroundColor);
 			ChoiceWidgets.TagPill->SetPadding(FMargin(8.0f * S, 2.0f * S));
 			SetSlotPosSize(ChoiceWidgets.TagPill,
 				FVector2D(-14.0f * S, (CardH - 24.0f * S) * 0.5f),
 				FVector2D(TagW, 24.0f * S));
-			ChoiceWidgets.TagText->SetText(FText::FromString(Theme.TagLabel));
-			SetTextColor(ChoiceWidgets.TagText, Theme.TagTextColor);
+			ChoiceWidgets.TagText->SetText(ChoiceModel->TagText);
+			SetTextColor(ChoiceWidgets.TagText, ChoiceModel->TagTextColor);
 			SetFontSize(ChoiceWidgets.TagText, 11.0f * S);
 		}
 		else
@@ -1177,8 +636,8 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 
 		const float ChoiceTextW = FMath::Max(60.0f * S,
 			CardW - 54.0f * S - (TagW > 0.0f ? TagW + 18.0f * S : 14.0f * S));
-		ChoiceWidgets.ChoiceText->SetText(Choice.ChoiceText);
-		SetTextColor(ChoiceWidgets.ChoiceText, Theme.BodyTextColor);
+		ChoiceWidgets.ChoiceText->SetText(ChoiceModel->ChoiceText);
+		SetTextColor(ChoiceWidgets.ChoiceText, ChoiceModel->BodyTextColor);
 		SetFontSize(ChoiceWidgets.ChoiceText, 15.0f * S);
 		SetSlotPosSize(ChoiceWidgets.ChoiceText,
 			FVector2D(54.0f * S, (CardH - 24.0f * S) * 0.5f),
@@ -1192,21 +651,22 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		const float TrackTotalH = MaxVisible * CardH + (MaxVisible - 1) * CardGap;
 		const float UpY = CardsStartY;
 		const float DownY = CardsStartY + TrackTotalH - ArrowH;
-		const bool bCanScrollUp = HUD->DialogueScrollOffset > 0;
-		const bool bCanScrollDown = HUD->DialogueScrollOffset < MaxScrollOffset;
 
 		DialogueScrollUpButton->SetVisibility(ESlateVisibility::Visible);
 		DialogueScrollDownButton->SetVisibility(ESlateVisibility::Visible);
-		SetSlotPosSize(DialogueScrollUpButton, FVector2D(TrackX, UpY), FVector2D(ScrollBarW, ArrowH));
-		SetSlotPosSize(DialogueScrollDownButton, FVector2D(TrackX, DownY), FVector2D(ScrollBarW, ArrowH));
-		SetTextColor(DialogueScrollUpText, bCanScrollUp ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
-		SetTextColor(DialogueScrollDownText, bCanScrollDown ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
+		SetSlotPosSize(DialogueScrollUpButton, FVector2D(TrackX, UpY),
+			FVector2D(ScrollBarW, ArrowH));
+		SetSlotPosSize(DialogueScrollDownButton, FVector2D(TrackX, DownY),
+			FVector2D(ScrollBarW, ArrowH));
+		SetTextColor(DialogueScrollUpText,
+			ViewModel.bCanScrollUp ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
+		SetTextColor(DialogueScrollDownText,
+			ViewModel.bCanScrollDown ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
 		SetFontSize(DialogueScrollUpText, 11.0f * S);
 		SetFontSize(DialogueScrollDownText, 11.0f * S);
 
 		DialogueScrollHint->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		DialogueScrollHint->SetText(FText::FromString(FString::Printf(
-			TEXT("滚轮 / ▲▼ 查看更多 (%d/%d)"), HUD->DialogueScrollOffset + 1, MaxScrollOffset + 1)));
+		DialogueScrollHint->SetText(ViewModel.ScrollHintText);
 		SetSlotPosSize(DialogueScrollHint,
 			FVector2D(-28.0f * S, CardsStartY + TrackTotalH + 2.0f * S),
 			FVector2D(220.0f * S, 20.0f * S));
@@ -1227,8 +687,10 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 	if (bShowHistory)
 	{
 		const float HistH = FMath::Max(80.0f * S, ContentH - 2.0f * S);
-		SetSlotPosSize(DialogueHistoryPanel, FVector2D::ZeroVector, FVector2D(ContentW, HistH));
-		SetSlotPosSize(DialogueHistoryTopLine, FVector2D::ZeroVector, FVector2D(0.0f, 1.2f * S));
+		SetSlotPosSize(DialogueHistoryPanel, FVector2D::ZeroVector,
+			FVector2D(ContentW, HistH));
+		SetSlotPosSize(DialogueHistoryTopLine, FVector2D::ZeroVector,
+			FVector2D(0.0f, 1.2f * S));
 		DialogueHistoryTitle->SetText(FText::FromString(
 			TEXT("对话记录时间线（供回溯查证，再次点击右上角「记录」或按 [Esc] 返回）")));
 		SetFontSize(DialogueHistoryTitle, 12.0f * S);
@@ -1243,20 +705,17 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 			FVector2D(-36.0f * S, 6.0f * S), FVector2D(30.0f * S, 24.0f * S));
 		SetFontSize(DialogueHistoryUpText, 11.0f * S);
 		SetFontSize(DialogueHistoryDownText, 11.0f * S);
-
-		const int32 MaxHistShow = DialogueHistoryRows.Num();
-		const int32 MaxHistOffset = FMath::Max(0, ActiveHistory.Num() - MaxHistShow);
-		HUD->DialogueHistoryScrollOffset = FMath::Clamp(
-			HUD->DialogueHistoryScrollOffset, 0, MaxHistOffset);
-		const bool bCanScrollHistUp = HUD->DialogueHistoryScrollOffset > 0;
-		const bool bCanScrollHistDown = HUD->DialogueHistoryScrollOffset < MaxHistOffset;
 		SetTextColor(DialogueHistoryUpText,
-			bCanScrollHistUp ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
+			ViewModel.bCanHistoryScrollUp ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
 		SetTextColor(DialogueHistoryDownText,
-			bCanScrollHistDown ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
+			ViewModel.bCanHistoryScrollDown ? CWUITheme::GoldTitle : CWUITheme::TextMuted);
 
-		DialogueHistoryEmpty->SetVisibility(ActiveHistory.Num() == 0
+		DialogueHistoryEmpty->SetVisibility(ViewModel.bShowHistoryEmpty
 			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		if (ViewModel.bShowHistoryEmpty && !ViewModel.HistoryEmptyText.IsEmpty())
+		{
+			DialogueHistoryEmpty->SetText(ViewModel.HistoryEmptyText);
+		}
 		SetSlotPosSize(DialogueHistoryEmpty, FVector2D(16.0f * S, 50.0f * S),
 			FVector2D(FMath::Max(160.0f * S, ContentW - 32.0f * S), 20.0f * S));
 		SetFontSize(DialogueHistoryEmpty, 13.0f * S);
@@ -1266,18 +725,19 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		for (int32 RowIndex = 0; RowIndex < DialogueHistoryRows.Num(); ++RowIndex)
 		{
 			FDialogueHistoryRowWidgets& Row = DialogueHistoryRows[RowIndex];
-			const int32 EntryIndex = HUD->DialogueHistoryScrollOffset + RowIndex;
-			if (!ActiveHistory.IsValidIndex(EntryIndex) || RowY >= MaxRowY)
+			const FCWDialogueHistoryRowViewModel* RowModel =
+				ViewModel.HistoryRows.IsValidIndex(RowIndex)
+					? &ViewModel.HistoryRows[RowIndex] : nullptr;
+			if (!RowModel || !RowModel->bVisible || RowY >= MaxRowY)
 			{
 				Row.Root->SetVisibility(ESlateVisibility::Collapsed);
 				continue;
 			}
 
-			const FCWDialogueHistoryEntry& Entry = ActiveHistory[EntryIndex];
 			const float LineFont = 12.0f * S;
 			const float LineW = FMath::Max(80.0f * S, ContentW - 188.0f * S);
 			const int32 LineCount = FMath::Max(1,
-				EstimateWrappedLines(Entry.LineText, LineW, LineFont));
+				EstimateWrappedLines(RowModel->LineText.ToString(), LineW, LineFont));
 			const float RowH = FMath::Max(28.0f * S, LineCount * 20.0f * S + 8.0f * S);
 			if (RowY + RowH > MaxRowY && RowIndex > 0)
 			{
@@ -1288,19 +748,14 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 			Row.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 			SetSlotPosSize(Row.Root, FVector2D(0.0f, RowY), FVector2D(0.0f, RowH));
 
-			const FLinearColor SpeakerCol = Entry.bIsPlayerLine
-				? FLinearColor(0.98f, 0.84f, 0.38f)
-				: FLinearColor(0.55f, 0.85f, 0.98f);
-			const FLinearColor LineCol = Entry.bIsPlayerLine
-				? FLinearColor(0.96f, 0.93f, 0.84f)
-				: FLinearColor(0.88f, 0.91f, 0.96f);
-			Row.Speaker->SetText(FText::FromString(FString::Printf(TEXT("[%s]"), *Entry.SpeakerName)));
-			SetTextColor(Row.Speaker, SpeakerCol);
+			Row.Speaker->SetText(RowModel->SpeakerText);
+			SetTextColor(Row.Speaker, RowModel->SpeakerColor);
 			SetFontSize(Row.Speaker, 11.0f * S);
-			SetSlotPosSize(Row.Speaker, FVector2D(16.0f * S, 0.0f), FVector2D(148.0f * S, 20.0f * S));
+			SetSlotPosSize(Row.Speaker, FVector2D(16.0f * S, 0.0f),
+				FVector2D(148.0f * S, 20.0f * S));
 
-			Row.Line->SetText(FText::FromString(Entry.LineText));
-			SetTextColor(Row.Line, LineCol);
+			Row.Line->SetText(RowModel->LineText);
+			SetTextColor(Row.Line, RowModel->TextColor);
 			SetFontSize(Row.Line, LineFont);
 			SetSlotPosSize(Row.Line, FVector2D(168.0f * S, 0.0f),
 				FVector2D(20.0f * S, RowH - 4.0f * S));
@@ -1311,95 +766,91 @@ void UCWHUDRootWidget::RefreshDialogue(ACWHUD* HUD, float ViewW, float ViewH,
 		}
 	}
 
-	LastDialogueSpeaker = DisplayTitle;
-	LastDialogueSubtitle = SubtitleStr;
-	LastDialogueBodyPreview = BodyText.Left(120);
-	LastDialogueChoiceCount = TotalChoices;
+	LastDialogueSpeaker = ViewModel.Speaker;
+	LastDialogueSubtitle = ViewModel.Subtitle;
+	LastDialogueBodyPreview = ViewModel.BodyPreview;
+	LastDialogueChoiceCount = ViewModel.ChoiceCount;
 	LastDialogueVisibleChoiceCount = VisibleCount;
-	LastDialogueHistoryCount = ActiveHistory.Num();
-	bLastDialogueSceneMode = bSceneMode;
-	bLastDialogueHistoryOpen = HUD->bShowDialogueHistory;
-	bLastDialogueTypewriterComplete = HUD->bDialogueTypewriterComplete;
+	LastDialogueHistoryCount = ViewModel.HistoryCount;
+	bLastDialogueSceneMode = ViewModel.bSceneMode;
+	bLastDialogueHistoryOpen = ViewModel.bHistoryOpen;
+	bLastDialogueTypewriterComplete = ViewModel.bTypewriterComplete;
 	LastDialogueScale = S;
 }
 void UCWHUDRootWidget::HandleDialogueCloseClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->CloseDialogue();
+		RootDialogueController->RequestAction(ECWDialogueAction::Close, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueHistoryToggleClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->bShowDialogueHistory = !HUD->bShowDialogueHistory;
-		HUD->DialogueHistoryScrollOffset = 0;
+		RootDialogueController->RequestAction(ECWDialogueAction::ToggleHistory, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueHistoryUpClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->DialogueHistoryScrollOffset = FMath::Max(0, HUD->DialogueHistoryScrollOffset - 1);
+		RootDialogueController->RequestAction(ECWDialogueAction::HistoryUp, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueHistoryDownClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		++HUD->DialogueHistoryScrollOffset;
+		RootDialogueController->RequestAction(ECWDialogueAction::HistoryDown, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueSpeechClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		if (!HUD->bDialogueTypewriterComplete)
-		{
-			HUD->SkipDialogueTypewriter();
-		}
+		RootDialogueController->RequestAction(ECWDialogueAction::SkipTypewriter, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueScrollUpClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->ScrollDialogueOptions(-1);
+		RootDialogueController->RequestAction(ECWDialogueAction::ScrollUp, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueScrollDownClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->ScrollDialogueOptions(1);
+		RootDialogueController->RequestAction(ECWDialogueAction::ScrollDown, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueOption0Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->ExecuteChannelOption(1);
+		RootDialogueController->RequestAction(ECWDialogueAction::SelectChoice, 0);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueOption1Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->ExecuteChannelOption(2);
+		RootDialogueController->RequestAction(ECWDialogueAction::SelectChoice, 1);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueOption2Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->ExecuteChannelOption(3);
+		RootDialogueController->RequestAction(ECWDialogueAction::SelectChoice, 2);
 	}
 }
 void UCWHUDRootWidget::HandleDialogueOption3Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (RootDialogueController)
 	{
-		HUD->ExecuteChannelOption(4);
+		RootDialogueController->RequestAction(ECWDialogueAction::SelectChoice, 3);
 	}
 }

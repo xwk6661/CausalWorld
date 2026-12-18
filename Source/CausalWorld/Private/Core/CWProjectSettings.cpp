@@ -7,6 +7,9 @@
 #include "UI/CWHUDRootWidget.h"
 #include "UI/CWDialogueWidget.h"
 #include "UI/CWOverheadBarkWidget.h"
+#include "UI/CWInventoryScreenWidget.h"
+#include "UI/CWDocumentReaderWidget.h"
+#include "UI/CWCausalTelemetryWidget.h"
 #include "Character/CWInputConfigDataAsset.h"
 #include "Interaction/CWInteractableVisualDataAsset.h"
 #include "Inventory/CWItemVisualDataAsset.h"
@@ -338,6 +341,60 @@ TSubclassOf<UCWOverheadBarkWidget> UCWProjectSettings::ResolveOverheadBarkWidget
 	}
 	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] OverheadBarkWidgetClass=%s 加载失败或非 UCWOverheadBarkWidget 子类，回退程序化 Bark 池。"),
 		*OverheadBarkWidgetClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWInventoryScreenWidget> UCWProjectSettings::ResolveInventoryScreenWidgetClass() const
+{
+	if (InventoryScreenClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = InventoryScreenClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWInventoryScreenWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] InventoryScreenClass=%s 加载失败或非 UCWInventoryScreenWidget 子类，回退程序化背包树。"),
+		*InventoryScreenClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWDocumentReaderWidget> UCWProjectSettings::ResolveDocumentReaderWidgetClass() const
+{
+	if (DocumentReaderClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = DocumentReaderClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWDocumentReaderWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] DocumentReaderClass=%s 加载失败或非 UCWDocumentReaderWidget 子类，回退程序化阅读器。"),
+		*DocumentReaderClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWCausalTelemetryWidget> UCWProjectSettings::ResolveCausalTelemetryWidgetClass() const
+{
+	if (CausalTelemetryWidgetClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = CausalTelemetryWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWCausalTelemetryWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] CausalTelemetryWidgetClass=%s 加载失败或非 UCWCausalTelemetryWidget 子类，回退程序化诊断树。"),
+		*CausalTelemetryWidgetClass.ToString());
 	return nullptr;
 }
 

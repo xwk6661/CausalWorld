@@ -3,10 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UI/CWDialogueViewModel.h"
 #include "UI/CWUserWidget.h"
 #include "CWDialogueWidget.generated.h"
 
-class ACWHUD;
 class UBorder;
 class UButton;
 class UImage;
@@ -15,31 +15,18 @@ class UTextBlock;
 class UWidget;
 class UCWDialogueChoiceWidget;
 
-/**
- * @struct FCWDialogueProbeSnapshot
- * @brief 对话面板验收探针快照（供 UCWHUDRootWidget::DumpProbeJson 透出，保持与旧程序化树字段一致）
- */
-struct FCWDialogueProbeSnapshot
-{
-	FString Speaker;
-	FString Subtitle;
-	FString BodyPreview;
-	int32 ChoiceCount = 0;
-	int32 VisibleChoiceCount = 0;
-	int32 HistoryCount = 0;
-	bool bVisible = false;
-	bool bSceneMode = false;
-	bool bHistoryOpen = false;
-	bool bTypewriterComplete = true;
-	float Scale = 1.0f;
-};
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+	FCWDialogueActionSignature,
+	ECWDialogueAction, Action,
+	int32, Value);
 
 /**
  * @class UCWDialogueWidget
  * @brief Stage 2 试点：对话/交涉模态面板的 C++ 逻辑基类（配合轻量 WBP_CWDialoguePanel 壳使用）
  *
  * 架构边界：
- * - C++ 负责打字机节奏推进、NPC/场景双模式文案解析、选项语义配色、历史记录抽屉与 ACWHUD 单写者回写；
+ * - UCWDialogueController 负责读取后端、推进打字机并生成只读 ViewModel；
+ * - 本视图只应用模型、维护子控件池并广播交互意图；
  * - 蓝图子类（WBP_CWDialoguePanel）负责控件树排版、九宫格底图、字体/间距与进出场动效；
  * - 强制绑定控件（BindWidget）：TitleText、SubtitleText、BodyText、CloseButton、ChoicesContainer；
  * - 可选绑定控件（BindWidgetOptional）：PortraitImage、CrestImage、HeaderBadgeBorder/Text、EmotionIcon、
@@ -55,11 +42,14 @@ class CAUSALWORLD_API UCWDialogueWidget : public UCWUserWidget
 public:
 	virtual void NativeOnInitialized() override;
 
-	/** @brief 每帧由 UCWHUDRootWidget 调用，按 ACWHUD 单写者状态刷新对话面板 */
-	void RefreshFromHUD(ACWHUD* HUD, bool bOpen, float UIScale, float DeltaSeconds);
+	/** @brief 将只读呈现模型应用到对话面板 */
+	void ApplyViewModel(const FCWDialogueViewModel& ViewModel);
 
 	/** @brief 读取最近一帧的验收探针快照 */
 	const FCWDialogueProbeSnapshot& GetProbeSnapshot() const { return ProbeSnapshot; }
+
+	UPROPERTY(BlueprintAssignable, Category = "CW|UI|Dialogue")
+	FCWDialogueActionSignature OnDialogueAction;
 
 	/** @brief 对话选项子控件蓝图类（在 WBP_CWDialoguePanel 的 Class Defaults 中配置为 WBP_CWDialogueChoice） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "CW|UI|Dialogue")
@@ -153,7 +143,6 @@ protected:
 	TObjectPtr<UButton> HistoryDownButton = nullptr;
 
 private:
-	ACWHUD* ResolveHUD() const;
 	void EnsureChoicePool();
 	void EnsureHistoryPool();
 	bool ApplyUIKitTexture(UImage* TargetImage, FName AssetId, const FLinearColor& FallbackTint) const;
@@ -187,8 +176,6 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> HistoryRowTextPool;
-
-	TWeakObjectPtr<ACWHUD> CachedHUD;
 
 	FCWDialogueProbeSnapshot ProbeSnapshot;
 	bool bWasVisible = false;

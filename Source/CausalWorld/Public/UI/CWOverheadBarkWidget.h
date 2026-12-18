@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UI/CWBarkViewModel.h"
 #include "UI/CWUserWidget.h"
 #include "CWOverheadBarkWidget.generated.h"
 
@@ -27,15 +28,8 @@ class CAUSALWORLD_API UCWOverheadBarkWidget : public UCWUserWidget
 	GENERATED_BODY()
 
 public:
-	/** @brief 将运行时 Bark 数据应用到绑定的 UMG 控件，并触发蓝图视觉钩子 */
-	UFUNCTION(BlueprintCallable, Category = "CW|UI|Bark")
-	void ApplyBarkData(
-		const FString& SpeakerName,
-		const FString& Message,
-		const FLinearColor& AccentColor,
-		float Alpha,
-		float UIScale,
-		float MaxWidth);
+	/** @brief 将只读 Bark 呈现模型应用到绑定的 UMG 控件 */
+	void ApplyViewModel(const FCWBarkViewModel& ViewModel);
 
 	/** @brief 蓝图扩展事件：Bark 内容或主色刷新后触发，可用于叠加淡入动效或装饰变色 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "CW|UI|Bark", meta = (DisplayName = "On Bark Updated"))

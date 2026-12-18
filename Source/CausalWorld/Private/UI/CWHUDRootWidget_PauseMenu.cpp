@@ -17,24 +17,9 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Core/CWGameplayTypes.h"
-#include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
-#include "Character/CWCharacter.h"
-#include "Character/CWNPCCharacter.h"
-#include "Core/CWGameModeBase.h"
-#include "Core/CWHUD.h"
-#include "Core/CWSaveManager.h"
-#include "Engine/World.h"
-#include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "Kismet/KismetSystemLibrary.h"
-#include "Simulation/CWSpecialStatsComponent.h"
-#include "Simulation/CWWorldState.h"
-#include "UI/CWUIKitMap.h"
+#include "UI/CWPauseMenuController.h"
+#include "UI/CWPauseMenuViewModel.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 
 using namespace CWHUDRootWidgetInternal;
@@ -462,18 +447,18 @@ void UCWHUDRootWidget::BuildLoadBrowser()
 	LoadBackButtonText->SetText(FText::FromString(TEXT("返回主菜单 [Esc]")));
 	CenterButtonText(LoadBackButton, LoadBackButtonText);
 }
-void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
-	bool bOpen, bool bUMGActive, float S)
+void UCWHUDRootWidget::RefreshPauseMenu(const FCWPauseMenuViewModel& ViewModel,
+	float ViewW, float ViewH, float S)
 {
-	if (!HUD || !PausePanel || !SavePanel || !LoadPanel)
+	if (!PausePanel || !SavePanel || !LoadPanel)
 	{
 		return;
 	}
 
-	const bool bShow = bOpen && bUMGActive;
-	const bool bMain = bShow && HUD->PauseSubMenuMode == ECWPauseSubMenuMode::Main;
-	const bool bSave = bShow && HUD->PauseSubMenuMode == ECWPauseSubMenuMode::SaveGameBrowser;
-	const bool bLoad = bShow && HUD->PauseSubMenuMode == ECWPauseSubMenuMode::LoadGameBrowser;
+	const bool bShow = ViewModel.bVisible;
+	const bool bMain = bShow && ViewModel.Page == ECWPauseMenuPage::Main;
+	const bool bSave = bShow && ViewModel.Page == ECWPauseMenuPage::Save;
+	const bool bLoad = bShow && ViewModel.Page == ECWPauseMenuPage::Load;
 
 	bLastPauseVisible = bShow;
 	bLastPauseUMGActive = bShow;
@@ -510,9 +495,6 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 		return;
 	}
 
-	APlayerController* PC = HUD->GetOwningPlayerController();
-	ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
-
 	if (bMain)
 	{
 		LastPauseMode = TEXT("Main");
@@ -525,9 +507,7 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 		SetSlotPosSize(PauseHeaderBg, FVector2D(L.BannerX, L.BannerY), FVector2D(L.BannerW, L.BannerH));
 
 		const float CrestSize = 30.0f * S;
-		float TitleW = 0.0f;
-		float TitleH = 0.0f;
-		HUD->GetTextSize(TEXT("系统菜单"), TitleW, TitleH, nullptr, 1.18f * S);
+		const float TitleW = EstimateTextWidth(TEXT("系统菜单"), 18.0f * S);
 		const float TitleGroupW = CrestSize + 10.0f * S + TitleW;
 		const float TitleGroupX = (ModalW - TitleGroupW) * 0.5f;
 		SetSlotPosSize(PauseCrest, FVector2D(TitleGroupX, L.BannerY + (L.BannerH - CrestSize) * 0.5f),
@@ -537,25 +517,7 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 			FVector2D(TitleGroupX + CrestSize + 10.0f * S, L.BannerY + (L.BannerH - 30.0f * S) * 0.5f),
 			FVector2D(FMath::Max(120.0f * S, TitleW + 20.0f * S), 30.0f * S));
 
-		float HP = 100.0f;
-		float MaxHP = 100.0f;
-		float AP = 83.0f;
-		float MaxAP = 83.0f;
-		float CurW = 0.0f;
-		float MaxW = 150.0f;
-		if (PlayerChar && PlayerChar->SpecialStats)
-		{
-			HP = PlayerChar->SpecialStats->CurrentHealth;
-			MaxHP = PlayerChar->SpecialStats->GetMaxHealth();
-			AP = PlayerChar->SpecialStats->CurrentActionPoints;
-			MaxAP = PlayerChar->SpecialStats->GetMaxActionPoints();
-			CurW = PlayerChar->SpecialStats->CurrentCarryWeight;
-			MaxW = PlayerChar->SpecialStats->GetMaxCarryWeight();
-		}
-		const FString Summary = FString::Printf(
-			TEXT("生命 %.0f/%.0f  ·  耐力 %.0f/%.0f  ·  负重 %.1f/%.1f kg"),
-			HP, MaxHP, AP, MaxAP, CurW, MaxW);
-		PauseSummary->SetText(FText::FromString(Summary));
+		PauseSummary->SetText(ViewModel.SummaryText);
 		SetFontSize(PauseSummary, 10.0f * S);
 		PauseSummary->SetJustification(ETextJustify::Center);
 		SetSlotPosSize(PauseSummary, FVector2D(L.ContentX, L.ContentY), FVector2D(L.ContentW, 22.0f * S));
@@ -574,7 +536,7 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 
 		SetFontSize(PauseFooter, 10.0f * S);
 		SetSlotPosSize(PauseFooter, FVector2D(L.ContentX, L.FooterY), FVector2D(L.ContentW, 18.0f * S));
-		LastPauseSummary = Summary;
+		LastPauseSummary = ViewModel.SummaryText.ToString();
 		LastPauseButtonCount = PauseButtons.Num();
 		return;
 	}
@@ -605,11 +567,11 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 		float SlotY = L.ContentY + NewH + 10.0f * S;
 		const float RowH = 58.0f * S;
 		const float RowGap = 5.0f * S;
-		const int32 DisplayCount = FMath::Min(HUD->CachedSaveSlots.Num(), SaveRows.Num());
+		const int32 DisplayCount = FMath::Min(ViewModel.SaveRows.Num(), SaveRows.Num());
 		for (int32 RowIndex = 0; RowIndex < SaveRows.Num(); ++RowIndex)
 		{
 			FSaveRowWidgets& Row = SaveRows[RowIndex];
-			const bool bValid = RowIndex < DisplayCount;
+			const bool bValid = RowIndex < DisplayCount && ViewModel.SaveRows[RowIndex].bVisible;
 			Row.Button->SetVisibility(bValid ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 			if (!bValid)
 			{
@@ -617,55 +579,34 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 				continue;
 			}
 
-			const FCWSaveSlotMetadata& SlotMeta = HUD->CachedSaveSlots[RowIndex];
-			Row.SourceIndex = RowIndex;
+			const FCWSaveSlotRowViewModel& SlotModel = ViewModel.SaveRows[RowIndex];
+			Row.SourceIndex = SlotModel.SourceIndex;
 			SetSlotPosSize(Row.Button, FVector2D(L.ContentX, SlotY), FVector2D(L.ContentW, RowH));
 			SetSlotPosSize(Row.Canvas, FVector2D::ZeroVector, FVector2D(L.ContentW, RowH));
 
 			const float IconSize = 44.0f * S;
 			SetSlotPosSize(Row.Icon, FVector2D(12.0f * S, (RowH - IconSize) * 0.5f),
 				FVector2D(IconSize, IconSize));
-			const bool bHasIcon = ApplyTextureOrTint(Row.Icon,
-				CWUIKitMap::LandmarkBadge(SlotMeta.LocationName),
+			const bool bHasIcon = ApplyTextureOrTint(Row.Icon, SlotModel.IconAssetId,
 				FLinearColor(0.84f, 0.88f, 0.90f, 0.95f));
 			Row.Icon->SetVisibility(bHasIcon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
-			FString BadgeText = TEXT("手动");
-			FLinearColor BadgeColor = CWUITheme::VitalAP;
-			if (SlotMeta.SaveType == ECWSaveSlotType::Quick)
-			{
-				BadgeText = TEXT("快速");
-				BadgeColor = FLinearColor(0.92f, 0.66f, 0.22f, 1.0f);
-			}
-			else if (SlotMeta.SaveType == ECWSaveSlotType::Auto)
-			{
-				BadgeText = TEXT("自动");
-				BadgeColor = CWUITheme::MutedTeal;
-			}
-			Row.Badge->SetText(FText::FromString(BadgeText));
-			SetTextColor(Row.Badge, BadgeColor);
+			Row.Badge->SetText(SlotModel.BadgeText);
+			SetTextColor(Row.Badge, SlotModel.BadgeColor);
 			SetFontSize(Row.Badge, 9.0f * S);
 			SetSlotPosSize(Row.Badge, FVector2D(72.0f * S, 8.0f * S), FVector2D(52.0f * S, 18.0f * S));
 
-			const FString DisplayName = SlotMeta.DisplayName.IsEmpty() ? SlotMeta.SlotName : SlotMeta.DisplayName;
-			Row.Name->SetText(FText::FromString(DisplayName));
+			Row.Name->SetText(SlotModel.NameText);
 			SetFontSize(Row.Name, 12.0f * S);
 			SetSlotPosSize(Row.Name, FVector2D(128.0f * S, 7.0f * S),
 				FVector2D(FMath::Max(140.0f * S, L.ContentW - 260.0f * S), 20.0f * S));
 
-			Row.Detail->SetText(FText::FromString(FString::Printf(
-				TEXT("区域: %s  ·  Lv.%d  ·  HP %.0f/%.0f"),
-				*SlotMeta.LocationName, SlotMeta.CharacterLevel, SlotMeta.Health, SlotMeta.MaxHealth)));
+			Row.Detail->SetText(SlotModel.DetailText);
 			SetFontSize(Row.Detail, 9.0f * S);
 			SetSlotPosSize(Row.Detail, FVector2D(72.0f * S, 28.0f * S),
 				FVector2D(FMath::Max(180.0f * S, L.ContentW - 200.0f * S), 18.0f * S));
 
-			const FString DateStr = SlotMeta.DateFormatted.StartsWith(TEXT("1970-"))
-				? TEXT("早期记录") : SlotMeta.DateFormatted;
-			const FString PlayStr = SlotMeta.PlayTimeFormatted.IsEmpty()
-				? TEXT("--:--:--") : SlotMeta.PlayTimeFormatted;
-			Row.Time->SetText(FText::FromString(FString::Printf(TEXT("%s  ·  游玩 %s"),
-				*DateStr, *PlayStr)));
+			Row.Time->SetText(SlotModel.TimeText);
 			SetFontSize(Row.Time, 9.0f * S);
 			SetSlotPosSize(Row.Time, FVector2D(72.0f * S, 42.0f * S),
 				FVector2D(FMath::Max(180.0f * S, L.ContentW - 200.0f * S), 16.0f * S));
@@ -676,8 +617,9 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 			SlotY += RowH + RowGap;
 		}
 
-		SaveEmpty->SetVisibility(DisplayCount == 0
+		SaveEmpty->SetVisibility(ViewModel.SaveRows.Num() == 0
 			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		SaveEmpty->SetText(ViewModel.SaveEmptyText);
 		SetFontSize(SaveEmpty, 11.0f * S);
 		SetSlotPosSize(SaveEmpty, FVector2D(L.ContentX, L.ContentY + 56.0f * S),
 			FVector2D(L.ContentW, 24.0f * S));
@@ -688,7 +630,7 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 			FVector2D(BackW, BackH));
 		SetFontSize(SaveBackButtonText, 11.0f * S);
 
-		LastSaveSlotCount = HUD->CachedSaveSlots.Num();
+		LastSaveSlotCount = ViewModel.SaveSlotCount;
 		LastSaveVisibleSlotCount = DisplayCount;
 		LastLoadSlotCount = 0;
 		LastLoadVisibleSlotCount = 0;
@@ -717,12 +659,12 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 		const float DeleteW = 66.0f * S;
 		const float ActionGap = 8.0f * S;
 		const float LoadW = L.ContentW - DeleteW - ActionGap;
-		const int32 DisplayCount = FMath::Min(HUD->CachedSaveSlots.Num(), LoadRows.Num());
+		const int32 DisplayCount = FMath::Min(ViewModel.LoadRows.Num(), LoadRows.Num());
 		float SlotY = L.ContentY;
 		for (int32 RowIndex = 0; RowIndex < LoadRows.Num(); ++RowIndex)
 		{
 			FLoadRowWidgets& Row = LoadRows[RowIndex];
-			const bool bValid = RowIndex < DisplayCount;
+			const bool bValid = RowIndex < DisplayCount && ViewModel.LoadRows[RowIndex].bVisible;
 			Row.LoadButton->SetVisibility(bValid ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 			Row.DeleteButton->SetVisibility(bValid ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 			if (!bValid)
@@ -731,8 +673,8 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 				continue;
 			}
 
-			const FCWSaveSlotMetadata& SlotMeta = HUD->CachedSaveSlots[RowIndex];
-			Row.SourceIndex = RowIndex;
+			const FCWSaveSlotRowViewModel& SlotModel = ViewModel.LoadRows[RowIndex];
+			Row.SourceIndex = SlotModel.SourceIndex;
 			SetSlotPosSize(Row.LoadButton, FVector2D(L.ContentX, SlotY), FVector2D(LoadW, RowH));
 			SetSlotPosSize(Row.Canvas, FVector2D::ZeroVector, FVector2D(LoadW, RowH));
 			SetSlotPosSize(Row.DeleteButton,
@@ -743,47 +685,26 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 			const float IconSize = 44.0f * S;
 			SetSlotPosSize(Row.Icon, FVector2D(12.0f * S, (RowH - IconSize) * 0.5f),
 				FVector2D(IconSize, IconSize));
-			const bool bHasIcon = ApplyTextureOrTint(Row.Icon,
-				CWUIKitMap::LandmarkBadge(SlotMeta.LocationName),
+			const bool bHasIcon = ApplyTextureOrTint(Row.Icon, SlotModel.IconAssetId,
 				FLinearColor(0.84f, 0.88f, 0.90f, 0.95f));
 			Row.Icon->SetVisibility(bHasIcon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
-			FString BadgeText = TEXT("手动");
-			FLinearColor BadgeColor = CWUITheme::VitalAP;
-			if (SlotMeta.SaveType == ECWSaveSlotType::Quick)
-			{
-				BadgeText = TEXT("快速");
-				BadgeColor = FLinearColor(0.92f, 0.66f, 0.22f, 1.0f);
-			}
-			else if (SlotMeta.SaveType == ECWSaveSlotType::Auto)
-			{
-				BadgeText = TEXT("自动");
-				BadgeColor = CWUITheme::MutedTeal;
-			}
-			Row.Badge->SetText(FText::FromString(BadgeText));
-			SetTextColor(Row.Badge, BadgeColor);
+			Row.Badge->SetText(SlotModel.BadgeText);
+			SetTextColor(Row.Badge, SlotModel.BadgeColor);
 			SetFontSize(Row.Badge, 9.0f * S);
 			SetSlotPosSize(Row.Badge, FVector2D(72.0f * S, 8.0f * S), FVector2D(52.0f * S, 18.0f * S));
 
-			const FString DisplayName = SlotMeta.DisplayName.IsEmpty() ? SlotMeta.SlotName : SlotMeta.DisplayName;
-			Row.Name->SetText(FText::FromString(DisplayName));
+			Row.Name->SetText(SlotModel.NameText);
 			SetFontSize(Row.Name, 12.0f * S);
 			SetSlotPosSize(Row.Name, FVector2D(128.0f * S, 7.0f * S),
 				FVector2D(FMath::Max(120.0f * S, LoadW - 250.0f * S), 20.0f * S));
 
-			Row.Detail->SetText(FText::FromString(FString::Printf(
-				TEXT("区域: %s  ·  Lv.%d  ·  HP %.0f/%.0f"),
-				*SlotMeta.LocationName, SlotMeta.CharacterLevel, SlotMeta.Health, SlotMeta.MaxHealth)));
+			Row.Detail->SetText(SlotModel.DetailText);
 			SetFontSize(Row.Detail, 9.0f * S);
 			SetSlotPosSize(Row.Detail, FVector2D(72.0f * S, 28.0f * S),
 				FVector2D(FMath::Max(160.0f * S, LoadW - 190.0f * S), 18.0f * S));
 
-			const FString DateStr = SlotMeta.DateFormatted.StartsWith(TEXT("1970-"))
-				? TEXT("早期记录") : SlotMeta.DateFormatted;
-			const FString PlayStr = SlotMeta.PlayTimeFormatted.IsEmpty()
-				? TEXT("--:--:--") : SlotMeta.PlayTimeFormatted;
-			Row.Time->SetText(FText::FromString(FString::Printf(TEXT("%s  ·  游玩 %s"),
-				*DateStr, *PlayStr)));
+			Row.Time->SetText(SlotModel.TimeText);
 			SetFontSize(Row.Time, 9.0f * S);
 			SetSlotPosSize(Row.Time, FVector2D(72.0f * S, 42.0f * S),
 				FVector2D(FMath::Max(160.0f * S, LoadW - 190.0f * S), 16.0f * S));
@@ -794,8 +715,9 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 			SlotY += RowH + RowGap;
 		}
 
-		LoadEmpty->SetVisibility(DisplayCount == 0
+		LoadEmpty->SetVisibility(ViewModel.LoadRows.Num() == 0
 			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		LoadEmpty->SetText(ViewModel.LoadEmptyText);
 		SetFontSize(LoadEmpty, 11.0f * S);
 		SetSlotPosSize(LoadEmpty, FVector2D(L.ContentX, L.ContentY + 40.0f * S),
 			FVector2D(L.ContentW, 24.0f * S));
@@ -806,7 +728,7 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 			FVector2D(BackW, BackH));
 		SetFontSize(LoadBackButtonText, 11.0f * S);
 
-		LastLoadSlotCount = HUD->CachedSaveSlots.Num();
+		LastLoadSlotCount = ViewModel.LoadSlotCount;
 		LastLoadVisibleSlotCount = DisplayCount;
 		LastSaveSlotCount = 0;
 		LastSaveVisibleSlotCount = 0;
@@ -821,332 +743,214 @@ void UCWHUDRootWidget::RefreshPauseMenu(ACWHUD* HUD, float ViewW, float ViewH,
 }
 void UCWHUDRootWidget::HandlePauseResumeClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		HUD->ClosePauseMenu();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::Resume, 0);
 	}
 }
 void UCWHUDRootWidget::HandlePauseCharacterClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		HUD->ClosePauseMenu();
-		HUD->OpenCharacterSheet();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::OpenCharacterSheet, 0);
 	}
 }
 void UCWHUDRootWidget::HandlePauseInventoryClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		HUD->ClosePauseMenu();
-		HUD->OpenInventory();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::OpenInventory, 0);
 	}
 }
 void UCWHUDRootWidget::HandlePauseSaveClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		HUD->OpenSaveGameBrowser();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::OpenSaveBrowser, 0);
 	}
 }
 void UCWHUDRootWidget::HandlePauseLoadClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		HUD->OpenLoadGameBrowser();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::OpenLoadBrowser, 0);
 	}
 }
 void UCWHUDRootWidget::HandlePauseQuickSaveClicked()
 {
-	ACWHUD* HUD = GetCWHUD();
-	if (!HUD)
+	if (PauseMenuController)
 	{
-		return;
-	}
-
-	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-	{
-		SaveMgr->QuickSave();
-	}
-	else
-	{
-		APlayerController* PC = HUD->GetOwningPlayerController();
-		if (ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr)
-		{
-			PlayerChar->QuickSaveGame();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::QuickSave, 0);
 	}
 }
 void UCWHUDRootWidget::HandlePauseQuickLoadClicked()
 {
-	ACWHUD* HUD = GetCWHUD();
-	if (!HUD)
+	if (PauseMenuController)
 	{
-		return;
-	}
-
-	HUD->ClosePauseMenu();
-	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-	{
-		SaveMgr->QuickLoad();
-	}
-	else
-	{
-		APlayerController* PC = HUD->GetOwningPlayerController();
-		if (ACWCharacter* PlayerChar = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr)
-		{
-			PlayerChar->QuickLoadGame();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::QuickLoad, 0);
 	}
 }
 void UCWHUDRootWidget::HandlePauseQuitClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		UKismetSystemLibrary::QuitGame(HUD, HUD->GetOwningPlayerController(),
-			EQuitPreference::Quit, false);
+		PauseMenuController->Dispatch(ECWPauseMenuAction::Quit, 0);
 	}
 }
 void UCWHUDRootWidget::HandleSaveBackClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		HUD->BackToPauseMainMenu();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::BackToMain, 0);
 	}
 }
 void UCWHUDRootWidget::HandleSaveNewClicked()
 {
-	ACWHUD* HUD = GetCWHUD();
-	if (!HUD)
+	if (PauseMenuController)
 	{
-		return;
-	}
-	if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-	{
-		const FString NewSlot = SaveMgr->GenerateNewManualSlotName();
-		SaveMgr->SaveGame(NewSlot, ECWSaveSlotType::Manual);
-		HUD->RefreshSaveSlotList();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::NewSave, 0);
 	}
 }
 void UCWHUDRootWidget::HandleSaveRow0Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && SaveRows.IsValidIndex(0)
-		&& HUD->CachedSaveSlots.IsValidIndex(SaveRows[0].SourceIndex))
+	if (PauseMenuController && SaveRows.IsValidIndex(0)
+		&& SaveRows[0].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FCWSaveSlotMetadata& SlotMeta = HUD->CachedSaveSlots[SaveRows[0].SourceIndex];
-			SaveMgr->SaveGame(SlotMeta.SlotName, SlotMeta.SaveType, SlotMeta.DisplayName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::SaveSlot, SaveRows[0].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleSaveRow1Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && SaveRows.IsValidIndex(1)
-		&& HUD->CachedSaveSlots.IsValidIndex(SaveRows[1].SourceIndex))
+	if (PauseMenuController && SaveRows.IsValidIndex(1)
+		&& SaveRows[1].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FCWSaveSlotMetadata& SlotMeta = HUD->CachedSaveSlots[SaveRows[1].SourceIndex];
-			SaveMgr->SaveGame(SlotMeta.SlotName, SlotMeta.SaveType, SlotMeta.DisplayName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::SaveSlot, SaveRows[1].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleSaveRow2Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && SaveRows.IsValidIndex(2)
-		&& HUD->CachedSaveSlots.IsValidIndex(SaveRows[2].SourceIndex))
+	if (PauseMenuController && SaveRows.IsValidIndex(2)
+		&& SaveRows[2].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FCWSaveSlotMetadata& SlotMeta = HUD->CachedSaveSlots[SaveRows[2].SourceIndex];
-			SaveMgr->SaveGame(SlotMeta.SlotName, SlotMeta.SaveType, SlotMeta.DisplayName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::SaveSlot, SaveRows[2].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleSaveRow3Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && SaveRows.IsValidIndex(3)
-		&& HUD->CachedSaveSlots.IsValidIndex(SaveRows[3].SourceIndex))
+	if (PauseMenuController && SaveRows.IsValidIndex(3)
+		&& SaveRows[3].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FCWSaveSlotMetadata& SlotMeta = HUD->CachedSaveSlots[SaveRows[3].SourceIndex];
-			SaveMgr->SaveGame(SlotMeta.SlotName, SlotMeta.SaveType, SlotMeta.DisplayName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::SaveSlot, SaveRows[3].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleSaveRow4Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && SaveRows.IsValidIndex(4)
-		&& HUD->CachedSaveSlots.IsValidIndex(SaveRows[4].SourceIndex))
+	if (PauseMenuController && SaveRows.IsValidIndex(4)
+		&& SaveRows[4].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FCWSaveSlotMetadata& SlotMeta = HUD->CachedSaveSlots[SaveRows[4].SourceIndex];
-			SaveMgr->SaveGame(SlotMeta.SlotName, SlotMeta.SaveType, SlotMeta.DisplayName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::SaveSlot, SaveRows[4].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadBackClicked()
 {
-	if (ACWHUD* HUD = GetCWHUD())
+	if (PauseMenuController)
 	{
-		HUD->BackToPauseMainMenu();
+		PauseMenuController->Dispatch(ECWPauseMenuAction::BackToMain, 0);
 	}
 }
 void UCWHUDRootWidget::HandleLoadRow0Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(0)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[0].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(0)
+		&& LoadRows[0].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FString SlotName = HUD->CachedSaveSlots[LoadRows[0].SourceIndex].SlotName;
-			HUD->ClosePauseMenu();
-			SaveMgr->LoadGame(SlotName);
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::LoadSlot, LoadRows[0].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadRow1Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(1)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[1].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(1)
+		&& LoadRows[1].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FString SlotName = HUD->CachedSaveSlots[LoadRows[1].SourceIndex].SlotName;
-			HUD->ClosePauseMenu();
-			SaveMgr->LoadGame(SlotName);
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::LoadSlot, LoadRows[1].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadRow2Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(2)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[2].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(2)
+		&& LoadRows[2].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FString SlotName = HUD->CachedSaveSlots[LoadRows[2].SourceIndex].SlotName;
-			HUD->ClosePauseMenu();
-			SaveMgr->LoadGame(SlotName);
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::LoadSlot, LoadRows[2].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadRow3Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(3)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[3].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(3)
+		&& LoadRows[3].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FString SlotName = HUD->CachedSaveSlots[LoadRows[3].SourceIndex].SlotName;
-			HUD->ClosePauseMenu();
-			SaveMgr->LoadGame(SlotName);
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::LoadSlot, LoadRows[3].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadRow4Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(4)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[4].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(4)
+		&& LoadRows[4].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FString SlotName = HUD->CachedSaveSlots[LoadRows[4].SourceIndex].SlotName;
-			HUD->ClosePauseMenu();
-			SaveMgr->LoadGame(SlotName);
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::LoadSlot, LoadRows[4].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadRow5Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(5)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[5].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(5)
+		&& LoadRows[5].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			const FString SlotName = HUD->CachedSaveSlots[LoadRows[5].SourceIndex].SlotName;
-			HUD->ClosePauseMenu();
-			SaveMgr->LoadGame(SlotName);
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::LoadSlot, LoadRows[5].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadDelete0Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(0)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[0].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(0)
+		&& LoadRows[0].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			SaveMgr->DeleteSaveSlot(HUD->CachedSaveSlots[LoadRows[0].SourceIndex].SlotName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::DeleteSlot, LoadRows[0].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadDelete1Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(1)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[1].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(1)
+		&& LoadRows[1].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			SaveMgr->DeleteSaveSlot(HUD->CachedSaveSlots[LoadRows[1].SourceIndex].SlotName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::DeleteSlot, LoadRows[1].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadDelete2Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(2)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[2].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(2)
+		&& LoadRows[2].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			SaveMgr->DeleteSaveSlot(HUD->CachedSaveSlots[LoadRows[2].SourceIndex].SlotName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::DeleteSlot, LoadRows[2].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadDelete3Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(3)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[3].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(3)
+		&& LoadRows[3].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			SaveMgr->DeleteSaveSlot(HUD->CachedSaveSlots[LoadRows[3].SourceIndex].SlotName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::DeleteSlot, LoadRows[3].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadDelete4Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(4)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[4].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(4)
+		&& LoadRows[4].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			SaveMgr->DeleteSaveSlot(HUD->CachedSaveSlots[LoadRows[4].SourceIndex].SlotName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::DeleteSlot, LoadRows[4].SourceIndex);
 	}
 }
 void UCWHUDRootWidget::HandleLoadDelete5Clicked()
 {
-	if (ACWHUD* HUD = GetCWHUD(); HUD && LoadRows.IsValidIndex(5)
-		&& HUD->CachedSaveSlots.IsValidIndex(LoadRows[5].SourceIndex))
+	if (PauseMenuController && LoadRows.IsValidIndex(5)
+		&& LoadRows[5].SourceIndex != INDEX_NONE)
 	{
-		if (UCWSaveManager* SaveMgr = UCWSaveManager::Get(HUD))
-		{
-			SaveMgr->DeleteSaveSlot(HUD->CachedSaveSlots[LoadRows[5].SourceIndex].SlotName);
-			HUD->RefreshSaveSlotList();
-		}
+		PauseMenuController->Dispatch(ECWPauseMenuAction::DeleteSlot, LoadRows[5].SourceIndex);
 	}
 }

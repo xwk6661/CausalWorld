@@ -1,0 +1,278 @@
+// Copyright CausalWorld Project. All Rights Reserved.
+
+#include "UI/CWInventoryWidgetController.h"
+
+#include "CWCharacterSheetModelBuilder.h"
+#include "Character/CWCharacter.h"
+#include "Core/CWGameModeBase.h"
+#include "Core/CWHUD.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Simulation/CWSpecialStatsComponent.h"
+#include "Simulation/CWWorldSimulation.h"
+#include "Simulation/CWWorldState.h"
+#include "UI/CWInventoryWidget.h"
+#include "UI/CWUIKitMap.h"
+
+namespace
+{
+	ECWInventoryRarityTone ToRarityTone(ECWItemRarity Rarity)
+	{
+		switch (Rarity)
+		{
+		case ECWItemRarity::KeyItem:  return ECWInventoryRarityTone::KeyItem;
+		case ECWItemRarity::Rare:     return ECWInventoryRarityTone::Rare;
+		case ECWItemRarity::Uncommon: return ECWInventoryRarityTone::Uncommon;
+		default:                      return ECWInventoryRarityTone::Common;
+		}
+	}
+
+	const TCHAR* CategoryLabel(ECWItemCategory Category)
+	{
+		switch (Category)
+		{
+		case ECWItemCategory::Consumable: return TEXT("药剂与补给");
+		case ECWItemCategory::Document:   return TEXT("文书与密信");
+		case ECWItemCategory::Evidence:   return TEXT("物证与钥匙");
+		default:                          return TEXT("财货与器具");
+		}
+	}
+}
+
+void UCWInventoryWidgetController::Initialize(UCWInventoryWidget* InView)
+{
+	if (bIsEventsBound)
+	{
+		UnbindFromEvents();
+	}
+	View = InView;
+}
+
+void UCWInventoryWidgetController::Activate()
+{
+	BindToEvents();
+	Refresh();
+}
+
+void UCWInventoryWidgetController::Deactivate()
+{
+	UnbindFromEvents();
+}
+
+UCWSpecialStatsComponent* UCWInventoryWidgetController::ResolveStats() const
+{
+	APlayerController* PC = View ? View->GetOwningPlayer() : nullptr;
+	ACWCharacter* Character = PC ? Cast<ACWCharacter>(PC->GetPawn()) : nullptr;
+	return Character ? Character->FindComponentByClass<UCWSpecialStatsComponent>() : nullptr;
+}
+
+ACWHUD* UCWInventoryWidgetController::ResolveHUD() const
+{
+	APlayerController* PC = View ? View->GetOwningPlayer() : nullptr;
+	return PC ? Cast<ACWHUD>(PC->GetHUD()) : nullptr;
+}
+
+void UCWInventoryWidgetController::BindToEvents()
+{
+	if (bIsEventsBound)
+	{
+		return;
+	}
+	if (UCWSpecialStatsComponent* Stats = ResolveStats())
+	{
+		Stats->OnSpecialStatsChanged.AddDynamic(
+			this, &UCWInventoryWidgetController::HandleSpecialStatsChanged);
+		Stats->OnCarryWeightChanged.AddDynamic(
+			this, &UCWInventoryWidgetController::HandleCarryWeightChanged);
+	}
+	BoundWorld = View ? View->GetWorld() : nullptr;
+	if (BoundWorld)
+	{
+		if (ACWGameModeBase* GM = BoundWorld->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (UCWWorldSimulation* Sim = GM->WorldSimulation)
+			{
+				Sim->OnWorldEventEmitted.AddDynamic(
+					this, &UCWInventoryWidgetController::HandleWorldEventEmitted);
+			}
+		}
+	}
+	bIsEventsBound = true;
+}
+
+void UCWInventoryWidgetController::UnbindFromEvents()
+{
+	if (!bIsEventsBound)
+	{
+		return;
+	}
+	if (UCWSpecialStatsComponent* Stats = ResolveStats())
+	{
+		Stats->OnSpecialStatsChanged.RemoveDynamic(
+			this, &UCWInventoryWidgetController::HandleSpecialStatsChanged);
+		Stats->OnCarryWeightChanged.RemoveDynamic(
+			this, &UCWInventoryWidgetController::HandleCarryWeightChanged);
+	}
+	if (BoundWorld)
+	{
+		if (ACWGameModeBase* GM = BoundWorld->GetAuthGameMode<ACWGameModeBase>())
+		{
+			if (UCWWorldSimulation* Sim = GM->WorldSimulation)
+			{
+				Sim->OnWorldEventEmitted.RemoveDynamic(
+					this, &UCWInventoryWidgetController::HandleWorldEventEmitted);
+			}
+		}
+	}
+	BoundWorld = nullptr;
+	bIsEventsBound = false;
+}
+
+void UCWInventoryWidgetController::HandleSpecialStatsChanged()
+{
+	Refresh();
+}
+
+void UCWInventoryWidgetController::HandleCarryWeightChanged(float CurrentWeight, float MaxWeight)
+{
+	(void)CurrentWeight;
+	(void)MaxWeight;
+	Refresh();
+}
+
+void UCWInventoryWidgetController::HandleWorldEventEmitted(const FCWWorldEvent& EmittedEvent)
+{
+	(void)EmittedEvent;
+	Refresh();
+}
+
+void UCWInventoryWidgetController::Refresh()
+{
+	if (!View)
+	{
+		return;
+	}
+	FCWInventoryWidgetViewModel Model;
+	BuildViewModel(Model);
+	View->ApplyViewModel(Model);
+}
+
+void UCWInventoryWidgetController::BuildViewModel(FCWInventoryWidgetViewModel& OutModel) const
+{
+	UCWSpecialStatsComponent* Stats = ResolveStats();
+	UWorld* World = View ? View->GetWorld() : nullptr;
+	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
+	const UCWWorldState* WS = GM ? GM->WorldState : nullptr;
+	const FCWItemStackContainer* Inv = WS
+		? WS->FindContainer(FName(TEXT("Player_Inventory")))
+		: nullptr;
+
+	if (Stats && Inv)
+	{
+		Stats->RecalculateCarryWeight(Inv->Stacks);
+	}
+
+	if (Inv)
+	{
+		OutModel.Items.Reserve(Inv->Stacks.Num());
+		for (int32 StackIndex = 0; StackIndex < Inv->Stacks.Num(); ++StackIndex)
+		{
+			const FCWItemStack& Stack = Inv->Stacks[StackIndex];
+			const FCWItemMetadata Meta = FCWItemUtils::GetItemMetadata(Stack.ItemID);
+			FCWInventoryItemUIData Data;
+			Data.SlotIndex = StackIndex;
+			Data.ItemID = Stack.ItemID;
+			Data.DisplayName = Meta.DisplayName;
+			Data.Count = Stack.Count;
+			Data.UnitWeight = Stack.UnitWeight;
+			Data.TotalWeight = Stack.UnitWeight * static_cast<float>(Stack.Count);
+			Data.UnitValue = Stack.UnitValue;
+			Data.bIsStolen = Stack.bIsStolen;
+			Data.OriginalOwnerID = Stack.OriginalOwnerID;
+			Data.bCanUse = Meta.bUsable;
+			Data.bReadable = Meta.bReadable;
+			Data.bCanDrop = true;
+			Data.CategoryLabel = FText::FromString(CategoryLabel(Meta.Category));
+			Data.RarityTone = ToRarityTone(Meta.Rarity);
+			Data.IconAssetId = CWUIKitMap::ItemIcon(Stack.ItemID);
+			Data.DescriptionText = Stack.bIsStolen
+				? FText::FromString(FString::Printf(
+					TEXT("%s\n【脏物警示】原主：%s"),
+					*Meta.Description.ToString(),
+					*Stack.OriginalOwnerID.ToString()))
+				: Meta.Description;
+			OutModel.Items.Add(Data);
+		}
+	}
+
+	if (Stats)
+	{
+		const int32 BountyAmount = WS
+			? WS->GetBounty(FName(TEXT("Player")))
+			: 0;
+		const int32 CoinsAmount = WS
+			? WS->GetItemCount(
+				FName(TEXT("Player_Inventory")), FName(TEXT("Item_PlayerCoins")))
+			: 0;
+		const bool bKnowsPoison = WS && WS->IsNPCBeliefTrue(
+			FName(TEXT("Player")), FName(TEXT("Belief.Player.PoisonIsAconite")));
+		const bool bExonerated = WS
+			&& WS->IsWorldTruthTrue(FName(TEXT("Truth.Player.Exonerated")));
+		CWCharacterSheetModelBuilder::Fill(
+			Stats, BountyAmount, CoinsAmount, bKnowsPoison, bExonerated, OutModel.CharacterSheet);
+	}
+}
+
+bool UCWInventoryWidgetController::RequestAllocateStat(FName StatName)
+{
+	UCWSpecialStatsComponent* Stats = ResolveStats();
+	const bool bOk = Stats && Stats->AllocateStatPoint(StatName);
+	if (bOk)
+	{
+		Refresh();
+	}
+	return bOk;
+}
+
+bool UCWInventoryWidgetController::RequestAllocateSkill(FName SkillName)
+{
+	UCWSpecialStatsComponent* Stats = ResolveStats();
+	const bool bOk = Stats && Stats->AllocateSkillPoint(SkillName);
+	if (bOk)
+	{
+		Refresh();
+	}
+	return bOk;
+}
+
+bool UCWInventoryWidgetController::RequestDropItem(int32 SlotIndex)
+{
+	ACWHUD* HUD = ResolveHUD();
+	if (!HUD)
+	{
+		return false;
+	}
+	HUD->DropInventoryItem(SlotIndex);
+	Refresh();
+	return true;
+}
+
+bool UCWInventoryWidgetController::RequestUseItem(int32 SlotIndex)
+{
+	ACWHUD* HUD = ResolveHUD();
+	if (!HUD)
+	{
+		return false;
+	}
+	HUD->UseInventoryItem(SlotIndex);
+	Refresh();
+	return true;
+}
+
+void UCWInventoryWidgetController::RequestClose()
+{
+	if (ACWHUD* HUD = ResolveHUD())
+	{
+		HUD->CloseInventory();
+	}
+}

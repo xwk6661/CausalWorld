@@ -31,73 +31,74 @@ void UCWDialogueChoiceWidget::NativeOnInitialized()
 	}
 }
 
-void UCWDialogueChoiceWidget::BindChoiceVisual(
-	int32 InSlotIndex,
-	const FText& InChoiceText,
-	const FLinearColor& BodyColor,
-	const FLinearColor& ButtonTint,
-	bool bShowAccent,
-	const FLinearColor& AccentColor,
-	const FLinearColor& HotkeyBgTint,
-	const FLinearColor& HotkeyTextColor,
-	const FString& TagLabel,
-	const FLinearColor& TagBgColor,
-	const FLinearColor& TagTextColor,
-	float UIScale)
+void UCWDialogueChoiceWidget::ApplyViewModel(const FCWDialogueChoiceViewModel& ViewModel)
 {
-	BoundSlotIndex = InSlotIndex;
-	const float SafeScale = FMath::Clamp(UIScale, 0.5f, 2.5f);
+	BoundSlotIndex = ViewModel.SlotIndex;
+	const float SafeScale = FMath::Clamp(ViewModel.UIScale, 0.5f, 2.5f);
+	SetVisibility(ViewModel.bVisible
+		? ESlateVisibility::Visible
+		: ESlateVisibility::Collapsed);
+	if (!ViewModel.bVisible)
+	{
+		return;
+	}
 
 	if (ChoiceButton)
 	{
-		ChoiceButton->SetBackgroundColor(ButtonTint);
+		ChoiceButton->SetBackgroundColor(ViewModel.ButtonTint);
 	}
 
 	if (ChoiceText)
 	{
-		ChoiceText->SetText(InChoiceText);
-		ChoiceText->SetColorAndOpacity(FSlateColor(BodyColor));
+		ChoiceText->SetText(ViewModel.ChoiceText);
+		ChoiceText->SetColorAndOpacity(FSlateColor(ViewModel.BodyTextColor));
 		CWDialogueChoiceWidgetDetail::ApplyFontSize(ChoiceText, 15.0f * SafeScale);
 	}
 
 	if (AccentBar)
 	{
-		AccentBar->SetVisibility(bShowAccent ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-		if (bShowAccent)
+		AccentBar->SetVisibility(ViewModel.bShowAccent
+			? ESlateVisibility::SelfHitTestInvisible
+			: ESlateVisibility::Collapsed);
+		if (ViewModel.bShowAccent)
 		{
-			AccentBar->SetColorAndOpacity(AccentColor);
+			AccentBar->SetColorAndOpacity(ViewModel.AccentColor);
 		}
 	}
 
 	if (HotkeyBg)
 	{
-		HotkeyBg->SetColorAndOpacity(HotkeyBgTint);
+		HotkeyBg->SetColorAndOpacity(ViewModel.HotkeyBackgroundTint);
 	}
 
 	if (HotkeyText)
 	{
-		HotkeyText->SetText(FText::FromString(FString::FromInt(InSlotIndex + 1)));
-		HotkeyText->SetColorAndOpacity(FSlateColor(HotkeyTextColor));
+		HotkeyText->SetText(FText::FromString(FString::FromInt(ViewModel.SlotIndex + 1)));
+		HotkeyText->SetColorAndOpacity(FSlateColor(ViewModel.HotkeyTextColor));
 		CWDialogueChoiceWidgetDetail::ApplyFontSize(HotkeyText, 14.0f * SafeScale);
 	}
 
 	if (TagPill)
 	{
-		const bool bHasTag = !TagLabel.IsEmpty();
+		const bool bHasTag = !ViewModel.TagText.IsEmpty();
 		TagPill->SetVisibility(bHasTag ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 		if (bHasTag)
 		{
-			TagPill->SetBrushColor(TagBgColor);
+			TagPill->SetBrushColor(ViewModel.TagBackgroundColor);
 			if (TagText)
 			{
-				TagText->SetText(FText::FromString(TagLabel));
-				TagText->SetColorAndOpacity(FSlateColor(TagTextColor));
+				TagText->SetText(ViewModel.TagText);
+				TagText->SetColorAndOpacity(FSlateColor(ViewModel.TagTextColor));
 				CWDialogueChoiceWidgetDetail::ApplyFontSize(TagText, 11.0f * SafeScale);
 			}
 		}
 	}
 
-	BP_OnChoiceVisualUpdated(InSlotIndex, bShowAccent, AccentColor, TagLabel);
+	BP_OnChoiceVisualUpdated(
+		ViewModel.SlotIndex,
+		ViewModel.bShowAccent,
+		ViewModel.AccentColor,
+		ViewModel.TagText.ToString());
 }
 
 void UCWDialogueChoiceWidget::HandleChoiceButtonClicked()

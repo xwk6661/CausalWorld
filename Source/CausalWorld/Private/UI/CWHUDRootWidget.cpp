@@ -23,10 +23,19 @@
 #include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
 #include "UI/CWOverheadBarkWidget.h"
+#include "UI/CWLootingController.h"
+#include "UI/CWPauseMenuController.h"
+#include "UI/CWDocumentController.h"
+#include "UI/CWQuestLogController.h"
+#include "UI/CWInventoryController.h"
+#include "UI/CWDialogueController.h"
+#include "UI/CWHUDCharacterSheetController.h"
+#include "UI/CWHUDStatusController.h"
 UCWHUDRootWidget::UCWHUDRootWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 }
+
 TSharedRef<SWidget> UCWHUDRootWidget::RebuildWidget()
 {
 	EnsureProgrammaticWidgetTree();
@@ -123,6 +132,21 @@ void UCWHUDRootWidget::EnsureProgrammaticWidgetTree()
 	BuildOverheadBarkPool();
 	BuildNotifications();
 	BuildControlsHelp();
+
+	QuestLogController = NewObject<UCWQuestLogController>(this);
+	QuestLogController->Initialize(this);
+	LootingController = NewObject<UCWLootingController>(this);
+	LootingController->Initialize(this);
+	PauseMenuController = NewObject<UCWPauseMenuController>(this);
+	PauseMenuController->Initialize(this);
+	DocumentController = NewObject<UCWDocumentController>(this);
+	DocumentController->Initialize(this);
+	RootInventoryController = NewObject<UCWInventoryController>(this);
+	RootInventoryController->Initialize(nullptr);
+	RootDialogueController = NewObject<UCWDialogueController>(this);
+	RootDialogueController->Initialize(nullptr);
+	CharacterSheetController = NewObject<UCWHUDCharacterSheetController>(this);
+	StatusController = NewObject<UCWHUDStatusController>(this);
 
 	bProgrammaticTreeBuilt = true;
 }

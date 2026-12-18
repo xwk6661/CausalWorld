@@ -17,22 +17,8 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Core/CWGameplayTypes.h"
-#include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
-#include "Character/CWCharacter.h"
-#include "Character/CWNPCCharacter.h"
-#include "Core/CWGameModeBase.h"
-#include "Core/CWHUD.h"
-#include "Engine/World.h"
-#include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "Simulation/CWWorldState.h"
-#include "Simulation/Quest/CWQuestWebSubsystem.h"
-#include "UI/CWUIKitMap.h"
+#include "UI/CWQuestLogViewModel.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 
 using namespace CWHUDRootWidgetInternal;
@@ -168,16 +154,16 @@ void UCWHUDRootWidget::BuildQuestLog()
 	AddToPanel(QuestLogPanel, QuestLogFooter, FAnchors(0.0f, 0.0f, 0.0f, 0.0f),
 		FVector2D(0.0f, 0.0f), FVector2D(30.0f, 500.0f), FVector2D(320.0f, 20.0f));
 }
-void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
-	bool bOpen, bool bUMGActive, float S)
+void UCWHUDRootWidget::RefreshQuestLog(const FCWQuestLogViewModel& ViewModel,
+	float ViewW, float ViewH, float S)
 {
-	if (!HUD || !ModalLayer || !QuestLogScrim || !QuestLogPanel || !QuestLogScroll || !QuestLogList)
+	if (!ModalLayer || !QuestLogScrim || !QuestLogPanel || !QuestLogScroll || !QuestLogList)
 	{
 		return;
 	}
 
 	const bool bWasVisible = bLastQuestLogVisible;
-	const bool bShow = bOpen && bUMGActive;
+	const bool bShow = ViewModel.bVisible;
 	bLastQuestLogVisible = bShow;
 	bLastQuestLogUMGActive = bShow;
 	QuestLogScrim->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
@@ -188,6 +174,11 @@ void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
 		LastQuestLogObjectiveCount = 0;
 		return;
 	}
+
+	QuestLogTitle->SetText(ViewModel.TitleText);
+	QuestLogSubtitle->SetText(ViewModel.SubtitleText);
+	QuestLogEmpty->SetText(ViewModel.EmptyText);
+	QuestLogFooter->SetText(ViewModel.FooterText);
 
 	const float ModalW = FMath::Min(780.0f * S, FMath::Max(320.0f * S, ViewW - 80.0f * S));
 	const float ModalH = FMath::Min(540.0f * S, FMath::Max(260.0f * S, ViewH - 80.0f * S));
@@ -215,33 +206,24 @@ void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
 	SetFontSize(QuestLogFooter, 12.0f * S);
 	SetFontSize(QuestLogEmpty, 13.0f * S);
 
-	UWorld* World = HUD->GetWorld();
-	ACWGameModeBase* GM = World ? World->GetAuthGameMode<ACWGameModeBase>() : nullptr;
-	UCWQuestWebSubsystem* QuestWeb = UCWQuestWebSubsystem::Get(World);
-	TArray<FCWQuestRuntimeState> Quests;
-	if (GM && GM->WorldState && QuestWeb)
-	{
-		Quests = QuestWeb->GetAllQuestsSnapshot(GM->WorldState);
-	}
-
-	FString Signature = FString::Printf(TEXT("%d|%.3f|%.1f|%.1f"), Quests.Num(), S, ModalW, ModalH);
+	FString Signature = FString::Printf(TEXT("%d|%.3f|%.1f|%.1f|%s|%s|%s|%s"),
+		ViewModel.Rows.Num(), S, ModalW, ModalH,
+		*ViewModel.TitleText.ToString(), *ViewModel.SubtitleText.ToString(),
+		*ViewModel.EmptyText.ToString(), *ViewModel.FooterText.ToString());
 	LastQuestLogObjectiveCount = 0;
-	for (const FCWQuestRuntimeState& Q : Quests)
+	for (const FCWQuestLogRowViewModel& Row : ViewModel.Rows)
 	{
-		Signature += FString::Printf(TEXT("|%s:%d:%d"), *Q.QuestID.ToString(),
-			static_cast<int32>(Q.Lifecycle), Q.QuestEpoch);
-		if (QuestWeb)
-		{
-			Signature += TEXT(":") + QuestWeb->GetQuestTitle(Q.QuestID);
-		}
-		for (const FCWQuestObjectiveRecord& Obj : Q.Objectives)
+		Signature += FString::Printf(TEXT("|%s:%s:%s:%s"),
+			*Row.Title.ToString(), *Row.IconAssetId.ToString(),
+			*Row.EpochText.ToString(), *Row.LifecycleText.ToString());
+		for (const FCWQuestLogObjectiveViewModel& Objective : Row.Objectives)
 		{
 			++LastQuestLogObjectiveCount;
-			Signature += FString::Printf(TEXT(":%d:%d:%s"), static_cast<int32>(Obj.State),
-				Obj.bIsDynamic ? 1 : 0, *Obj.LogSummary.ToString());
+			Signature += FString::Printf(TEXT(":%s:%s"),
+				*Objective.Text.ToString(), *Objective.IconAssetId.ToString());
 		}
 	}
-	LastQuestLogQuestCount = Quests.Num();
+	LastQuestLogQuestCount = ViewModel.Rows.Num();
 
 	const bool bNeedsRebuild = Signature != LastQuestLogSignature
 		|| !FMath::IsNearlyEqual(LastQuestLogScale, S, 0.001f)
@@ -251,7 +233,8 @@ void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
 	{
 		QuestLogScroll->ScrollToStart();
 	}
-	QuestLogEmpty->SetVisibility(Quests.Num() == 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	QuestLogEmpty->SetVisibility(ViewModel.bShowEmpty
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
 	if (!bNeedsRebuild)
 	{
@@ -262,47 +245,41 @@ void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
 	for (int32 RowIndex = 0; RowIndex < QuestLogRows.Num(); ++RowIndex)
 	{
 		FQuestLogRowWidgets& Row = QuestLogRows[RowIndex];
-		if (!Quests.IsValidIndex(RowIndex))
+		if (!ViewModel.Rows.IsValidIndex(RowIndex))
 		{
 			Row.ObjectiveCount = 0;
 			Row.RootSize->SetVisibility(ESlateVisibility::Collapsed);
 			continue;
 		}
 
-		const FCWQuestRuntimeState& Q = Quests[RowIndex];
-		const FString Title = QuestWeb ? QuestWeb->GetQuestTitle(Q.QuestID) : Q.QuestID.ToString();
-		const bool bHasIcon = ApplyTextureOrTint(Row.QuestIcon, CWUIKitMap::QuestIcon(Q.QuestID), CWUITheme::GoldTitle);
+		const FCWQuestLogRowViewModel& RowModel = ViewModel.Rows[RowIndex];
+		const FString Title = RowModel.Title.ToString();
+		const bool bHasIcon = ApplyTextureOrTint(Row.QuestIcon, RowModel.IconAssetId, CWUITheme::GoldTitle);
 		Row.QuestIcon->SetVisibility(bHasIcon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
-		const FLinearColor TitleCol = (Q.Lifecycle == ECWQuestLifecycle::Resolved)
-			? CWUITheme::VitalAP
-			: ((Q.Lifecycle == ECWQuestLifecycle::Failed) ? CWUITheme::VitalDanger : CWUITheme::GoldTitle);
 		const FString TitleLine = bHasIcon ? Title : FString::Printf(TEXT("◆ %s"), *Title);
 		Row.Title->SetText(FText::FromString(TitleLine));
-		SetTextColor(Row.Title, TitleCol);
+		SetTextColor(Row.Title, RowModel.TitleColor);
 		SetFontSize(Row.Title, 16.0f * S);
 
 		const float TitleX = (bHasIcon ? 36.0f : 12.0f) * S;
 		SetSlotPosSize(Row.Title, FVector2D(TitleX, 7.0f * S),
 			FVector2D(FMath::Max(80.0f * S, CardW - TitleX - 100.0f * S), 24.0f * S));
 
-		Row.Epoch->SetText(FText::FromString(FString::Printf(TEXT("Epoch %d"), Q.QuestEpoch)));
+		Row.Epoch->SetText(RowModel.EpochText);
 		SetTextColor(Row.Epoch, CWUITheme::TextMuted);
 		SetFontSize(Row.Epoch, 11.0f * S);
 		const float EpochX = FMath::Min(TitleX + EstimateTextWidth(TitleLine, 16.0f * S) + 10.0f * S,
 			FMath::Max(TitleX, CardW - 120.0f * S));
 		SetSlotPosSize(Row.Epoch, FVector2D(EpochX, 11.0f * S), FVector2D(110.0f * S, 18.0f * S));
 
-		const FLinearColor PillCol = (Q.Lifecycle == ECWQuestLifecycle::Resolved)
-			? CWUITheme::VitalAP
-			: ((Q.Lifecycle == ECWQuestLifecycle::Failed) ? CWUITheme::VitalDanger : CWUITheme::CyanAccent);
 		Row.Pill->SetBrushColor(CWUITheme::ObsidianPanelBg);
 		Row.Pill->SetPadding(FMargin(8.0f * S, 2.0f * S));
-		Row.PillText->SetText(FText::FromString(FormatLifecycleBadge(static_cast<uint8>(Q.Lifecycle))));
-		SetTextColor(Row.PillText, PillCol);
+		Row.PillText->SetText(RowModel.LifecycleText);
+		SetTextColor(Row.PillText, RowModel.LifecycleColor);
 		SetFontSize(Row.PillText, 11.0f * S);
 
-		const int32 ObjCount = FMath::Min(Q.Objectives.Num(), Row.Objectives.Num());
+		const int32 ObjCount = FMath::Min(RowModel.Objectives.Num(), Row.Objectives.Num());
 		Row.ObjectiveCount = ObjCount;
 		Row.RootSize->SetHeightOverride(34.0f * S + ObjCount * 21.0f * S + 6.0f * S);
 		if (UVerticalBoxSlot* RowSlot = Cast<UVerticalBoxSlot>(Row.RootSize->Slot))
@@ -313,31 +290,16 @@ void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
 		for (int32 ObjIndex = 0; ObjIndex < Row.Objectives.Num(); ++ObjIndex)
 		{
 			FQuestLogObjectiveWidgets& ObjWidgets = Row.Objectives[ObjIndex];
-			if (!Q.Objectives.IsValidIndex(ObjIndex))
+			if (!RowModel.Objectives.IsValidIndex(ObjIndex))
 			{
 				ObjWidgets.Icon->SetVisibility(ESlateVisibility::Collapsed);
 				ObjWidgets.Text->SetVisibility(ESlateVisibility::Collapsed);
 				continue;
 			}
 
-			const FCWQuestObjectiveRecord& Objective = Q.Objectives[ObjIndex];
-			const FLinearColor StateCol = (Objective.State == ECWQuestObjectiveState::Completed)
-				? CWUITheme::VitalAP
-				: ((Objective.State == ECWQuestObjectiveState::Invalidated)
-					? CWUITheme::VitalDanger
-					: CWUITheme::TextPrimary);
-
-			FName BadgeId(TEXT("UI_QuestObj_Active"));
-			if (Objective.State == ECWQuestObjectiveState::Completed)
-			{
-				BadgeId = FName(TEXT("UI_QuestObj_Completed"));
-			}
-			else if (Objective.State == ECWQuestObjectiveState::Invalidated)
-			{
-				BadgeId = FName(TEXT("UI_QuestObj_Invalidated"));
-			}
-
-			const bool bObjIcon = ApplyTextureOrTint(ObjWidgets.Icon, BadgeId, StateCol);
+			const FCWQuestLogObjectiveViewModel& Objective = RowModel.Objectives[ObjIndex];
+			const bool bObjIcon = ApplyTextureOrTint(
+				ObjWidgets.Icon, Objective.IconAssetId, Objective.TextColor);
 			ObjWidgets.Icon->SetVisibility(bObjIcon ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 
 			const float ObjY = (34.0f + ObjIndex * 21.0f) * S;
@@ -345,12 +307,9 @@ void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
 			SetSlotPosSize(ObjWidgets.Icon, FVector2D(24.0f * S, ObjY + 1.0f * S), FVector2D(15.0f * S, 15.0f * S));
 			SetSlotPosSize(ObjWidgets.Text, FVector2D(ObjX, ObjY),
 				FVector2D(FMath::Max(80.0f * S, CardW - ObjX - 12.0f * S), 18.0f * S));
-			ObjWidgets.Text->SetText(FText::FromString(FString::Printf(TEXT("%s %s%s"),
-				*FormatObjectiveStateBadge(static_cast<uint8>(Objective.State)),
-				Objective.bIsDynamic ? TEXT("[★动态] ") : TEXT(""),
-				*Objective.LogSummary.ToString())));
+			ObjWidgets.Text->SetText(Objective.Text);
 			ObjWidgets.Text->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
-			SetTextColor(ObjWidgets.Text, StateCol);
+			SetTextColor(ObjWidgets.Text, Objective.TextColor);
 			SetFontSize(ObjWidgets.Text, 12.0f * S);
 			ObjWidgets.Text->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		}
@@ -358,7 +317,7 @@ void UCWHUDRootWidget::RefreshQuestLog(ACWHUD* HUD, float ViewW, float ViewH,
 		Row.RootSize->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	}
 
-	for (int32 RowIndex = Quests.Num(); RowIndex < QuestLogRows.Num(); ++RowIndex)
+	for (int32 RowIndex = ViewModel.Rows.Num(); RowIndex < QuestLogRows.Num(); ++RowIndex)
 	{
 		QuestLogRows[RowIndex].RootSize->SetVisibility(ESlateVisibility::Collapsed);
 	}

@@ -22,35 +22,27 @@ namespace CWOverheadBarkWidgetDetail
 	}
 }
 
-void UCWOverheadBarkWidget::ApplyBarkData(
-	const FString& SpeakerName,
-	const FString& Message,
-	const FLinearColor& AccentColor,
-	float Alpha,
-	float UIScale,
-	float MaxWidth)
+void UCWOverheadBarkWidget::ApplyViewModel(const FCWBarkViewModel& ViewModel)
 {
-	const float SafeScale = FMath::Clamp(UIScale, 0.5f, 2.5f);
-	const FText SpeakerFText = FText::FromString(SpeakerName);
-	const FText MessageFText = FText::FromString(Message);
+	const float SafeScale = FMath::Clamp(ViewModel.UIScale, 0.5f, 2.5f);
 
 	if (SpeakerText)
 	{
-		SpeakerText->SetText(SpeakerFText);
-		SpeakerText->SetColorAndOpacity(FSlateColor(AccentColor));
+		SpeakerText->SetText(ViewModel.Speaker);
+		SpeakerText->SetColorAndOpacity(FSlateColor(ViewModel.AccentColor));
 		CWOverheadBarkWidgetDetail::ApplyFontSize(SpeakerText, 11.0f * SafeScale);
 	}
 
 	if (BodyText)
 	{
-		BodyText->SetText(MessageFText);
+		BodyText->SetText(ViewModel.Message);
 		BodyText->SetColorAndOpacity(FSlateColor(CWUITheme::TextPrimary));
 		CWOverheadBarkWidgetDetail::ApplyFontSize(BodyText, 13.0f * SafeScale);
 	}
 
 	if (ContentSizeBox)
 	{
-		ContentSizeBox->SetMaxDesiredWidth(FMath::Max(160.0f, MaxWidth));
+		ContentSizeBox->SetMaxDesiredWidth(FMath::Max(160.0f, ViewModel.MaxWidth));
 	}
 
 	if (StripSizeBox)
@@ -60,15 +52,15 @@ void UCWOverheadBarkWidget::ApplyBarkData(
 
 	if (AccentStrip)
 	{
-		AccentStrip->SetColorAndOpacity(AccentColor);
+		AccentStrip->SetColorAndOpacity(ViewModel.AccentColor);
 	}
 
 	if (TailGlyph)
 	{
-		TailGlyph->SetColorAndOpacity(FSlateColor(AccentColor));
+		TailGlyph->SetColorAndOpacity(FSlateColor(ViewModel.AccentColor));
 		CWOverheadBarkWidgetDetail::ApplyFontSize(TailGlyph, 11.0f * SafeScale);
 	}
 
-	SetRenderOpacity(FMath::Clamp(Alpha, 0.0f, 1.0f));
-	BP_OnBarkUpdated(SpeakerFText, MessageFText, AccentColor);
+	SetRenderOpacity(FMath::Clamp(ViewModel.Opacity, 0.0f, 1.0f));
+	BP_OnBarkUpdated(ViewModel.Speaker, ViewModel.Message, ViewModel.AccentColor);
 }
