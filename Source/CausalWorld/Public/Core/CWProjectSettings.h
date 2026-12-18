@@ -19,6 +19,10 @@ class UCWDialogueWidget;
 class UCWOverheadBarkWidget;
 class UCWInventoryScreenWidget;
 class UCWDocumentReaderWidget;
+class UCWQuestLogWidget;
+class UCWPauseMenuWidget;
+class UCWLootingWidget;
+class UCWCharacterSheetPanelWidget;
 class UCWCausalTelemetryWidget;
 class UCWInputConfigDataAsset;
 class UCWInteractableVisualDataAsset;
@@ -234,6 +238,22 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "UI|UMG")
 	TSoftClassPtr<UCWCausalTelemetryWidget> CausalTelemetryWidgetClass;
 
+	/** @brief 任务日志蓝图子类（建议 WBP_CWQuestLog，继承 UCWQuestLogWidget）；留空时回退程序化日志 */
+	UPROPERTY(Config, EditAnywhere, Category = "UI", meta = (DisplayName = "任务日志蓝图类"))
+	TSoftClassPtr<UCWQuestLogWidget> QuestLogWidgetClass;
+
+	/** @brief 暂停菜单蓝图子类（建议 WBP_CWPauseMenu，继承 UCWPauseMenuWidget）；留空时回退程序化暂停菜单 */
+	UPROPERTY(Config, EditAnywhere, Category = "UI", meta = (DisplayName = "暂停菜单蓝图类"))
+	TSoftClassPtr<UCWPauseMenuWidget> PauseMenuWidgetClass;
+
+	/** @brief 搜刮/扒窃蓝图子类（建议 WBP_CWLooting，继承 UCWLootingWidget）；留空时回退程序化面板 */
+	UPROPERTY(Config, EditAnywhere, Category = "UI", meta = (DisplayName = "搜刮与扒窃蓝图类"))
+	TSoftClassPtr<UCWLootingWidget> LootingWidgetClass;
+
+	/** @brief 角色档案蓝图子类（建议 WBP_CWCharacterSheet，继承 UCWCharacterSheetPanelWidget）；留空时回退程序化档案 */
+	UPROPERTY(Config, EditAnywhere, Category = "UI", meta = (DisplayName = "角色档案蓝图类"))
+	TSoftClassPtr<UCWCharacterSheetPanelWidget> CharacterSheetWidgetClass;
+
 	/** @brief Enhanced Input 灰度开关（Phase 4：0=旧式输入绑定，1=IMC/IA 资产驱动） */
 	UPROPERTY(config, EditAnywhere, Category = "Switches|Runtime")
 	bool bUseEnhancedInput = false;
@@ -269,6 +289,18 @@ public:
 
 	/** @brief 解析实时因果遥测诊断面板 WBP 蓝图子类（未配置或加载失败返回 nullptr，调用方回退程序化诊断树） */
 	TSubclassOf<UCWCausalTelemetryWidget> ResolveCausalTelemetryWidgetClass() const;
+
+	/** @brief 解析任务日志 WBP 类；未配置时返回空，由 CWHUDRootWidget 回退程序化树 */
+	TSubclassOf<UCWQuestLogWidget> ResolveQuestLogWidgetClass() const;
+
+	/** @brief 解析暂停菜单 WBP 类；未配置时返回空，由 CWHUDRootWidget 回退程序化树 */
+	TSubclassOf<UCWPauseMenuWidget> ResolvePauseMenuWidgetClass() const;
+
+	/** @brief 解析搜刮/扒窃 WBP 类；未配置时返回空，由 CWHUDRootWidget 回退程序化树 */
+	TSubclassOf<UCWLootingWidget> ResolveLootingWidgetClass() const;
+
+	/** @brief 解析角色档案 WBP 类；未配置时返回空，由 CWHUDRootWidget 回退程序化树 */
+	TSubclassOf<UCWCharacterSheetPanelWidget> ResolveCharacterSheetWidgetClass() const;
 
 	/** @brief 解析 Enhanced Input 映射配置资产（未配置或加载失败返回 nullptr，调用方回退旧版输入） */
 	const UCWInputConfigDataAsset* ResolveInputConfig() const;

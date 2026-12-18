@@ -18,12 +18,35 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
 #include "UI/CWUITheme.h"
+#include "Core/CWProjectSettings.h"
 #include "UI/CWQuestLogViewModel.h"
+#include "UI/CWQuestLogWidget.h"
 #include "UI/CWHUDRootWidgetInternal.h"
 
 using namespace CWHUDRootWidgetInternal;
 void UCWHUDRootWidget::BuildQuestLog()
 {
+	UCWQuestLogWidget* QuestWidget = nullptr;
+	if (const UCWProjectSettings* Settings = UCWProjectSettings::Get())
+	{
+		if (const TSubclassOf<UCWQuestLogWidget> QuestClass = Settings->ResolveQuestLogWidgetClass())
+		{
+			QuestWidget = CreateWidget<UCWQuestLogWidget>(this, QuestClass);
+		}
+	}
+	if (QuestWidget)
+	{
+		QuestWidget->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* QuestSlot = ModalLayer ? ModalLayer->AddChildToCanvas(QuestWidget) : nullptr)
+		{
+			QuestSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+			QuestSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+			QuestSlot->SetOffsets(FMargin(0.0f));
+			CustomQuestLogWidget = QuestWidget;
+			return;
+		}
+	}
+
 	auto AddFill = [this](UCanvasPanel* Parent, UWidget* Child)
 	{
 		if (!Parent || !Child)
@@ -157,6 +180,20 @@ void UCWHUDRootWidget::BuildQuestLog()
 void UCWHUDRootWidget::RefreshQuestLog(const FCWQuestLogViewModel& ViewModel,
 	float ViewW, float ViewH, float S)
 {
+	if (CustomQuestLogWidget)
+	{
+		bLastQuestLogVisible = ViewModel.bVisible;
+		bLastQuestLogUMGActive = ViewModel.bVisible;
+		LastQuestLogQuestCount = ViewModel.Rows.Num();
+		LastQuestLogObjectiveCount = 0;
+		for (const FCWQuestLogRowViewModel& Row : ViewModel.Rows)
+		{
+			LastQuestLogObjectiveCount += Row.Objectives.Num();
+		}
+		CustomQuestLogWidget->ApplyViewModel(ViewModel);
+		return;
+	}
+
 	if (!ModalLayer || !QuestLogScrim || !QuestLogPanel || !QuestLogScroll || !QuestLogList)
 	{
 		return;

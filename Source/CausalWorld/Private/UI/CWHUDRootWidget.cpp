@@ -440,6 +440,20 @@ void UCWHUDRootWidget::DumpProbeJson(const TSharedRef<FJsonObject>& Out) const
 	Out->SetStringField(TEXT("dialogue_subtitle"), LastDialogueSubtitle);
 	Out->SetStringField(TEXT("dialogue_body_preview"), LastDialogueBodyPreview);
 	Out->SetBoolField(TEXT("dialogue_wbp_active"), CustomDialogueWidget != nullptr);
+	Out->SetBoolField(TEXT("inventory_wbp_active"), CustomInventoryScreenWidget != nullptr);
+	Out->SetBoolField(TEXT("document_wbp_active"), CustomDocumentReaderWidget != nullptr);
+	Out->SetBoolField(TEXT("quest_log_wbp_active"), CustomQuestLogWidget != nullptr);
+	Out->SetBoolField(TEXT("pause_menu_wbp_active"), CustomPauseMenuWidget != nullptr);
+	Out->SetBoolField(TEXT("looting_wbp_active"), CustomLootingWidget != nullptr);
+	Out->SetBoolField(TEXT("character_sheet_wbp_active"), CustomCharacterSheetWidget != nullptr);
+	Out->SetBoolField(TEXT("all_modal_wbp_active"),
+		CustomDialogueWidget != nullptr
+		&& CustomInventoryScreenWidget != nullptr
+		&& CustomDocumentReaderWidget != nullptr
+		&& CustomQuestLogWidget != nullptr
+		&& CustomPauseMenuWidget != nullptr
+		&& CustomLootingWidget != nullptr
+		&& CustomCharacterSheetWidget != nullptr);
 	Out->SetNumberField(TEXT("overhead_bark_wbp_count"), CustomOverheadBarkWidgets.Num());
 	int32 VisibleOverheadBarkCount = 0;
 	for (const TObjectPtr<UCWOverheadBarkWidget>& BarkWidget : CustomOverheadBarkWidgets)

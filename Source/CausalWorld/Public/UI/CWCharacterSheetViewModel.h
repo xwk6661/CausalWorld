@@ -3,6 +3,15 @@
 #include "CoreMinimal.h"
 #include "CWCharacterSheetViewModel.generated.h"
 
+UENUM(BlueprintType)
+enum class ECWCharacterSheetPanelAction : uint8
+{
+	Close,
+	SwitchToInventory,
+	AllocateStat,
+	AllocateSkill
+};
+
 USTRUCT(BlueprintType)
 struct FCWAttributeUIData
 {

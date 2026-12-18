@@ -6,6 +6,9 @@
 #include "UObject/ObjectMacros.h"
 #include "Blueprint/UserWidget.h"
 #include "UI/CWDocumentViewModel.h"
+#include "UI/CWPauseMenuViewModel.h"
+#include "UI/CWLootingViewModel.h"
+#include "UI/CWCharacterSheetViewModel.h"
 #include "UI/CWUserWidget.h"
 #include "CWHUDRootWidget.generated.h"
 
@@ -27,6 +30,10 @@ class UCWInventoryController;
 class UCWInventoryScreenWidget;
 class UCWDocumentController;
 class UCWDocumentReaderWidget;
+class UCWQuestLogWidget;
+class UCWPauseMenuWidget;
+class UCWLootingWidget;
+class UCWCharacterSheetPanelWidget;
 class UCWDialogueController;
 class UCWDialogueWidget;
 class UCWHUDCharacterSheetController;
@@ -482,6 +489,15 @@ private:
 	UFUNCTION()
 	void HandleDocumentReaderAction(ECWDocumentAction Action);
 
+	UFUNCTION()
+	void HandlePauseMenuWidgetAction(ECWPauseMenuAction Action, int32 Value);
+
+	UFUNCTION()
+	void HandleLootingWidgetAction(ECWLootingAction Action, int32 Value);
+
+	UFUNCTION()
+	void HandleCharacterSheetPanelAction(ECWCharacterSheetPanelAction Action, FName TargetName);
+
 	// ---- 角色档案 UMG 交互 ----
 	UFUNCTION()
 	void HandleCharacterSheetCloseClicked();
@@ -607,6 +623,18 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCWDocumentReaderWidget> CustomDocumentReaderWidget = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWQuestLogWidget> CustomQuestLogWidget = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWPauseMenuWidget> CustomPauseMenuWidget = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWLootingWidget> CustomLootingWidget = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCWCharacterSheetPanelWidget> CustomCharacterSheetWidget = nullptr;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCWDialogueWidget> CustomDialogueWidget = nullptr;

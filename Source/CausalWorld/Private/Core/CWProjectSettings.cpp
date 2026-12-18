@@ -9,6 +9,10 @@
 #include "UI/CWOverheadBarkWidget.h"
 #include "UI/CWInventoryScreenWidget.h"
 #include "UI/CWDocumentReaderWidget.h"
+#include "UI/CWQuestLogWidget.h"
+#include "UI/CWPauseMenuWidget.h"
+#include "UI/CWLootingWidget.h"
+#include "UI/CWCharacterSheetPanelWidget.h"
 #include "UI/CWCausalTelemetryWidget.h"
 #include "Character/CWInputConfigDataAsset.h"
 #include "Interaction/CWInteractableVisualDataAsset.h"
@@ -395,6 +399,78 @@ TSubclassOf<UCWCausalTelemetryWidget> UCWProjectSettings::ResolveCausalTelemetry
 	}
 	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] CausalTelemetryWidgetClass=%s 加载失败或非 UCWCausalTelemetryWidget 子类，回退程序化诊断树。"),
 		*CausalTelemetryWidgetClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWQuestLogWidget> UCWProjectSettings::ResolveQuestLogWidgetClass() const
+{
+	if (QuestLogWidgetClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = QuestLogWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWQuestLogWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] QuestLogWidgetClass=%s 加载失败或非 UCWQuestLogWidget 子类，回退程序化任务日志。"),
+		*QuestLogWidgetClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWPauseMenuWidget> UCWProjectSettings::ResolvePauseMenuWidgetClass() const
+{
+	if (PauseMenuWidgetClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = PauseMenuWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWPauseMenuWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] PauseMenuWidgetClass=%s 加载失败或非 UCWPauseMenuWidget 子类，回退程序化暂停菜单。"),
+		*PauseMenuWidgetClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWLootingWidget> UCWProjectSettings::ResolveLootingWidgetClass() const
+{
+	if (LootingWidgetClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = LootingWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWLootingWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] LootingWidgetClass=%s 加载失败或非 UCWLootingWidget 子类，回退程序化搜刮面板。"),
+		*LootingWidgetClass.ToString());
+	return nullptr;
+}
+
+TSubclassOf<UCWCharacterSheetPanelWidget> UCWProjectSettings::ResolveCharacterSheetWidgetClass() const
+{
+	if (CharacterSheetWidgetClass.IsNull())
+	{
+		return nullptr;
+	}
+	if (UClass* Loaded = CharacterSheetWidgetClass.LoadSynchronous())
+	{
+		if (Loaded->IsChildOf(UCWCharacterSheetPanelWidget::StaticClass()))
+		{
+			return Loaded;
+		}
+	}
+	UE_LOG(LogCW, Warning, TEXT("[CWProjectSettings] CharacterSheetWidgetClass=%s 加载失败或非 UCWCharacterSheetPanelWidget 子类，回退程序化角色档案。"),
+		*CharacterSheetWidgetClass.ToString());
 	return nullptr;
 }
 
