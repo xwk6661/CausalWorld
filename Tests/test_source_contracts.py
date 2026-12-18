@@ -51,13 +51,13 @@ def enum_values(path: str, enum_name: str) -> set[str]:
 
 def test_predicate_ops_match_cpp() -> None:
     assert contracts.PREDICATE_OPS == enum_values(
-        "Source/CausalWorld/Public/Core/CWGameplayTypes.h", "ECWPredicateOp"
+        "Source/CausalWorld/Public/Core/Types/CWQuestAndMemoryTypes.h", "ECWPredicateOp"
     )
 
 
 def test_quest_actions_match_cpp() -> None:
     assert contracts.QUEST_ACTIONS == enum_values(
-        "Source/CausalWorld/Public/Core/CWGameplayTypes.h", "ECWQuestMutationActionType"
+        "Source/CausalWorld/Public/Core/Types/CWQuestAndMemoryTypes.h", "ECWQuestMutationActionType"
     )
 
 
@@ -90,7 +90,7 @@ def test_zone_flags_match_cpp_whitelist() -> None:
 
 def test_jump_policies_match_cpp() -> None:
     assert contracts.JUMP_POLICIES == enum_values(
-        "Source/CausalWorld/Public/Core/CWGameplayTypes.h", "ECWJumpablePolicy"
+        "Source/CausalWorld/Public/Core/Types/CWCoreGameplayTypes.h", "ECWJumpablePolicy"
     )
 
 
