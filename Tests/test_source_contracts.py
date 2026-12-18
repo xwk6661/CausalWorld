@@ -855,3 +855,21 @@ def test_mcp_wbp_cutover_manifest_and_probe_telemetry() -> None:
         hdr = source(panel["cpp_header"])
         for item in panel["required_bind_widgets"]:
             assert item["name"] in hdr, f"{panel['cpp_header']} missing {item['name']}"
+
+
+def test_audit_ui_wbp_cutover_verify_probe_accepts_utf16_json(tmp_path) -> None:
+    import json
+    from Scripts.audit import audit_ui_wbp_cutover as auditor
+
+    manifest = json.loads(
+        (ROOT / "Scripts" / "ui" / "wbp_cutover_manifest.json").read_text(encoding="utf-8")
+    )
+    probe = {
+        panel["probe_wbp_flag"]: True
+        for panel in manifest["panels"]
+        if panel.get("probe_wbp_flag")
+    }
+    probe["all_modal_wbp_active"] = True
+    probe_path = tmp_path / "umg_wbp_cutover_audit.json"
+    probe_path.write_bytes(json.dumps(probe, indent=1).encode("utf-16"))
+    assert auditor.verify_probe_json(probe_path, manifest["panels"]) == 0

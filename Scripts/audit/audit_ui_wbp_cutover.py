@@ -31,11 +31,20 @@ def check_uasset_bindings(uasset_path: Path, required_names: list[str]) -> list[
     return missing
 
 
+def read_probe_json_text(probe_path: Path) -> str:
+    raw = probe_path.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig")
+    return raw.decode("utf-8")
+
+
 def verify_probe_json(probe_path: Path, panels: list[dict]) -> int:
     if not probe_path.exists():
         print(f"[FAIL] Probe JSON not found: {probe_path}")
         return 1
-    data = json.loads(probe_path.read_text(encoding="utf-8"))
+    data = json.loads(read_probe_json_text(probe_path))
     failures = []
     for panel in panels:
         flag = panel.get("probe_wbp_flag")
