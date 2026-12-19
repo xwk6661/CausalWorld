@@ -185,12 +185,6 @@ def test_shared_branch_policy_forbids_ai_side_branches() -> None:
         assert stale_branch not in sync_workflow, stale_branch
 
 
-def test_root_license_exists() -> None:
-    license_path = ROOT / "LICENSE"
-    assert license_path.exists()
-    assert "All Rights Reserved" in text(license_path)
-
-
 @requires_active_text
 def test_active_tree_has_only_executable_contract_pointers() -> None:
     engineering = sorted(

@@ -43,7 +43,6 @@ CODE_PATHS = [
     "Tests",
     "CausalWorld.uproject",
     "pytest.ini",
-    "LICENSE",
     "requirements-test.txt",
     "Run_BlackRiver_Trade.bat",
 ]
