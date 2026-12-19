@@ -229,3 +229,29 @@ def test_removed_markdown_archive_matches_manifest() -> None:
             snapshots += 1
     assert exact == 29
     assert snapshots == 12
+
+
+def test_blackriver_benchmark_and_probe_contracts() -> None:
+    bench = text(ROOT / "Scripts" / "launch" / "Run_BlackRiver_Benchmark.bat")
+    assert "-aiwbench" in bench
+    assert "-aiwscenario=blackriver_trade" in bench
+    assert "Regression_Summary_BlackRiver.json" in bench
+
+    runner = text(ROOT / "Source" / "CausalWorld" / "Private" / "Core" / "CWBenchmarkRunner.cpp")
+    assert 'TEXT("blackriver_trade")' in runner
+    assert "Regression_Summary_BlackRiver.json" in runner
+
+    suite = text(
+        ROOT / "Source" / "CausalWorld" / "Private" / "Core" / "Benchmark" / "CWBenchmarkBlackRiverSuite.cpp"
+    )
+    assert suite.count("OutReport.RunCase(") == 6
+    assert "Truth.Herbs.Destroyed" in suite
+
+    probe = text(
+        ROOT / "Source" / "CausalWorld" / "Private" / "Core" / "Scene" / "CWVisualProbeSubsystem.cpp"
+    )
+    assert "RequestScreenshot(Label, bShowUI, false)" in probe
+    for suffix in ("08_Dialogue_UI", "09_Inventory_UI", "10_CharacterSheet_UI", "11_PauseMenu_UI"):
+        assert f'Snapshot(TEXT("{suffix}"), true)' in probe
+    assert "Probe_BlackRiver_Summary.json" in probe
+    assert "FallenNPCs" in probe

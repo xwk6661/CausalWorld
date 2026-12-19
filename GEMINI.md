@@ -14,6 +14,8 @@ python Scripts/audit/audit_scene_assets.py --strict
 python -m pytest -c Scripts/pytest.ini -q Tests
 ```
 
+本地 UE 无头回归与视觉探针入口（`Scripts/launch/Run_BlackRiver_Benchmark.bat`、`Scripts/launch/Run_BlackRiver_Probe.bat` 及产物路径）见 `README.md` 的「自动化测试与探针」；云端沙箱只执行上面的只读检查，不运行 UE。
+
 ## 安全与协作红线
 
 1. 云端/Linux 环境下严禁修改或生成 `*.uasset` / `*.umap` 等 Unreal 二进制资产。

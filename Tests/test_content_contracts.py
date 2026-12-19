@@ -351,3 +351,25 @@ def test_blackriver_validator_rejects_broken_cross_refs() -> None:
     assert not report.ok
     assert any("ContentPack.DialogueRules[0].SpeakerID" in err for err in report.errors)
     assert any("ContentPack.QuestFrames[0].WatchedFacts[" in err for err in report.errors)
+
+
+def test_blackriver_validator_rejects_unknown_item_references() -> None:
+    pack = json.loads(
+        (ROOT / "Content" / "Data" / "ContentPacks" / "BlackRiverTrade.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    broken = copy.deepcopy(pack)
+    for rule in broken["InteractionRules"]:
+        for effect in rule["Effects"]:
+            if effect.get("EffectType") == "AddItem":
+                effect["TargetID"] = "Item_NonExistentGhost"
+    report = contracts.validate_content_pack(broken)
+    assert not report.ok
+    assert any("InteractionRules" in err and "unknown item" in err for err in report.errors)
+
+    broken_quest = copy.deepcopy(pack)
+    broken_quest["QuestFrames"][0]["KeyItemTags"] = ["Item_NonExistentGhost"]
+    quest_report = contracts.validate_content_pack(broken_quest)
+    assert not quest_report.ok
+    assert any("KeyItemTags" in err and "unknown item" in err for err in quest_report.errors)

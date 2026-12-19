@@ -1,6 +1,6 @@
 # Agent Context Audit
 
-> 2026-12-19 注：本仓库是私有工程（非开源项目，GitHub 仅用于让 Gemini 网页版访问并协助完成任务），根目录已精简：测试配置迁至 `Scripts/pytest.ini` 与 `Scripts/requirements-test.txt`，原根目录 `docs_audit_inventory.csv` 迁至 `docs/agent_context_inventory.csv`，不再保留 `LICENSE`。以下字节数与文件计数为 2026-12-16 审计时点快照。
+> 2026-12-19 注：本仓库是私有工程（非开源项目，GitHub 仅用于让 Gemini 网页版访问并协助完成任务），根目录已精简：测试配置迁至 `Scripts/pytest.ini` 与 `Scripts/requirements-test.txt`，原根目录 `docs_audit_inventory.csv` 迁至 `docs/agent_context_inventory.csv`，不再保留 `LICENSE`。同日已加入黑河商路数据契约测试、`blackriver_trade` 无头基准套件与 11 机位探针（含 UI 截图与 NPC 健康检查），并对 `bShowUI`/对话机位切换做了回归锁定。以下字节数与文件计数为 2026-12-16 审计时点快照。
 
 Date: 2026-12-16. Scope: root agent instructions, repository Markdown under `docs/A_*`,
 `docs/B_*`, `docs/UI_Overhaul_v3`, and `.workbuddy/memory`. There are no repository `SKILL.md`

@@ -16,6 +16,12 @@ python -m pytest -c Scripts/pytest.ini -q Tests
 
 `Scripts/ci.ps1` and `.github/workflows/validate.yml` run this executable contract suite; pytest and test dependencies are configured under `Scripts/`.
 
+## 自动化测试与探针
+
+- `Tests/test_content_contracts.py` 锁定黑河商路数据契约（12 NPC / 10 道具 / 5 区域 / 4 主线 / 80 银币 / 6 个初始真相开关、三条买卖规则、对话覆盖）；`Scripts/audit/validate_content_packs.py` 交叉校验说话人、任务物品、`WatchedFacts` 与效果道具引用。
+- `Scripts/launch/Run_BlackRiver_Benchmark.bat`：无头执行 `blackriver_trade` 六组用例，输出 `Saved/CausalWorld/Regression_Summary_BlackRiver.json`。
+- `Scripts/launch/Run_BlackRiver_Probe.bat`：抓取 11 机位截图（01–07 场景、08–11 UI），写出 `Saved/CausalWorld/Probe_BlackRiver_Summary.json`，并校验 12 名 NPC 无缺位、无掉出地面。
+
 ## Content 与导入规范（强制）
 
 顶层按「资产性质」统一为 6 个目录（`Scripts/audit/audit_content_policy.py` 强制校验）：
