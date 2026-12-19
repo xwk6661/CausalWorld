@@ -1,17 +1,20 @@
 # TheCovertWeb
 
+> 本仓库是私有工程，不是开源项目；托管到 GitHub 仅用于让 Gemini 网页版能够访问仓库并协助完成任务，无须按开源项目的标准来规范。
+
 Unreal Engine 5.9 C++ single-player prototype（仓库/项目对外名 **TheCovertWeb**；内部 Unreal 工程文件与 C++ 模块名仍为 `CausalWorld`，改名会改动全部资产路径与 API 宏，故保留）。Use `Run_BlackRiver_Trade.bat` as the primary playable entry point; additional scene launchers, visual probes, and headless benchmarks live under `Scripts/launch/`.
 
 ## Validate
 
 ```powershell
+python -m pip install -r Scripts/requirements-test.txt
 python Scripts/audit/audit_content_policy.py
 python Scripts/audit/validate_content_packs.py
 python Scripts/audit/audit_scene_assets.py --strict
 python -m pytest -c Scripts/pytest.ini -q Tests
 ```
 
-`Scripts/ci.ps1` and `.github/workflows/validate.yml` run this executable contract suite.
+`Scripts/ci.ps1` and `.github/workflows/validate.yml` run this executable contract suite; pytest and test dependencies are configured under `Scripts/`.
 
 ## Content 与导入规范（强制）
 
