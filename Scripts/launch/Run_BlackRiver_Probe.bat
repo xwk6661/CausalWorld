@@ -1,16 +1,17 @@
 @echo off
 chcp 65001 >nul
 setlocal
+for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
 echo   CausalWorld [Step 2] 黑河商路多机位视觉校准探针
 echo   抓取出生点 / 高空俯视 / 哨卡 / 营地 / 药棚 / 码头 / 驿集 / 对话 UI
 echo ================================================================
 
-call "%~dp0Scripts\ResolveEngineRoot.bat"
+call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-set "PROJECT_PATH=%~dp0CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
 
 if exist "%ENGINE_EXE%" (
     set "LAUNCH_BIN=%ENGINE_EXE%"

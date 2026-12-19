@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
+for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
 echo   CausalWorld [Minimal] 数据驱动最小接入示例 (L_MinimalSandbox)
 echo   一张关卡 = 一份 JSON，零每关 SceneBuilder (1280x720)
@@ -18,12 +19,12 @@ echo   [Ctrl+E] 潜行绕背扒窃   [Tab/I] 行囊   [K] 属性   [F8] 因果�
 echo   [~ 控制台] cw.Semantic.UseMock 1 切本地确定性 Mock (无网可玩)
 echo ================================================================
 
-call "%~dp0Scripts\ResolveEngineRoot.bat"
+call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
-set "PROJECT_PATH=%~dp0CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
 
 if exist "%ENGINE_EXE%" (
     set "LAUNCH_BIN=%ENGINE_EXE%"
@@ -37,9 +38,9 @@ if not exist "%LAUNCH_BIN%" (
     exit /b 1
 )
 
-if not exist "%~dp0Content\World\Maps\L_MinimalSandbox.umap" (
+if not exist "%REPO_ROOT%Content\World\Maps\L_MinimalSandbox.umap" (
     echo [提示] 未找到 L_MinimalSandbox.umap，正在用脚本烘焙空关卡...
-    "%ENGINE_CMD%" "%PROJECT_PATH%" -run=pythonscript -script="%~dp0Scripts\bake\bake_minimal_sandbox.py" -unattended -nosplash
+    "%ENGINE_CMD%" "%PROJECT_PATH%" -run=pythonscript -script="%REPO_ROOT%Scripts\bake\bake_minimal_sandbox.py" -unattended -nosplash
 )
 
 tasklist /FI "IMAGENAME eq UnrealEditor.exe" 2>NUL | find /I /N "UnrealEditor.exe">NUL
@@ -50,7 +51,7 @@ if "%ERRORLEVEL%"=="0" (
     call "%BUILD_CMD%" CausalWorldEditor Win64 Development -project="%PROJECT_PATH%" -WaitMutex -NoHotReload
     if errorlevel 1 (
         echo [修复] 命中 UBT 导入库工艺缺陷，执行 RepairLink ...
-        call "%~dp0Scripts\RepairLink.bat"
+        call "%REPO_ROOT%Scripts\RepairLink.bat"
     )
 )
 

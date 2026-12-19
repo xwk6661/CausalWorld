@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
+for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
 echo   CausalWorld 独立类魂战斗训练竞技场 (Combat Arena Sandbox)
 echo   启动独立专属测试视口 (1280x720) - 专用战斗关卡: L_CombatArena
@@ -33,12 +34,12 @@ echo   [Tab/I/K]   开启老滚式角色面板与属性/技能加点 (有点数�
 echo   [Esc]       系统暂停菜单
 echo ================================================================
 
-call "%~dp0Scripts\ResolveEngineRoot.bat"
+call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
-set "PROJECT_PATH=%~dp0CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
 
 if not exist "%ENGINE_CMD%" (
     echo [ERROR] UnrealEditor-Cmd.exe not found at %ENGINE_CMD%

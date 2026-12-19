@@ -1,6 +1,6 @@
 # TheCovertWeb
 
-Unreal Engine 5.9 C++ single-player prototype（仓库/项目对外名 **TheCovertWeb**；内部 Unreal 工程文件与 C++ 模块名仍为 `CausalWorld`，改名会改动全部资产路径与 API 宏，故保留）。Use the repository batch files to launch playable scenes, visual probes, and headless benchmarks.
+Unreal Engine 5.9 C++ single-player prototype（仓库/项目对外名 **TheCovertWeb**；内部 Unreal 工程文件与 C++ 模块名仍为 `CausalWorld`，改名会改动全部资产路径与 API 宏，故保留）。Use `Run_BlackRiver_Trade.bat` as the primary playable entry point; additional scene launchers, visual probes, and headless benchmarks live under `Scripts/launch/`.
 
 ## Validate
 

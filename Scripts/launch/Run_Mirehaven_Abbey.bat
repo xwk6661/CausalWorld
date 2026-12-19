@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
+for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
 echo   CausalWorld [Step 2] 黑盐修道院：雾锁驿站 (L_MirehavenAbbey)
 echo   7-Slot 通用语义交互 ^& 双层状态博弈独立窗口 (1280x720)
@@ -20,12 +21,12 @@ echo   [~ 控制台] cw.Cognitive.Mode 0=LiveLLM / 1=DeterministicUtility / 2=Re
 echo   [~ 控制台] cw.SetHour 20 1  快进到黄昏   cw.AdvanceHours 6  跨昼夜验证
 echo ================================================================
 
-call "%~dp0Scripts\ResolveEngineRoot.bat"
+call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
-set "PROJECT_PATH=%~dp0CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
 
 if exist "%ENGINE_EXE%" (
     set "LAUNCH_BIN=%ENGINE_EXE%"
@@ -47,7 +48,7 @@ if "%ERRORLEVEL%"=="0" (
     call "%BUILD_CMD%" CausalWorldEditor Win64 Development -project="%PROJECT_PATH%" -WaitMutex -NoHotReload
     if errorlevel 1 (
         echo [修复] 命中 UBT 导入库工艺缺陷，执行 RepairLink ...
-        call "%~dp0Scripts\RepairLink.bat"
+        call "%REPO_ROOT%Scripts\RepairLink.bat"
     )
 )
 

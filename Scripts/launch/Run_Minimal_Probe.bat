@@ -1,23 +1,24 @@
 @echo off
 chcp 65001 >nul
 setlocal
+for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
 echo   CausalWorld [Minimal] 三机位视觉探针 (-cwminimalprobe)
 echo   产物: Saved\Screenshots\WindowsEditor\Minimal_01~03*.png
 echo ================================================================
 
-call "%~dp0Scripts\ResolveEngineRoot.bat"
+call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
-set "PROJECT_PATH=%~dp0CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
 
 if not exist "%ENGINE_EXE%" (
     echo [ERROR] 未找到虚幻引擎: %ENGINE_EXE%
     if "%~1"=="-pause" pause
     exit /b 1
 )
-if not exist "%~dp0Content\World\Maps\L_MinimalSandbox.umap" (
-    echo [ERROR] 缺少 L_MinimalSandbox.umap，请先运行 Run_Minimal_Sandbox.bat 自动烘焙。
+if not exist "%REPO_ROOT%Content\World\Maps\L_MinimalSandbox.umap" (
+    echo [ERROR] 缺少 L_MinimalSandbox.umap，请先运行 Scripts\launch\Run_Minimal_Sandbox.bat 自动烘焙。
     if "%~1"=="-pause" pause
     exit /b 1
 )
@@ -29,7 +30,7 @@ set "PROBE_EXIT=%ERRORLEVEL%"
 echo.
 echo ================================================================
 echo   探针退出码: %PROBE_EXIT%
-echo   截图目录: %~dp0Saved\Screenshots\WindowsEditor\
+echo   截图目录: %REPO_ROOT%Saved\Screenshots\WindowsEditor\
 echo   Minimal_01_Spawn.png         出生点全景（数据装配的地面与两名 NPC）
 echo   Minimal_02_LockedChest.png   上锁工具箱近景（道具由 JSON 生成）
 echo   Minimal_03_Steward.png       授权 NPC 近景（动作白名单由数据注入）

@@ -132,7 +132,11 @@ def test_target_template_matches_59() -> None:
 
 
 def test_root_run_scripts_are_crlf_and_do_not_pause_unconditionally() -> None:
-    for path in sorted(ROOT.glob("Run_*.bat")):
+    root_runs = sorted(path.name for path in ROOT.glob("Run_*.bat"))
+    assert root_runs == ["Run_BlackRiver_Trade.bat"], root_runs
+    launch_runs = sorted((ROOT / "Scripts" / "launch").glob("Run_*.bat"))
+    assert len(launch_runs) >= 1, "expected secondary launchers under Scripts/launch/"
+    for path in [ROOT / "Run_BlackRiver_Trade.bat", *launch_runs]:
         raw = path.read_bytes()
         assert b"\r\n" in raw, path
         assert raw.replace(b"\r\n", b"").find(b"\n") == -1, path
@@ -141,6 +145,11 @@ def test_root_run_scripts_are_crlf_and_do_not_pause_unconditionally() -> None:
             window = content[max(0, match.start() - 120) : match.end()]
             assert 'if "%~1"=="-pause"' in window, f"{path}: unguarded pause"
         assert "exit /b" in content, path
+    for path in launch_runs:
+        content = text(path)
+        assert r'for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"' in content, path
+        assert "%~dp0CausalWorld.uproject" not in content, path
+        assert "%~dp0Scripts\\" not in content, path
 
 
 def test_mcp_config_project_path_exists() -> None:
@@ -167,10 +176,19 @@ def test_root_agent_file_is_minimal_and_has_no_code_duplication() -> None:
 def test_shared_branch_policy_forbids_ai_side_branches() -> None:
     agents = text(ROOT / "AGENTS.md")
     gemini = text(ROOT / "GEMINI.md")
+    sync_workflow = text(ROOT / ".github" / "workflows" / "sync-tgit.yml")
     assert "do not create `ai/*` side branches" in agents
     assert "`master`" in agents
     assert "AI 改动走 `ai/*`" not in gemini
     assert "不再新建 `ai/*`" in gemini
+    for stale_branch in ('"ai/**"', '"gemini/**"', '"antigravity/**"', "refs/remotes/origin/ai/"):
+        assert stale_branch not in sync_workflow, stale_branch
+
+
+def test_root_license_exists() -> None:
+    license_path = ROOT / "LICENSE"
+    assert license_path.exists()
+    assert "All Rights Reserved" in text(license_path)
 
 
 @requires_active_text

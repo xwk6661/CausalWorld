@@ -18,9 +18,6 @@ on:
   push:
     branches:
       - master
-      - "ai/**"
-      - "gemini/**"
-      - "antigravity/**"
 
 concurrency:
   group: sync-tgit-github
@@ -68,7 +65,7 @@ jobs:
           git fetch origin --prune --tags
           git fetch tgit --prune --tags
 
-          # 1. Immediate reverse sync when GitHub receives a push on master or ai/** / gemini/** / antigravity/**
+          # 1. Immediate reverse sync when GitHub receives a push on master
           if [ "$EVENT_NAME" = "push" ]; then
             TGIT_REMOTE_SHA=$(git rev-parse --verify "refs/remotes/tgit/$REF_NAME" 2>/dev/null || true)
             if [ "$TGIT_REMOTE_SHA" = "$TARGET_SHA" ]; then
@@ -102,19 +99,3 @@ jobs:
             exit 1
           fi
 
-          # 3. Also sync any GitHub ai/**, gemini/**, or antigravity/** branches back to TGit
-          while IFS= read -r full_ref; do
-            [ -z "$full_ref" ] && continue
-            branch="${full_ref#refs/remotes/origin/}"
-            gh_branch_sha=$(git rev-parse "$full_ref")
-            tgit_branch_sha=$(git rev-parse --verify "refs/remotes/tgit/$branch" 2>/dev/null || true)
-            if [ "$gh_branch_sha" = "$tgit_branch_sha" ]; then
-              continue
-            fi
-            if [ -z "$tgit_branch_sha" ] || git merge-base --is-ancestor "$tgit_branch_sha" "$gh_branch_sha"; then
-              echo "Syncing GitHub branch $branch -> TGit..."
-              git push --progress tgit "$full_ref:refs/heads/$branch"
-            else
-              echo "::warning::Branch $branch diverged between GitHub and TGit; skipping automatic push."
-            fi
-          done < <(git for-each-ref --format='%(refname)' refs/remotes/origin/ai/ refs/remotes/origin/gemini/ refs/remotes/origin/antigravity/)
