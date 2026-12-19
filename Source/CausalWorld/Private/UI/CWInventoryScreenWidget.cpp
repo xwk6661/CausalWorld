@@ -5,6 +5,7 @@
 #include "Components/TextBlock.h"
 #include "Components/UniformGridPanel.h"
 #include "Engine/Texture2D.h"
+#include "UI/CWDossierHeaderWidget.h"
 #include "UI/CWInventorySlotWidget.h"
 #include "UI/CWUIKitSubsystem.h"
 #include "UI/CWUITheme.h"
@@ -35,13 +36,10 @@ void UCWInventoryScreenWidget::NativeOnInitialized()
 	FilterButtons = { FilterButton0, FilterButton1, FilterButton2, FilterButton3, FilterButton4 };
 	FilterTexts = { FilterText0, FilterText1, FilterText2, FilterText3, FilterText4 };
 
-	if (CloseButton)
+	if (DossierHeader)
 	{
-		CloseButton->OnClicked.AddUniqueDynamic(this, &UCWInventoryScreenWidget::HandleCloseClicked);
-	}
-	if (CharTabButton)
-	{
-		CharTabButton->OnClicked.AddUniqueDynamic(this, &UCWInventoryScreenWidget::HandleCharacterTabClicked);
+		DossierHeader->OnTabSelected.AddUniqueDynamic(this, &UCWInventoryScreenWidget::HandleDossierTabSelected);
+		DossierHeader->OnCloseClicked.AddUniqueDynamic(this, &UCWInventoryScreenWidget::HandleCloseClicked);
 	}
 	if (FilterButtons.IsValidIndex(0) && FilterButtons[0])
 	{
@@ -95,11 +93,14 @@ void UCWInventoryScreenWidget::NativeOnInitialized()
 
 void UCWInventoryScreenWidget::ApplyViewModel(const FCWInventoryScreenViewModel& ViewModel)
 {
-	if (WealthText)
+	if (DossierHeader)
 	{
-		WealthText->SetText(ViewModel.Wealth.Text);
-		WealthText->SetColorAndOpacity(FSlateColor(
-			ViewModel.Wealth.bOverweight ? CWUITheme::VitalDanger : CWUITheme::GoldTitle));
+		DossierHeader->ApplyHeader(
+			FText::FromString(TEXT("THE COVERT WEB // 行囊")),
+			ECWDossierTab::Inventory,
+			ViewModel.Wealth.Text,
+			ViewModel.Wealth.bOverweight ? CWUITheme::VitalDanger : CWUITheme::GoldTitle,
+			FText::FromString(TEXT("关闭")));
 	}
 
 	for (int32 FilterIndex = 0; FilterIndex < 5; ++FilterIndex)
@@ -232,6 +233,14 @@ void UCWInventoryScreenWidget::ApplyIcon(
 void UCWInventoryScreenWidget::EmitAction(ECWInventoryAction Action, int32 Value)
 {
 	OnInventoryAction.Broadcast(Action, Value);
+}
+
+void UCWInventoryScreenWidget::HandleDossierTabSelected(ECWDossierTab SelectedTab)
+{
+	if (SelectedTab == ECWDossierTab::Character)
+	{
+		EmitAction(ECWInventoryAction::OpenCharacterSheet, 0);
+	}
 }
 
 void UCWInventoryScreenWidget::HandleCloseClicked()

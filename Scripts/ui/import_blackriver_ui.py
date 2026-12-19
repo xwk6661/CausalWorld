@@ -30,10 +30,20 @@ OUT_ROOT = os.path.join(PROJECT_DIR, "ArtSource", "UI", "BlackRiver")
 CATALOG_PATH = os.path.join(OUT_ROOT, "_catalog.json")
 HASH_MANIFEST_PATH = os.path.join(PROJECT_DIR, "Saved", "uikit_import_hashes.json")
 DEST_ROOT = "/Game/UI/BlackRiver"
+COMMON_ROOT = "/Game/UI/Common"
+COMMON_FOLDERS = {"Chrome", "Controls", "Composites", "Attributes", "Emotions", "HUD", "Status"}
 
 TEXTURE_FOLDER_DEST = {
     "Textures": "/Game/World/Materials/Textures/BlackRiver",
 }
+
+
+def resolve_dest_folder(folder):
+    if folder in TEXTURE_FOLDER_DEST:
+        return TEXTURE_FOLDER_DEST[folder]
+    if folder in COMMON_FOLDERS:
+        return "%s/%s" % (COMMON_ROOT, folder)
+    return "%s/%s" % (DEST_ROOT, folder)
 
 
 def log(msg):
@@ -109,7 +119,7 @@ def import_all(force=False, ui_only=False):
 
     total_ok, total_skip, total_fail = 0, 0, 0
     for folder, items in sorted(by_folder.items()):
-        dest = TEXTURE_FOLDER_DEST.get(folder, "%s/%s" % (DEST_ROOT, folder))
+        dest = resolve_dest_folder(folder)
         is_surface = folder == "Textures"
 
         tasks = []

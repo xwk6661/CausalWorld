@@ -31,6 +31,7 @@
 #include "UI/CWDialogueController.h"
 #include "UI/CWHUDCharacterSheetController.h"
 #include "UI/CWHUDStatusController.h"
+#include "UI/CWHUDSubWidgets.h"
 UCWHUDRootWidget::UCWHUDRootWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
@@ -38,18 +39,366 @@ UCWHUDRootWidget::UCWHUDRootWidget(const FObjectInitializer& ObjectInitializer)
 
 TSharedRef<SWidget> UCWHUDRootWidget::RebuildWidget()
 {
-	EnsureProgrammaticWidgetTree();
+	if (!IsDesignTime())
+	{
+		EnsureProgrammaticWidgetTree();
+	}
 	return Super::RebuildWidget();
 }
 void UCWHUDRootWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	EnsureProgrammaticWidgetTree();
+	if (!IsDesignTime())
+	{
+		EnsureProgrammaticWidgetTree();
+	}
 }
 void UCWHUDRootWidget::NativeDestruct()
 {
 	Super::NativeDestruct();
 }
+
+void UCWHUDRootWidget::EnsureWhiteTexture()
+{
+	if (WhiteTexture)
+	{
+		return;
+	}
+	WhiteTexture = UTexture2D::CreateTransient(1, 1, PF_B8G8R8A8);
+	if (WhiteTexture && WhiteTexture->GetPlatformData() && WhiteTexture->GetPlatformData()->Mips.Num() > 0)
+	{
+		FTexture2DMipMap& Mip = WhiteTexture->GetPlatformData()->Mips[0];
+		void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+		if (Data)
+		{
+			FMemory::Memset(Data, 0xFF, 4);
+		}
+		Mip.BulkData.Unlock();
+		WhiteTexture->UpdateResource();
+	}
+}
+
+void UCWHUDRootWidget::EnsureControllersInitialized()
+{
+	if (!QuestLogController)
+	{
+		QuestLogController = NewObject<UCWQuestLogController>(this);
+		QuestLogController->Initialize(this);
+	}
+	if (!LootingController)
+	{
+		LootingController = NewObject<UCWLootingController>(this);
+		LootingController->Initialize(this);
+	}
+	if (!PauseMenuController)
+	{
+		PauseMenuController = NewObject<UCWPauseMenuController>(this);
+		PauseMenuController->Initialize(this);
+	}
+	if (!DocumentController)
+	{
+		DocumentController = NewObject<UCWDocumentController>(this);
+		DocumentController->Initialize(this);
+	}
+	if (!RootInventoryController)
+	{
+		RootInventoryController = NewObject<UCWInventoryController>(this);
+		RootInventoryController->Initialize(nullptr);
+	}
+	if (!RootDialogueController)
+	{
+		RootDialogueController = NewObject<UCWDialogueController>(this);
+		RootDialogueController->Initialize(nullptr);
+	}
+	if (!CharacterSheetController)
+	{
+		CharacterSheetController = NewObject<UCWHUDCharacterSheetController>(this);
+	}
+	if (!StatusController)
+	{
+		StatusController = NewObject<UCWHUDStatusController>(this);
+	}
+}
+
+void UCWHUDRootWidget::EnsureModalSubWidgetsMounted()
+{
+	if (!CustomQuestLogWidget) { BuildQuestLog(); }
+	if (!CustomDialogueWidget) { BuildDialogue(); }
+	if (!CustomLootingWidget) { BuildLooting(); BuildPickpocketing(); }
+	if (!CustomPauseMenuWidget) { BuildPauseMenu(); BuildSaveBrowser(); BuildLoadBrowser(); }
+	if (!CustomInventoryScreenWidget) { BuildInventory(); }
+	if (!CustomDocumentReaderWidget) { BuildDocument(); }
+	if (!CustomCharacterSheetWidget) { BuildCharacterSheet(); }
+}
+
+bool UCWHUDRootWidget::BindDesignerWidgetTree()
+{
+	if (bDesignerTreeBound)
+	{
+		return true;
+	}
+	if (!WidgetTree || !WidgetTree->RootWidget)
+	{
+		return false;
+	}
+
+	auto FindTyped = [this]<typename T>(const TCHAR* Name) -> T*
+	{
+		return WidgetTree ? Cast<T>(WidgetTree->FindWidget(FName(Name))) : nullptr;
+	};
+
+	if (!HUDRootCanvas) { HUDRootCanvas = FindTyped.template operator()<UCanvasPanel>(TEXT("HUDRootCanvas")); }
+	if (!HUDRootCanvas) { HUDRootCanvas = Cast<UCanvasPanel>(WidgetTree->RootWidget); }
+	if (!HUDLayer) { HUDLayer = FindTyped.template operator()<UCanvasPanel>(TEXT("HUDLayer")); }
+	if (!ModalLayer) { ModalLayer = FindTyped.template operator()<UCanvasPanel>(TEXT("ModalLayer")); }
+	if (!NotificationLayer) { NotificationLayer = FindTyped.template operator()<UCanvasPanel>(TEXT("NotificationLayer")); }
+
+	if (!HUDRootCanvas || !HUDLayer || !ModalLayer || !NotificationLayer)
+	{
+		return false;
+	}
+
+	RootCanvas = HUDRootCanvas;
+	EnsureWhiteTexture();
+
+	// Bind modular functional HUD sub-widgets (preferred single-composition hierarchy)
+	if (!CompassWidget) { CompassWidget = FindTyped.template operator()<UCWHUDCompassWidget>(TEXT("CompassWidget")); }
+	if (!CenterReticleWidget) { CenterReticleWidget = FindTyped.template operator()<UCWHUDCenterReticleWidget>(TEXT("CenterReticleWidget")); }
+	if (!InteractionPromptWidget) { InteractionPromptWidget = FindTyped.template operator()<UCWHUDInteractionPromptWidget>(TEXT("InteractionPromptWidget")); }
+	if (!SituationWidget) { SituationWidget = FindTyped.template operator()<UCWHUDSituationWidget>(TEXT("SituationWidget")); }
+	if (!VitalsWidget) { VitalsWidget = FindTyped.template operator()<UCWHUDVitalsWidget>(TEXT("VitalsWidget")); }
+	if (!CombatOverlayWidget) { CombatOverlayWidget = FindTyped.template operator()<UCWHUDCombatOverlayWidget>(TEXT("CombatOverlayWidget")); }
+	if (!NotificationStackWidget) { NotificationStackWidget = FindTyped.template operator()<UCWHUDNotificationStackWidget>(TEXT("NotificationStackWidget")); }
+
+	// Bind optional legacy flat HUD sub-widgets only when not yet modularized
+	if (!CompassWidget && !CompassHost) { CompassHost = FindTyped.template operator()<UCanvasPanel>(TEXT("CompassHost")); }
+	if (!CompassWidget && !CompassTrack) { CompassTrack = FindTyped.template operator()<UImage>(TEXT("CompassTrack")); }
+	if (!CompassWidget && !CompassPointer) { CompassPointer = FindTyped.template operator()<UImage>(TEXT("CompassPointer")); }
+	if (!CenterReticleWidget && !CrosshairCanvas) { CrosshairCanvas = FindTyped.template operator()<UCanvasPanel>(TEXT("CrosshairCanvas")); }
+	if (!CenterReticleWidget && !CrosshairTexture) { CrosshairTexture = FindTyped.template operator()<UImage>(TEXT("CrosshairTexture")); }
+	if (!CenterReticleWidget && !StealthBorder) { StealthBorder = FindTyped.template operator()<UBorder>(TEXT("StealthBorder")); }
+	if (!CenterReticleWidget && !StealthIconBox) { StealthIconBox = FindTyped.template operator()<USizeBox>(TEXT("StealthIconBox")); }
+	if (!CenterReticleWidget && !StealthIcon) { StealthIcon = FindTyped.template operator()<UImage>(TEXT("StealthIcon")); }
+	if (!CenterReticleWidget && !StealthText) { StealthText = FindTyped.template operator()<UTextBlock>(TEXT("StealthText")); }
+	if (!InteractionPromptWidget && !PromptBorder) { PromptBorder = FindTyped.template operator()<UBorder>(TEXT("PromptBorder")); }
+	if (!InteractionPromptWidget && !PromptKeycapBox) { PromptKeycapBox = FindTyped.template operator()<USizeBox>(TEXT("PromptKeycapBox")); }
+	if (!InteractionPromptWidget && !PromptKeycap) { PromptKeycap = FindTyped.template operator()<UImage>(TEXT("PromptKeycap")); }
+	if (!InteractionPromptWidget && !PromptText) { PromptText = FindTyped.template operator()<UTextBlock>(TEXT("PromptText")); }
+	if (!InteractionPromptWidget && !PromptAnchorGlyph) { PromptAnchorGlyph = FindTyped.template operator()<UTextBlock>(TEXT("PromptAnchorGlyph")); }
+	if (!InteractionPromptWidget && !PromptSubBorder) { PromptSubBorder = FindTyped.template operator()<UBorder>(TEXT("PromptSubBorder")); }
+	if (!InteractionPromptWidget && !PromptSubText) { PromptSubText = FindTyped.template operator()<UTextBlock>(TEXT("PromptSubText")); }
+	if (!SituationWidget && !SituationBorder) { SituationBorder = FindTyped.template operator()<UBorder>(TEXT("SituationBorder")); }
+	if (!SituationWidget && !SituationSizeBox) { SituationSizeBox = FindTyped.template operator()<USizeBox>(TEXT("SituationSizeBox")); }
+	if (!SituationWidget && !SituationTitle) { SituationTitle = FindTyped.template operator()<UTextBlock>(TEXT("SituationTitle")); }
+	if (!SituationWidget && !SituationDivider) { SituationDivider = FindTyped.template operator()<UImage>(TEXT("SituationDivider")); }
+	if (!SituationWidget && !SituationBodyBox) { SituationBodyBox = FindTyped.template operator()<UVerticalBox>(TEXT("SituationBodyBox")); }
+	if (!SituationWidget && !SituationFooter) { SituationFooter = FindTyped.template operator()<UTextBlock>(TEXT("SituationFooter")); }
+	if (!SituationWidget && !PerceptionLegendBorder) { PerceptionLegendBorder = FindTyped.template operator()<UBorder>(TEXT("PerceptionLegendBorder")); }
+	if (!SituationWidget && !PerceptionLegendTitle) { PerceptionLegendTitle = FindTyped.template operator()<UTextBlock>(TEXT("PerceptionLegendTitle")); }
+	if (!VitalsWidget && !CombatBorder) { CombatBorder = FindTyped.template operator()<UBorder>(TEXT("CombatBorder")); }
+	if (!VitalsWidget && !CombatStateBorder) { CombatStateBorder = FindTyped.template operator()<UBorder>(TEXT("CombatStateBorder")); }
+	if (!VitalsWidget && !CombatStateText) { CombatStateText = FindTyped.template operator()<UTextBlock>(TEXT("CombatStateText")); }
+	if (!CombatOverlayWidget && !EnemyBarCanvas) { EnemyBarCanvas = FindTyped.template operator()<UCanvasPanel>(TEXT("EnemyBarCanvas")); }
+	if (!CombatOverlayWidget && !EnemyHpBg) { EnemyHpBg = FindTyped.template operator()<UImage>(TEXT("EnemyHpBg")); }
+	if (!CombatOverlayWidget && !EnemyHpFill) { EnemyHpFill = FindTyped.template operator()<UImage>(TEXT("EnemyHpFill")); }
+	if (!CombatOverlayWidget && !EnemyText) { EnemyText = FindTyped.template operator()<UTextBlock>(TEXT("EnemyText")); }
+	if (!CombatOverlayWidget && !EnemyPoiseBg) { EnemyPoiseBg = FindTyped.template operator()<UImage>(TEXT("EnemyPoiseBg")); }
+	if (!CombatOverlayWidget && !EnemyPoiseFill) { EnemyPoiseFill = FindTyped.template operator()<UImage>(TEXT("EnemyPoiseFill")); }
+	if (!CombatOverlayWidget && !LockOnCanvas) { LockOnCanvas = FindTyped.template operator()<UCanvasPanel>(TEXT("LockOnCanvas")); }
+	if (!CombatOverlayWidget && !LockOnImage) { LockOnImage = FindTyped.template operator()<UImage>(TEXT("LockOnImage")); }
+	if (!CombatOverlayWidget && !LockOnText) { LockOnText = FindTyped.template operator()<UTextBlock>(TEXT("LockOnText")); }
+	if (!NotificationStackWidget && !NotificationVBox) { NotificationVBox = FindTyped.template operator()<UVerticalBox>(TEXT("NotificationVBox")); }
+	if (!VitalsWidget && !ControlsHelpBorder) { ControlsHelpBorder = FindTyped.template operator()<UBorder>(TEXT("ControlsHelpBorder")); }
+
+	LegendBorder = PerceptionLegendBorder;
+	LegendTitle = PerceptionLegendTitle;
+	EnemyCanvas = EnemyBarCanvas;
+	ControlsBorder = ControlsHelpBorder;
+
+	// Bind pooled compass children
+	CompassTickMarks.Reset();
+	CompassTickLabels.Reset();
+	CompassPoiLabels.Reset();
+	for (int32 i = 0; i < 8; ++i)
+	{
+		if (UImage* Mark = FindTyped.template operator()<UImage>(*FString::Printf(TEXT("CompassTickMark_%d"), i)))
+		{
+			Mark->SetVisibility(ESlateVisibility::Collapsed);
+			CompassTickMarks.Add(Mark);
+		}
+		if (UTextBlock* Label = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("CompassTickLabel_%d"), i)))
+		{
+			Label->SetVisibility(ESlateVisibility::Collapsed);
+			CompassTickLabels.Add(Label);
+		}
+		if (UTextBlock* Poi = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("CompassPoiLabel_%d"), i)))
+		{
+			Poi->SetVisibility(ESlateVisibility::Collapsed);
+			CompassPoiLabels.Add(Poi);
+		}
+	}
+
+	CrosshairLines.Reset();
+	for (int32 i = 0; i < 4; ++i)
+	{
+		if (UImage* Line = FindTyped.template operator()<UImage>(*FString::Printf(TEXT("CrosshairLine_%d"), i)))
+		{
+			CrosshairLines.Add(Line);
+		}
+	}
+
+	SituationLines.Reset();
+	for (int32 i = 0; i < 6; ++i)
+	{
+		if (UTextBlock* Line = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("SituationLine_%d"), i)))
+		{
+			Line->SetVisibility(ESlateVisibility::Collapsed);
+			SituationLines.Add(Line);
+		}
+	}
+
+	LegendLines.Reset();
+	for (int32 i = 0; i < 4; ++i)
+	{
+		if (UTextBlock* Line = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("PerceptionLegendLine_%d"), i)))
+		{
+			LegendLines.Add(Line);
+		}
+	}
+
+	CombatRows.Reset();
+	for (int32 i = 0; i < 4; ++i)
+	{
+		FStatRowWidgets Row;
+		Row.Root = FindTyped.template operator()<UCanvasPanel>(*FString::Printf(TEXT("CombatRow_%d"), i));
+		Row.Icon = FindTyped.template operator()<UImage>(*FString::Printf(TEXT("CombatIcon_%d"), i));
+		Row.Label = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("CombatLabel_%d"), i));
+		Row.BarBg = FindTyped.template operator()<UImage>(*FString::Printf(TEXT("CombatBarBg_%d"), i));
+		Row.BarFill = FindTyped.template operator()<UImage>(*FString::Printf(TEXT("CombatBarFill_%d"), i));
+		Row.Value = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("CombatValue_%d"), i));
+		if (Row.BarFill)
+		{
+			if (const UCanvasPanelSlot* FillSlot = Cast<UCanvasPanelSlot>(Row.BarFill->Slot))
+			{
+				const float W = static_cast<float>(FillSlot->GetSize().X);
+				if (W > 1.0f)
+				{
+					Row.DesignFillMaxWidth = W;
+				}
+			}
+		}
+		else if (Row.BarBg)
+		{
+			if (const UCanvasPanelSlot* BgSlot = Cast<UCanvasPanelSlot>(Row.BarBg->Slot))
+			{
+				const float W = static_cast<float>(BgSlot->GetSize().X) - 8.0f;
+				if (W > 1.0f)
+				{
+					Row.DesignFillMaxWidth = W;
+				}
+			}
+		}
+		if (Row.Root)
+		{
+			CombatRows.Add(Row);
+		}
+	}
+
+	if (EnemyHpBg)
+	{
+		if (const UCanvasPanelSlot* BgSlot = Cast<UCanvasPanelSlot>(EnemyHpBg->Slot))
+		{
+			const float W = static_cast<float>(BgSlot->GetSize().X);
+			if (W > 1.0f)
+			{
+				DesignEnemyHpWidth = W;
+			}
+		}
+	}
+	if (EnemyPoiseBg)
+	{
+		if (const UCanvasPanelSlot* BgSlot = Cast<UCanvasPanelSlot>(EnemyPoiseBg->Slot))
+		{
+			const float W = static_cast<float>(BgSlot->GetSize().X);
+			if (W > 1.0f)
+			{
+				DesignEnemyPoiseWidth = W;
+			}
+		}
+	}
+
+	FloatingDamageTexts.Reset();
+	for (int32 i = 0; i < 8; ++i)
+	{
+		if (UTextBlock* Text = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("FloatingDamage_%d"), i)))
+		{
+			Text->SetVisibility(ESlateVisibility::Collapsed);
+			FloatingDamageTexts.Add(Text);
+		}
+	}
+
+	CustomOverheadBarkWidgets.Reset();
+	for (int32 i = 0; i < 6; ++i)
+	{
+		if (UCWOverheadBarkWidget* Bark = FindTyped.template operator()<UCWOverheadBarkWidget>(*FString::Printf(TEXT("OverheadBark_%d"), i)))
+		{
+			Bark->SetVisibility(ESlateVisibility::Collapsed);
+			CustomOverheadBarkWidgets.Add(Bark);
+		}
+	}
+	if (CustomOverheadBarkWidgets.Num() == 0)
+	{
+		BuildOverheadBarkPool();
+	}
+
+	NotificationWidgets.Reset();
+	for (int32 i = 0; i < 4; ++i)
+	{
+		FNotificationWidgets Entry;
+		Entry.Root = FindTyped.template operator()<UBorder>(*FString::Printf(TEXT("NotificationBorder_%d"), i));
+		Entry.StripBox = FindTyped.template operator()<USizeBox>(*FString::Printf(TEXT("NotificationStripBox_%d"), i));
+		Entry.Strip = FindTyped.template operator()<UImage>(*FString::Printf(TEXT("NotificationStrip_%d"), i));
+		Entry.TextBox = FindTyped.template operator()<USizeBox>(*FString::Printf(TEXT("NotificationTextBox_%d"), i));
+		Entry.Text = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("NotificationText_%d"), i));
+		if (Entry.Root)
+		{
+			Entry.Root->SetVisibility(ESlateVisibility::Collapsed);
+			NotificationWidgets.Add(Entry);
+		}
+	}
+
+	ControlLines.Reset();
+	for (int32 i = 0; i < 9; ++i)
+	{
+		if (UTextBlock* Line = FindTyped.template operator()<UTextBlock>(*FString::Printf(TEXT("ControlsHelpLine_%d"), i)))
+		{
+			ControlLines.Add(Line);
+		}
+	}
+
+	// Hide runtime-only transient HUD popups at startup until RefreshFromHUD drives them
+	HUDLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	ModalLayer->SetVisibility(ESlateVisibility::Collapsed);
+	NotificationLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	if (StealthBorder) { StealthBorder->SetVisibility(ESlateVisibility::Collapsed); }
+	if (PromptBorder) { PromptBorder->SetVisibility(ESlateVisibility::Collapsed); }
+	if (PromptAnchorGlyph) { PromptAnchorGlyph->SetVisibility(ESlateVisibility::Collapsed); }
+	if (PromptSubBorder) { PromptSubBorder->SetVisibility(ESlateVisibility::Collapsed); }
+	if (LegendBorder) { LegendBorder->SetVisibility(ESlateVisibility::Collapsed); }
+	if (CombatStateBorder) { CombatStateBorder->SetVisibility(ESlateVisibility::Collapsed); }
+	if (EnemyCanvas) { EnemyCanvas->SetVisibility(ESlateVisibility::Collapsed); }
+	if (LockOnCanvas) { LockOnCanvas->SetVisibility(ESlateVisibility::Collapsed); }
+	if (ControlsBorder) { ControlsBorder->SetVisibility(ESlateVisibility::Collapsed); }
+
+	EnsureModalSubWidgetsMounted();
+	EnsureControllersInitialized();
+
+	bDesignerTreeBound = true;
+	bProgrammaticTreeBuilt = true;
+	bStaticBrushesApplied = (TextureOverrides.Num() == 0 && NineSliceMarginOverrides.Num() == 0);
+	return true;
+}
+
 void UCWHUDRootWidget::EnsureProgrammaticWidgetTree()
 {
 	if (!WidgetTree)
@@ -62,25 +411,17 @@ void UCWHUDRootWidget::EnsureProgrammaticWidgetTree()
 		return;
 	}
 
+	if (BindDesignerWidgetTree())
+	{
+		return;
+	}
+
 	RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("HUDRootCanvas"));
+	HUDRootCanvas = RootCanvas;
 	RootCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	WidgetTree->RootWidget = RootCanvas;
 
-	if (!WhiteTexture)
-	{
-		WhiteTexture = UTexture2D::CreateTransient(1, 1, PF_B8G8R8A8);
-		if (WhiteTexture && WhiteTexture->GetPlatformData() && WhiteTexture->GetPlatformData()->Mips.Num() > 0)
-		{
-			FTexture2DMipMap& Mip = WhiteTexture->GetPlatformData()->Mips[0];
-			void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
-			if (Data)
-			{
-				FMemory::Memset(Data, 0xFF, 4);
-			}
-			Mip.BulkData.Unlock();
-			WhiteTexture->UpdateResource();
-		}
-	}
+	EnsureWhiteTexture();
 
 	HUDLayer = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("HUDLayer"));
 	HUDLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -133,20 +474,12 @@ void UCWHUDRootWidget::EnsureProgrammaticWidgetTree()
 	BuildNotifications();
 	BuildControlsHelp();
 
-	QuestLogController = NewObject<UCWQuestLogController>(this);
-	QuestLogController->Initialize(this);
-	LootingController = NewObject<UCWLootingController>(this);
-	LootingController->Initialize(this);
-	PauseMenuController = NewObject<UCWPauseMenuController>(this);
-	PauseMenuController->Initialize(this);
-	DocumentController = NewObject<UCWDocumentController>(this);
-	DocumentController->Initialize(this);
-	RootInventoryController = NewObject<UCWInventoryController>(this);
-	RootInventoryController->Initialize(nullptr);
-	RootDialogueController = NewObject<UCWDialogueController>(this);
-	RootDialogueController->Initialize(nullptr);
-	CharacterSheetController = NewObject<UCWHUDCharacterSheetController>(this);
-	StatusController = NewObject<UCWHUDStatusController>(this);
+	PerceptionLegendBorder = LegendBorder;
+	PerceptionLegendTitle = LegendTitle;
+	EnemyBarCanvas = EnemyCanvas;
+	ControlsHelpBorder = ControlsBorder;
+
+	EnsureControllersInitialized();
 
 	bProgrammaticTreeBuilt = true;
 }
@@ -225,6 +558,7 @@ UCanvasPanelSlot* UCWHUDRootWidget::AddToCanvas(UWidget* Child, const FAnchors& 
 void UCWHUDRootWidget::RefreshThemeBrushes()
 {
 	bStaticBrushesApplied = false;
+	bExplicitThemeRefreshRequested = true;
 	LastInventoryCategoryFilter = -1;
 }
 bool UCWHUDRootWidget::ApplyTextureOrTint(UImage* Image, FName AssetId, const FLinearColor& FallbackTint,
@@ -416,6 +750,7 @@ int32 UCWHUDRootWidget::CountWidgets() const
 void UCWHUDRootWidget::DumpProbeJson(const TSharedRef<FJsonObject>& Out) const
 {
 	Out->SetBoolField(TEXT("tree_built"), bProgrammaticTreeBuilt);
+	Out->SetBoolField(TEXT("hud_root_wbp_active"), bDesignerTreeBound);
 	Out->SetNumberField(TEXT("widget_count"), CountWidgets());
 	Out->SetNumberField(TEXT("viewport_w"), LastViewSize.X);
 	Out->SetNumberField(TEXT("viewport_h"), LastViewSize.Y);

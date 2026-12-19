@@ -405,8 +405,8 @@ void UCWHUDRootWidget::RefreshSituation(const FCWHUDStatusViewModel& ViewModel, 
 {
 	(void)ViewW;
 	const FCWHUDSituationViewModel& Situation = ViewModel.Situation;
-	SituationTitle->SetText(Situation.Title);
-	SituationFooter->SetText(Situation.Footer);
+	if (SituationTitle) { SituationTitle->SetText(Situation.Title); }
+	if (SituationFooter) { SituationFooter->SetText(Situation.Footer); }
 	LastSituationTitle = Situation.Title.ToString();
 	LastSituationLines.Reset();
 
@@ -426,18 +426,21 @@ void UCWHUDRootWidget::RefreshSituation(const FCWHUDStatusViewModel& ViewModel, 
 		}
 	}
 
-	LegendBorder->SetVisibility(Situation.bShowPerceptionLegend
-		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	if (Situation.bShowPerceptionLegend)
+	if (LegendBorder)
 	{
-		const FVector2D CardSize = SituationBorder->GetCachedGeometry().GetLocalSize();
-		SetSlotPos(LegendBorder, FVector2D(-24.0f * S,
-			24.0f * S + FMath::Max(60.0f, static_cast<float>(CardSize.Y)) + 10.0f * S));
-		for (TObjectPtr<UTextBlock>& Line : LegendLines)
+		LegendBorder->SetVisibility(Situation.bShowPerceptionLegend
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		if (Situation.bShowPerceptionLegend && !bDesignerTreeBound)
 		{
-			SetFontSize(Line, 11.0f * S);
+			const FVector2D CardSize = SituationBorder ? SituationBorder->GetCachedGeometry().GetLocalSize() : FVector2D(340.0f, 120.0f);
+			SetSlotPos(LegendBorder, FVector2D(-24.0f * S,
+				24.0f * S + FMath::Max(60.0f, static_cast<float>(CardSize.Y)) + 10.0f * S));
+			for (TObjectPtr<UTextBlock>& Line : LegendLines)
+			{
+				SetFontSize(Line, 11.0f * S);
+			}
+			SetFontSize(LegendTitle, 14.0f * S);
 		}
-		SetFontSize(LegendTitle, 14.0f * S);
 	}
 }
 void UCWHUDRootWidget::RefreshCombat(const FCWHUDStatusViewModel& ViewModel, float S)
@@ -445,55 +448,87 @@ void UCWHUDRootWidget::RefreshCombat(const FCWHUDStatusViewModel& ViewModel, flo
 	const FCWHUDCombatViewModel& Combat = ViewModel.Combat;
 	if (!Combat.bVisible)
 	{
-		CombatBorder->SetVisibility(ESlateVisibility::Collapsed);
-		CombatStateBorder->SetVisibility(ESlateVisibility::Collapsed);
+		if (CombatBorder) { CombatBorder->SetVisibility(ESlateVisibility::Collapsed); }
+		if (CombatStateBorder) { CombatStateBorder->SetVisibility(ESlateVisibility::Collapsed); }
 		return;
 	}
 
 	const float BarHeights[4] = { 14.0f, 10.0f, 10.0f, 7.0f };
-	CombatBorder->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	SetSlotPosSize(CombatBorder, FVector2D(16.0f * S, -16.0f * S), FVector2D(438.0f * S, 120.0f * S));
+	if (CombatBorder)
+	{
+		CombatBorder->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		if (!bDesignerTreeBound)
+		{
+			SetSlotPosSize(CombatBorder, FVector2D(16.0f * S, -16.0f * S), FVector2D(438.0f * S, 120.0f * S));
+		}
+	}
 	for (int32 Index = 0; Index < CombatRows.Num() && Index < Combat.Vitals.Num(); ++Index)
 	{
 		FStatRowWidgets& Row = CombatRows[Index];
 		const FCWHUDCombatVitalViewModel& Vital = Combat.Vitals[Index];
 		const FLinearColor LabelColor = Vital.bLow ? CWUITheme::VitalDanger : CWUITheme::TextPrimary;
-		const float BarTop = (23.0f - BarHeights[Index]) * 0.5f;
-		const float FillInsetX = 4.0f * S;
-		const float FillInsetY = FMath::Min(2.0f * S, BarHeights[Index] * 0.22f * S);
-		const float FillMaxW = FMath::Max(0.0f, 190.0f * S - FillInsetX * 2.0f);
-		const float FillH = FMath::Max(2.0f * S, BarHeights[Index] * S - FillInsetY * 2.0f);
 
-		SetSlotPosSize(Row.Root, FVector2D(38.0f * S, (14.0f + Index * 23.0f) * S),
-			FVector2D(384.0f * S, 23.0f * S));
-		SetSlotPosSize(Row.Icon, FVector2D(0.0f, (23.0f - 16.0f) * 0.5f * S),
-			FVector2D(16.0f * S, 16.0f * S));
-		SetSlotPosSize(Row.Label, FVector2D(24.0f * S, 3.0f * S), FVector2D(76.0f * S, 18.0f * S));
-		SetSlotPosSize(Row.BarBg, FVector2D(100.0f * S, BarTop * S),
-			FVector2D(190.0f * S, BarHeights[Index] * S));
-		SetSlotPosSize(Row.BarFill, FVector2D(100.0f * S + FillInsetX, BarTop * S + FillInsetY),
-			FVector2D(FillMaxW * Vital.Percent, FillH));
-		SetSlotPosSize(Row.Value, FVector2D(292.0f * S, 3.0f * S), FVector2D(90.0f * S, 18.0f * S));
+		if (bDesignerTreeBound)
+		{
+			if (UCanvasPanelSlot* FillSlot = Row.BarFill ? Cast<UCanvasPanelSlot>(Row.BarFill->Slot) : nullptr)
+			{
+				FVector2D FillSize = FillSlot->GetSize();
+				FillSize.X = Row.DesignFillMaxWidth * FMath::Clamp(Vital.Percent, 0.0f, 1.0f);
+				FillSlot->SetSize(FillSize);
+			}
+		}
+		else
+		{
+			const float BarTop = (23.0f - BarHeights[Index]) * 0.5f;
+			const float FillInsetX = 4.0f * S;
+			const float FillInsetY = FMath::Min(2.0f * S, BarHeights[Index] * 0.22f * S);
+			const float FillMaxW = FMath::Max(0.0f, 190.0f * S - FillInsetX * 2.0f);
+			const float FillH = FMath::Max(2.0f * S, BarHeights[Index] * S - FillInsetY * 2.0f);
 
-		Row.Label->SetText(Vital.Label);
-		Row.Value->SetText(Vital.Value);
+			SetSlotPosSize(Row.Root, FVector2D(38.0f * S, (14.0f + Index * 23.0f) * S),
+				FVector2D(384.0f * S, 23.0f * S));
+			SetSlotPosSize(Row.Icon, FVector2D(0.0f, (23.0f - 16.0f) * 0.5f * S),
+				FVector2D(16.0f * S, 16.0f * S));
+			SetSlotPosSize(Row.Label, FVector2D(24.0f * S, 3.0f * S), FVector2D(76.0f * S, 18.0f * S));
+			SetSlotPosSize(Row.BarBg, FVector2D(100.0f * S, BarTop * S),
+				FVector2D(190.0f * S, BarHeights[Index] * S));
+			SetSlotPosSize(Row.BarFill, FVector2D(100.0f * S + FillInsetX, BarTop * S + FillInsetY),
+				FVector2D(FillMaxW * Vital.Percent, FillH));
+			SetSlotPosSize(Row.Value, FVector2D(292.0f * S, 3.0f * S), FVector2D(90.0f * S, 18.0f * S));
+			SetFontSize(Row.Label, 12.0f * S);
+			SetFontSize(Row.Value, 12.0f * S);
+		}
+
+		if (Row.Label) { Row.Label->SetText(Vital.Label); }
+		if (Row.Value) { Row.Value->SetText(Vital.Value); }
 		SetTextColor(Row.Label, LabelColor);
 		SetTextColor(Row.Value, Vital.bLow ? CWUITheme::VitalDanger : CWUITheme::TextSecondary);
-		SetFontSize(Row.Label, 12.0f * S);
-		SetFontSize(Row.Value, 12.0f * S);
 		SetImageTint(Row.BarFill, Vital.FillColor);
 	}
 
 	LastCombatState = Combat.StateText.ToString();
-	CombatStateBorder->SetVisibility(Combat.bShowState
-		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	CombatStateText->SetText(Combat.StateText);
-	SetTextColor(CombatStateText, Combat.StateColor);
-	SetSlotPos(CombatStateBorder, FVector2D(16.0f * S, -138.0f * S));
+	if (CombatStateBorder)
+	{
+		CombatStateBorder->SetVisibility(Combat.bShowState
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+		if (!bDesignerTreeBound)
+		{
+			SetSlotPos(CombatStateBorder, FVector2D(16.0f * S, -138.0f * S));
+		}
+	}
+	if (CombatStateText)
+	{
+		CombatStateText->SetText(Combat.StateText);
+		SetTextColor(CombatStateText, Combat.StateColor);
+	}
 }
 void UCWHUDRootWidget::RefreshEnemyBar(const FCWHUDStatusViewModel& ViewModel, float ViewW, float S)
 {
 	(void)ViewW;
+	if (!EnemyCanvas)
+	{
+		return;
+	}
 	const FCWHUDEnemyBarViewModel& Enemy = ViewModel.EnemyBar;
 	if (!Enemy.bVisible)
 	{
@@ -502,28 +537,62 @@ void UCWHUDRootWidget::RefreshEnemyBar(const FCWHUDStatusViewModel& ViewModel, f
 		return;
 	}
 
-	SetSlotPosSize(EnemyHpBg, FVector2D::ZeroVector, FVector2D(280.0f * S, 14.0f * S));
-	SetSlotPosSize(EnemyHpFill, FVector2D::ZeroVector,
-		FVector2D(280.0f * S * Enemy.HealthPercent, 14.0f * S));
+	if (bDesignerTreeBound)
+	{
+		if (UCanvasPanelSlot* HpFillSlot = EnemyHpFill ? Cast<UCanvasPanelSlot>(EnemyHpFill->Slot) : nullptr)
+		{
+			FVector2D Size = HpFillSlot->GetSize();
+			Size.X = DesignEnemyHpWidth * FMath::Clamp(Enemy.HealthPercent, 0.0f, 1.0f);
+			HpFillSlot->SetSize(Size);
+		}
+	}
+	else
+	{
+		SetSlotPosSize(EnemyHpBg, FVector2D::ZeroVector, FVector2D(280.0f * S, 14.0f * S));
+		SetSlotPosSize(EnemyHpFill, FVector2D::ZeroVector,
+			FVector2D(280.0f * S * Enemy.HealthPercent, 14.0f * S));
+		SetSlotPosSize(EnemyText, FVector2D(6.0f * S, -1.0f * S), FVector2D(268.0f * S, 16.0f * S));
+	}
 	SetImageTint(EnemyHpFill, Enemy.HealthColor);
-	SetSlotPosSize(EnemyText, FVector2D(6.0f * S, -1.0f * S), FVector2D(268.0f * S, 16.0f * S));
-	EnemyText->SetText(Enemy.NameText);
+	if (EnemyText) { EnemyText->SetText(Enemy.NameText); }
 
-	EnemyPoiseBg->SetVisibility(Enemy.bHasPoise
-		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	EnemyPoiseFill->SetVisibility(Enemy.bHasPoise
-		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	if (EnemyPoiseBg)
+	{
+		EnemyPoiseBg->SetVisibility(Enemy.bHasPoise
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	if (EnemyPoiseFill)
+	{
+		EnemyPoiseFill->SetVisibility(Enemy.bHasPoise
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
 	if (Enemy.bHasPoise)
 	{
-		SetSlotPosSize(EnemyPoiseBg, FVector2D(0.0f, 16.0f * S), FVector2D(280.0f * S, 7.0f * S));
-		SetSlotPosSize(EnemyPoiseFill, FVector2D(0.0f, 16.0f * S),
-			FVector2D(280.0f * S * Enemy.PoisePercent, 7.0f * S));
+		if (bDesignerTreeBound)
+		{
+			if (UCanvasPanelSlot* PoiseFillSlot = EnemyPoiseFill ? Cast<UCanvasPanelSlot>(EnemyPoiseFill->Slot) : nullptr)
+			{
+				FVector2D Size = PoiseFillSlot->GetSize();
+				Size.X = DesignEnemyPoiseWidth * FMath::Clamp(Enemy.PoisePercent, 0.0f, 1.0f);
+				PoiseFillSlot->SetSize(Size);
+			}
+		}
+		else
+		{
+			SetSlotPosSize(EnemyPoiseBg, FVector2D(0.0f, 16.0f * S), FVector2D(280.0f * S, 7.0f * S));
+			SetSlotPosSize(EnemyPoiseFill, FVector2D(0.0f, 16.0f * S),
+				FVector2D(280.0f * S * Enemy.PoisePercent, 7.0f * S));
+		}
 	}
 	EnemyCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	bLastEnemyVisible = true;
 }
 void UCWHUDRootWidget::RefreshLockOn(const FCWHUDStatusViewModel& ViewModel, float S)
 {
+	if (!LockOnCanvas)
+	{
+		return;
+	}
 	const FCWHUDLockOnViewModel& LockOn = ViewModel.LockOn;
 	if (!LockOn.bVisible)
 	{
@@ -531,11 +600,19 @@ void UCWHUDRootWidget::RefreshLockOn(const FCWHUDStatusViewModel& ViewModel, flo
 		return;
 	}
 	LockOnCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	SetSlotPosSize(LockOnCanvas,
-		FVector2D(LockOn.ScreenPosition.X - 50.0f * S, LockOn.ScreenPosition.Y - 30.0f * S),
-		FVector2D(100.0f * S, 60.0f * S));
-	SetSlotPosSize(LockOnImage, FVector2D(38.0f * S, 22.0f * S), FVector2D(24.0f * S, 24.0f * S));
-	SetSlotPosSize(LockOnText, FVector2D(0.0f, 2.0f * S), FVector2D(100.0f * S, 16.0f * S));
+	if (bDesignerTreeBound)
+	{
+		SetSlotPos(LockOnCanvas,
+			FVector2D(LockOn.ScreenPosition.X - 50.0f * S, LockOn.ScreenPosition.Y - 30.0f * S));
+	}
+	else
+	{
+		SetSlotPosSize(LockOnCanvas,
+			FVector2D(LockOn.ScreenPosition.X - 50.0f * S, LockOn.ScreenPosition.Y - 30.0f * S),
+			FVector2D(100.0f * S, 60.0f * S));
+		SetSlotPosSize(LockOnImage, FVector2D(38.0f * S, 22.0f * S), FVector2D(24.0f * S, 24.0f * S));
+		SetSlotPosSize(LockOnText, FVector2D(0.0f, 2.0f * S), FVector2D(100.0f * S, 16.0f * S));
+	}
 }
 void UCWHUDRootWidget::RefreshFloatingDamage(
 	const FCWHUDStatusViewModel& ViewModel, float S, bool bAdvanceLife)
@@ -544,7 +621,7 @@ void UCWHUDRootWidget::RefreshFloatingDamage(
 	{
 		for (TObjectPtr<UTextBlock>& Text : FloatingDamageTexts)
 		{
-			Text->SetVisibility(ESlateVisibility::Collapsed);
+			if (Text) { Text->SetVisibility(ESlateVisibility::Collapsed); }
 		}
 		return;
 	}
@@ -555,17 +632,23 @@ void UCWHUDRootWidget::RefreshFloatingDamage(
 	{
 		const FCWHUDFloatingDamageViewModel& Damage = Damages[Index];
 		UTextBlock* Text = FloatingDamageTexts[Used];
-		Text->SetText(Damage.Text);
-		SetTextColor(Text, Damage.Color);
-		Text->SetRenderOpacity(Damage.Opacity);
-		SetFontSize(Text, (Damage.bCritical ? 18.0f : 16.0f) * S);
-		Text->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		SetSlotPos(Text, Damage.ScreenPosition);
+		if (Text)
+		{
+			Text->SetText(Damage.Text);
+			SetTextColor(Text, Damage.Color);
+			Text->SetRenderOpacity(Damage.Opacity);
+			SetFontSize(Text, (Damage.bCritical ? 18.0f : 16.0f) * S);
+			Text->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			SetSlotPos(Text, Damage.ScreenPosition);
+		}
 		++Used;
 	}
 	for (int32 Index = Used; Index < FloatingDamageTexts.Num(); ++Index)
 	{
-		FloatingDamageTexts[Index]->SetVisibility(ESlateVisibility::Collapsed);
+		if (FloatingDamageTexts[Index])
+		{
+			FloatingDamageTexts[Index]->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 }
 void UCWHUDRootWidget::RefreshOverheadBarks(
@@ -650,24 +733,42 @@ void UCWHUDRootWidget::RefreshNotifications(
 	{
 		FNotificationWidgets& Entry = NotificationWidgets[Used];
 		const FCWHUDNotificationViewModel& Notification = Notifications[Index];
-		Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		Entry.Root->SetRenderOpacity(Notification.Opacity);
-		Entry.Text->SetText(Notification.Text);
-		SetTextColor(Entry.Text, CWUITheme::TextPrimary);
-		SetFontSize(Entry.Text, 14.0f * S);
-		Entry.StripBox->SetHeightOverride(30.0f * S);
-		Entry.TextBox->SetWidthOverride(FMath::Clamp(470.0f * S, 300.0f, ViewW - 120.0f));
+		if (Entry.Root)
+		{
+			Entry.Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			Entry.Root->SetRenderOpacity(Notification.Opacity);
+		}
+		if (Entry.Text)
+		{
+			Entry.Text->SetText(Notification.Text);
+			SetTextColor(Entry.Text, CWUITheme::TextPrimary);
+			if (!bDesignerTreeBound)
+			{
+				SetFontSize(Entry.Text, 14.0f * S);
+			}
+		}
+		if (!bDesignerTreeBound)
+		{
+			if (Entry.StripBox) { Entry.StripBox->SetHeightOverride(30.0f * S); }
+			if (Entry.TextBox) { Entry.TextBox->SetWidthOverride(FMath::Clamp(470.0f * S, 300.0f, ViewW - 120.0f)); }
+		}
 		SetImageTint(Entry.Strip, Notification.Color);
 		++Used;
 	}
 	for (int32 Index = Used; Index < NotificationWidgets.Num(); ++Index)
 	{
-		NotificationWidgets[Index].Root->SetVisibility(ESlateVisibility::Collapsed);
+		if (NotificationWidgets[Index].Root)
+		{
+			NotificationWidgets[Index].Root->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 	LastNotificationCount = Notifications.Num();
 }
 void UCWHUDRootWidget::RefreshControlsHelp(const FCWHUDStatusViewModel& ViewModel)
 {
-	ControlsBorder->SetVisibility(ViewModel.bShowControlsHelp
-		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	if (ControlsBorder)
+	{
+		ControlsBorder->SetVisibility(ViewModel.bShowControlsHelp
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
 }

@@ -20,7 +20,7 @@ import os
 
 import unreal
 
-DEST_ROOT = "/Game/UI/BlackRiver"
+DEST_ROOTS = ("/Game/UI/Common", "/Game/UI/BlackRiver")
 PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 CATALOG_PATH = os.path.join(PROJECT_DIR, "ArtSource", "UI", "BlackRiver", "_catalog.json")
 EXCLUDED_FOLDERS = {"Textures"}
@@ -45,7 +45,9 @@ def optimize():
     folder_of = {a["id"]: a["folder"] for a in catalog["assets"]}
 
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
-    assets = registry.get_assets_by_path(DEST_ROOT, recursive=True)
+    assets = []
+    for root in DEST_ROOTS:
+        assets.extend(registry.get_assets_by_path(root, recursive=True))
 
     mip_enabled, mip_disabled, skipped = 0, 0, 0
     for data in assets:

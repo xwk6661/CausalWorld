@@ -149,20 +149,8 @@
       "generator_script": null,
       "required_bind_widgets": [
         {
-          "name": "CharTabButton",
-          "type": "UButton"
-        },
-        {
-          "name": "CloseButton",
-          "type": "UButton"
-        },
-        {
-          "name": "CloseButtonText",
-          "type": "UTextBlock"
-        },
-        {
-          "name": "WealthText",
-          "type": "UTextBlock"
+          "name": "DossierHeader",
+          "type": "UCWDossierHeaderWidget"
         },
         {
           "name": "FilterButton0",
@@ -839,6 +827,10 @@
       "generator_script": "Scripts/ui/generate_character_sheet_wbp.py",
       "required_bind_widgets": [
         {
+          "name": "DossierHeader",
+          "type": "UCWDossierHeaderWidget"
+        },
+        {
           "name": "NameText",
           "type": "UTextBlock"
         },
@@ -848,10 +840,6 @@
         },
         {
           "name": "LevelText",
-          "type": "UTextBlock"
-        },
-        {
-          "name": "CoinsText",
           "type": "UTextBlock"
         },
         {
@@ -877,14 +865,6 @@
         {
           "name": "SkillListBox",
           "type": "UVerticalBox"
-        },
-        {
-          "name": "InventoryTabButton",
-          "type": "UButton"
-        },
-        {
-          "name": "CloseButton",
-          "type": "UButton"
         }
       ],
       "optional_bind_widgets": [],
@@ -892,48 +872,21 @@
         "Anim_OpenFade"
       ],
       "required_static_widgets": [
+        "DossierHeader",
         "StatRow0",
-        "StatRow0Label",
-        "StatRow0Plus",
         "StatRow1",
-        "StatRow1Label",
-        "StatRow1Plus",
         "StatRow2",
-        "StatRow2Label",
-        "StatRow2Plus",
         "StatRow3",
-        "StatRow3Label",
-        "StatRow3Plus",
         "StatRow4",
-        "StatRow4Label",
-        "StatRow4Plus",
         "StatRow5",
-        "StatRow5Label",
-        "StatRow5Plus",
         "StatRow6",
-        "StatRow6Label",
-        "StatRow6Plus",
         "SkillRow0",
-        "SkillRow0Label",
-        "SkillRow0Plus",
         "SkillRow1",
-        "SkillRow1Label",
-        "SkillRow1Plus",
         "SkillRow2",
-        "SkillRow2Label",
-        "SkillRow2Plus",
         "SkillRow3",
-        "SkillRow3Label",
-        "SkillRow3Plus",
         "SkillRow4",
-        "SkillRow4Label",
-        "SkillRow4Plus",
         "SkillRow5",
-        "SkillRow5Label",
-        "SkillRow5Plus",
-        "SkillRow6",
-        "SkillRow6Label",
-        "SkillRow6Plus"
+        "SkillRow6"
       ]
     }
   ],
@@ -977,6 +930,163 @@
         "StripSizeBox",
         "ContentSizeBox",
         "TailGlyph"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDVitalBar",
+      "uasset_relpath": "Content/UI/Widgets/Components/WBP_CWHUDVitalBar.uasset",
+      "required_static_widgets": [
+        "VitalIcon",
+        "BarBg",
+        "BarFill",
+        "VitalValue"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWDossierHeader",
+      "uasset_relpath": "Content/UI/Widgets/Components/WBP_CWDossierHeader.uasset",
+      "required_static_widgets": [
+        "BrandHeaderText",
+        "InventoryTabButton",
+        "InventoryTabUnderline",
+        "CharacterTabButton",
+        "CharacterTabUnderline",
+        "StatusSummaryText",
+        "CloseButton"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWAttributeRow",
+      "uasset_relpath": "Content/UI/Widgets/Components/WBP_CWAttributeRow.uasset",
+      "required_static_widgets": [
+        "RowIcon",
+        "RowLabel",
+        "RowValue",
+        "Pip0",
+        "Pip9",
+        "PlusButton"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWSkillRow",
+      "uasset_relpath": "Content/UI/Widgets/Components/WBP_CWSkillRow.uasset",
+      "required_static_widgets": [
+        "RowLabel",
+        "RowValue",
+        "PlusButton",
+        "BarBg",
+        "BarFill",
+        "BarCap"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDCompass",
+      "uasset_relpath": "Content/UI/Widgets/HUD/WBP_CWHUDCompass.uasset",
+      "required_static_widgets": [
+        "CompassHost",
+        "CompassTrack",
+        "CompassPointer",
+        "CompassTickMark_0",
+        "CompassTickLabel_0",
+        "CompassPoiLabel_0"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDCenterReticle",
+      "uasset_relpath": "Content/UI/Widgets/HUD/WBP_CWHUDCenterReticle.uasset",
+      "required_static_widgets": [
+        "CrosshairCanvas",
+        "CrosshairTexture",
+        "CrosshairLine_0",
+        "StealthBorder",
+        "StealthIconBox",
+        "StealthIcon",
+        "StealthText"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDInteractionPrompt",
+      "uasset_relpath": "Content/UI/Widgets/HUD/WBP_CWHUDInteractionPrompt.uasset",
+      "required_static_widgets": [
+        "PromptBorder",
+        "PromptKeycapBox",
+        "PromptKeycap",
+        "PromptText",
+        "PromptAnchorGlyph",
+        "PromptSubBorder",
+        "PromptSubText"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDSituation",
+      "uasset_relpath": "Content/UI/Widgets/HUD/WBP_CWHUDSituation.uasset",
+      "required_static_widgets": [
+        "SituationBorder",
+        "SituationTitle",
+        "SituationDivider",
+        "SituationBodyBox",
+        "SituationLine_0",
+        "SituationFooter",
+        "PerceptionLegendBorder",
+        "PerceptionLegendLine_0"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDVitals",
+      "uasset_relpath": "Content/UI/Widgets/HUD/WBP_CWHUDVitals.uasset",
+      "required_static_widgets": [
+        "CombatBorder",
+        "VitalBar_0",
+        "VitalBar_3",
+        "CombatStateBorder",
+        "CombatStateText",
+        "ControlsHelpBorder",
+        "ControlsHelpLine_0"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDCombatOverlay",
+      "uasset_relpath": "Content/UI/Widgets/HUD/WBP_CWHUDCombatOverlay.uasset",
+      "required_static_widgets": [
+        "EnemyBarCanvas",
+        "EnemyHpBg",
+        "EnemyHpFill",
+        "EnemyText",
+        "EnemyPoiseBg",
+        "EnemyPoiseFill",
+        "LockOnCanvas",
+        "LockOnImage",
+        "LockOnText",
+        "FloatingDamage_0"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDNotificationStack",
+      "uasset_relpath": "Content/UI/Widgets/HUD/WBP_CWHUDNotificationStack.uasset",
+      "required_static_widgets": [
+        "NotificationVBox",
+        "NotificationBorder_0",
+        "NotificationStrip_0",
+        "NotificationText_0"
+      ]
+    },
+    {
+      "wbp_name": "WBP_CWHUDRoot",
+      "uasset_relpath": "Content/UI/Widgets/WBP_CWHUDRoot.uasset",
+      "required_static_widgets": [
+        "HUDRootCanvas",
+        "HUDLayer",
+        "ModalLayer",
+        "NotificationLayer",
+        "CompassWidget",
+        "CenterReticleWidget",
+        "InteractionPromptWidget",
+        "SituationWidget",
+        "VitalsWidget",
+        "CombatOverlayWidget",
+        "NotificationStackWidget",
+        "OverheadBark_0",
+        "OverheadBark_5"
       ]
     }
   ]

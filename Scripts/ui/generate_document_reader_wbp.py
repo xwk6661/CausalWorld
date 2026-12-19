@@ -1,12 +1,23 @@
+import json
+import os
 import unreal
 
 
 ASSET_FOLDER = "/Game/UI/Widgets"
 ASSET_NAME = "WBP_CWDocumentReader"
 ASSET_PATH = f"{ASSET_FOLDER}/{ASSET_NAME}"
+PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+CATALOG_PATH = os.path.join(PROJECT_DIR, "ArtSource", "UI", "BlackRiver", "_catalog.json")
 
 subsystem = unreal.get_editor_subsystem(unreal.WidgetBlueprintEditorSubsystem)
 asset_library = unreal.EditorAssetLibrary
+
+with open(CATALOG_PATH, "r", encoding="utf-8") as _f:
+    _CATALOG_UV = {
+        e["id"]: e["nine_slice"]["uv"]
+        for e in json.load(_f).get("assets", [])
+        if e.get("id") and e.get("nine_slice")
+    }
 
 
 def load_texture(path):
@@ -24,9 +35,11 @@ def make_texture_brush(path, box=False, margin=0.25):
         float(texture.blueprint_get_size_y()),
     ))
     if box:
+        uv = _CATALOG_UV.get(path.rsplit("/", 1)[-1])
+        l, t, r, b = uv if uv else (margin, margin, margin, margin)
         brush.set_editor_property("draw_as", unreal.SlateBrushDrawType.BOX)
         brush.set_editor_property("margin", unreal.Margin(
-            left=margin, top=margin, right=margin, bottom=margin
+            left=float(l), top=float(t), right=float(r), bottom=float(b)
         ))
     return brush
 

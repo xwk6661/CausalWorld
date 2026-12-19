@@ -4,8 +4,13 @@
 
 #include "Animation/WidgetAnimation.h"
 #include "Blueprint/WidgetTree.h"
-#include "Components/Button.h"
+#include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Engine/Texture2D.h"
+#include "UI/CWCharacterSheetRowWidgets.h"
+#include "UI/CWUIKitSubsystem.h"
+#include "UI/CWUITheme.h"
 
 UCWCharacterSheetPanelWidget::UCWCharacterSheetPanelWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -16,13 +21,10 @@ void UCWCharacterSheetPanelWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	if (CloseButton)
+	if (DossierHeader)
 	{
-		CloseButton->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleCloseClicked);
-	}
-	if (InventoryTabButton)
-	{
-		InventoryTabButton->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleInventoryTabClicked);
+		DossierHeader->OnTabSelected.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleDossierTabSelected);
+		DossierHeader->OnCloseClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleCloseClicked);
 	}
 
 	CollectRows();
@@ -30,61 +32,54 @@ void UCWCharacterSheetPanelWidget::NativeOnInitialized()
 
 void UCWCharacterSheetPanelWidget::CollectRows()
 {
-	StatRowWidgets.Reset();
-	StatLabelTexts.Reset();
-	StatPlusButtons.Reset();
-	SkillRowWidgets.Reset();
-	SkillLabelTexts.Reset();
-	SkillPlusButtons.Reset();
+	AttributeRows.Reset();
+	SkillRows.Reset();
 	if (!WidgetTree)
 	{
 		return;
 	}
 
-	auto FindWidget = [this](const FString& WidgetName) -> UWidget*
-	{
-		return WidgetTree->FindWidget(FName(*WidgetName));
-	};
-
 	for (int32 RowIdx = 0; RowIdx < MaxStatRows; ++RowIdx)
 	{
-		UWidget* RowWidget = FindWidget(FString::Printf(TEXT("StatRow%d"), RowIdx));
-		UButton* PlusButton = Cast<UButton>(FindWidget(FString::Printf(TEXT("StatRow%dPlus"), RowIdx)));
-		if (!RowWidget || !PlusButton)
+		if (UCWAttributeRowWidget* Row = Cast<UCWAttributeRowWidget>(
+			WidgetTree->FindWidget(FName(*FString::Printf(TEXT("StatRow%d"), RowIdx)))))
 		{
-			continue;
+			Row->OnPlusClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlusClicked);
+			AttributeRows.Add(Row);
 		}
-		StatRowWidgets.Add(RowWidget);
-		StatLabelTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("StatRow%dLabel"), RowIdx))));
-		StatPlusButtons.Add(PlusButton);
 	}
-	if (StatPlusButtons.IsValidIndex(0)) { StatPlusButtons[0]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlus0Clicked); }
-	if (StatPlusButtons.IsValidIndex(1)) { StatPlusButtons[1]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlus1Clicked); }
-	if (StatPlusButtons.IsValidIndex(2)) { StatPlusButtons[2]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlus2Clicked); }
-	if (StatPlusButtons.IsValidIndex(3)) { StatPlusButtons[3]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlus3Clicked); }
-	if (StatPlusButtons.IsValidIndex(4)) { StatPlusButtons[4]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlus4Clicked); }
-	if (StatPlusButtons.IsValidIndex(5)) { StatPlusButtons[5]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlus5Clicked); }
-	if (StatPlusButtons.IsValidIndex(6)) { StatPlusButtons[6]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlus6Clicked); }
+	if (AttributeRows.Num() == 0 && AttributeListBox)
+	{
+		for (UWidget* Child : AttributeListBox->GetAllChildren())
+		{
+			if (UCWAttributeRowWidget* Row = Cast<UCWAttributeRowWidget>(Child))
+			{
+				Row->OnPlusClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleStatPlusClicked);
+				AttributeRows.Add(Row);
+			}
+		}
+	}
 
 	for (int32 RowIdx = 0; RowIdx < MaxSkillRows; ++RowIdx)
 	{
-		UWidget* RowWidget = FindWidget(FString::Printf(TEXT("SkillRow%d"), RowIdx));
-		UButton* PlusButton = Cast<UButton>(FindWidget(FString::Printf(TEXT("SkillRow%dPlus"), RowIdx)));
-		if (!RowWidget || !PlusButton)
+		if (UCWSkillRowWidget* Row = Cast<UCWSkillRowWidget>(
+			WidgetTree->FindWidget(FName(*FString::Printf(TEXT("SkillRow%d"), RowIdx)))))
 		{
-			continue;
+			Row->OnPlusClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlusClicked);
+			SkillRows.Add(Row);
 		}
-		SkillRowWidgets.Add(RowWidget);
-		SkillLabelTexts.Add(Cast<UTextBlock>(FindWidget(FString::Printf(TEXT("SkillRow%dLabel"), RowIdx))));
-		SkillPlusButtons.Add(PlusButton);
 	}
-	if (SkillPlusButtons.IsValidIndex(0)) { SkillPlusButtons[0]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlus0Clicked); }
-	if (SkillPlusButtons.IsValidIndex(1)) { SkillPlusButtons[1]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlus1Clicked); }
-	if (SkillPlusButtons.IsValidIndex(2)) { SkillPlusButtons[2]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlus2Clicked); }
-	if (SkillPlusButtons.IsValidIndex(3)) { SkillPlusButtons[3]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlus3Clicked); }
-	if (SkillPlusButtons.IsValidIndex(4)) { SkillPlusButtons[4]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlus4Clicked); }
-	if (SkillPlusButtons.IsValidIndex(5)) { SkillPlusButtons[5]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlus5Clicked); }
-	if (SkillPlusButtons.IsValidIndex(6)) { SkillPlusButtons[6]->OnClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlus6Clicked); }
+	if (SkillRows.Num() == 0 && SkillListBox)
+	{
+		for (UWidget* Child : SkillListBox->GetAllChildren())
+		{
+			if (UCWSkillRowWidget* Row = Cast<UCWSkillRowWidget>(Child))
+			{
+				Row->OnPlusClicked.AddUniqueDynamic(this, &UCWCharacterSheetPanelWidget::HandleSkillPlusClicked);
+				SkillRows.Add(Row);
+			}
+		}
+	}
 }
 
 void UCWCharacterSheetPanelWidget::ApplyViewModel(const FCWCharacterSheetViewModel& ViewModel, bool bShow)
@@ -104,10 +99,19 @@ void UCWCharacterSheetPanelWidget::ApplyViewModel(const FCWCharacterSheetViewMod
 	}
 	bWasVisible = true;
 
+	if (DossierHeader)
+	{
+		DossierHeader->ApplyHeader(
+			FText::FromString(TEXT("THE COVERT WEB // 角色档案")),
+			ECWDossierTab::Character,
+			ViewModel.CoinsText,
+			CWUITheme::GoldTitle,
+			FText::FromString(TEXT("关闭")));
+	}
+
 	if (NameText) { NameText->SetText(ViewModel.NameText); }
 	if (ClassText) { ClassText->SetText(ViewModel.ClassText); }
 	if (LevelText) { LevelText->SetText(ViewModel.LevelText); }
-	if (CoinsText) { CoinsText->SetText(ViewModel.CoinsText); }
 	if (ReputationTitleText)
 	{
 		ReputationTitleText->SetText(ViewModel.ReputationTitle);
@@ -121,104 +125,84 @@ void UCWCharacterSheetPanelWidget::ApplyViewModel(const FCWCharacterSheetViewMod
 	}
 	if (FooterText) { FooterText->SetText(ViewModel.FooterText); }
 
-	StatRowNames.Reset();
-	int32 VisibleStats = 0;
-	for (const FCWAttributeUIData& Attr : ViewModel.Attributes)
+	if (UCWUIKitSubsystem* UIKit = UCWUIKitSubsystem::Get(this))
 	{
-		if (!StatRowWidgets.IsValidIndex(VisibleStats))
+		auto ApplyImageId = [UIKit](UImage* Target, FName AssetId)
 		{
-			break;
-		}
-		if (UTextBlock* Label = StatLabelTexts.IsValidIndex(VisibleStats)
-			? StatLabelTexts[VisibleStats].Get() : nullptr)
-		{
-			Label->SetText(FText::FromString(FString::Printf(TEXT("%s  %d"),
-				*Attr.DisplayName.ToString(), Attr.CurrentValue)));
-		}
-		if (UButton* PlusButton = StatPlusButtons.IsValidIndex(VisibleStats)
-			? StatPlusButtons[VisibleStats].Get() : nullptr)
-		{
-			PlusButton->SetVisibility(Attr.bCanIncrease
-				? ESlateVisibility::Visible
-				: ESlateVisibility::Collapsed);
-		}
-		StatRowWidgets[VisibleStats]->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		StatRowNames.Add(Attr.AttributeName);
-		++VisibleStats;
+			if (!Target || AssetId.IsNone())
+			{
+				return;
+			}
+			if (UTexture2D* Tex = UIKit->Resolve(AssetId))
+			{
+				FSlateBrush Brush = Target->GetBrush();
+				Brush.SetResourceObject(Tex);
+				Brush.TintColor = FSlateColor(FLinearColor::White);
+				Target->SetBrush(Brush);
+			}
+		};
+		ApplyImageId(PortraitImage, ViewModel.PortraitAssetId);
+		ApplyImageId(FactionIcon, ViewModel.FactionAssetId);
 	}
-	for (int32 RowIdx = VisibleStats; RowIdx < StatRowWidgets.Num(); ++RowIdx)
+
+	for (int32 RowIdx = 0; RowIdx < AttributeRows.Num(); ++RowIdx)
 	{
-		if (StatRowWidgets[RowIdx])
+		if (UCWAttributeRowWidget* Row = AttributeRows[RowIdx].Get())
 		{
-			StatRowWidgets[RowIdx]->SetVisibility(ESlateVisibility::Collapsed);
+			if (ViewModel.Attributes.IsValidIndex(RowIdx))
+			{
+				Row->ApplyViewModel(ViewModel.Attributes[RowIdx], true);
+			}
+			else
+			{
+				FCWAttributeUIData Empty;
+				Row->ApplyViewModel(Empty, false);
+			}
 		}
 	}
 
-	SkillRowNames.Reset();
-	int32 VisibleSkills = 0;
-	for (const FCWSkillUIData& Skill : ViewModel.Skills)
+	for (int32 RowIdx = 0; RowIdx < SkillRows.Num(); ++RowIdx)
 	{
-		if (!SkillRowWidgets.IsValidIndex(VisibleSkills))
+		if (UCWSkillRowWidget* Row = SkillRows[RowIdx].Get())
 		{
-			break;
-		}
-		if (UTextBlock* Label = SkillLabelTexts.IsValidIndex(VisibleSkills)
-			? SkillLabelTexts[VisibleSkills].Get() : nullptr)
-		{
-			Label->SetText(FText::FromString(FString::Printf(TEXT("%s  %d"),
-				*Skill.DisplayName.ToString(), Skill.CurrentValue)));
-		}
-		if (UButton* PlusButton = SkillPlusButtons.IsValidIndex(VisibleSkills)
-			? SkillPlusButtons[VisibleSkills].Get() : nullptr)
-		{
-			PlusButton->SetVisibility(Skill.bCanIncrease
-				? ESlateVisibility::Visible
-				: ESlateVisibility::Collapsed);
-		}
-		SkillRowWidgets[VisibleSkills]->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-		SkillRowNames.Add(Skill.SkillName);
-		++VisibleSkills;
-	}
-	for (int32 RowIdx = VisibleSkills; RowIdx < SkillRowWidgets.Num(); ++RowIdx)
-	{
-		if (SkillRowWidgets[RowIdx])
-		{
-			SkillRowWidgets[RowIdx]->SetVisibility(ESlateVisibility::Collapsed);
+			if (ViewModel.Skills.IsValidIndex(RowIdx))
+			{
+				Row->ApplyViewModel(ViewModel.Skills[RowIdx], true);
+			}
+			else
+			{
+				FCWSkillUIData Empty;
+				Row->ApplyViewModel(Empty, false);
+			}
 		}
 	}
 }
 
-void UCWCharacterSheetPanelWidget::EmitAllocateStat(int32 RowIdx)
+void UCWCharacterSheetPanelWidget::HandleDossierTabSelected(ECWDossierTab SelectedTab)
 {
-	if (StatRowNames.IsValidIndex(RowIdx))
+	if (SelectedTab == ECWDossierTab::Inventory)
 	{
-		OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::AllocateStat, StatRowNames[RowIdx]);
+		OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::SwitchToInventory, NAME_None);
 	}
 }
 
-void UCWCharacterSheetPanelWidget::EmitAllocateSkill(int32 RowIdx)
+void UCWCharacterSheetPanelWidget::HandleCloseClicked()
 {
-	if (SkillRowNames.IsValidIndex(RowIdx))
+	OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::Close, NAME_None);
+}
+
+void UCWCharacterSheetPanelWidget::HandleStatPlusClicked(FName TargetName)
+{
+	if (!TargetName.IsNone())
 	{
-		OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::AllocateSkill, SkillRowNames[RowIdx]);
+		OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::AllocateStat, TargetName);
 	}
 }
 
-void UCWCharacterSheetPanelWidget::HandleCloseClicked() { OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::Close, NAME_None); }
-void UCWCharacterSheetPanelWidget::HandleInventoryTabClicked() { OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::SwitchToInventory, NAME_None); }
-
-void UCWCharacterSheetPanelWidget::HandleStatPlus0Clicked() { EmitAllocateStat(0); }
-void UCWCharacterSheetPanelWidget::HandleStatPlus1Clicked() { EmitAllocateStat(1); }
-void UCWCharacterSheetPanelWidget::HandleStatPlus2Clicked() { EmitAllocateStat(2); }
-void UCWCharacterSheetPanelWidget::HandleStatPlus3Clicked() { EmitAllocateStat(3); }
-void UCWCharacterSheetPanelWidget::HandleStatPlus4Clicked() { EmitAllocateStat(4); }
-void UCWCharacterSheetPanelWidget::HandleStatPlus5Clicked() { EmitAllocateStat(5); }
-void UCWCharacterSheetPanelWidget::HandleStatPlus6Clicked() { EmitAllocateStat(6); }
-
-void UCWCharacterSheetPanelWidget::HandleSkillPlus0Clicked() { EmitAllocateSkill(0); }
-void UCWCharacterSheetPanelWidget::HandleSkillPlus1Clicked() { EmitAllocateSkill(1); }
-void UCWCharacterSheetPanelWidget::HandleSkillPlus2Clicked() { EmitAllocateSkill(2); }
-void UCWCharacterSheetPanelWidget::HandleSkillPlus3Clicked() { EmitAllocateSkill(3); }
-void UCWCharacterSheetPanelWidget::HandleSkillPlus4Clicked() { EmitAllocateSkill(4); }
-void UCWCharacterSheetPanelWidget::HandleSkillPlus5Clicked() { EmitAllocateSkill(5); }
-void UCWCharacterSheetPanelWidget::HandleSkillPlus6Clicked() { EmitAllocateSkill(6); }
+void UCWCharacterSheetPanelWidget::HandleSkillPlusClicked(FName TargetName)
+{
+	if (!TargetName.IsNone())
+	{
+		OnCharacterSheetAction.Broadcast(ECWCharacterSheetPanelAction::AllocateSkill, TargetName);
+	}
+}

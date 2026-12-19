@@ -934,3 +934,52 @@ def test_all_modal_views_are_designer_authored_and_never_build_widgets_in_code()
             if name.encode("ascii") not in raw and name.encode("utf-16le") not in raw
         ]
         assert missing == [], f"{asset['wbp_name']} missing designer widgets {missing}"
+
+
+def test_hud_root_wbp_is_designer_authoritative() -> None:
+    root_h = code_without_comments("Source/CausalWorld/Public/UI/CWHUDRootWidget.h")
+    root_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWHUDRootWidget.cpp")
+    hud_gen = source("Scripts/ui/generate_hud_root_wbp.py")
+    assert "BindDesignerWidgetTree" in root_h
+    assert "BindWidgetOptional" in root_h
+    assert "BindDesignerWidgetTree" in root_cpp
+    assert "hud_root_wbp_active" in root_cpp
+    for token in (
+        "HUDRootCanvas",
+        "HUDLayer",
+        "ModalLayer",
+        "NotificationLayer",
+        "CompassWidget",
+        "CenterReticleWidget",
+        "InteractionPromptWidget",
+        "SituationWidget",
+        "VitalsWidget",
+        "CombatOverlayWidget",
+        "NotificationStackWidget",
+        "OverheadBark_",
+    ):
+        assert token in hud_gen, f"generate_hud_root_wbp.py missing {token}"
+
+
+def test_modular_sub_widgets_are_presentation_only() -> None:
+    sub_widget_files = (
+        "Source/CausalWorld/Public/UI/CWDossierHeaderWidget.h",
+        "Source/CausalWorld/Private/UI/CWDossierHeaderWidget.cpp",
+        "Source/CausalWorld/Public/UI/CWCharacterSheetRowWidgets.h",
+        "Source/CausalWorld/Private/UI/CWCharacterSheetRowWidgets.cpp",
+        "Source/CausalWorld/Public/UI/CWHUDSubWidgets.h",
+        "Source/CausalWorld/Private/UI/CWHUDSubWidgets.cpp",
+    )
+    forbidden = (
+        "ConstructWidget",
+        "ClearChildren",
+        "Core/CWHUD.h",
+        "Core/CWGameplayTypes.h",
+        "Simulation/CWWorldState.h",
+        "ACWHUD",
+        "UCWWorldState",
+    )
+    for path in sub_widget_files:
+        text = code_without_comments(path)
+        hits = [tok for tok in forbidden if tok in text]
+        assert hits == [], f"{path} violates sub-widget purity: {hits}"

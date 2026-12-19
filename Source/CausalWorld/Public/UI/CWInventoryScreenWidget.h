@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Styling/SlateBrush.h"
+#include "UI/CWDossierHeaderWidget.h"
 #include "UI/CWInventoryViewModel.h"
 #include "UI/CWUserWidget.h"
 #include "CWInventoryScreenWidget.generated.h"
@@ -10,6 +11,7 @@ class UButton;
 class UImage;
 class UTextBlock;
 class UUniformGridPanel;
+class UCWDossierHeaderWidget;
 class UCWInventorySlotWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -32,6 +34,7 @@ public:
 	FCWInventoryActionSignature OnInventoryAction;
 
 protected:
+	UFUNCTION() void HandleDossierTabSelected(ECWDossierTab SelectedTab);
 	UFUNCTION() void HandleCloseClicked();
 	UFUNCTION() void HandleCharacterTabClicked();
 	UFUNCTION() void HandleFilter0Clicked();
@@ -44,16 +47,10 @@ protected:
 	UFUNCTION() void HandleDropClicked();
 
 	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|Inventory", meta = (BindWidget))
-	TObjectPtr<UButton> CharTabButton = nullptr;
+	TObjectPtr<UCWDossierHeaderWidget> DossierHeader = nullptr;
 
-	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|Inventory", meta = (BindWidget))
-	TObjectPtr<UButton> CloseButton = nullptr;
-
-	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|Inventory", meta = (BindWidget))
-	TObjectPtr<UTextBlock> CloseButtonText = nullptr;
-
-	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|Inventory", meta = (BindWidget))
-	TObjectPtr<UTextBlock> WealthText = nullptr;
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|Inventory", meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> FooterText = nullptr;
 
 	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|Inventory", meta = (BindWidget))
 	TObjectPtr<UButton> FilterButton0 = nullptr;

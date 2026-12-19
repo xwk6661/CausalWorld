@@ -15,7 +15,7 @@ import os
 
 import unreal
 
-DEST_ROOT = "/Game/UI/BlackRiver"
+DEST_ROOTS = ("/Game/UI/Common", "/Game/UI/BlackRiver")
 REPORT_PATH = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),
                            "Saved", "UIKitTextureAudit.json")
 
@@ -38,7 +38,9 @@ def _enum_name(value):
 
 def audit():
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
-    assets = registry.get_assets_by_path(DEST_ROOT, recursive=True)
+    assets = []
+    for root in DEST_ROOTS:
+        assets.extend(registry.get_assets_by_path(root, recursive=True))
 
     rows = []
     mismatched = 0

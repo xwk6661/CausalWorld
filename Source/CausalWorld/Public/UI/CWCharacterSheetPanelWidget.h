@@ -4,14 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "UI/CWCharacterSheetViewModel.h"
+#include "UI/CWDossierHeaderWidget.h"
 #include "UI/CWUserWidget.h"
 #include "CWCharacterSheetPanelWidget.generated.h"
 
-class UButton;
+class UImage;
 class UTextBlock;
 class UVerticalBox;
-class UWidget;
 class UWidgetAnimation;
+class UCWAttributeRowWidget;
+class UCWSkillRowWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	FCWCharacterSheetPanelActionSignature,
@@ -34,6 +36,9 @@ public:
 
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
+	TObjectPtr<UCWDossierHeaderWidget> DossierHeader = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
 	TObjectPtr<UTextBlock> NameText = nullptr;
 
 	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
@@ -41,9 +46,6 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
 	TObjectPtr<UTextBlock> LevelText = nullptr;
-
-	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
-	TObjectPtr<UTextBlock> CoinsText = nullptr;
 
 	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
 	TObjectPtr<UTextBlock> ReputationTitleText = nullptr;
@@ -63,11 +65,11 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
 	TObjectPtr<UVerticalBox> SkillListBox = nullptr;
 
-	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
-	TObjectPtr<UButton> InventoryTabButton = nullptr;
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidgetOptional))
+	TObjectPtr<UImage> PortraitImage = nullptr;
 
-	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidget))
-	TObjectPtr<UButton> CloseButton = nullptr;
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidgetOptional))
+	TObjectPtr<UImage> FactionIcon = nullptr;
 
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "CW|UI|CharacterSheet", meta = (BindWidgetAnimOptional))
 	TObjectPtr<UWidgetAnimation> Anim_OpenFade = nullptr;
@@ -76,48 +78,18 @@ private:
 	static constexpr int32 MaxStatRows = 7;
 	static constexpr int32 MaxSkillRows = 7;
 
+	UFUNCTION() void HandleDossierTabSelected(ECWDossierTab SelectedTab);
 	UFUNCTION() void HandleCloseClicked();
-	UFUNCTION() void HandleInventoryTabClicked();
-
-	UFUNCTION() void HandleStatPlus0Clicked();
-	UFUNCTION() void HandleStatPlus1Clicked();
-	UFUNCTION() void HandleStatPlus2Clicked();
-	UFUNCTION() void HandleStatPlus3Clicked();
-	UFUNCTION() void HandleStatPlus4Clicked();
-	UFUNCTION() void HandleStatPlus5Clicked();
-	UFUNCTION() void HandleStatPlus6Clicked();
-
-	UFUNCTION() void HandleSkillPlus0Clicked();
-	UFUNCTION() void HandleSkillPlus1Clicked();
-	UFUNCTION() void HandleSkillPlus2Clicked();
-	UFUNCTION() void HandleSkillPlus3Clicked();
-	UFUNCTION() void HandleSkillPlus4Clicked();
-	UFUNCTION() void HandleSkillPlus5Clicked();
-	UFUNCTION() void HandleSkillPlus6Clicked();
+	UFUNCTION() void HandleStatPlusClicked(FName TargetName);
+	UFUNCTION() void HandleSkillPlusClicked(FName TargetName);
 
 	void CollectRows();
-	void EmitAllocateStat(int32 RowIdx);
-	void EmitAllocateSkill(int32 RowIdx);
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UWidget>> StatRowWidgets;
+	TArray<TObjectPtr<UCWAttributeRowWidget>> AttributeRows;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UTextBlock>> StatLabelTexts;
+	TArray<TObjectPtr<UCWSkillRowWidget>> SkillRows;
 
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UButton>> StatPlusButtons;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UWidget>> SkillRowWidgets;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UTextBlock>> SkillLabelTexts;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UButton>> SkillPlusButtons;
-
-	TArray<FName> StatRowNames;
-	TArray<FName> SkillRowNames;
 	bool bWasVisible = false;
 };

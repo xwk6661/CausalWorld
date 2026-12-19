@@ -26,60 +26,7 @@ HEADER = """// Copyright CausalWorld Project. All Rights Reserved.
 
 
 # 人工边距覆盖（源图像素）：与 CausalWorld_UI_Final_Package_v3 48 件高清透明素材 1:1 同步。
-MARGIN_OVERRIDES = {
-    # ---- Chrome ----
-    "UI_Box_AlertRed": (24, 16, 24, 16),
-    "UI_Box_InfoCyan": (24, 16, 24, 16),
-    "UI_Card_DialogueHover": (28, 16, 24, 16),
-    "UI_Card_DialogueNormal": (24, 16, 24, 16),
-    "UI_Divider_Gold": (16, 8, 16, 8),
-    "UI_Frame_Portrait": (36, 36, 36, 36),
-    "UI_Panel_DocFrame": (56, 56, 56, 56),
-    "UI_Panel_HeaderBanner": (28, 16, 28, 16),
-    "UI_Panel_ModalBlue": (36, 36, 36, 36),
-    "UI_Panel_ModalGold": (36, 36, 36, 36),
-    "UI_Panel_SideCard": (44, 24, 24, 24),
-    "UI_Panel_SubContainer": (24, 24, 24, 24),
-    "UI_Row_ListCard": (24, 16, 24, 16),
-    "UI_Slot_Empty": (0, 0, 0, 0),
-    "UI_Slot_Filled": (0, 0, 0, 0),
-    "UI_Slot_Selected": (0, 0, 0, 0),
-    # ---- Composites ----
-    "CMP_PortraitFrame_256": (0, 0, 0, 0),
-    "CMP_Slot_Common": (0, 0, 0, 0),
-    "CMP_Slot_KeyItem": (0, 0, 0, 0),
-    "CMP_Slot_Rare": (0, 0, 0, 0),
-    "CMP_Slot_Uncommon": (0, 0, 0, 0),
-    # ---- Controls ----
-    "UI_Badge_HotkeySquare": (16, 16, 16, 16),
-    "UI_Btn_ActionPositive": (32, 16, 32, 16),
-    "UI_Btn_DangerHover": (32, 16, 32, 16),
-    "UI_Btn_DangerNormal": (32, 16, 32, 16),
-    "UI_Btn_PrimaryHover": (32, 16, 32, 16),
-    "UI_Btn_PrimaryNormal": (32, 16, 32, 16),
-    "UI_Pill_Tag": (22, 12, 22, 12),
-    "UI_Scroll_ArrowDown": (0, 0, 0, 0),
-    "UI_Scroll_ArrowUp": (0, 0, 0, 0),
-    "UI_Scroll_Thumb": (8, 14, 8, 14),
-    "UI_Scroll_Track": (8, 14, 8, 14),
-    "UI_Tab_FilterSelected": (28, 14, 28, 14),
-    "UI_Tab_NavActive": (36, 16, 36, 16),
-    "UI_Tab_NavInactive": (36, 16, 36, 16),
-    # ---- HUD ----
-    "UI_Bar_FillSegment": (24, 0, 24, 0),
-    "UI_Bar_TrackFrame": (44, 16, 44, 16),
-    "UI_Compass_Pointer": (0, 0, 0, 0),
-    "UI_Compass_Track": (48, 16, 48, 16),
-    "UI_Crosshair_Reticle": (0, 0, 0, 0),
-    "UI_Pip_SpecialEmpty": (0, 0, 0, 0),
-    "UI_Pip_SpecialFull": (0, 0, 0, 0),
-    "UI_Prompt_DiamondAnchor": (0, 0, 0, 0),
-    "UI_Prompt_FloatingBar": (44, 16, 44, 16),
-    "UI_QuestObj_Active": (0, 0, 0, 0),
-    "UI_QuestObj_Completed": (0, 0, 0, 0),
-    "UI_QuestObj_Invalidated": (0, 0, 0, 0),
-    "UI_Toast_Notification": (44, 16, 44, 16),
-}
+MARGIN_OVERRIDES = {}  # Cleared by apply_planA_to_repo.py (Plan A v1.1 uses _catalog.json as single source of truth)
 
 
 def main() -> int:

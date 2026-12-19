@@ -38,6 +38,13 @@ class UCWDialogueController;
 class UCWDialogueWidget;
 class UCWHUDCharacterSheetController;
 class UCWHUDStatusController;
+class UCWHUDCompassWidget;
+class UCWHUDCenterReticleWidget;
+class UCWHUDInteractionPromptWidget;
+class UCWHUDSituationWidget;
+class UCWHUDVitalsWidget;
+class UCWHUDCombatOverlayWidget;
+class UCWHUDNotificationStackWidget;
 class UCWLootingController;
 class UCWOverheadBarkWidget;
 class UCWPauseMenuController;
@@ -86,8 +93,14 @@ public:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-	/** @brief 构建程序化 WidgetTree（幂等） */
+	/** @brief 构建或绑定 WidgetTree（优先绑定 WBP_CWHUDRoot 设计器树，幂等） */
 	void EnsureProgrammaticWidgetTree();
+
+	/** @brief 绑定 WBP_CWHUDRoot 设计器控件树（前后端分离；成功返回 true） */
+	bool BindDesignerWidgetTree();
+
+	/** @brief 是否已绑定 WBP_CWHUDRoot 设计器控件树 */
+	bool IsDesignerTreeBound() const { return bDesignerTreeBound; }
 
 	/** @brief 每帧用 ACWHUD 的权威状态刷新控件 */
 	void RefreshFromHUD(ACWHUD* HUD, bool bModalOpen,
@@ -149,7 +162,87 @@ public:
 	/** @brief 输出验收探针字段 */
 	void DumpProbeJson(const TSharedRef<FJsonObject>& Out) const;
 
+	// ------------------------------------------------------------------
+	// Designer-authored modular HUD sub-widget bindings (WBP_CWHUDRoot)
+	// ------------------------------------------------------------------
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCanvasPanel> HUDRootCanvas = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCanvasPanel> HUDLayer = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCanvasPanel> ModalLayer = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCanvasPanel> NotificationLayer = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCWHUDCompassWidget> CompassWidget = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCWHUDCenterReticleWidget> CenterReticleWidget = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCWHUDInteractionPromptWidget> InteractionPromptWidget = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCWHUDSituationWidget> SituationWidget = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCWHUDVitalsWidget> VitalsWidget = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCWHUDCombatOverlayWidget> CombatOverlayWidget = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "CW|UI|HUD", meta = (BindWidgetOptional))
+	TObjectPtr<UCWHUDNotificationStackWidget> NotificationStackWidget = nullptr;
+
 private:
+	// Legacy flat HUD widget pointers used only by the !bDesignerTreeBound programmatic fallback
+	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> CompassHost = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> CompassTrack = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> CompassPointer = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> CrosshairCanvas = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> CrosshairTexture = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> StealthBorder = nullptr;
+	UPROPERTY(Transient) TObjectPtr<USizeBox> StealthIconBox = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> StealthIcon = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> StealthText = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> PromptBorder = nullptr;
+	UPROPERTY(Transient) TObjectPtr<USizeBox> PromptKeycapBox = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> PromptKeycap = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> PromptText = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> PromptAnchorGlyph = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> PromptSubBorder = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> PromptSubText = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> SituationBorder = nullptr;
+	UPROPERTY(Transient) TObjectPtr<USizeBox> SituationSizeBox = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> SituationTitle = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> SituationDivider = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UVerticalBox> SituationBodyBox = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> SituationFooter = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> PerceptionLegendBorder = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> PerceptionLegendTitle = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> CombatBorder = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> CombatStateBorder = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> CombatStateText = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> EnemyBarCanvas = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> EnemyHpBg = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> EnemyHpFill = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> EnemyText = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> EnemyPoiseBg = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> EnemyPoiseFill = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> LockOnCanvas = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UImage> LockOnImage = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> LockOnText = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UVerticalBox> NotificationVBox = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UBorder> ControlsHelpBorder = nullptr;
+	void EnsureWhiteTexture();
+	void EnsureControllersInitialized();
+	void EnsureModalSubWidgetsMounted();
+	void ApplyThemeOverridesIfNeeded();
+
 	// ---- 构建 ----
 	void BuildCompass();
 	void BuildQuestLog();
@@ -569,9 +662,6 @@ private:
 
 	// ---- 树节点 ----
 	TObjectPtr<UCanvasPanel> RootCanvas = nullptr;
-	TObjectPtr<UCanvasPanel> HUDLayer = nullptr;
-	TObjectPtr<UCanvasPanel> ModalLayer = nullptr;
-	TObjectPtr<UCanvasPanel> NotificationLayer = nullptr;
 	TObjectPtr<UTexture2D> WhiteTexture = nullptr;
 
 	// ---- 任务日志模态（Phase 3 批次 B1）----
@@ -1039,37 +1129,13 @@ private:
 	bool bLastCharacterSheetVisible = false;
 	bool bLastCharacterSheetUMGActive = false;
 
-	TObjectPtr<UCanvasPanel> CompassHost = nullptr;
-	TObjectPtr<UImage> CompassTrack = nullptr;
-	TObjectPtr<UImage> CompassPointer = nullptr;
 	TArray<TObjectPtr<UTextBlock>> CompassTickLabels;
 	TArray<TObjectPtr<UImage>> CompassTickMarks;
 	TArray<TObjectPtr<UTextBlock>> CompassPoiLabels;
 
-	TObjectPtr<UCanvasPanel> CrosshairCanvas = nullptr;
-	TObjectPtr<UImage> CrosshairTexture = nullptr;
 	TArray<TObjectPtr<UImage>> CrosshairLines;
 
-	TObjectPtr<UBorder> StealthBorder = nullptr;
-	TObjectPtr<USizeBox> StealthIconBox = nullptr;
-	TObjectPtr<UImage> StealthIcon = nullptr;
-	TObjectPtr<UTextBlock> StealthText = nullptr;
-
-	TObjectPtr<UBorder> PromptBorder = nullptr;
-	TObjectPtr<USizeBox> PromptKeycapBox = nullptr;
-	TObjectPtr<UImage> PromptKeycap = nullptr;
-	TObjectPtr<UTextBlock> PromptText = nullptr;
-	TObjectPtr<UTextBlock> PromptAnchorGlyph = nullptr;
-	TObjectPtr<UBorder> PromptSubBorder = nullptr;
-	TObjectPtr<UTextBlock> PromptSubText = nullptr;
-
-	TObjectPtr<UBorder> SituationBorder = nullptr;
-	TObjectPtr<USizeBox> SituationSizeBox = nullptr;
-	TObjectPtr<UTextBlock> SituationTitle = nullptr;
-	TObjectPtr<UImage> SituationDivider = nullptr;
-	TObjectPtr<UVerticalBox> SituationBodyBox = nullptr;
 	TArray<TObjectPtr<UTextBlock>> SituationLines;
-	TObjectPtr<UTextBlock> SituationFooter = nullptr;
 
 	TObjectPtr<UBorder> LegendBorder = nullptr;
 	TObjectPtr<UTextBlock> LegendTitle = nullptr;
@@ -1083,22 +1149,13 @@ private:
 		TObjectPtr<UImage> BarBg = nullptr;
 		TObjectPtr<UImage> BarFill = nullptr;
 		TObjectPtr<UTextBlock> Value = nullptr;
+		float DesignFillMaxWidth = 182.0f;
 	};
 	TArray<FStatRowWidgets> CombatRows;
-	TObjectPtr<UBorder> CombatBorder = nullptr;
-	TObjectPtr<UBorder> CombatStateBorder = nullptr;
-	TObjectPtr<UTextBlock> CombatStateText = nullptr;
 
 	TObjectPtr<UCanvasPanel> EnemyCanvas = nullptr;
-	TObjectPtr<UImage> EnemyHpBg = nullptr;
-	TObjectPtr<UImage> EnemyHpFill = nullptr;
-	TObjectPtr<UImage> EnemyPoiseBg = nullptr;
-	TObjectPtr<UImage> EnemyPoiseFill = nullptr;
-	TObjectPtr<UTextBlock> EnemyText = nullptr;
-
-	TObjectPtr<UCanvasPanel> LockOnCanvas = nullptr;
-	TObjectPtr<UImage> LockOnImage = nullptr;
-	TObjectPtr<UTextBlock> LockOnText = nullptr;
+	float DesignEnemyHpWidth = 280.0f;
+	float DesignEnemyPoiseWidth = 280.0f;
 
 	TArray<TObjectPtr<UTextBlock>> FloatingDamageTexts;
 
@@ -1132,8 +1189,11 @@ private:
 	TArray<TObjectPtr<UTextBlock>> ControlLines;
 
 	// ---- 探针缓存 ----
+	bool bDesignerTreeBound = false;
 	bool bProgrammaticTreeBuilt = false;
 	bool bStaticBrushesApplied = false;
+	bool bExplicitThemeRefreshRequested = false;
+	FName LastStealthIconAssetId = NAME_None;
 	int32 LastInventoryCategoryFilter = INDEX_NONE;
 	float LastUIScale = 1.0f;
 	FVector2D LastViewSize = FVector2D::ZeroVector;

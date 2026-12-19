@@ -42,8 +42,12 @@ void UCWHUDRootWidget::BuildDialogue()
 		if (CustomDialogueWidget)
 		{
 			CustomDialogueWidget->SetVisibility(ESlateVisibility::Collapsed);
-			AddToPanel(ModalLayer, CustomDialogueWidget, FAnchors(0.5f, 1.0f, 0.5f, 1.0f),
-				FVector2D(0.5f, 1.0f), FVector2D(0.0f, -16.0f), FVector2D(980.0f, 428.0f));
+			if (UCanvasPanelSlot* DialogueSlot = ModalLayer ? ModalLayer->AddChildToCanvas(CustomDialogueWidget) : nullptr)
+			{
+				DialogueSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+				DialogueSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+				DialogueSlot->SetOffsets(FMargin(0.0f));
+			}
 			CustomDialogueController = NewObject<UCWDialogueController>(this);
 			CustomDialogueController->Initialize(CustomDialogueWidget);
 			return;
@@ -361,10 +365,6 @@ void UCWHUDRootWidget::RefreshDialogue(
 {
 	if (CustomDialogueWidget)
 	{
-		const float ModalW = FMath::Max(360.0f * S, FMath::Min(980.0f * S, ViewW - 72.0f * S));
-		const float ModalH = FMath::Max(240.0f * S, FMath::Min(428.0f * S, ViewH - 32.0f * S));
-		SetSlotPosSize(CustomDialogueWidget, FVector2D(0.0f, -16.0f * S), FVector2D(ModalW, ModalH));
-
 		bLastDialogueVisible = ViewModel.bVisible;
 		bLastDialogueUMGActive = ViewModel.bVisible;
 		LastDialogueSpeaker = ViewModel.Speaker;

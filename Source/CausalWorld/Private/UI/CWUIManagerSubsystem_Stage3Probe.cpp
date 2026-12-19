@@ -469,7 +469,7 @@ void UCWUIManagerSubsystem::RunStage3InputProbe(UWorld* World, bool bExitOnCompl
 			SendKey(PC, EKeys::K, IE_Released, 0.0f);
 		}
 	});
-	ScheduleAt(7.65f, [WeakWorld, State, SendKey]()
+	ScheduleAt(7.65f, [WeakWorld, State]()
 	{
 		if (UWorld* W = WeakWorld.Get())
 		{
@@ -478,6 +478,14 @@ void UCWUIManagerSubsystem::RunStage3InputProbe(UWorld* World, bool bExitOnCompl
 			{
 				State->bCharSheetOpenedViaK = HUD->IsCharacterSheetOpen();
 			}
+		}
+		FScreenshotRequest::RequestScreenshot(TEXT("Stage3_05_EnhancedInput_CharacterSheet"), true, false);
+	});
+	ScheduleAt(7.75f, [WeakWorld, SendKey]()
+	{
+		if (UWorld* W = WeakWorld.Get())
+		{
+			APlayerController* PC = W->GetFirstPlayerController();
 			SendKey(PC, EKeys::Escape, IE_Pressed, 1.0f);
 			SendKey(PC, EKeys::Escape, IE_Released, 0.0f);
 		}
