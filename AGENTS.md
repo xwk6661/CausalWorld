@@ -1,13 +1,11 @@
 # Agent Judgment Calls
 
+这本质不是一个开源项目：放在 GitHub 只是为了让 Gemini 网页版能够访问并协助完成任务，无须按开源项目的标准来规范。
+
 Executable code, generated artifacts, and tests are the repository's contracts.
 
-- Add prose only for judgment that the code cannot express. If a rule recurs, encode it as a
-  parser check, type, validator rule, or test and remove the prose.
-- Do not present a document as evidence of capability. Evidence is an implementation path plus
-  an executable check.
-- If behavior and prose disagree, decide which behavior is intended, fix the executable
-  contract, and delete or regenerate the text.
-- Keep changes narrow and preserve unrelated contracts, data, and user work.
-- Prefer clear causality and maintainable tests over feature count.
-- Work directly on the active shared/main branch (`master`); do not create `ai/*` side branches such as `ai/cw-standardization-refactor`.
+- Add prose only for judgment code cannot express; encode recurring rules as checks or tests.
+- Evidence is an implementation path plus an executable check, never a document.
+- If behavior and prose disagree, fix the executable contract and regenerate or delete the text.
+- Keep changes narrow; preserve unrelated contracts, data, and user work.
+- Work directly on `master`; do not create `ai/*` side branches such as `ai/cw-standardization-refactor`.

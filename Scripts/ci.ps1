@@ -15,7 +15,7 @@ try {
         @("Scripts/audit/validate_content_packs.py", "--selftest"),
         @("Scripts/audit/audit_agent_context.py"),
         @("Scripts/audit/audit_scene_assets.py", "--strict"),
-        @("-m", "pytest", "-q", "Tests")
+        @("-m", "pytest", "-c", "Scripts/pytest.ini", "-q", "Tests")
     )
     foreach ($arguments in $commands) {
         $display = "python " + ($arguments -join " ")

@@ -8,7 +8,7 @@
 ```bash
 python Scripts/audit/validate_content_packs.py
 python Scripts/audit/audit_scene_assets.py --strict
-python -m pytest -q
+python -m pytest -c Scripts/pytest.ini -q Tests
 ```
 
 ## 安全与协作红线

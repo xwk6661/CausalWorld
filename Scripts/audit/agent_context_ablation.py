@@ -42,8 +42,6 @@ CODE_PATHS = [
     "Scripts",
     "Tests",
     "CausalWorld.uproject",
-    "pytest.ini",
-    "requirements-test.txt",
     "Run_BlackRiver_Trade.bat",
 ]
 EXCLUDED_NAMES = {

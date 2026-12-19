@@ -8,7 +8,7 @@ Unreal Engine 5.9 C++ single-player prototype（仓库/项目对外名 **TheCove
 python Scripts/audit/audit_content_policy.py
 python Scripts/audit/validate_content_packs.py
 python Scripts/audit/audit_scene_assets.py --strict
-python -m pytest -q
+python -m pytest -c Scripts/pytest.ini -q Tests
 ```
 
 `Scripts/ci.ps1` and `.github/workflows/validate.yml` run this executable contract suite.

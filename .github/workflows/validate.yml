@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install test dependencies
-        run: python -m pip install -r requirements-test.txt
+        run: python -m pip install -r Scripts/requirements-test.txt
       - name: Run executable contracts
         shell: pwsh
         run: ./Scripts/ci.ps1
