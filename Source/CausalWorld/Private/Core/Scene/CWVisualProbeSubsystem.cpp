@@ -558,11 +558,11 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 	TWeakObjectPtr<APlayerController> WeakPC(PC);
 	TWeakObjectPtr<ACWGameModeBase> WeakThis(GM);
 
-	auto Snapshot = [](const FString& Suffix)
+	auto Snapshot = [](const FString& Suffix, bool bShowUI = false)
 	{
 		const FString Label = FString::Printf(TEXT("BlackRiver_%s"), *Suffix);
-		UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] >>> Capture: %s"), *Label);
-		FScreenshotRequest::RequestScreenshot(Label, false, false);
+		UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] >>> Capture: %s (UI=%d)"), *Label, bShowUI ? 1 : 0);
+		FScreenshotRequest::RequestScreenshot(Label, bShowUI, false);
 	};
 
 	auto ScheduleAt = [World](float Delay, TFunction<void()> Fn)
@@ -646,6 +646,7 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 	ScheduleAt(6.4f, [WeakChar, WeakPC, WeakThis]()
 	{
 		if (!WeakChar.IsValid() || !WeakPC.IsValid() || !WeakThis.IsValid()) { return; }
+		WeakPC->SetViewTarget(WeakChar.Get());
 		if (ACWHUD* HUD = Cast<ACWHUD>(WeakPC->GetHUD()))
 		{
 			for (TActorIterator<ACWNPCCharacter> It(WeakThis->GetWorld()); It; ++It)
@@ -658,7 +659,7 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 			}
 		}
 	});
-	ScheduleAt(7.0f, [Snapshot]() { Snapshot(TEXT("08_Dialogue_UI")); });
+	ScheduleAt(7.0f, [Snapshot]() { Snapshot(TEXT("08_Dialogue_UI"), true); });
 
 	// 09~11：2D 素材接入后的三块高频窗口（行囊 / 角色档案 / 暂停菜单），
 	// 用于逐屏核对九宫格边框、槽位与按钮皮肤是否变形或缺边。
@@ -671,7 +672,7 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 			HUD->OpenInventory();
 		}
 	});
-	ScheduleAt(7.9f, [Snapshot]() { Snapshot(TEXT("09_Inventory_UI")); });
+	ScheduleAt(7.9f, [Snapshot]() { Snapshot(TEXT("09_Inventory_UI"), true); });
 
 	ScheduleAt(8.2f, [WeakPC]()
 	{
@@ -682,7 +683,7 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 			HUD->OpenCharacterSheet();
 		}
 	});
-	ScheduleAt(8.8f, [Snapshot]() { Snapshot(TEXT("10_CharacterSheet_UI")); });
+	ScheduleAt(8.8f, [Snapshot]() { Snapshot(TEXT("10_CharacterSheet_UI"), true); });
 
 	ScheduleAt(9.1f, [WeakPC]()
 	{
@@ -693,7 +694,7 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 			HUD->OpenPauseMenu();
 		}
 	});
-	ScheduleAt(9.7f, [Snapshot]() { Snapshot(TEXT("11_PauseMenu_UI")); });
+	ScheduleAt(9.7f, [Snapshot]() { Snapshot(TEXT("11_PauseMenu_UI"), true); });
 
 	ScheduleAt(10.3f, [WeakCam, WeakWorld = TWeakObjectPtr<UWorld>(World)]()
 	{
