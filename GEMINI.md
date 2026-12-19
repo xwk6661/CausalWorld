@@ -1,8 +1,8 @@
-# GEMINI.md — TheCovertWeb (CausalWorld) 云端协作入口
+# GEMINI.md — TheCovertWeb 云端协作入口
 
 本仓库是私有工程，不是开源项目；放在 GitHub 只是为了让 Gemini 网页版能够访问仓库并协助完成任务，无须按开源项目的标准来规范。
 
-本仓库对外名 `TheCovertWeb`，内部 Unreal 工程与 C++ 模块名保持 `CausalWorld`（UE 5.9 C++，Windows 单机）。
+本仓库对外名、内部 Unreal 工程与 C++ 模块名统一为 `TheCovertWeb`（UE 5.9 C++，Windows 单机）。
 工程判断与可执行契约以 `AGENTS.md`、`README.md`、`Tests/` 与 `Scripts/` 为准；本仓库不再保留工程说明文档正文。
 
 ## 云端只读校验（GitHub Actions / Linux 沙箱）

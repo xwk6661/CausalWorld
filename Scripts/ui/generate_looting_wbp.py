@@ -1,7 +1,7 @@
 """Generate /Game/UI/Widgets/WBP_CWLooting bound to UCWLootingWidget.
 
 Run locally in UE 5.9 Editor (after compiling C++):
-    UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript ^
+    UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript ^
         -script="Scripts/ui/generate_looting_wbp.py" -unattended -nosplash
 """
 

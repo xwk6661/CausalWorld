@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CausalWorld v3.0 - Stage 0 Offline Cognitive Planner Probe
+TheCovertWeb v3.0 - Stage 0 Offline Cognitive Planner Probe
 Validates the event-driven NPC cognitive planner prompt budget (500-700 tokens),
 JSON output schema, L1/L2/L3 triple-gate validation (including epistemic leak &
 unauthorized action adversarial cases) across 20 Mirehaven scenarios.
@@ -451,7 +451,7 @@ def call_live_llm(endpoint: str, api_key: str, model: str, sys_prompt: str, user
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="CausalWorld Stage 0 Cognitive Planner Probe")
+    parser = argparse.ArgumentParser(description="TheCovertWeb Stage 0 Cognitive Planner Probe")
     parser.add_argument("--live", action="store_true", help="Call live OpenAI-compatible API if key/endpoint available")
     args = parser.parse_args()
 

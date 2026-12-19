@@ -6,7 +6,7 @@ Idempotent migration for existing assets (no from-scratch panel generator exists
 Existing widgets are preserved; the blueprint is compiled and saved only when changed.
 
 Run locally in UE 5.9 commandlet (editor closed):
-    UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript ^
+    UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript ^
         -script="Scripts/migrations/migrate_dialogue_wbp_static_children.py" -unattended -nosplash
 """
 

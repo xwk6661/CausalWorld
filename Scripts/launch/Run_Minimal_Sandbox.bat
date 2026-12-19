@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
-echo   CausalWorld [Minimal] 数据驱动最小接入示例 (L_MinimalSandbox)
+echo   TheCovertWeb [Minimal] 数据驱动最小接入示例 (L_MinimalSandbox)
 echo   一张关卡 = 一份 JSON，零每关 SceneBuilder (1280x720)
 echo ================================================================
 echo 【场景内容】(全部由 Content/Data/SceneDefs/MinimalSandbox.json 装配):
@@ -24,7 +24,7 @@ if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
-set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%TheCovertWeb.uproject"
 
 if exist "%ENGINE_EXE%" (
     set "LAUNCH_BIN=%ENGINE_EXE%"
@@ -48,7 +48,7 @@ if "%ERRORLEVEL%"=="0" (
     echo [提示] 虚幻引擎编辑器正在运行，跳过离线编译。
 ) else (
     echo [自动构建] 正在核对并增量编译最新 C++ 源码...
-    call "%BUILD_CMD%" CausalWorldEditor Win64 Development -project="%PROJECT_PATH%" -WaitMutex -NoHotReload
+    call "%BUILD_CMD%" TheCovertWebEditor Win64 Development -project="%PROJECT_PATH%" -WaitMutex -NoHotReload
     if errorlevel 1 (
         echo [修复] 命中 UBT 导入库工艺缺陷，执行 RepairLink ...
         call "%REPO_ROOT%Scripts\RepairLink.bat"

@@ -1,7 +1,7 @@
 """Synchronize Plan A v1.1 / SkyUI Addon texture sizes & nine-slice UV margins across all WBPs.
 
 Run headless in UE 5.9:
-    UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript ^
+    UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript ^
         -script="Scripts/ui/sync_wbp_plana_brushes.py" -nullrhi -unattended -nosplash -nop4
 """
 

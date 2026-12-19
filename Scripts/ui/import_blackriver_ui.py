@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CausalWorld · 《黑河商路》2D 素材导入（UE 5.6 编辑器 Python，支持增量哈希跳过）
+"""TheCovertWeb · 《黑河商路》2D 素材导入（UE 5.6 编辑器 Python，支持增量哈希跳过）
 
 读取 `ArtSource/UI/BlackRiver/_catalog.json`，把切好的 PNG 逐件导入为
 `/Game/UI/BlackRiver/<Folder>/<ID>`，并按用途配置纹理参数：
@@ -14,7 +14,7 @@
   如需全量强制重导，可设置环境变量 `CW_UI_FORCE_IMPORT=1` 或传 `--force`。
 
 用法（无头，不需开界面）：
-  UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript ^
+  UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript ^
       -script="Scripts/ui/import_blackriver_ui.py" -nullrhi -unattended -nosplash
 """
 

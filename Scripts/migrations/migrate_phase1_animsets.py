@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """migrate_phase1_animsets.py —— Phase 1 批次 A：生成「角色基础动作集」数据资产。
 
-用法（无头执行，需先编译出 CausalWorld 模块）：
+用法（无头执行，需先编译出 TheCovertWeb 模块）：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
         -script="<Project>/Scripts/migrations/migrate_phase1_animsets.py" -unattended -nullrhi -nosplash
 
@@ -105,7 +105,7 @@ def main():
         except Exception as exc:  # noqa: BLE001
             report.append("  %-26s READ_FAILED: %s" % (prop, exc))
 
-    out = "E:/llmUsage/CausalWorld/Saved/phase1_animset_result.txt"
+    out = "E:/llmUsage/TheCovertWeb/Saved/phase1_animset_result.txt"
     with open(out, "w", encoding="utf-8") as fh:
         fh.write("ASSET=%s\n" % ASSET_PATH)
         fh.write("\n".join(report) + "\n")

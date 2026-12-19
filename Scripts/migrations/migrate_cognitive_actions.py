@@ -2,10 +2,10 @@
 UE5 编辑器幂等脚本（Phase 2）：一键生成 L2 认知动作目录资产
   - /Game/Data/AI/DT_CognitiveActions（10 项跨场景通用动作）
   - /Game/Data/AI/DA_CognitiveActions（关联上述 DataTable）
-并自动注册到 Project Settings -> Game -> CausalWorld (Config/DefaultGame.ini)。
+并自动注册到 Project Settings -> Game -> TheCovertWeb (Config/DefaultGame.ini)。
 
 运行方式（UE5 编辑器 Python 控制台或命令行）：
-  UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript -script="Scripts/migrations/migrate_cognitive_actions.py"
+  UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript -script="Scripts/migrations/migrate_cognitive_actions.py"
 """
 
 import csv
@@ -120,7 +120,7 @@ def main():
         unreal.EditorAssetLibrary.save_loaded_asset(da)
 
     register_project_setting(
-        "/Script/CausalWorld.CWProjectSettings",
+        "/Script/TheCovertWeb.CWProjectSettings",
         "CognitiveActionCatalog",
         f"{da_full}.{DA_NAME}",
     )

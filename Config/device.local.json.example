@@ -1,7 +1,7 @@
 {
   "DeviceId": "A",
   "Description": "Device A - original host",
-  "ProjectRoot": "E:\\llmUsage\\CausalWorld",
+  "ProjectRoot": "E:\\llmUsage\\TheCovertWeb",
   "UE_ENGINE_ROOT": "D:\\UnrealEngine\\UE_5.9",
   "ToolchainRoot": ""
 }

@@ -15,7 +15,7 @@ import pathlib
 import unreal
 
 DIR = "/Game/Data/Characters"
-RESULT = "E:/llmUsage/CausalWorld/Saved/phase1_char_tables.txt"
+RESULT = "E:/llmUsage/TheCovertWeb/Saved/phase1_char_tables.txt"
 
 MANNY = "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"
 GEST = "/Game/Combat/Animations/Gestures"
@@ -52,7 +52,7 @@ def log(msg):
 
 
 def make_table(name, row_struct_path, rows_json):
-    json_path = "E:/llmUsage/CausalWorld/Saved/%s.json" % name
+    json_path = "E:/llmUsage/TheCovertWeb/Saved/%s.json" % name
     pathlib.Path(json_path).write_text(json.dumps(rows_json, ensure_ascii=False, indent=1), encoding="utf-8")
 
     asset_path = "%s/%s" % (DIR, name)
@@ -97,7 +97,7 @@ def main():
         "bUseSkeletalMesh": True,
         "Notes": notes,
     } for name, mesh, notes in PROFILES]
-    profile_table = make_table("DT_NPCVisualProfiles", "/Script/CausalWorld.CWNPCVisualProfileRow", profile_rows)
+    profile_table = make_table("DT_NPCVisualProfiles", "/Script/TheCovertWeb.CWNPCVisualProfileRow", profile_rows)
     make_da("DA_NPCVisualProfiles", unreal.CWNPCVisualProfileDataAsset, profile_table)
 
     gesture_rows = [{
@@ -108,7 +108,7 @@ def main():
         "Anim": row[3],
         "bFullBodyByDefault": row[4],
     } for idx, row in enumerate(GESTURES)]
-    gesture_table = make_table("DT_Gestures", "/Script/CausalWorld.CWGestureRow", gesture_rows)
+    gesture_table = make_table("DT_Gestures", "/Script/TheCovertWeb.CWGestureRow", gesture_rows)
     make_da("DA_GestureLibrary", unreal.CWGestureLibraryDataAsset, gesture_table)
 
     log("完成：NPC 档案 %d 行 / 手势 %d 行" % (len(profile_rows), len(gesture_rows)))

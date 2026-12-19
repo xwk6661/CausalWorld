@@ -41,7 +41,7 @@ CODE_PATHS = [
     "Source",
     "Scripts",
     "Tests",
-    "CausalWorld.uproject",
+    "TheCovertWeb.uproject",
     "Run_BlackRiver_Trade.bat",
 ]
 EXCLUDED_NAMES = {

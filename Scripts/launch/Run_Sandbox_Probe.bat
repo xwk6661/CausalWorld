@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
-echo   CausalWorld 沙盒视觉与交互多角度校准探针 (Sandbox Visual Probe)
+echo   TheCovertWeb 沙盒视觉与交互多角度校准探针 (Sandbox Visual Probe)
 echo   独立视口自动执行 9 机位截图，约 12 秒后安全退出
 echo ================================================================
 
@@ -11,7 +11,7 @@ call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%TheCovertWeb.uproject"
 
 if exist "%ENGINE_EXE%" (
     set "LAUNCH_BIN=%ENGINE_EXE%"

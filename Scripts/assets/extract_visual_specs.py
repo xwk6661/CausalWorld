@@ -3,8 +3,8 @@
 """extract_visual_specs.py —— 把白盒视觉装配代码里的硬编码数值抽取为结构化 JSON。
 
 被抽取对象（改造前版本，可用 git show 定位历史提交）：
-    Source/CausalWorld/Private/Interaction/CWInteractableVisualLibrary.cpp  (ApplyVisualStyling)
-    Source/CausalWorld/Private/Inventory/CWItemActor.cpp                    (ApplyStyle)
+    Source/TheCovertWeb/Private/Interaction/CWInteractableVisualLibrary.cpp  (ApplyVisualStyling)
+    Source/TheCovertWeb/Private/Inventory/CWItemActor.cpp                    (ApplyStyle)
 
 产出：Scripts/data/visual_specs.json —— Phase 1 批次 B2 的 DataTable 真源。
 抽取是**只读**的：不修改任何 C++ 文件。
@@ -23,8 +23,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "Scripts" / "data" / "visual_specs.json"
 
-INTERACTABLE_FILE = "Source/CausalWorld/Private/Interaction/CWInteractableVisualLibrary.cpp"
-ITEM_FILE = "Source/CausalWorld/Private/Inventory/CWItemActor.cpp"
+INTERACTABLE_FILE = "Source/TheCovertWeb/Private/Interaction/CWInteractableVisualLibrary.cpp"
+ITEM_FILE = "Source/TheCovertWeb/Private/Inventory/CWItemActor.cpp"
 
 MESH_KIND = {"CubeMesh": "Cube", "CylinderMesh": "Cylinder", "SphereMesh": "Sphere"}
 

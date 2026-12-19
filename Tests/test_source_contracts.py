@@ -51,37 +51,37 @@ def enum_values(path: str, enum_name: str) -> set[str]:
 
 def test_predicate_ops_match_cpp() -> None:
     assert contracts.PREDICATE_OPS == enum_values(
-        "Source/CausalWorld/Public/Core/Types/CWQuestAndMemoryTypes.h", "ECWPredicateOp"
+        "Source/TheCovertWeb/Public/Core/Types/CWQuestAndMemoryTypes.h", "ECWPredicateOp"
     )
 
 
 def test_quest_actions_match_cpp() -> None:
     assert contracts.QUEST_ACTIONS == enum_values(
-        "Source/CausalWorld/Public/Core/Types/CWQuestAndMemoryTypes.h", "ECWQuestMutationActionType"
+        "Source/TheCovertWeb/Public/Core/Types/CWQuestAndMemoryTypes.h", "ECWQuestMutationActionType"
     )
 
 
 def test_cognitive_goals_match_cpp() -> None:
     assert contracts.COGNITIVE_GOALS == enum_values(
-        "Source/CausalWorld/Public/AI/CWCognitiveTypes.h", "ECWCognitiveGoal"
+        "Source/TheCovertWeb/Public/AI/CWCognitiveTypes.h", "ECWCognitiveGoal"
     )
 
 
 def test_rumor_policies_match_cpp() -> None:
     assert contracts.RUMOR_POLICIES == enum_values(
-        "Source/CausalWorld/Public/AI/CWCognitiveTypes.h", "ECWRumorStrategy"
+        "Source/TheCovertWeb/Public/AI/CWCognitiveTypes.h", "ECWRumorStrategy"
     )
 
 
 def test_htn_tasks_match_cpp() -> None:
-    cpp_values = enum_values("Source/CausalWorld/Public/AI/CWHTNTypes.h", "ECWHTNCompoundTask")
+    cpp_values = enum_values("Source/TheCovertWeb/Public/AI/CWHTNTypes.h", "ECWHTNCompoundTask")
     assert cpp_values <= contracts.HTN_TASKS
     aliases = {"LockOrGuardZone", "Investigate", "ReportEvent", "ConfrontNPC"}
     assert contracts.HTN_TASKS - cpp_values == aliases
 
 
 def test_zone_flags_match_cpp_whitelist() -> None:
-    text = source("Source/CausalWorld/Private/Interaction/CWActionValidatorQuest.cpp")
+    text = source("Source/TheCovertWeb/Private/Interaction/CWActionValidatorQuest.cpp")
     match = re.search(r"GValidZoneFlagKeys\[\].*?\{(.*?)\};", text, re.S)
     assert match, "zone flag whitelist not found"
     cpp_values = set(re.findall(r'TEXT\("([^"]+)"\)', match.group(1)))
@@ -90,20 +90,20 @@ def test_zone_flags_match_cpp_whitelist() -> None:
 
 def test_jump_policies_match_cpp() -> None:
     assert contracts.JUMP_POLICIES == enum_values(
-        "Source/CausalWorld/Public/Core/Types/CWCoreGameplayTypes.h", "ECWJumpablePolicy"
+        "Source/TheCovertWeb/Public/Core/Types/CWCoreGameplayTypes.h", "ECWJumpablePolicy"
     )
 
 
 def test_line_limits_match_cpp() -> None:
-    text = source("Source/CausalWorld/Private/Interaction/CWActionValidatorCognitive.cpp")
+    text = source("Source/TheCovertWeb/Private/Interaction/CWActionValidatorCognitive.cpp")
     assert "SanitizeCognitiveLine(Proposal.DealProposalTerms, 64" in text
     assert "SanitizeCognitiveLine(Proposal.BarkLine, 32" in text
     assert "SanitizeCognitiveLine(Proposal.GreetingBrief, 50" in text
 
 
 def test_protocol_budget_constants_match_cpp() -> None:
-    arbiter = source("Source/CausalWorld/Private/AI/CWQuestArbiterService.cpp")
-    strategy = source("Source/CausalWorld/Private/AI/CWNPCStrategyServiceInternal.h")
+    arbiter = source("Source/TheCovertWeb/Private/AI/CWQuestArbiterService.cpp")
+    strategy = source("Source/TheCovertWeb/Private/AI/CWNPCStrategyServiceInternal.h")
     assert "ArbiterMaxTokens = 1536" in arbiter
     assert "MaxInFlightConcurrent = 2" in arbiter
     assert "MaxInFlightConcurrent = 4" in strategy
@@ -113,7 +113,7 @@ def test_protocol_budget_constants_match_cpp() -> None:
 
 
 def test_real_pipeline_shapes_are_present_in_cpp() -> None:
-    cognitive = source("Source/CausalWorld/Private/Interaction/CWActionValidatorCognitive.cpp")
+    cognitive = source("Source/TheCovertWeb/Private/Interaction/CWActionValidatorCognitive.cpp")
     for field in (
         "goal",
         "target_id",
@@ -128,7 +128,7 @@ def test_real_pipeline_shapes_are_present_in_cpp() -> None:
         "deal_terms",
     ):
         assert f'TEXT("{field}")' in cognitive
-    quest = source("Source/CausalWorld/Private/Interaction/CWActionValidatorQuest.cpp")
+    quest = source("Source/TheCovertWeb/Private/Interaction/CWActionValidatorQuest.cpp")
     for field in (
         "QuestID",
         "QuestEpoch",
@@ -144,8 +144,8 @@ def test_real_pipeline_shapes_are_present_in_cpp() -> None:
 
 
 def test_world_state_authority_boundary_is_not_widened() -> None:
-    state = code_without_comments("Source/CausalWorld/Public/Simulation/CWWorldState.h")
-    match = re.search(r"class\s+CAUSALWORLD_API\s+UCWWorldState\b(.*?)\n\};", state, re.S)
+    state = code_without_comments("Source/TheCovertWeb/Public/Simulation/CWWorldState.h")
+    match = re.search(r"class\s+THECOVERTWEB_API\s+UCWWorldState\b(.*?)\n\};", state, re.S)
     assert match, "UCWWorldState class not found"
     class_body = match.group(1)
     friends = set(re.findall(r"\bfriend\s+class\s+(\w+)\s*;", class_body))
@@ -182,9 +182,9 @@ def test_retired_subsystems_are_not_implemented() -> None:
 
 def test_protocol_failures_have_deterministic_fallbacks() -> None:
     strategy = code_without_comments(
-        "Source/CausalWorld/Private/AI/CWNPCStrategyServicePipeline.cpp"
+        "Source/TheCovertWeb/Private/AI/CWNPCStrategyServicePipeline.cpp"
     )
-    arbiter = code_without_comments("Source/CausalWorld/Private/AI/CWQuestArbiterService.cpp")
+    arbiter = code_without_comments("Source/TheCovertWeb/Private/AI/CWQuestArbiterService.cpp")
     assert strategy.count("EvaluateDeterministicUtilityPlan(Snapshot)") >= 4
     for mode_or_failure in ("DeterministicUtility", "bCircuitOpen", "!bHasApiKey"):
         assert mode_or_failure in strategy
@@ -196,7 +196,7 @@ def test_protocol_failures_have_deterministic_fallbacks() -> None:
 def test_configured_ui_widget_classes_resolve_to_saved_assets() -> None:
     settings = config_section(
         "Config/DefaultGame.ini",
-        "/Script/CausalWorld.CWProjectSettings",
+        "/Script/TheCovertWeb.CWProjectSettings",
     )
     for property_name in (
         "HUDRootWidgetClass",
@@ -224,12 +224,12 @@ def test_inventory_widget_bindings_exist_in_saved_assets() -> None:
     )
     widgets = (
         (
-            "Source/CausalWorld/Public/UI/CWInventorySlotWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWInventorySlotWidget.h",
             "Content/UI/Widgets/WBP_CWInventorySlot.uasset",
             "CWInventorySlotWidget",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWInventoryScreenWidget.h",
             "Content/UI/Widgets/WBP_CWInventoryScreen.uasset",
             "CWInventoryScreenWidget",
         ),
@@ -258,13 +258,13 @@ def test_inventory_widget_bindings_exist_in_saved_assets() -> None:
 
 
 def test_inventory_screen_uses_project_settings_resolver() -> None:
-    settings_h = source("Source/CausalWorld/Public/Core/CWProjectSettings.h")
+    settings_h = source("Source/TheCovertWeb/Public/Core/CWProjectSettings.h")
     assert "TSoftClassPtr<UCWInventoryScreenWidget> InventoryScreenClass" in settings_h
     assert "ResolveInventoryScreenWidgetClass() const" in settings_h
-    settings_cpp = source("Source/CausalWorld/Private/Core/CWProjectSettings.cpp")
+    settings_cpp = source("Source/TheCovertWeb/Private/Core/CWProjectSettings.cpp")
     assert "UCWProjectSettings::ResolveInventoryScreenWidgetClass() const" in settings_cpp
     hud_inventory = source(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Inventory.cpp"
     )
     assert "ResolveInventoryScreenWidgetClass()" in hud_inventory
     assert "GConfig->GetString" not in hud_inventory
@@ -275,7 +275,7 @@ def test_document_reader_widget_bindings_exist_in_saved_assets() -> None:
         r"UPROPERTY\([^\n]*meta\s*=\s*\(BindWidget(?:Optional)?\)\)"
         r"\s*\n\s*TObjectPtr<[^>]+>\s+(\w+)"
     )
-    header_path = "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h"
+    header_path = "Source/TheCovertWeb/Public/UI/CWDocumentReaderWidget.h"
     asset_path = "Content/UI/Widgets/WBP_CWDocumentReader.uasset"
     bindings = binding_pattern.findall(code_without_comments(header_path))
     assert bindings, f"no BindWidget properties found in {header_path}"
@@ -288,13 +288,13 @@ def test_document_reader_widget_bindings_exist_in_saved_assets() -> None:
 
 
 def test_document_reader_uses_project_settings_resolver() -> None:
-    settings_h = source("Source/CausalWorld/Public/Core/CWProjectSettings.h")
+    settings_h = source("Source/TheCovertWeb/Public/Core/CWProjectSettings.h")
     assert "TSoftClassPtr<UCWDocumentReaderWidget> DocumentReaderClass" in settings_h
     assert "ResolveDocumentReaderWidgetClass() const" in settings_h
-    settings_cpp = source("Source/CausalWorld/Private/Core/CWProjectSettings.cpp")
+    settings_cpp = source("Source/TheCovertWeb/Private/Core/CWProjectSettings.cpp")
     assert "UCWProjectSettings::ResolveDocumentReaderWidgetClass() const" in settings_cpp
     hud_inventory = source(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Inventory.cpp"
     )
     assert "ResolveDocumentReaderWidgetClass()" in hud_inventory
     assert "GConfig->GetString" not in hud_inventory
@@ -305,7 +305,7 @@ def test_causal_telemetry_widget_bindings_exist_in_saved_assets() -> None:
         r"UPROPERTY\([^\n]*meta\s*=\s*\(BindWidget(?:Optional)?\)\)"
         r"\s*\n\s*TObjectPtr<[^>]+>\s+(\w+)"
     )
-    header_path = "Source/CausalWorld/Public/UI/CWCausalTelemetryWidget.h"
+    header_path = "Source/TheCovertWeb/Public/UI/CWCausalTelemetryWidget.h"
     asset_path = "Content/UI/Widgets/WBP_CWCausalTelemetry.uasset"
     bindings = binding_pattern.findall(code_without_comments(header_path))
     assert bindings, f"no BindWidget properties found in {header_path}"
@@ -318,18 +318,18 @@ def test_causal_telemetry_widget_bindings_exist_in_saved_assets() -> None:
 
 
 def test_causal_telemetry_uses_project_settings_resolver() -> None:
-    settings_h = source("Source/CausalWorld/Public/Core/CWProjectSettings.h")
+    settings_h = source("Source/TheCovertWeb/Public/Core/CWProjectSettings.h")
     assert "TSoftClassPtr<UCWCausalTelemetryWidget> CausalTelemetryWidgetClass" in settings_h
     assert "ResolveCausalTelemetryWidgetClass() const" in settings_h
-    settings_cpp = source("Source/CausalWorld/Private/Core/CWProjectSettings.cpp")
+    settings_cpp = source("Source/TheCovertWeb/Private/Core/CWProjectSettings.cpp")
     assert "UCWProjectSettings::ResolveCausalTelemetryWidgetClass() const" in settings_cpp
-    hud_cpp = source("Source/CausalWorld/Private/Core/CWHUD.cpp")
+    hud_cpp = source("Source/TheCovertWeb/Private/Core/CWHUD.cpp")
     assert "ResolveCausalTelemetryWidgetClass()" in hud_cpp
 
 
 def test_inventory_model_is_presentation_only() -> None:
     model = code_without_comments(
-        "Source/CausalWorld/Public/UI/CWInventoryViewModel.h"
+        "Source/TheCovertWeb/Public/UI/CWInventoryViewModel.h"
     )
     for forbidden in (
         "Blueprint/",
@@ -351,10 +351,10 @@ def test_inventory_model_is_presentation_only() -> None:
 
 def test_inventory_views_do_not_access_gameplay_backend() -> None:
     view_paths = (
-        "Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h",
-        "Source/CausalWorld/Private/UI/CWInventoryScreenWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWInventorySlotWidget.h",
-        "Source/CausalWorld/Private/UI/CWInventorySlotWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWInventoryScreenWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWInventoryScreenWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWInventorySlotWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWInventorySlotWidget.cpp",
     )
     forbidden = (
         "Core/CWHUD.h",
@@ -373,11 +373,11 @@ def test_inventory_views_do_not_access_gameplay_backend() -> None:
         hits = [token for token in forbidden if token in view]
         assert hits == [], f"{path} depends on gameplay backend: {hits}"
 
-    screen_h = source("Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h")
+    screen_h = source("Source/TheCovertWeb/Public/UI/CWInventoryScreenWidget.h")
     screen_cpp = source(
-        "Source/CausalWorld/Private/UI/CWInventoryScreenWidget.cpp"
+        "Source/TheCovertWeb/Private/UI/CWInventoryScreenWidget.cpp"
     )
-    slot_cpp = source("Source/CausalWorld/Private/UI/CWInventorySlotWidget.cpp")
+    slot_cpp = source("Source/TheCovertWeb/Private/UI/CWInventorySlotWidget.cpp")
     assert "FCWInventoryActionSignature OnInventoryAction" in screen_h
     assert "ApplyViewModel(const FCWInventoryScreenViewModel& ViewModel)" in screen_h
     assert "OnInventoryAction.Broadcast(Action, Value)" in screen_cpp
@@ -387,10 +387,10 @@ def test_inventory_views_do_not_access_gameplay_backend() -> None:
 
 def test_inventory_controller_is_the_backend_bridge() -> None:
     controller_h = code_without_comments(
-        "Source/CausalWorld/Public/UI/CWInventoryController.h"
+        "Source/TheCovertWeb/Public/UI/CWInventoryController.h"
     )
     controller_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWInventoryController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWInventoryController.cpp"
     )
     for required in (
         "Initialize(UCWInventoryScreenWidget* InView)",
@@ -416,9 +416,9 @@ def test_inventory_controller_is_the_backend_bridge() -> None:
 
 
 def test_hud_owns_inventory_controller_without_global_side_channel() -> None:
-    hud_h = source("Source/CausalWorld/Public/UI/CWHUDRootWidget.h")
+    hud_h = source("Source/TheCovertWeb/Public/UI/CWHUDRootWidget.h")
     hud_inventory = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Inventory.cpp"
     )
     assert "TObjectPtr<UCWInventoryScreenWidget> CustomInventoryScreenWidget" in hud_h
     assert "TObjectPtr<UCWInventoryController> InventoryController" in hud_h
@@ -429,7 +429,7 @@ def test_hud_owns_inventory_controller_without_global_side_channel() -> None:
     ):
         assert required in hud_inventory
     hud_overlays = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
     )
     assert "InventoryController->Refresh(HUD)" in hud_overlays
     assert "GInventoryScreenByHUD" not in hud_inventory
@@ -438,18 +438,18 @@ def test_hud_owns_inventory_controller_without_global_side_channel() -> None:
 
 def test_all_ui_viewmodels_are_presentation_only() -> None:
     model_paths = (
-        "Source/CausalWorld/Public/UI/CWInventoryViewModel.h",
-        "Source/CausalWorld/Public/UI/CWInventoryWidgetViewModel.h",
-        "Source/CausalWorld/Public/UI/CWDialogueViewModel.h",
-        "Source/CausalWorld/Public/UI/CWBarkViewModel.h",
-        "Source/CausalWorld/Public/UI/CWCausalTelemetryViewModel.h",
-        "Source/CausalWorld/Public/UI/CWCharacterSheetViewModel.h",
-        "Source/CausalWorld/Public/UI/CWInventoryViewModel.h",
-        "Source/CausalWorld/Public/UI/CWHUDStatusViewModel.h",
-        "Source/CausalWorld/Public/UI/CWLootingViewModel.h",
-        "Source/CausalWorld/Public/UI/CWPauseMenuViewModel.h",
-        "Source/CausalWorld/Public/UI/CWDocumentViewModel.h",
-        "Source/CausalWorld/Public/UI/CWQuestLogViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWInventoryViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWInventoryWidgetViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWDialogueViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWBarkViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWCausalTelemetryViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWCharacterSheetViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWInventoryViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWHUDStatusViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWLootingViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWPauseMenuViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWDocumentViewModel.h",
+        "Source/TheCovertWeb/Public/UI/CWQuestLogViewModel.h",
     )
     forbidden = (
         "Core/CWHUD",
@@ -478,34 +478,34 @@ def test_all_ui_viewmodels_are_presentation_only() -> None:
 
 def test_all_ui_views_do_not_access_gameplay_backend() -> None:
     view_paths = (
-        "Source/CausalWorld/Public/UI/CWInventoryScreenWidget.h",
-        "Source/CausalWorld/Private/UI/CWInventoryScreenWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWInventorySlotWidget.h",
-        "Source/CausalWorld/Private/UI/CWInventorySlotWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWInventoryWidget.h",
-        "Source/CausalWorld/Private/UI/CWInventoryWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWDialogueWidget.h",
-        "Source/CausalWorld/Private/UI/CWDialogueWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWDialogueChoiceWidget.h",
-        "Source/CausalWorld/Private/UI/CWDialogueChoiceWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWOverheadBarkWidget.h",
-        "Source/CausalWorld/Private/UI/CWOverheadBarkWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWCausalTelemetryWidget.h",
-        "Source/CausalWorld/Private/UI/CWCausalTelemetryWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWCharacterSheetWidget.h",
-        "Source/CausalWorld/Private/UI/CWCharacterSheetWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWUserWidget.h",
-        "Source/CausalWorld/Private/UI/CWUserWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h",
-        "Source/CausalWorld/Private/UI/CWDocumentReaderWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWQuestLogWidget.h",
-        "Source/CausalWorld/Private/UI/CWQuestLogWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWPauseMenuWidget.h",
-        "Source/CausalWorld/Private/UI/CWPauseMenuWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWLootingWidget.h",
-        "Source/CausalWorld/Private/UI/CWLootingWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWCharacterSheetPanelWidget.h",
-        "Source/CausalWorld/Private/UI/CWCharacterSheetPanelWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWInventoryScreenWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWInventoryScreenWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWInventorySlotWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWInventorySlotWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWInventoryWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWInventoryWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWDialogueWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWDialogueWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWDialogueChoiceWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWDialogueChoiceWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWOverheadBarkWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWOverheadBarkWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWCausalTelemetryWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWCausalTelemetryWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWCharacterSheetWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWCharacterSheetWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWUserWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWUserWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWDocumentReaderWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWDocumentReaderWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWQuestLogWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWQuestLogWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWPauseMenuWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWPauseMenuWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWLootingWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWLootingWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWCharacterSheetPanelWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWCharacterSheetPanelWidget.cpp",
     )
     forbidden = (
         "Core/CWHUD.h",
@@ -539,47 +539,47 @@ def test_all_ui_views_do_not_access_gameplay_backend() -> None:
 def test_migrated_ui_views_apply_viewmodels_only() -> None:
     required = (
         (
-            "Source/CausalWorld/Public/UI/CWDialogueWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWDialogueWidget.h",
             "ApplyViewModel(const FCWDialogueViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWDialogueChoiceWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWDialogueChoiceWidget.h",
             "ApplyViewModel(const FCWDialogueChoiceViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWOverheadBarkWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWOverheadBarkWidget.h",
             "ApplyViewModel(const FCWBarkViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWCausalTelemetryWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWCausalTelemetryWidget.h",
             "ApplyViewModel(const FCWCausalTelemetryViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWCharacterSheetWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWCharacterSheetWidget.h",
             "ApplyViewModel(const FCWCharacterSheetViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWInventoryWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWInventoryWidget.h",
             "ApplyViewModel(const FCWInventoryWidgetViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWDocumentReaderWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWDocumentReaderWidget.h",
             "ApplyViewModel(const FCWDocumentViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWQuestLogWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWQuestLogWidget.h",
             "ApplyViewModel(const FCWQuestLogViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWPauseMenuWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWPauseMenuWidget.h",
             "ApplyViewModel(const FCWPauseMenuViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWLootingWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWLootingWidget.h",
             "ApplyLootingViewModel(const FCWLootingViewModel& ViewModel)",
         ),
         (
-            "Source/CausalWorld/Public/UI/CWCharacterSheetPanelWidget.h",
+            "Source/TheCovertWeb/Public/UI/CWCharacterSheetPanelWidget.h",
             "ApplyViewModel(const FCWCharacterSheetViewModel& ViewModel, bool bShow)",
         ),
     )
@@ -589,10 +589,10 @@ def test_migrated_ui_views_apply_viewmodels_only() -> None:
 
 def test_all_ui_controllers_bridge_backend_to_viewmodel() -> None:
     hud_controllers = (
-        "Source/CausalWorld/Private/UI/CWInventoryController.cpp",
-        "Source/CausalWorld/Private/UI/CWInventoryWidgetController.cpp",
-        "Source/CausalWorld/Private/UI/CWDialogueController.cpp",
-        "Source/CausalWorld/Private/UI/CWCharacterSheetController.cpp",
+        "Source/TheCovertWeb/Private/UI/CWInventoryController.cpp",
+        "Source/TheCovertWeb/Private/UI/CWInventoryWidgetController.cpp",
+        "Source/TheCovertWeb/Private/UI/CWDialogueController.cpp",
+        "Source/TheCovertWeb/Private/UI/CWCharacterSheetController.cpp",
     )
     for path in hud_controllers:
         controller = code_without_comments(path)
@@ -602,30 +602,30 @@ def test_all_ui_controllers_bridge_backend_to_viewmodel() -> None:
         assert "Core/CWHUD.h" in controller, f"{path} must own HUD access"
 
     telemetry = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWCausalTelemetryController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWCausalTelemetryController.cpp"
     )
     assert "View->ApplyViewModel(Model)" in telemetry
     assert "Simulation/CWWorldSimulation.h" in telemetry
     assert "Simulation/CWWorldState.h" in telemetry
 
     assert "UCWSpecialStatsComponent" in code_without_comments(
-        "Source/CausalWorld/Private/UI/CWCharacterSheetController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWCharacterSheetController.cpp"
     )
     assert "CWUIKitMap::ItemIcon" in code_without_comments(
-        "Source/CausalWorld/Private/UI/CWInventoryController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWInventoryController.cpp"
     )
     assert "CWUIKitMap::ItemIcon" in code_without_comments(
-        "Source/CausalWorld/Private/UI/CWInventoryWidgetController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWInventoryWidgetController.cpp"
     )
 
 
 def test_dialogue_view_uses_intent_delegate_not_backend_calls() -> None:
-    view_h = source("Source/CausalWorld/Public/UI/CWDialogueWidget.h")
+    view_h = source("Source/TheCovertWeb/Public/UI/CWDialogueWidget.h")
     view_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWDialogueWidget.cpp"
+        "Source/TheCovertWeb/Private/UI/CWDialogueWidget.cpp"
     )
     controller_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWDialogueController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWDialogueController.cpp"
     )
     assert "OnDialogueAction" in view_h
     assert view_cpp.count("OnDialogueAction.Broadcast(ECWDialogueAction::") == 8
@@ -633,20 +633,20 @@ def test_dialogue_view_uses_intent_delegate_not_backend_calls() -> None:
     assert "DispatchAction(ECWDialogueAction Action, int32 Value)" in controller_cpp
     assert "BoundHUD->CloseDialogue()" in controller_cpp
     assert "BoundHUD->ExecuteChannelOption(" in controller_cpp
-    assert "friend class UCWDialogueController;" in source("Source/CausalWorld/Public/Core/CWHUD.h")
+    assert "friend class UCWDialogueController;" in source("Source/TheCovertWeb/Public/Core/CWHUD.h")
 
 
 def test_character_sheet_and_legacy_inventory_own_controllers() -> None:
     for path in (
-        "Source/CausalWorld/Public/UI/CWCharacterSheetWidget.h",
-        "Source/CausalWorld/Public/UI/CWInventoryWidget.h",
+        "Source/TheCovertWeb/Public/UI/CWCharacterSheetWidget.h",
+        "Source/TheCovertWeb/Public/UI/CWInventoryWidget.h",
     ):
         header = source(path)
         assert "TObjectPtr<UCW" in header and "Controller" in header
         assert "ApplyViewModel(" in header
     for path in (
-        "Source/CausalWorld/Private/UI/CWCharacterSheetWidget.cpp",
-        "Source/CausalWorld/Private/UI/CWInventoryWidget.cpp",
+        "Source/TheCovertWeb/Private/UI/CWCharacterSheetWidget.cpp",
+        "Source/TheCovertWeb/Private/UI/CWInventoryWidget.cpp",
     ):
         view_cpp = code_without_comments(path)
         assert "NewObject<UCW" in view_cpp
@@ -656,13 +656,13 @@ def test_character_sheet_and_legacy_inventory_own_controllers() -> None:
 
 def test_root_hud_views_consume_viewmodels_without_backend_access() -> None:
     strict_view_paths = (
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CombatStatus.cpp",
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Dialogue.cpp",
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp",
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CharacterSheet.cpp",
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Looting.cpp",
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_PauseMenu.cpp",
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_QuestLog.cpp",
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_CombatStatus.cpp",
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Dialogue.cpp",
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Inventory.cpp",
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_CharacterSheet.cpp",
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Looting.cpp",
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_PauseMenu.cpp",
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_QuestLog.cpp",
     )
     forbidden = (
         "Core/CWHUD.h",
@@ -689,7 +689,7 @@ def test_root_hud_views_consume_viewmodels_without_backend_access() -> None:
         assert hits == [], f"{path} still depends on gameplay backend: {hits}"
 
     overlays = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
     )
     for token in forbidden:
         if token == "ACWHUD":
@@ -700,7 +700,7 @@ def test_root_hud_views_consume_viewmodels_without_backend_access() -> None:
 
 def test_root_hud_passes_viewmodels_and_controller_intents() -> None:
     overlays = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_HudOverlays.cpp"
     )
     for required in (
         "StatusController->Refresh(HUD, ViewW, ViewH, S, bAdvanceLife)",
@@ -718,7 +718,7 @@ def test_root_hud_passes_viewmodels_and_controller_intents() -> None:
         assert required in overlays, f"HudOverlays missing ViewModel handoff: {required}"
 
     dialogue = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Dialogue.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Dialogue.cpp"
     )
     for required in (
         "RefreshDialogue(\n\tconst FCWDialogueViewModel& ViewModel,",
@@ -729,7 +729,7 @@ def test_root_hud_passes_viewmodels_and_controller_intents() -> None:
         assert required in dialogue
 
     inventory = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Inventory.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Inventory.cpp"
     )
     for required in (
         "RefreshInventory(\n\tconst FCWInventoryScreenViewModel& ViewModel,",
@@ -741,7 +741,7 @@ def test_root_hud_passes_viewmodels_and_controller_intents() -> None:
         assert required in inventory
 
     character_sheet = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CharacterSheet.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_CharacterSheet.cpp"
     )
     for required in (
         "RefreshCharacterSheet(\n\tconst FCWCharacterSheetViewModel& ViewModel,",
@@ -755,7 +755,7 @@ def test_root_hud_passes_viewmodels_and_controller_intents() -> None:
 
 def test_root_hud_controllers_bridge_backend_and_intents() -> None:
     status = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDStatusController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDStatusController.cpp"
     )
     for required in (
         "Core/CWHUD.h",
@@ -772,7 +772,7 @@ def test_root_hud_controllers_bridge_backend_and_intents() -> None:
         assert required in status
 
     character_sheet = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDCharacterSheetController.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDCharacterSheetController.cpp"
     )
     for required in (
         "Core/CWHUD.h",
@@ -789,7 +789,7 @@ def test_root_hud_controllers_bridge_backend_and_intents() -> None:
 
 def test_root_hud_instantiates_viewmodel_controllers() -> None:
     root = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget.cpp"
     )
     for required in (
         "QuestLogController = NewObject<UCWQuestLogController>(this)",
@@ -808,10 +808,10 @@ def test_root_hud_instantiates_viewmodel_controllers() -> None:
 
 def test_quest_log_and_pause_menu_use_project_settings_resolvers() -> None:
     quest_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_QuestLog.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_QuestLog.cpp"
     )
     pause_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_PauseMenu.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_PauseMenu.cpp"
     )
     assert "ResolveQuestLogWidgetClass()" in quest_cpp
     assert "CustomQuestLogWidget->ApplyViewModel(ViewModel)" in quest_cpp
@@ -822,10 +822,10 @@ def test_quest_log_and_pause_menu_use_project_settings_resolvers() -> None:
 
 def test_looting_and_character_sheet_panels_use_project_settings_resolvers() -> None:
     looting_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_Looting.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_Looting.cpp"
     )
     sheet_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWHUDRootWidget_CharacterSheet.cpp"
+        "Source/TheCovertWeb/Private/UI/CWHUDRootWidget_CharacterSheet.cpp"
     )
     assert "ResolveLootingWidgetClass()" in looting_cpp
     assert "CustomLootingWidget->ApplyLootingViewModel(ViewModel)" in looting_cpp
@@ -842,9 +842,9 @@ def test_mcp_wbp_cutover_manifest_and_probe_telemetry() -> None:
         (ROOT / "Scripts" / "ui" / "wbp_cutover_manifest.json").read_text(encoding="utf-8")
     )
     assert len(manifest["panels"]) == 8
-    root_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWHUDRootWidget.cpp")
+    root_cpp = code_without_comments("Source/TheCovertWeb/Private/UI/CWHUDRootWidget.cpp")
     stage2_cpp = code_without_comments(
-        "Source/CausalWorld/Private/UI/CWUIManagerSubsystem_Stage2Probe.cpp"
+        "Source/TheCovertWeb/Private/UI/CWUIManagerSubsystem_Stage2Probe.cpp"
     )
     assert "cw.UI.AuditWBPCutover" in stage2_cpp
     assert "all_modal_wbp_active" in root_cpp
@@ -914,13 +914,13 @@ def test_all_modal_views_are_designer_authored_and_never_build_widgets_in_code()
         assert "ClearChildren" not in cpp, f"{cpp_path} still clears designer children in code"
         assert panel.get("required_static_widgets"), f"{panel['panel']} missing static widget contract"
 
-    dialogue_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWDialogueWidget.cpp")
+    dialogue_cpp = code_without_comments("Source/TheCovertWeb/Private/UI/CWDialogueWidget.cpp")
     assert "CreateWidget<UCWDialogueChoiceWidget>" not in dialogue_cpp
     assert "CollectDesignerChildren" in dialogue_cpp
     dialogue_gen = source("Scripts/migrations/migrate_dialogue_wbp_static_children.py")
     assert "ChoiceSlot{i}" in dialogue_gen and "DialogueHistoryEntry_{i}" in dialogue_gen
 
-    telemetry_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWCausalTelemetryWidget.cpp")
+    telemetry_cpp = code_without_comments("Source/TheCovertWeb/Private/UI/CWCausalTelemetryWidget.cpp")
     assert "EnsureProgrammaticWidgetTree" not in telemetry_cpp
     assert "MakeTelemetryText" not in telemetry_cpp
     telemetry_gen = source("Scripts/ui/generate_causal_telemetry_wbp.py")
@@ -937,8 +937,8 @@ def test_all_modal_views_are_designer_authored_and_never_build_widgets_in_code()
 
 
 def test_hud_root_wbp_is_designer_authoritative() -> None:
-    root_h = code_without_comments("Source/CausalWorld/Public/UI/CWHUDRootWidget.h")
-    root_cpp = code_without_comments("Source/CausalWorld/Private/UI/CWHUDRootWidget.cpp")
+    root_h = code_without_comments("Source/TheCovertWeb/Public/UI/CWHUDRootWidget.h")
+    root_cpp = code_without_comments("Source/TheCovertWeb/Private/UI/CWHUDRootWidget.cpp")
     hud_gen = source("Scripts/ui/generate_hud_root_wbp.py")
     assert "BindDesignerWidgetTree" in root_h
     assert "BindWidgetOptional" in root_h
@@ -963,12 +963,12 @@ def test_hud_root_wbp_is_designer_authoritative() -> None:
 
 def test_modular_sub_widgets_are_presentation_only() -> None:
     sub_widget_files = (
-        "Source/CausalWorld/Public/UI/CWDossierHeaderWidget.h",
-        "Source/CausalWorld/Private/UI/CWDossierHeaderWidget.cpp",
-        "Source/CausalWorld/Public/UI/CWCharacterSheetRowWidgets.h",
-        "Source/CausalWorld/Private/UI/CWCharacterSheetRowWidgets.cpp",
-        "Source/CausalWorld/Public/UI/CWHUDSubWidgets.h",
-        "Source/CausalWorld/Private/UI/CWHUDSubWidgets.cpp",
+        "Source/TheCovertWeb/Public/UI/CWDossierHeaderWidget.h",
+        "Source/TheCovertWeb/Private/UI/CWDossierHeaderWidget.cpp",
+        "Source/TheCovertWeb/Public/UI/CWCharacterSheetRowWidgets.h",
+        "Source/TheCovertWeb/Private/UI/CWCharacterSheetRowWidgets.cpp",
+        "Source/TheCovertWeb/Public/UI/CWHUDSubWidgets.h",
+        "Source/TheCovertWeb/Private/UI/CWHUDSubWidgets.cpp",
     )
     forbidden = (
         "ConstructWidget",

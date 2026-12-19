@@ -2,7 +2,7 @@
 
 > 本仓库是私有工程，不是开源项目；托管到 GitHub 仅用于让 Gemini 网页版能够访问仓库并协助完成任务，无须按开源项目的标准来规范。
 
-Unreal Engine 5.9 C++ single-player prototype（仓库/项目对外名 **TheCovertWeb**；内部 Unreal 工程文件与 C++ 模块名仍为 `CausalWorld`，改名会改动全部资产路径与 API 宏，故保留）。Use `Run_BlackRiver_Trade.bat` as the primary playable entry point; additional scene launchers, visual probes, and headless benchmarks live under `Scripts/launch/`.
+Unreal Engine 5.9 C++ single-player prototype（仓库/项目名、内部 Unreal 工程与 C++ 模块名统一为 **`TheCovertWeb`**）。Use `Run_BlackRiver_Trade.bat` as the primary playable entry point; additional scene launchers, visual probes, and headless benchmarks live under `Scripts/launch/`.
 
 ## Validate
 
@@ -19,8 +19,8 @@ python -m pytest -c Scripts/pytest.ini -q Tests
 ## 自动化测试与探针
 
 - `Tests/test_content_contracts.py` 锁定黑河商路数据契约（12 NPC / 10 道具 / 5 区域 / 4 主线 / 80 银币 / 6 个初始真相开关、三条买卖规则、对话覆盖）；`Scripts/audit/validate_content_packs.py` 交叉校验说话人、任务物品、`WatchedFacts` 与效果道具引用。
-- `Scripts/launch/Run_BlackRiver_Benchmark.bat`：无头执行 `blackriver_trade` 六组用例，输出 `Saved/CausalWorld/Regression_Summary_BlackRiver.json`。
-- `Scripts/launch/Run_BlackRiver_Probe.bat`：抓取 11 机位截图（01–07 场景、08–11 UI），写出 `Saved/CausalWorld/Probe_BlackRiver_Summary.json`，并校验 12 名 NPC 无缺位、无掉出地面。
+- `Scripts/launch/Run_BlackRiver_Benchmark.bat`：无头执行 `blackriver_trade` 六组用例，输出 `Saved/TheCovertWeb/Regression_Summary_BlackRiver.json`。
+- `Scripts/launch/Run_BlackRiver_Probe.bat`：抓取 11 机位截图（01–07 场景、08–11 UI），写出 `Saved/TheCovertWeb/Probe_BlackRiver_Summary.json`，并校验 12 名 NPC 无缺位、无掉出地面。
 
 ## Content 与导入规范（强制）
 
@@ -42,13 +42,13 @@ python -m pytest -c Scripts/pytest.ini -q Tests
 
 ## 编译与 Live Coding
 
-- 改动 `.h`、`UCLASS / USTRUCT / UENUM / UPROPERTY / UFUNCTION` 或新增反射类型后，**关闭编辑器**执行全量编译（`Scripts/rename_dll_and_build.bat` 或 `Build.bat CausalWorldEditor Win64 Development <uproject> -WaitMutex -NoHotReload`），再重新打开编辑器。
-- Live Coding 只用于纯 `.cpp` 函数体改动。不要用它热重载 UHT 生成的反射代码：新增/改动反射类型会在 `UPackage /Script/CausalWorld Reload` 阶段触发空指针崩溃（`EXCEPTION_ACCESS_VIOLATION`，栈顶 `Z_Construct_UPackage__Script_CausalWorld`）。
-- 热重载崩溃后的恢复：关闭 Crash Reporter；删除 `Binaries/Win64/UnrealEditor-CausalWorld.patch_*`；用上面的命令全量编译；启动编辑器。
+- 改动 `.h`、`UCLASS / USTRUCT / UENUM / UPROPERTY / UFUNCTION` 或新增反射类型后，**关闭编辑器**执行全量编译（`Scripts/rename_dll_and_build.bat` 或 `Build.bat TheCovertWebEditor Win64 Development <uproject> -WaitMutex -NoHotReload`），再重新打开编辑器。
+- Live Coding 只用于纯 `.cpp` 函数体改动。不要用它热重载 UHT 生成的反射代码：新增/改动反射类型会在 `UPackage /Script/TheCovertWeb Reload` 阶段触发空指针崩溃（`EXCEPTION_ACCESS_VIOLATION`，栈顶 `Z_Construct_UPackage__Script_TheCovertWeb`）。
+- 热重载崩溃后的恢复：关闭 Crash Reporter；删除 `Binaries/Win64/UnrealEditor-TheCovertWeb.patch_*`；用上面的命令全量编译；启动编辑器。
 
 ## Sources
 
-- Behavior and types: `Source/CausalWorld/`
+- Behavior and types: `Source/TheCovertWeb/`
 - Content and acceptance fixtures: `Content/`, `Tests/`
 - Parser and protocol specification: `Scripts/audit/validate_content_packs.py`
 - Non-mechanical judgment calls: [AGENTS.md](AGENTS.md)

@@ -30,7 +30,7 @@ def text(path: Path) -> str:
 
 @requires_active_text
 def test_engine_association_matches_docs() -> None:
-    project = json.loads(text(ROOT / "CausalWorld.uproject"))
+    project = json.loads(text(ROOT / "TheCovertWeb.uproject"))
     assert project["EngineAssociation"] == "5.9"
     for path in ACTIVE_DOCS:
         assert "UE 5.6" not in text(path), path
@@ -125,7 +125,7 @@ def test_device_isolation_and_batch_helper_policies() -> None:
 
 
 def test_target_template_matches_59() -> None:
-    template = json.loads(text(ROOT / "Scripts" / "CausalWorldEditor.target.template.json"))
+    template = json.loads(text(ROOT / "Scripts" / "TheCovertWebEditor.target.template.json"))
     assert template["Version"]["MajorVersion"] == 5
     assert template["Version"]["MinorVersion"] == 9
     assert template["Version"]["BranchName"] == "++UE5+Release-5.9"
@@ -148,7 +148,7 @@ def test_root_run_scripts_are_crlf_and_do_not_pause_unconditionally() -> None:
     for path in launch_runs:
         content = text(path)
         assert r'for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"' in content, path
-        assert "%~dp0CausalWorld.uproject" not in content, path
+        assert "%~dp0TheCovertWeb.uproject" not in content, path
         assert "%~dp0Scripts\\" not in content, path
 
 
@@ -237,18 +237,18 @@ def test_blackriver_benchmark_and_probe_contracts() -> None:
     assert "-aiwscenario=blackriver_trade" in bench
     assert "Regression_Summary_BlackRiver.json" in bench
 
-    runner = text(ROOT / "Source" / "CausalWorld" / "Private" / "Core" / "CWBenchmarkRunner.cpp")
+    runner = text(ROOT / "Source" / "TheCovertWeb" / "Private" / "Core" / "CWBenchmarkRunner.cpp")
     assert 'TEXT("blackriver_trade")' in runner
     assert "Regression_Summary_BlackRiver.json" in runner
 
     suite = text(
-        ROOT / "Source" / "CausalWorld" / "Private" / "Core" / "Benchmark" / "CWBenchmarkBlackRiverSuite.cpp"
+        ROOT / "Source" / "TheCovertWeb" / "Private" / "Core" / "Benchmark" / "CWBenchmarkBlackRiverSuite.cpp"
     )
     assert suite.count("OutReport.RunCase(") == 6
     assert "Truth.Herbs.Destroyed" in suite
 
     probe = text(
-        ROOT / "Source" / "CausalWorld" / "Private" / "Core" / "Scene" / "CWVisualProbeSubsystem.cpp"
+        ROOT / "Source" / "TheCovertWeb" / "Private" / "Core" / "Scene" / "CWVisualProbeSubsystem.cpp"
     )
     assert "RequestScreenshot(Label, bShowUI, false)" in probe
     for suffix in ("08_Dialogue_UI", "09_Inventory_UI", "10_CharacterSheet_UI", "11_PauseMenu_UI"):

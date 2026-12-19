@@ -1,7 +1,7 @@
 """Generate /Game/UI/Widgets/WBP_CWQuestLog bound to UCWQuestLogWidget.
 
 Run locally in UE 5.9 Editor (after compiling C++):
-    UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript ^
+    UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript ^
         -script="Scripts/ui/generate_quest_log_wbp.py" -unattended -nosplash
 """
 

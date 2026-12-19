@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""CausalWorld · 2D UI 结构件对称重构、条槽镂空与自动质检脚本
+"""TheCovertWeb · 2D UI 结构件对称重构、条槽镂空与自动质检脚本
 
 解决四类素材层根因：
   1. AI 合图格内偏移导致 UI_Panel_ModalGold / ModalBlue / Card 右侧金边被裁切缺失
@@ -245,7 +245,7 @@ def _render_preview(pairs: List[Tuple[str, Image.Image, Image.Image]]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="CausalWorld UI Chrome 对称重构与质检")
+    parser = argparse.ArgumentParser(description="TheCovertWeb UI Chrome 对称重构与质检")
     parser.add_argument("--dry-run", action="store_true", help="仅统计与质检，不写回 PNG")
     parser.add_argument("--restore", action="store_true", help="从 _before_symfix 恢复原图")
     args = parser.parse_args()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict, fail-closed validator for CausalWorld content packs and LLM proposals.
+"""Strict, fail-closed validator for TheCovertWeb content packs and LLM proposals.
 
 The C++ parsers are the source of truth. This module intentionally rejects unknown fields instead
 of silently accepting them, because a field that the engine never reads is configuration drift.

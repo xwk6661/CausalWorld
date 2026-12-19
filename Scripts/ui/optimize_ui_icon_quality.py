@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r"""CausalWorld · UI 图标清晰度优化（UE 5.6 编辑器 Python）
+r"""TheCovertWeb · UI 图标清晰度优化（UE 5.6 编辑器 Python）
 
 优化策略（仅调整导入参数，不改动源 PNG 像素）：
   1. 全部 UI 纹理统一 TEXTUREGROUP_UI / TC_EDITOR_ICON（无损 RGBA）/ sRGB / NeverStream / TF_BILINEAR。
@@ -11,7 +11,7 @@ r"""CausalWorld · UI 图标清晰度优化（UE 5.6 编辑器 Python）
      生成 mip 反而会软化金边与角饰。
 
 用法：
-  "%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<PROJECT>\CausalWorld.uproject" ^
+  "%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<PROJECT>\TheCovertWeb.uproject" ^
       -run=pythonscript -script="<此脚本>" -nullrhi -unattended -nosplash
 """
 

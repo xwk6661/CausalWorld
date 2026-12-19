@@ -3,14 +3,14 @@ chcp 65001 >nul
 setlocal
 for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
-echo   CausalWorld [Minimal] 三机位视觉探针 (-cwminimalprobe)
+echo   TheCovertWeb [Minimal] 三机位视觉探针 (-cwminimalprobe)
 echo   产物: Saved\Screenshots\WindowsEditor\Minimal_01~03*.png
 echo ================================================================
 
 call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
-set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%TheCovertWeb.uproject"
 
 if not exist "%ENGINE_EXE%" (
     echo [ERROR] 未找到虚幻引擎: %ENGINE_EXE%

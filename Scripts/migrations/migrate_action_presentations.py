@@ -2,7 +2,7 @@
 UE5 编辑器幂等脚本（Phase 3）：一键生成 L2 动作语义演出库骨架
   - /Game/Data/Characters/DT_ActionPresentations
   - /Game/Data/Characters/DA_ActionPresentations
-并自动注册到 Project Settings -> Game -> CausalWorld (Config/DefaultGame.ini)。
+并自动注册到 Project Settings -> Game -> TheCovertWeb (Config/DefaultGame.ini)。
 
 美术/策划随后只需在编辑器中打开 DT_ActionPresentations，将制作好的 UAnimMontage
 或 UAnimSequence 拖入对应行即可生效，无需修改 C++。
@@ -116,7 +116,7 @@ def main():
         unreal.EditorAssetLibrary.save_loaded_asset(da)
 
     register_project_setting(
-        "/Script/CausalWorld.CWProjectSettings",
+        "/Script/TheCovertWeb.CWProjectSettings",
         "ActionPresentationLibrary",
         f"{da_full}.{DA_NAME}",
     )

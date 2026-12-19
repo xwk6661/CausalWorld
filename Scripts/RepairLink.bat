@@ -2,14 +2,14 @@
 chcp 65001 >nul
 setlocal enabledelayedexpansion
 echo ================================================================
-echo   CausalWorld 链接修复 (RepairLink)
+echo   TheCovertWeb 链接修复 (RepairLink)
 echo   用途: 绕过 UBT 导入库动作缺陷 (/DEF 缺参数) 导致的重链失败
 echo ================================================================
 
 set "ROOT=%~dp0.."
 for %%I in ("%ROOT%") do set "ROOT=%%~fI"
-set "RSP=%ROOT%\Intermediate\Build\Win64\x64\UnrealEditor\Development\CausalWorld\UnrealEditor-CausalWorld.dll.rsp"
-set "LIBOUT=%ROOT%\Intermediate\Build\Win64\x64\UnrealEditor\Development\CausalWorld\UnrealEditor-CausalWorld.lib"
+set "RSP=%ROOT%\Intermediate\Build\Win64\x64\UnrealEditor\Development\TheCovertWeb\UnrealEditor-TheCovertWeb.dll.rsp"
+set "LIBOUT=%ROOT%\Intermediate\Build\Win64\x64\UnrealEditor\Development\TheCovertWeb\UnrealEditor-TheCovertWeb.lib"
 set "DEVICE_CONFIG=%ROOT%\Config\device.local.json"
 
 if not exist "%RSP%" (
@@ -70,7 +70,7 @@ if not defined TOOLBIN (
 set "PATH=%TOOLBIN%;%PATH%"
 echo [RepairLink] 工具链: %TOOLBIN%
 
-echo [RepairLink] 正在重链 UnrealEditor-CausalWorld.dll ...
+echo [RepairLink] 正在重链 UnrealEditor-TheCovertWeb.dll ...
 pushd "%UE_ENGINE_ROOT%\Engine\Source"
 link.exe /NOLOGO @"%RSP%"
 set "LINK_RC=%ERRORLEVEL%"
@@ -81,7 +81,7 @@ if not "%LINK_RC%"=="0" (
 )
 
 if not exist "%ROOT%\Saved" mkdir "%ROOT%\Saved"
-> "%ROOT%\Saved\cw_link.def" echo LIBRARY UnrealEditor-CausalWorld
+> "%ROOT%\Saved\cw_link.def" echo LIBRARY UnrealEditor-TheCovertWeb
 >> "%ROOT%\Saved\cw_link.def" echo EXPORTS
 lib.exe /NOLOGO /DEF:"%ROOT%\Saved\cw_link.def" /MACHINE:x64 /OUT:"%LIBOUT%" >nul
 if errorlevel 1 (
@@ -89,7 +89,7 @@ if errorlevel 1 (
 )
 
 REM ---- 4. 手工重写 target 收据（UBT 自派子进程会失败，手工执行同一命令可成功）----
-set "METADATA_IN=%ROOT%\Intermediate\Build\Win64\x64\CausalWorldEditor\Development\TargetMetadata.dat"
+set "METADATA_IN=%ROOT%\Intermediate\Build\Win64\x64\TheCovertWebEditor\Development\TargetMetadata.dat"
 set "DOTNET="
 for /d %%D in ("%UE_ENGINE_ROOT%\Engine\Binaries\ThirdParty\DotNet\*") do (
     if exist "%%~fD\win-x64\dotnet.exe" set "DOTNET=%%~fD\win-x64\dotnet.exe"
@@ -104,11 +104,11 @@ if exist "%METADATA_IN%" if exist "%DOTNET%" (
         echo [RepairLink] 已重建 target 收据（WriteMetadata 手工执行成功）
     ) else (
         echo [RepairLink] WriteMetadata 手工执行失败（!META_RC!），回退为模板收据
-        if exist "%~dp0CausalWorldEditor.target.template.json" copy /y "%~dp0CausalWorldEditor.target.template.json" "%ROOT%\Binaries\Win64\CausalWorldEditor.target" >nul
+        if exist "%~dp0TheCovertWebEditor.target.template.json" copy /y "%~dp0TheCovertWebEditor.target.template.json" "%ROOT%\Binaries\Win64\TheCovertWebEditor.target" >nul
     )
 ) else (
-    if exist "%~dp0CausalWorldEditor.target.template.json" (
-        copy /y "%~dp0CausalWorldEditor.target.template.json" "%ROOT%\Binaries\Win64\CausalWorldEditor.target" >nul
+    if exist "%~dp0TheCovertWebEditor.target.template.json" (
+        copy /y "%~dp0TheCovertWebEditor.target.template.json" "%ROOT%\Binaries\Win64\TheCovertWebEditor.target" >nul
         echo [RepairLink] 已用模板补齐 target 收据
     )
 )

@@ -11,7 +11,7 @@
 """
 import unreal
 
-OUT = "E:/llmUsage/CausalWorld/Saved/phase1_char_verify.txt"
+OUT = "E:/llmUsage/TheCovertWeb/Saved/phase1_char_verify.txt"
 lines = []
 
 

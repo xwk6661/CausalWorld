@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r"""CausalWorld · 素材引用体检（只读）
+r"""TheCovertWeb · 素材引用体检（只读）
 
 对指定目录下的资产查询「谁在引用它」，用于判断某个资产是否仍被项目使用。
 输出 Saved/AssetReferenceReport.json。

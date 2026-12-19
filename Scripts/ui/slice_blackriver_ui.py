@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-CausalWorld · 《黑河商路》2D 素材切图管线
+TheCovertWeb · 《黑河商路》2D 素材切图管线
 ========================================
 
-把 `_source/art/CausalWorld/2D` 的 16 张 AI 合图，按**实际使用需求**拆成可直接
+把 `_source/art/TheCovertWeb/2D` 的 16 张 AI 合图，按**实际使用需求**拆成可直接
 接入 HUD 的单件素材 + 九宫格组合件，并输出：
 
   ArtSource/UI/BlackRiver/          原始切图（PNG，带 Alpha）
@@ -43,7 +43,7 @@ from PIL import Image
 # --------------------------------------------------------------------------------------
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-SRC_DIR = os.path.abspath(os.path.join(PROJECT, "..", "DevAsset", "_source", "art", "CausalWorld", "2D"))
+SRC_DIR = os.path.abspath(os.path.join(PROJECT, "..", "DevAsset", "_source", "art", "TheCovertWeb", "2D"))
 OUT_ROOT = os.path.join(PROJECT, "ArtSource", "UI", "BlackRiver")
 PREVIEW_DIR = os.path.join(OUT_ROOT, "_Preview")
 

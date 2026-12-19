@@ -7,7 +7,7 @@ Matches 03_Dialogue.jpg reference:
   - Bottom-right: Compact utility bar + 4 sleek horizontal choice cards with [1]..[4] hotkey badges
 
 Run locally in UE 5.9 Editor:
-    UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript ^
+    UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript ^
         -script="Scripts/ui/generate_dialogue_wbp.py" -unattended -nosplash
 """
 

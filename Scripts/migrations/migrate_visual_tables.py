@@ -10,7 +10,7 @@
     /Game/Data/Inventory/DT_ItemVisuals            （行结构 FCWItemVisualRow，行名 = 视觉档案 ID）
     /Game/Data/Inventory/DA_ItemVisuals
 
-用法（无头执行，需先编译 CausalWorld 模块）：
+用法（无头执行，需先编译 TheCovertWeb 模块）：
     UnrealEditor-Cmd.exe <Project>.uproject -run=pythonscript ^
         -script="<Project>/Scripts/migrations/migrate_visual_tables.py" -unattended -nullrhi -nosplash
 """
@@ -18,8 +18,8 @@ import json
 import pathlib
 import unreal
 
-SPEC_PATH = "E:/llmUsage/CausalWorld/Scripts/data/visual_specs.json"
-RESULT_PATH = "E:/llmUsage/CausalWorld/Saved/phase1_visual_result.txt"
+SPEC_PATH = "E:/llmUsage/TheCovertWeb/Scripts/data/visual_specs.json"
+RESULT_PATH = "E:/llmUsage/TheCovertWeb/Saved/phase1_visual_result.txt"
 
 INTER_DIR = "/Game/Data/Interaction"
 ITEM_DIR = "/Game/Data/Inventory"
@@ -162,18 +162,18 @@ def main():
     spec = json.loads(pathlib.Path(SPEC_PATH).read_text(encoding="utf-8"))
 
     # ---- 交互物 ----
-    inter_struct = unreal.load_object(None, "/Script/CausalWorld.CWInteractableVisualRow")
+    inter_struct = unreal.load_object(None, "/Script/TheCovertWeb.CWInteractableVisualRow")
     inter_json = []
     for type_name, spec_row in spec["interactables"].items():
         inter_json.append({"Name": type_name,
                            "Parts": [part_to_json(p) for p in spec_row["parts"]]})
-    inter_json_path = "E:/llmUsage/CausalWorld/Saved/DT_InteractableVisuals.json"
+    inter_json_path = "E:/llmUsage/TheCovertWeb/Saved/DT_InteractableVisuals.json"
     write_datatable_json(inter_json_path, inter_json)
     inter_table = recreate_table_from_json(INTER_TABLE, INTER_DIR, inter_struct, inter_json_path)
     recreate_da(INTER_DA, INTER_DIR, unreal.CWInteractableVisualDataAsset, inter_table)
 
     # ---- 道具 ----
-    item_struct = unreal.load_object(None, "/Script/CausalWorld.CWItemVisualRow")
+    item_struct = unreal.load_object(None, "/Script/TheCovertWeb.CWItemVisualRow")
     item_json = []
     for profile_name, spec_row in spec["items"].items():
         keywords = spec_row["keywords"]
@@ -183,7 +183,7 @@ def main():
             "Priority": int(spec_row.get("priority", 0)),
             "Parts": [part_to_json(p) for p in spec_row["parts"]],
         })
-    item_json_path = "E:/llmUsage/CausalWorld/Saved/DT_ItemVisuals.json"
+    item_json_path = "E:/llmUsage/TheCovertWeb/Saved/DT_ItemVisuals.json"
     write_datatable_json(item_json_path, item_json)
     item_table = recreate_table_from_json(ITEM_TABLE, ITEM_DIR, item_struct, item_json_path)
     recreate_da(ITEM_DA, ITEM_DIR, unreal.CWItemVisualDataAsset, item_table)

@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
-echo   CausalWorld [Step 1] 北门哨卡城镇沙盒与类魂战斗 (L_Town)
+echo   TheCovertWeb [Step 1] 北门哨卡城镇沙盒与类魂战斗 (L_Town)
 echo   启动独立窗口化体验 (1280x720) — Step 2 修道院请用 Scripts\launch\Run_Mirehaven_Abbey.bat
 echo ================================================================
 echo 【类魂格斗与解剖学判定 (Souls-Like Combat)】:
@@ -38,7 +38,7 @@ if errorlevel 1 exit /b 1
 set "ENGINE_EXE=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 set "BUILD_CMD=%UE_ENGINE_ROOT%\Engine\Build\BatchFiles\Build.bat"
-set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%TheCovertWeb.uproject"
 
 if exist "%ENGINE_EXE%" (
     set "LAUNCH_BIN=%ENGINE_EXE%"
@@ -57,7 +57,7 @@ if "%ERRORLEVEL%"=="0" (
     echo [提示] 虚幻引擎编辑器正在运行中，跳过离线DLL构建（若改动了C++代码请在编辑器内按 Ctrl+Alt+F11 热重载）。
 ) else (
     echo [自动构建] 编辑器已关闭，正在检查并增量编译最新 C++ 源码以更新 DLL...
-    call "%BUILD_CMD%" CausalWorldEditor Win64 Development "%PROJECT_PATH%" -WaitMutex
+    call "%BUILD_CMD%" TheCovertWebEditor Win64 Development "%PROJECT_PATH%" -WaitMutex
 )
 
 echo.

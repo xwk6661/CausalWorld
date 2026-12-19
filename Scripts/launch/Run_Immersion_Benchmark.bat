@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 for %%I in ("%~dp0..\..") do set "REPO_ROOT=%%~fI\"
 echo ================================================================
-echo   CausalWorld 全量无头自动化回归测试 (10 场景: Step 1/2/3 + WP-05~WP-10)
+echo   TheCovertWeb 全量无头自动化回归测试 (10 场景: Step 1/2/3 + WP-05~WP-10)
 echo   1. Step 1 基线 14 套基准回归 (-aiwscenario=tes_features)
 echo   2. Step 2 黑盐修道院内容包与任务中枢 (-aiwscenario=step2_mirehaven)
 echo   3. Step 3 异步认知与四维门禁 Suites A/B/C (-aiwscenario=step3_cognitive)
@@ -18,7 +18,7 @@ echo ================================================================
 call "%REPO_ROOT%Scripts\ResolveEngineRoot.bat"
 if errorlevel 1 exit /b 1
 set "ENGINE_CMD=%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-set "PROJECT_PATH=%REPO_ROOT%CausalWorld.uproject"
+set "PROJECT_PATH=%REPO_ROOT%TheCovertWeb.uproject"
 
 if not exist "%ENGINE_CMD%" (
     echo [ERROR] UnrealEditor-Cmd.exe not found at %ENGINE_CMD%
@@ -73,70 +73,70 @@ echo.
 echo ================================================================
 echo   STEP 1 SUMMARY
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary.json"
 )
 echo.
 echo ================================================================
 echo   STEP 2 SUMMARY
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_Step2.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_Step2.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_Step2.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_Step2.json"
 )
 echo.
 echo ================================================================
 echo   STEP 3 SUMMARY
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_Step3.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_Step3.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_Step3.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_Step3.json"
 )
 echo.
 echo ================================================================
 echo   WP-05 SUMMARY
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP05.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP05.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP05.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP05.json"
 )
 echo.
 echo ================================================================
 echo   WP-06 SUMMARY
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP06.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP06.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP06.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP06.json"
 )
 echo.
 echo ================================================================
 echo   WP-07 SUMMARY
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP07.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP07.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP07.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP07.json"
 )
 echo.
 echo ================================================================
 echo   WP-08 SUMMARY & A/B REPORT
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP08.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP08.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP08.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP08.json"
 )
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP08_AB.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP08_AB.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP08_AB.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP08_AB.json"
 )
 echo.
 echo ================================================================
 echo   WP-09 SUMMARY & STRESS METRICS
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP09.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP09.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP09.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP09.json"
 )
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP09_Metrics.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP09_Metrics.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP09_Metrics.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP09_Metrics.json"
 )
 echo.
 echo ================================================================
 echo   WP-10 SUMMARY
 echo ================================================================
-if exist "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP10.json" (
-    type "%REPO_ROOT%Saved\CausalWorld\Regression_Summary_WP10.json"
+if exist "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP10.json" (
+    type "%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary_WP10.json"
 )
 echo.
 echo ================================================================
@@ -147,7 +147,7 @@ if not exist "%ARCHIVE_DIR%" mkdir "%ARCHIVE_DIR%"
 set "STAMP="
 for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd"') do set "STAMP=%%i"
 if not defined STAMP set "STAMP=manual"
-for %%F in ("%REPO_ROOT%Saved\CausalWorld\Regression_Summary*.json") do (
+for %%F in ("%REPO_ROOT%Saved\TheCovertWeb\Regression_Summary*.json") do (
     copy /y "%%~fF" "%ARCHIVE_DIR%\%%~nF_%STAMP%.json" >nul
 )
 echo   [ARCHIVE] 已归档至 %ARCHIVE_DIR% (日期后缀 %STAMP%)

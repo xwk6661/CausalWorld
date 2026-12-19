@@ -15,11 +15,11 @@
 import pathlib
 import unreal
 
-CSV_PATH = "E:/llmUsage/CausalWorld/Scripts/data/uikit_aliases.csv"
+CSV_PATH = "E:/llmUsage/TheCovertWeb/Scripts/data/uikit_aliases.csv"
 DEST_DIR = "/Game/Data/UI"
 TABLE_NAME = "DT_UIKitAliases"
 REGISTRY_NAME = "DA_UIKitRegistry"
-RESULT_PATH = "E:/llmUsage/CausalWorld/Saved/phase1_uikit_result.txt"
+RESULT_PATH = "E:/llmUsage/TheCovertWeb/Saved/phase1_uikit_result.txt"
 
 lines = []
 
@@ -33,9 +33,9 @@ def import_alias_table():
     if not pathlib.Path(CSV_PATH).exists():
         raise RuntimeError("CSV 不存在: %s" % CSV_PATH)
 
-    row_struct = unreal.load_object(None, "/Script/CausalWorld.CWUIKitAliasRow")
+    row_struct = unreal.load_object(None, "/Script/TheCovertWeb.CWUIKitAliasRow")
     if not row_struct:
-        raise RuntimeError("无法加载行结构 /Script/CausalWorld.CWUIKitAliasRow（模块是否已编译？）")
+        raise RuntimeError("无法加载行结构 /Script/TheCovertWeb.CWUIKitAliasRow（模块是否已编译？）")
 
     factory = unreal.CSVImportFactory()
     settings = factory.get_editor_property("automated_import_settings")

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CausalWorld v4.1 R2 Schema Validator
+TheCovertWeb v4.1 R2 Schema Validator
 Validates Content Pack JSON (SchemaVersion=2), Predicate Groups (AND-within-group, OR-between-groups),
 and Pipeline A / Pipeline B LLM Proposal JSONs offline.
 """

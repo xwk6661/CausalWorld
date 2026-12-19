@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CausalWorld · 把 2D-05 无缝贴图绑定到 35 个黑河白盒材质实例（UE 5.6 编辑器 Python）
+"""TheCovertWeb · 把 2D-05 无缝贴图绑定到 35 个黑河白盒材质实例（UE 5.6 编辑器 Python）
 
 背景
 ----
@@ -17,7 +17,7 @@
 * 原材质 `M_FlatCol` 不被修改。
 
 用法（无头）：
-  UnrealEditor-Cmd.exe CausalWorld.uproject -run=pythonscript \
+  UnrealEditor-Cmd.exe TheCovertWeb.uproject -run=pythonscript \
       -script="Scripts/bake/bind_blackriver_materials.py" -nullrhi -unattended -nosplash
 """
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-audit_scene_assets.py —— CausalWorld 全仓架构护栏（7 门合一）
+audit_scene_assets.py —— TheCovertWeb 全仓架构护栏（7 门合一）
 
 用途：把"场景资产唯一来源"三条结论 + P0 架构改造的四条工程红线，变成后来者可一键复跑的门禁。
 
@@ -11,7 +11,7 @@ audit_scene_assets.py —— CausalWorld 全仓架构护栏（7 门合一）
   [4] 硬编码资产路径门          —— Runtime 内 `/Game/`、`/Engine/` 字符串字面量（棘轮：不得高于基线）
   [5] 同步资产加载门            —— ConstructorHelpers / LoadObject / StaticLoadObject（棘轮）
   [6] Runtime 编辑器资产改造门  —— Runtime 不得再出现 `#if WITH_EDITOR` 资产改造代码，
-                                   CausalWorld.Build.cs 不得依赖 UnrealEd / AnimGraph / BlueprintGraph（硬门）
+                                   TheCovertWeb.Build.cs 不得依赖 UnrealEd / AnimGraph / BlueprintGraph（硬门）
   [7] Canvas 业务绘制门         —— Runtime 内 `Canvas->Draw` 业务绘制数量（棘轮，Phase 3 归零）
 
 棘轮（ratchet）语义：基线数字记录在 Scripts/audit/architecture_baseline.json。
@@ -35,8 +35,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SRC = ROOT / "Source" / "CausalWorld"
-EDITOR_SRC = ROOT / "Source" / "CausalWorldEditor"
+SRC = ROOT / "Source" / "TheCovertWeb"
+EDITOR_SRC = ROOT / "Source" / "TheCovertWebEditor"
 BASELINE_PATH = ROOT / "Scripts" / "audit" / "architecture_baseline.json"
 
 # ---- 1) 蓝图词表清零门（排除基准套件与归档场景构建器） ----
@@ -53,8 +53,8 @@ TEXT_SAMPLE = re.compile(
     r"|城镇区域|调查北门关卡|哨卡放行|翻检随身遗物与行囊|打开箱子查看内部物品|将【%s】投入烈火彻底焚毁"
 )
 TEXT_EXEMPT = ("/Benchmark/", "CWTownSceneBuilder", "CWArenaSceneBuilder", "CWVisualProbeSubsystem",
-               # CausalWorld.cpp 的 AddTag 第二参数是 GameplayTag 的开发期说明文字（非玩家 UI 文案）
-               "Private/CausalWorld.cpp")
+               # TheCovertWeb.cpp 的 AddTag 第二参数是 GameplayTag 的开发期说明文字（非玩家 UI 文案）
+               "Private/TheCovertWeb.cpp")
 
 # ---- 3) 每帧热路径迭代器门（这些文件必须 0 命中） ----
 HOT_FILES = (
@@ -101,7 +101,7 @@ EDITOR_BLOCK_ALLOW = {
 }
 
 # Build.cs 结构红线：Runtime 模块不得再依赖编辑器图谱模块
-BUILDCS_PATH = SRC / "CausalWorld.Build.cs"
+BUILDCS_PATH = SRC / "TheCovertWeb.Build.cs"
 BUILDCS_FORBIDDEN_MODULES = ("UnrealEd", "AnimGraph", "AnimGraphRuntime", "BlueprintGraph")
 
 # Canvas / HUD 立即模式绘制：Canvas->Draw* 与 HUD->Draw*(Line/Text/Rect/...) 汇总（Phase 3 目标 0）
@@ -211,7 +211,7 @@ def main() -> int:
     args = ap.parse_args()
 
     print("=" * 76)
-    print("  CausalWorld 全仓架构护栏（7 门：词表 / 文案 / 迭代器 / 路径 / 同步加载 / 编辑器 / Canvas）")
+    print("  TheCovertWeb 全仓架构护栏（7 门：词表 / 文案 / 迭代器 / 路径 / 同步加载 / 编辑器 / Canvas）")
     print("=" * 76)
 
     failures = 0
@@ -277,9 +277,9 @@ def main() -> int:
     failures += len(g6_runtime) + len(g6_buildcs)
     if EDITOR_SRC.exists():
         editor_cpp = sum(1 for _ in iter_cpp(EDITOR_SRC))
-        print(f"    独立编辑器模块 CausalWorldEditor: 已就位（{editor_cpp} 个源文件承载编辑器期工具）")
+        print(f"    独立编辑器模块 TheCovertWebEditor: 已就位（{editor_cpp} 个源文件承载编辑器期工具）")
     else:
-        print("    ✗ 未找到 Source/CausalWorldEditor，编辑器期工具无处承载")
+        print("    ✗ 未找到 Source/TheCovertWebEditor，编辑器期工具无处承载")
         failures += 1
 
     print("[7] Canvas / HUD 立即模式绘制门（Phase 3 目标 0，当前棘轮冻结）")

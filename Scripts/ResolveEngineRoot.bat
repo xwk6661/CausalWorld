@@ -8,14 +8,14 @@ rem   1. "UE_ENGINE_ROOT" from Config\device.local.json  (per-device authority)
 rem   2. UE_ENGINE_ROOT environment variable            (legacy override)
 rem   3. common install paths + registry
 rem Every candidate is accepted only when its engine version matches the project's
-rem EngineAssociation (read from CausalWorld.uproject), so a stale path meant for
+rem EngineAssociation (read from TheCovertWeb.uproject), so a stale path meant for
 rem another project or device can never hijack the build.
 
 setlocal EnableExtensions
 
 set "PROJ_ROOT=%~dp0.."
 for %%I in ("%PROJ_ROOT%") do set "PROJ_ROOT=%%~fI"
-set "UPROJECT=%PROJ_ROOT%\CausalWorld.uproject"
+set "UPROJECT=%PROJ_ROOT%\TheCovertWeb.uproject"
 set "DEVICE_CONFIG=%PROJ_ROOT%\Config\device.local.json"
 
 set "WANT_VER="

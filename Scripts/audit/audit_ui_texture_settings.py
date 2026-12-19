@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-r"""CausalWorld · 全量 UI 纹理导入参数审计（UE 5.6 编辑器 Python，只读）
+r"""TheCovertWeb · 全量 UI 纹理导入参数审计（UE 5.6 编辑器 Python，只读）
 
 用途：核对 Content/UI/BlackRiver 下所有 UI 纹理的导入参数是否统一为
 TEXTUREGROUP_UI / TC_EDITOR_ICON / TMGS_NO_MIPMAPS / sRGB / NeverStream / TF_BILINEAR，
 并把结果写入 Saved/UIKitTextureAudit.json 供归档与回归比对。
 
 用法：
-  "%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<PROJECT>\CausalWorld.uproject" ^
+  "%UE_ENGINE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<PROJECT>\TheCovertWeb.uproject" ^
       -run=pythonscript -script="<此脚本>" -nullrhi -unattended -nosplash
 """
 

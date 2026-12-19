@@ -1,5 +1,5 @@
 """
-CausalWorld · 数据驱动最小接入示例烘焙脚本
+TheCovertWeb · 数据驱动最小接入示例烘焙脚本
 
 用途：
     生成一张"只有地面 + 出生点 + 灯光"的空关卡 /Game/World/Maps/L_MinimalSandbox。
@@ -7,7 +7,7 @@ CausalWorld · 数据驱动最小接入示例烘焙脚本
     在运行时经 UCWSceneSetupSubsystem::SetupFromDefinition 装配。
 
 调用：
-    UnrealEditor-Cmd.exe <ProjectRoot>/CausalWorld.uproject -run=pythonscript
+    UnrealEditor-Cmd.exe <ProjectRoot>/TheCovertWeb.uproject -run=pythonscript
         -script="<ProjectRoot>/Scripts/bake/bake_minimal_sandbox.py" -unattended -nosplash
 
 注意：
