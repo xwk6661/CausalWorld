@@ -128,7 +128,7 @@ def classify(statement: str, duplicate: bool) -> tuple[str, str]:
 
 
 def main() -> int:
-    old_inventory_path = ROOT / "docs_audit_inventory.csv"
+    old_inventory_path = ROOT / "docs" / "agent_context_inventory.csv"
     old_rows = list(csv.DictReader(old_inventory_path.open(encoding="utf-8-sig", newline="")))
     old = {row["Path"].replace("\\", "/"): row for row in old_rows}
     scope = sorted({path for path in old if in_original_scope(path)} | current_active_paths())
