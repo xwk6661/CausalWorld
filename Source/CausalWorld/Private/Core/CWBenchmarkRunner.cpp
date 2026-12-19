@@ -15,6 +15,8 @@
 #include "Core/Benchmark/CWBenchmarkStressSuite.h"
 #include "Core/Benchmark/CWBenchmarkI18nSuite.h"
 #include "Core/Benchmark/CWBenchmarkMinimalSuite.h"
+#include "Core/Benchmark/CWBenchmarkBlackRiverSuite.h"
+#include "Core/Benchmark/CWBenchmarkSuiteBase.h"
 #include "Core/CWGameModeBase.h"
 #include "UI/CWInventoryWidget.h"
 #include "Combat/CWCombatComponent.h"
@@ -75,6 +77,38 @@ void UCWBenchmarkRunner::Initialize(ACWGameModeBase* InOwner)
 
 void UCWBenchmarkRunner::RunHeadlessBenchmark(const FString& Scenario)
 {
+	// 按名字注册场景，统一输出带逐条明细的 JSON 报告
+	struct FRegisteredSuiteEntry
+	{
+		FString SummaryFileName;
+		FString SummaryKey;
+		TFunction<bool(UCWBenchmarkRunner*, FCWBenchmarkSuiteReport&)> Fn;
+	};
+	TMap<FString, FRegisteredSuiteEntry> RegisteredSuites;
+	RegisteredSuites.Add(TEXT("blackriver_trade"), {
+		TEXT("Regression_Summary_BlackRiver.json"),
+		TEXT("BlackRiverTradeSuite"),
+		[](UCWBenchmarkRunner* R, FCWBenchmarkSuiteReport& Report)
+		{
+			return UCWBenchmarkBlackRiverSuite::RunBlackRiverSuite(R, Report);
+		}
+	});
+	if (const FRegisteredSuiteEntry* FoundSuite = RegisteredSuites.Find(Scenario.ToLower()))
+	{
+		FCWBenchmarkSuiteReport Report;
+		Report.Scenario = Scenario;
+		const bool bSuitePassed = FoundSuite->Fn(this, Report);
+		const FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+		IFileManager::Get().MakeDirectory(*SavedDir, true);
+		const FString JsonOutput = Report.ToJson(FoundSuite->SummaryKey);
+		FFileHelper::SaveStringToFile(JsonOutput, *(SavedDir / FoundSuite->SummaryFileName));
+		UE_LOG(LogCW, Display, TEXT("[%s] %s (%d/%d) -> %s"),
+			*Scenario, bSuitePassed ? TEXT("ALL_PASS") : TEXT("FAIL"),
+			Report.PassedCount(), Report.Cases.Num(), *(SavedDir / FoundSuite->SummaryFileName));
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
+
 	if (Scenario.Equals(TEXT("minimal_sandbox"), ESearchCase::IgnoreCase))
 	{
 		const bool bMinimalPassed = UCWBenchmarkMinimalSuite::RunMinimalSuite(this);

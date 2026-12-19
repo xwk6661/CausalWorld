@@ -269,3 +269,85 @@ def test_cognitive_proposal_negative_cases_fail_closed(mutate, needle: str) -> N
     mutate(proposal)
     errors = "\n".join(contracts.validate_npc_proposal(proposal, snapshot).errors)
     assert needle in errors
+
+
+def test_blackriver_core_entities_and_quests_complete() -> None:
+    pack = json.loads(
+        (ROOT / "Content" / "Data" / "ContentPacks" / "BlackRiverTrade.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert pack["PackID"] == "BlackRiverTrade"
+    assert pack["StartingCoins"] == 80
+    assert len(pack["NPCs"]) == 12
+    assert len(pack["Props"]) == 10
+    assert len(pack["Zones"]) == 5
+    assert len(pack["Factions"]) == 4
+    assert len(pack["SaveLandmarks"]) == 6
+
+    quest_ids = [q["QuestID"] for q in pack["QuestFrames"]]
+    assert quest_ids == [
+        "Q1_TradeDispute",
+        "Q2_HerbShortage",
+        "Q3_SmugglerUndercurrent",
+        "Q4_BlackRiverUpheaval",
+    ]
+    for truth_key in (
+        "Truth.Herbs.Destroyed",
+        "Truth.CaravanLedger.Destroyed",
+        "Truth.BribeNote.Destroyed",
+        "Truth.BlackMarketHerbs.Destroyed",
+        "Truth.GateUnlocked.Gate_RiverBridge",
+        "Truth.GateUnlocked.Gate_SmugglerPier",
+    ):
+        assert pack["WorldTruth"].get(truth_key) == "false"
+
+
+def test_blackriver_interaction_rules_and_dialogue_coverage() -> None:
+    pack = json.loads(
+        (ROOT / "Content" / "Data" / "ContentPacks" / "BlackRiverTrade.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rules = {r["RuleID"]: r for r in pack["InteractionRules"]}
+    expected_trades = {
+        "Rule_Toma_BuyLockpick": ("NPC_InnkeeperToma", "Item_LockpickSet", 30),
+        "Rule_Hale_BribeCharter": ("NPC_ClerkHale", "Item_TradeCharter", 50),
+        "Rule_Maren_GrantSmuggleToken": ("NPC_DockBossMaren", "Item_SmuggleToken", 40),
+    }
+    for rule_id, (npc_id, reward_item, coin_cost) in expected_trades.items():
+        assert rule_id in rules, f"missing InteractionRule {rule_id}"
+        rule = rules[rule_id]
+        assert rule["ActorNPCID"] == npc_id
+        effects = rule["Effects"]
+        assert any(
+            e.get("EffectType") == "RemoveItem"
+            and e.get("TargetID") == "Item_PlayerCoins"
+            and e.get("IntValue") == coin_cost
+            for e in effects
+        ), rule_id
+        assert any(
+            e.get("EffectType") == "AddItem"
+            and e.get("TargetID") == reward_item
+            and e.get("IntValue") == 1
+            for e in effects
+        ), rule_id
+
+    npc_ids = {n["NPCID"] for n in pack["NPCs"]}
+    dialogue_speakers = {d["SpeakerID"] for d in pack["DialogueRules"] if d.get("SpeakerID")}
+    assert npc_ids.issubset(dialogue_speakers), f"NPCs missing dialogue rules: {npc_ids - dialogue_speakers}"
+
+
+def test_blackriver_validator_rejects_broken_cross_refs() -> None:
+    pack = json.loads(
+        (ROOT / "Content" / "Data" / "ContentPacks" / "BlackRiverTrade.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    broken = copy.deepcopy(pack)
+    broken["DialogueRules"][0]["SpeakerID"] = "NPC_NonExistentGhost"
+    broken["QuestFrames"][0]["WatchedFacts"].append("Truth.NonExistentFlag")
+    report = contracts.validate_content_pack(broken)
+    assert not report.ok
+    assert any("ContentPack.DialogueRules[0].SpeakerID" in err for err in report.errors)
+    assert any("ContentPack.QuestFrames[0].WatchedFacts[" in err for err in report.errors)

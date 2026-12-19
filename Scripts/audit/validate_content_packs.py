@@ -1112,6 +1112,14 @@ def _validate_rules(data: dict[str, Any], ids: PackIds, report: Report) -> None:
         for effect_index, effect in enumerate(_object_array(rule, "Effects", path, report)):
             effect_path = f"{path}.Effects[{effect_index}]"
             validate_effect(effect, effect_path, report)
+            if (
+                ids.items
+                and effect.get("EffectType") in {"AddItem", "RemoveItem"}
+                and isinstance(effect.get("TargetID"), str)
+                and effect["TargetID"]
+                and effect["TargetID"] not in ids.items
+            ):
+                report.error(f"{effect_path}.TargetID", f"unknown item {effect['TargetID']!r}")
 
     dialogue_allowed = {
         "RuleKey",
@@ -1130,6 +1138,9 @@ def _validate_rules(data: dict[str, Any], ids: PackIds, report: Report) -> None:
             report.error(f"{path}.RuleKey", "must be non-empty")
         for key in ("SpeakerID", "SpeakerRoleTag", "RequiredTruthKey", "EmotionTag", "Text"):
             _expect(rule, key, str, path, report)
+        speaker = rule.get("SpeakerID")
+        if speaker and speaker not in ids.npcs:
+            report.error(f"{path}.SpeakerID", f"unknown NPC {speaker!r}")
         _expect(rule, "Priority", int, path, report)
         _expect(rule, "CooldownTurns", int, path, report)
 
@@ -1188,6 +1199,15 @@ def _validate_quests(data: dict[str, Any], ids: PackIds, report: Report) -> None
         for zone_index, zone_id in enumerate(quest.get("KeyZones") or []):
             if zone_id not in ids.zones:
                 report.error(f"{path}.KeyZones[{zone_index}]", f"unknown zone {zone_id!r}")
+        if ids.items:
+            for item_index, item_id in enumerate(quest.get("KeyItemTags") or []):
+                if item_id.startswith("Item_") and item_id not in ids.items:
+                    report.error(f"{path}.KeyItemTags[{item_index}]", f"unknown item {item_id!r}")
+        world_truth = data.get("WorldTruth") if isinstance(data.get("WorldTruth"), dict) else {}
+        if world_truth:
+            for fact_index, fact_key in enumerate(quest.get("WatchedFacts") or []):
+                if fact_key.startswith("Truth.") and fact_key not in world_truth:
+                    report.error(f"{path}.WatchedFacts[{fact_index}]", f"unknown WorldTruth key {fact_key!r}")
         _string_array(quest, "HardInvariants", path, report)
         hints = _string_map(quest, "NPCStakeHints", path, report)
         for key, value in hints.items():

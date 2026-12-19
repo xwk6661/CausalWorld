@@ -43,6 +43,7 @@
 #include "GameFramework/Pawn.h"
 #include "TimerManager.h"
 #include "EngineUtils.h"
+#include "HAL/FileManager.h"
 #include "Core/CWLog.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -694,9 +695,42 @@ void UCWVisualProbeSubsystem::RunBlackRiverVisualProbe(ACWGameModeBase* GM)
 	});
 	ScheduleAt(9.7f, [Snapshot]() { Snapshot(TEXT("11_PauseMenu_UI")); });
 
-	ScheduleAt(10.3f, [WeakCam]()
+	ScheduleAt(10.3f, [WeakCam, WeakWorld = TWeakObjectPtr<UWorld>(World)]()
 	{
 		if (WeakCam.IsValid()) { WeakCam->Destroy(); }
+		if (UWorld* LiveWorld = WeakWorld.Get())
+		{
+			static const TCHAR* ExpectedNPCs[] = {
+				TEXT("NPC_CaptainVance"), TEXT("NPC_MerchantOrin"), TEXT("NPC_HerbalistSera"),
+				TEXT("NPC_SmugglerRolf"), TEXT("NPC_DockBossMaren"), TEXT("NPC_GuardBram"),
+				TEXT("NPC_ClerkHale"), TEXT("NPC_CaravanPorter"), TEXT("NPC_CaravanGuard"),
+				TEXT("NPC_ApprenticeLina"), TEXT("NPC_DockLookout"), TEXT("NPC_InnkeeperToma")
+			};
+			TSet<FName> FoundNPCs;
+			int32 FallenNPCs = 0;
+			for (TActorIterator<ACWNPCCharacter> It(LiveWorld); It; ++It)
+			{
+				FoundNPCs.Add((*It)->NPCID);
+				if ((*It)->GetActorLocation().Z < -500.0f) { ++FallenNPCs; }
+			}
+			int32 MissingNPCs = 0;
+			for (const TCHAR* Name : ExpectedNPCs)
+			{
+				if (!FoundNPCs.Contains(FName(Name))) { ++MissingNPCs; }
+			}
+			const bool bProbePass = (MissingNPCs == 0 && FallenNPCs == 0);
+			const FString SavedDir = FPaths::ProjectSavedDir() / TEXT("CausalWorld");
+			IFileManager::Get().MakeDirectory(*SavedDir, true);
+			const FString ProbeJson = FString::Printf(
+				TEXT("{\n  \"Probe\": \"BlackRiverTrade\",\n  \"Status\": \"%s\",\n  \"FoundNPCs\": %d,\n  \"MissingNPCs\": %d,\n  \"FallenNPCs\": %d\n}\n"),
+				bProbePass ? TEXT("PASS") : TEXT("FAIL"),
+				FoundNPCs.Num(),
+				MissingNPCs,
+				FallenNPCs);
+			FFileHelper::SaveStringToFile(ProbeJson, *(SavedDir / TEXT("Probe_BlackRiver_Summary.json")));
+			UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] 场景检查 %s (FoundNPCs=%d, Missing=%d, Fallen=%d)"),
+				bProbePass ? TEXT("PASS") : TEXT("FAIL"), FoundNPCs.Num(), MissingNPCs, FallenNPCs);
+		}
 		UE_LOG(LogCW, Warning, TEXT("[BlackRiverProbe] 11 机位校准截图抓取完毕 (Saved/Screenshots/WindowsEditor/BlackRiver_*.png)。"));
 		if (FParse::Param(FCommandLine::Get(), TEXT("cwsceneprobeexit")))
 		{
